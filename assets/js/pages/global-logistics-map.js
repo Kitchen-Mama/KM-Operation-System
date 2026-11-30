@@ -80,7 +80,7 @@
     loading: true, error: '', partial: '',
     mode: 'runtime',                 // 'runtime' (primary) | 'template' | 'global'
     rm: null, idx: null, vms: null,
-    filters: { search: '', company: '', originCountry: '', destCountry: '', carrier: '', method: '', status: '', stage: '', routeTemplateId: '', etaFrom: '', etaTo: '', exceptionOnly: false, delayedOnly: false, arrivingSoon: false, kpi: '' },
+    filters: { search: '', company: '', marketplace: '', originCountry: '', destCountry: '', carrier: '', method: '', status: '', stage: '', routeTemplateId: '', etaFrom: '', etaTo: '', exceptionOnly: false, delayedOnly: false, arrivingSoon: false, kpi: '' },
     selectedShipmentId: '',
     selectedTemplateId: '',
     ref: { search: '', country: '', type: '' },
@@ -284,16 +284,24 @@
       Promise.resolve(window.KM.api.getWorkspace('shipment', { include: { routes: true, events: true, locations: true, templates: true, planDates: true }, page: { number: 1, size: 3000 } })).then(function (env) {
         if (mySeq !== _glmReadSeq) return;
         if (env && env.success) { _glmReadModel = window.KM.DB.adaptShipmentWorkspace(env.data); cb(true); }
-        else { var e0 = (env && env.errors && env.errors[0]) || {}; state.error = 'Shipment workspace request failed [' + (e0.code || 'WORKSPACE_ERROR') + '].'; cb(false); }   // fail-closed: NO silent legacy broad fallback
-      }).catch(function (e) { if (mySeq !== _glmReadSeq) return; state.error = 'Shipment map read failed: ' + String(e && e.message || e) + ' [MAP_READ_FAILED].'; cb(false); });
+        else { _glmReadModel = null; var e0 = (env && env.errors && env.errors[0]) || {}; state.error = 'Shipment workspace request failed [' + (e0.code || 'WORKSPACE_ERROR') + '].'; cb(false); }   // fail-closed: NO silent legacy broad fallback
+      }).catch(function (e) { if (mySeq !== _glmReadSeq) return; _glmReadModel = null; state.error = 'Shipment map read failed: ' + String(e && e.message || e) + ' [MAP_READ_FAILED].'; cb(false); });
       return;
     }
     // Legacy broad-DB path (kill-switch only) — the ONLY place a broad Operation DB load happens.
+    _glmReadModel = null;
     var mode = (window.KM.DB && window.KM.DB.getDataSourceMode) ? window.KM.DB.getDataSourceMode() : (window._opDbCache ? 'unknown' : 'not-loaded');
-    if (!force && window._opDbCache && mode === 'google-sheet') { cb(true); return; }
+    if (!force && window._opDbCache && mode === 'google-sheet' && !window._opDbCache._apiFailed) { cb(true); return; }
     var loader = (window.KM.DB && window.KM.DB.loadOperationDb) ? window.KM.DB.loadOperationDb : (window.reloadOperationDb || null);
-    if (!loader) { cb(!!window._opDbCache); return; }
-    loader({ force: true }).then(function () { cb(true); }).catch(function () { cb(!!window._opDbCache); });
+    function liveLoaded() {
+      var live = window.KM.DB && window.KM.DB.getDataSourceMode && window.KM.DB.getDataSourceMode() === 'google-sheet' && !(window._opDbCache && window._opDbCache._apiFailed);
+      if (!live) state.error = 'Live shipment data unavailable [LIVE_SOURCE_REQUIRED].';
+      cb(!!live);
+    }
+    if (!loader) { liveLoaded(); return; }
+    Promise.resolve().then(function () { return loader({ force: true }); }).then(liveLoaded).catch(function () {
+      state.error = 'Live shipment refresh failed [MAP_READ_FAILED].'; cb(false);
+    });
   }
 
   function nodeStatusClass(st) {
@@ -622,7 +630,7 @@
         planDates = s.shippingPlanId ? [{ shippingPlanId: s.shippingPlanId, createdAt: planRows.length === 1 ? planRows[0].createdAt : '' }] : [];
       }
       var vm = {
-        shipmentId: s.shipmentId, shipmentNo: s.shipmentNo || s.shipmentId, company: s.company || '',
+        shipmentId: s.shipmentId, shipmentNo: s.shipmentNo || s.shipmentId, company: s.company || '', marketplace: glmTrim_(s.marketplace),
         // FE-EXT-1 — what a person reads is the external shipment number; shipmentId stays the key for
         // selection, indexes, route/event joins and every payload. originalNo keeps shipment_no searchable.
         externalShipmentId: glmTrim_(s.externalShipmentId), originalNo: glmTrim_(s.shipmentNo), displayNo: glmDisplayNo_(s),
@@ -745,7 +753,12 @@
   }
 
   // ---------- KPIs / filters ----------
-  function computeKpis() { var all = allVms(), vms = all.filter(function (v) { return !v.track || v.track.active; }); return KPIS.map(function (k) { return { id: k.id, label: k.label, tone: k.tone, value: (k.id === 'deliveredToday' ? all : vms).filter(function (v) { return v.flags[k.id]; }).length }; }); }   // A final3 (TC-C): counts = active tracking; Received Today counted on its own
+  function computeKpis() {
+    // Facets match the list; only the selected Attention tile is excluded from its own counts.
+    var all = filteredVms({ ignoreKpi: true, includeReceived: true });
+    var active = all.filter(function (v) { return !v.track || v.track.active; });
+    return KPIS.map(function (k) { return { id: k.id, label: k.label, tone: k.tone, value: (k.id === 'deliveredToday' ? all : active).filter(function (v) { return v.flags[k.id]; }).length }; });
+  }
   function optSet(vms, fn) { var s = {}; vms.forEach(function (v) { var x = (fn(v) || '').toString().trim(); if (x) s[x] = 1; }); return Object.keys(s).sort(); }
   // TEXTURE-3-R11 — options whose VALUE and LABEL differ, for a field whose identity is not its display text.
   // Values stay unique; the label of the first vm carrying a value wins (they agree, both deriving from the
@@ -778,14 +791,16 @@
   function glmAccessibleName_(v) { return 'Shipment ' + v.displayNo + (v.displayNoShared ? ' (internal ' + v.shipmentId + ')' : ''); }
   // search keeps every number a person may hold: external, shipment_no and the internal id
   function glmSearchHay_(v) { return [v.displayNo, v.externalShipmentId, v.originalNo, v.shipmentId, v.tracking, v.container].join(' ').toLowerCase(); }
-  function filteredVms() {
+  function filteredVms(options) {
+    options = options || {};
     var f = state.filters, q = f.search.trim().toLowerCase();
     return allVms().filter(function (v) {
       if (Array.isArray(f.shipmentIds) && f.shipmentIds.length && f.shipmentIds.indexOf(v.shipmentId) < 0) return false;
-      if (v.track && !v.track.active) return false;   // Fully received records belong to Overview, never the active map list.
-      if (f.kpi && !v.flags[f.kpi]) return false;
+      if (!options.includeReceived && v.track && !v.track.active) return false;   // Fully received records belong to Overview, never the active map list.
+      if (!options.ignoreKpi && f.kpi && !v.flags[f.kpi]) return false;
       if (q) { var hay = glmSearchHay_(v); if (hay.indexOf(q) < 0) return false; }
       if (f.company && v.company !== f.company) return false;
+      if (f.marketplace && v.marketplace !== f.marketplace) return false;
       if (f.originCountry && v.originCountry !== f.originCountry) return false;
       if (f.destCountry && v.destCountry !== f.destCountry) return false;
       if (f.carrier && v.carrier !== f.carrier) return false;
@@ -866,7 +881,6 @@
   // R8C — Refresh moved into the page header (glm-head__bar, top-right). The map-layer modes live inside the map
   // surface (renderMapShell → data-mode-select), so there is no longer a separate top bar in the body.
   function renderSourceBanner() {
-    if (state.sourceMode === 'mock') return '<div class="glm-warn glm-warn--danger">⚠ Operation DB API failed — showing <strong>FALLBACK data (not production)</strong>' + ((window._opDbCache && window._opDbCache._apiError) ? (': ' + esc(window._opDbCache._apiError)) : '') + '. Click <strong>↻ Refresh</strong> to retry the live API.</div>';
     return '';
   }
   // R8C §11 — the former page-wide route-completeness banner is removed; per-shipment issues are surfaced on each
@@ -1187,6 +1201,7 @@
     return '<div class="glm-pfilters" role="group" aria-label="Shipment filters">' +
       '<label class="glm-field glm-field--panel glm-field--search"><span>Search</span><input type="text" data-filter="search" value="' + esc(f.search) + '" placeholder="Shipment / Tracking / Container…"></label>' +
       selHtml('Company', 'company', optSet(vms, function (v) { return v.company; }), f.company, PC) +
+      selHtml('Marketplace', 'marketplace', optSet(vms, function (v) { return v.marketplace; }), f.marketplace, PC) +
       selHtml('Destination Country', 'destCountry', optSet(vms, function (v) { return v.destCountry; }), f.destCountry, PC) +
       selHtml('Carrier', 'carrier', optPairs(vms, function (v) { return v.carrier; }, function (v) { return v.carrierLabel; }), f.carrier, PC) +
       selHtml('Method', 'method', optPairs(vms, function (v) { return v.method; }, function (v) { return enumDisplay('shippingMethod', v.method); }), f.method, PC) +
@@ -2509,7 +2524,7 @@
     if (_searchRenderTimer) clearTimeout(_searchRenderTimer);
     _searchRenderTimer = setTimeout(function () { _searchRenderTimer = null; renderKeepFocus(selector); }, SEARCH_RENDER_DEBOUNCE_MS);
   }
-  function clearFilters(skipRender) { state.filters = { search: '', company: '', originCountry: '', destCountry: '', carrier: '', method: '', status: '', stage: '', routeTemplateId: '', etaFrom: '', etaTo: '', exceptionOnly: false, delayedOnly: false, arrivingSoon: false, kpi: '' }; state.selectedShipmentId = ''; if (skipRender !== true) render(); }
+  function clearFilters(skipRender) { state.filters = { search: '', company: '', marketplace: '', originCountry: '', destCountry: '', carrier: '', method: '', status: '', stage: '', routeTemplateId: '', etaFrom: '', etaTo: '', exceptionOnly: false, delayedOnly: false, arrivingSoon: false, kpi: '' }; state.selectedShipmentId = ''; if (skipRender !== true) render(); }
 
   // ---------- boot / lifecycle ----------
   function boot(force) {
@@ -2525,7 +2540,7 @@
       // Fail-closed: ensureDb sets a specific state.error in Workspace mode; preserve it (no silent broad fallback).
       if (!ok) { if (!state.error) state.error = 'Operation database is not loaded.'; render(); return; }
       if (myNav !== _glmNavGen) { _glmDiag.staleRendersBlocked++; return; }
-      state.sourceMode = (window.KM.DB && window.KM.DB.getDataSourceMode) ? window.KM.DB.getDataSourceMode() : 'unknown';
+      state.sourceMode = _glmEffectiveWorkspace() ? 'shipment-workspace' : window.KM.DB.getDataSourceMode();
       state.diag = (window.KM.DB && window.KM.DB.getDataDiagnostics) ? window.KM.DB.getDataDiagnostics() : null;
       try { buildReadModel(); } catch (e) { state.error = String(e && e.message || e); render(); return; }
       if (myNav !== _glmNavGen) { _glmDiag.staleRendersBlocked++; return; }
