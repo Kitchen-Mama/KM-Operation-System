@@ -75,8 +75,9 @@ ok(/bar\.style\.display\s*=\s*''/.test(js), 'A20: render actively clears any sta
 console.log('\n-- A21: empty dataset still renders All (0); counts computed BEFORE the category filter --');
 ok(/var rows = allData \|\| \[\]/.test(js), 'A21: empty allData normalized to [] (no early hide-return)');
 ok(/name:\s*'All',\s*count:\s*rows\.length/.test(js), 'A22: All tab count = rows.length (0 when empty → All (0))');
-ok(js.indexOf('renderReplenCategoryTabs(allData)') !== -1 &&
-   js.indexOf('renderReplenCategoryTabs(allData)') < js.indexOf('const data = (replenCategoryTab'),
+var renderSource = require('./ad4/extract.cjs').extract(js, function (n) { return n === 'renderReplenishment'; }, function () { return false; })[0].text;
+ok(renderSource.indexOf('renderReplenCategoryTabs(allData)') !== -1 &&
+   renderSource.indexOf('renderReplenCategoryTabs(allData)') < renderSource.indexOf('allData.filter(function (it) { return _replenCategoryOf(it) === replenCategoryTab; })'),
    'A23: category render runs BEFORE the category filter (counts are upstream-scoped)');
 
 console.log('\n-- A24: category source is DB-driven (not hardcoded); active-invalid resets to All --');

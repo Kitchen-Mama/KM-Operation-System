@@ -2485,9 +2485,12 @@ function renderReplenishment() {
     const scrollBody = document.getElementById('replenScrollBody');
     if (!fixedBody || !scrollBody) return;
 
-    const data = (replenCategoryTab === 'All')
+    const data = ((replenCategoryTab === 'All')
         ? allData
-        : allData.filter(function (it) { return _replenCategoryOf(it) === replenCategoryTab; });
+        : allData.filter(function (it) { return _replenCategoryOf(it) === replenCategoryTab; })).slice().sort(function (a, b) {
+            // Display order only: never sort the shared calculation rows in place.
+            return String(a.sku == null ? '' : a.sku).localeCompare(String(b.sku == null ? '' : b.sku), 'en', { numeric: true, sensitivity: 'base' });
+        });
 
     currentExpandedRow = null;
     // F1-7N-FB-4G-A1 §D.6 - the rows (and with them every expanded panel) are about to be replaced, so no

@@ -2076,6 +2076,11 @@ function renderRequestOrderTable() {
   } else if (requestOrderState.showMode === 'pending') {
     filteredData = filteredData.filter(item => !_roIsRowConfirmed(item));
   }
+
+  // Sort a display copy before pagination; source rows and Send Request ordering stay untouched.
+  filteredData = filteredData.slice().sort(function (a, b) {
+    return String(a.sku == null ? '' : a.sku).localeCompare(String(b.sku == null ? '' : b.sku), 'en', { numeric: true, sensitivity: 'base' });
+  });
   
   const fixedBody = document.getElementById('ro-fixed-body');
   const scrollBody = document.getElementById('ro-scroll-body');
