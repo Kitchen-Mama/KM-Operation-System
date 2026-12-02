@@ -37,5 +37,17 @@ try{for(const width of [1440,390]){
  await page.evaluate(()=>{KM.DB.getShipmentRateCardOptions=async()=>({success:true,current:{state:'NONE',cost_pending_reason:'SERVICE_NOT_OFFERED_BY_CARRIER'},service:{carrier_id:'CAR',carrier_state:'ASSIGNED'}});shConfirmShipment('S');});
  await page.waitForFunction(()=>alerts.length>0);
  check(width+' a real service refusal remains blocked with its actual reason',await page.locator('#sh-confirm-modal').count()===0&&await page.evaluate(()=>alerts.some(s=>s.includes('SERVICE_NOT_OFFERED_BY_CARRIER'))));
+ for(const state of ['NONE','UNREADABLE','PENDING']){
+  await page.evaluate(state=>{
+   alerts.length=0;
+   KM.DB.getShipmentRateCardOptions=async()=>({success:true,current:{state,rate_card_id:'RC-FIXTURE',cost_pending_reason:'RATE_CARD_ALREADY_RECORDED'},service:{carrier_id:'CAR',carrier_state:'ASSIGNED'}});
+   shConfirmShipment('S');
+  },state);
+  await page.waitForFunction(()=>alerts.length>0);
+  const text=await page.evaluate(()=>alerts[0]);
+  check(width+' '+state+' receipt blocks Confirm without a write and explains recovery',
+   await page.locator('#sh-confirm-modal').count()===0&&calls.length===1&&h.rows('shipments')[0].status==='ready_to_ship'&&
+   text.includes('Nothing was dispatched')&&(state==='PENDING'?/check its saved outcome/.test(text):/Transport rate card > Edit/.test(text)));
+ }
  check(width+' no browser errors or outbound requests',errors.length===0&&requests.length===0);await page.close();
 }}finally{await browser.close();}console.log('SHIPMENT_NO_RATE_BROWSER_PASS '+pass+' live_business_writes=0');})().catch(e=>{console.error(e);process.exitCode=1;});

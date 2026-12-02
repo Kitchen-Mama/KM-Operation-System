@@ -2796,6 +2796,8 @@ function _shCostPendingMessage_(r) {
     if (current.state === 'STALE') return 'The selected quote no longer matches the saved shipment. Re-check its rate card.';
     if (service.carrier_state === 'CARRIER_MISSING' || (!service.carrier_id && !approval.carrier_id && service.carrier_state !== 'TO_BE_ASSIGNED')) return 'Save a carrier before confirming.';
     var code = current.cost_pending_reason || approval.reason || '';
+    if (code === 'RATE_CARD_ALREADY_RECORDED' && current.state === 'PENDING') return 'The rate-card selection is incomplete; check its saved outcome before trying again. (RATE_CARD_ALREADY_RECORDED)';
+    if (code === 'RATE_CARD_ALREADY_RECORDED' && (current.state === 'NONE' || current.state === 'UNREADABLE')) return 'A rate card and cost are recorded, but the shipment selection receipt is missing or unreadable. Open Transport rate card > Edit, review the matching quote, then choose Use this rate card. (RATE_CARD_ALREADY_RECORDED)';
     var messages = { COMPLETE_SHIPMENT_FIRST: 'Save the carrier, shipping method and destination warehouse first.', SHIPMENT_LAST_MILE_REQUIRED: 'Save the last-mile delivery service first.',
         RATE_CARD_BATTERY_UNCLASSIFIED: 'Complete the SKU battery classifications first.', LITHIUM_CARRIER_CLEARANCE_REQUIRED: 'The deployed quote policy still requires lithium cargo review.',
         CARRIER_INACTIVE: 'The saved carrier is inactive.', CARRIER_NOT_UNIQUE: 'The carrier master does not contain one matching carrier.', CARRIER_SERVICE_CAPABILITY_UNKNOWN: 'The saved carrier has no declared service.',
