@@ -963,7 +963,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "11_shipping_plan_handlers.gs",
     "symbol": "SP_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1G-R15F2-R15G-S2-TAX1-WDL1-SBX-AF1-AD3-AD4-DW1-DW2-MC1",
+    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1G-R15F2-R15G-S2-TAX1-WDL1-SBX-AF1-AD3-AD4-DW1-DW2-MC1-DUTY2",
     "owns": "Weekly status/quantity owner plus Draft SKU command delegation and unresolved transaction guard"
   },
   {

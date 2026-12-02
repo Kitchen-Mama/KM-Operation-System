@@ -22,6 +22,13 @@
     // Display a numeric-or-blank rate-card field.
     function numDisp(v) { return (v === '' || v == null) ? '' : Number(v).toLocaleString(undefined, { maximumFractionDigits: 4 }); }
     function dash(v) { var s = String(v == null ? '' : v).trim(); return s ? esc(s) : ''; }
+    function cargoType(v) {
+        var code = low(v).replace(/[\s-]+/g, '_');
+        if (!code) return '未設定';
+        if (code === 'no_battery' || code === 'no_batteries') return '普貨';
+        return ['alkaline_battery', 'lithium_battery', 'rechargeable_lithium'].indexOf(code) >= 0 ? '帶電' : '未識別';
+    }
+    function cargoCell(v) { return '<span data-cargo-type title="' + esc(v || '') + '">' + cargoType(v) + '</span>'; }
 
     function useDb() {
         // F1-7M-B2-HOTFIX (Shape-2 cold-start): cloud eligibility INDEPENDENT of whether the broad _opDbCache is primed
@@ -136,9 +143,9 @@
     }
     function quickRenderPrices() {
         var body = quick.dialog.querySelector('[data-quick-body]');
-        body.innerHTML = quick.rows.length ? '<table><thead><tr><th>Destination</th><th>Tier / Basis</th><th>Validity / Status</th><th>Currency</th><th>Unit Rate</th></tr></thead><tbody>' + quick.rows.map(function (r, i) {
+        body.innerHTML = quick.rows.length ? '<table><thead><tr><th>Destination</th><th>貨物類型</th><th>Tier / Basis</th><th>Validity / Status</th><th>Currency</th><th>Unit Rate</th></tr></thead><tbody>' + quick.rows.map(function (r, i) {
             var dest = [r.destinationWarehouseCode, r.destinationCity, r.destinationPostalCodeStart && (r.destinationPostalCodeStart + '-' + r.destinationPostalCodeEnd)].filter(Boolean).join(' / ') || r.destinationCountry;
-            return '<tr><td>' + esc(dest) + '<br><small>' + esc(r.customsTypeLabel || r.customsType) + '</small></td><td>' + esc((r.weightTier === '' ? '' : r.weightTier + ' ' + r.weightTierUnit + ' / ') + r.chargeType + ' / ' + r.chargeUnit) + '</td><td>' + esc(r.effectiveFrom + ' / ' + (r.effectiveTo || 'Open') + ' / ' + r.status) + '</td><td>' + esc(r.currency) + '</td><td><input aria-label="Unit Rate ' + esc(r.rateCardId) + '" type="number" min="0" step="any" data-price-index="' + i + '" value="' + esc(r.unitRate) + '"></td></tr>';
+            return '<tr><td>' + esc(dest) + '<br><small>' + esc(r.customsTypeLabel || r.customsType) + '</small></td><td>' + cargoCell(r.batteryType) + '</td><td>' + esc((r.weightTier === '' ? '' : r.weightTier + ' ' + r.weightTierUnit + ' / ') + r.chargeType + ' / ' + r.chargeUnit) + '</td><td>' + esc(r.effectiveFrom + ' / ' + (r.effectiveTo || 'Open') + ' / ' + r.status) + '</td><td>' + esc(r.currency) + '</td><td><input aria-label="Unit Rate ' + esc(r.rateCardId) + '" type="number" min="0" step="any" data-price-index="' + i + '" value="' + esc(r.unitRate) + '"></td></tr>';
         }).join('') + '</tbody></table>' : '';
         quick.dialog.querySelector('[data-quick-save]').textContent = 'Save Prices';
         quick.dialog.querySelector('[data-quick-save]').disabled = !quick.rows.length || quick.unknown;
@@ -159,7 +166,7 @@
             f('destination_warehouse_code', 'Destination Warehouse', '') + f('destination_city', 'Destination City', '') + f('destination_postal_code_start', 'Postal From', '') + f('destination_postal_code_end', 'Postal To', '') + f('marketplace', 'Marketplace', base.marketplace || '') +
             f('charge_type', 'Charge Type', base.chargeType || 'weight', ['weight', 'volume', 'carton', 'shipment', 'container']) + f('charge_unit', 'Charge Unit', base.chargeUnit || 'kg', ['kg', 'lb', 'cbm', 'carton', 'shipment', '20gp', '40hq']) +
             f('weight_tier', 'Minimum Tier', '') + f('weight_tier_unit', 'Tier Unit', base.weightTierUnit || 'kg', ['', 'kg', 'lb']) + f('currency', 'Currency', base.currency || 'USD') + f('unit_rate', 'Unit Rate', '') + f('dim_divisor', 'Dim Divisor', base.dimDivisor || '6000') + f('min_box_weight', 'Min Box Weight', base.minBoxWeight || '') + f('min_box_weight_unit', 'Min Weight Unit', base.minBoxWeightUnit || 'kg', ['', 'kg', 'lb']) +
-            f('customs_type', 'Customs', base.customsType || '', [['', 'Unspecified'], ['tax_refund_customs', 'Tax Refund'], ['third_party_customs', 'Third Party'], ['formal_customs', 'Formal']]) + f('battery_type', 'Battery', base.batteryType || 'no_battery', ['no_battery', 'alkaline_battery', 'lithium_battery']) +
+            f('customs_type', 'Customs', base.customsType || '', [['', 'Unspecified'], ['tax_refund_customs', 'Tax Refund'], ['third_party_customs', 'Third Party'], ['formal_customs', 'Formal']]) + f('battery_type', '貨物類型', base.batteryType || 'no_battery', [['no_battery', '普貨 / No batteries'], ['alkaline_battery', '帶電 / Alkaline batteries'], ['lithium_battery', '帶電 / Lithium batteries']]) +
             f('import_duty_treatment', 'Duty Treatment', base.importDutyTreatment || '', [['', 'Unknown'], ['included_in_rate', 'Included'], ['excluded_in_rate', 'Excluded']]) + f('min_charge', 'Minimum Charge', '') + f('fuel_surcharge', 'Fuel Surcharge', '') + f('customs_fee', 'Customs Fee', '') + f('doc_fee', 'Document Fee', '') +
             f('effective_from', 'Effective From', new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' })) + f('effective_to', 'Effective To', '') + f('status', 'Status', 'active', ['active', 'inactive']) + f('note', 'Note', '');
         quick.dialog.querySelector('[data-quick-body]').innerHTML = '<h4>' + (mode === 'new_service' ? 'New Service' : 'Add Destination / Tier Rate') + '</h4><form class="crc-quick__grid" data-quick-form>' + fields + '</form>';
@@ -945,7 +952,7 @@
                 '<td class="crc-num">' + numDisp(c.customsFee) + '</td>' +
                 '<td class="crc-num">' + numDisp(c.docFee) + '</td>' +
                 '<td>' + dash(_crcMethodLabel(c.transitType)) + '</td>' +
-                '<td>' + dash(c.batteryType) + '</td>' +
+                '<td>' + cargoCell(c.batteryType) + '</td>' +
                 '<td>' + dash(c.customsType) + '</td>' +
                 '<td>' + effDate(c) + '</td>' +
                 '<td>' + dash(_crcEnumDisplay_('status', c.status)) + '</td>' +
@@ -961,7 +968,7 @@
                     '<th>Charge Type</th><th>Charge Unit</th><th class="crc-num">Min Box Weight</th><th>Min Box Weight Unit</th>' +
                     '<th class="crc-num">Weight Tier</th><th>Weight Tier Unit</th><th class="crc-num">Unit Rate</th>' +
                     '<th class="crc-num">Min Charge</th><th class="crc-num">Fuel Surcharge</th><th class="crc-num">Customs Fee</th>' +
-                    '<th class="crc-num">Doc Fee</th><th>Transit Type</th><th>Battery Type</th><th>Customs Type</th>' +
+                    '<th class="crc-num">Doc Fee</th><th>Transit Type</th><th>貨物類型</th><th>Customs Type</th>' +
                     '<th>Effective Date</th><th>Status</th><th>Currency</th><th>Note</th>' +
                 '</tr></thead><tbody>' + body + '</tbody>' +
             '</table>';

@@ -2261,6 +2261,11 @@ function _spCostBreakdownHtml_(plan, totalPcs) {
     var dc = (duty == null && cfee == null) ? '' : ((duty || 0) + (cfee || 0));
     var total = priced ? Number(raw.estimated_total_cost) : null;
     var unit = (priced && totalPcs > 0) ? (total / totalPcs) : null;
+    var destinationSet = typeof KMCID !== 'undefined' && KMCID && typeof KMCID.planningSetMembers === 'function' && KMCID.planningSetMembers(plan.country || raw.country);
+    var pendingReason = destinationSet && !String(plan.destinationWarehouseId || raw.destination_warehouse_id || '').trim()
+        ? 'Cost pending: the destination country / warehouse has not been selected.'
+        : String(plan.carrierId || '').trim() ? 'No saved quote for the selected service. Check customs terms and rate-card coverage.'
+        : 'Carrier and shipping service have not been selected.';
     function row(l, v) { return '<div class="sp-cost-row"><span class="sp-cost-label">' + l + '</span><span class="sp-cost-value">' + v + '</span></div>'; }
     // Carrier: name primary, id beside it - the S7-R2A1 pair form, kept verbatim (its test reads this expression from the source)
         var cbCarrierName = String(plan.carrierName || '').trim();
@@ -2278,7 +2283,7 @@ function _spCostBreakdownHtml_(plan, totalPcs) {
         row('Cost per pcs', split && totalPcs > 0 ? _spSplitCostText_(split, totalPcs, 1) : unit == null ? '--' : (_spEsc(cur) + ' ' + unit.toFixed(1))) +
         '<div class="sp-cost-basis" style="font-size:11px;color:#94A3B8;margin-top:6px;">' + (split ? 'Amounts are kept in their original currencies; no exchange rate has been applied.' : priced
             ? ('Plan estimate, server-priced from the chosen rate card for this plan\'s weight / CBM / cartons. The Shipment execution estimate is priced separately.')
-            : 'Not priced yet - choose a carrier and method in Plan Rationale.') + '</div>' +
+            : pendingReason) + '</div>' +
     '</div>';
 }
 function _spSplitCost_(plan) {

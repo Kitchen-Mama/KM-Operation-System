@@ -117,7 +117,7 @@ function eq(name, actual, expected) { assert.deepEqual(actual, expected, name); 
     if (!baseline) {
       const token = 'sku-natural-order-20261130-v1';
       eq('Order Planning entry cache token', read('index.html').includes('assets/js/pages/request-order.js?v=' + token), true);
-      eq('app entry cache token', read('index.html').includes('assets/js/app.js?v=' + token), true);
+      eq('app entry cache token', read('index.html').includes('assets/js/app.js?v=carrier-cargo-type-20261202-v1'), true);
       eq('Site Inventory route cache token', read('assets/js/app.js').includes('assets/js/pages/inventory-replenishment.js?v=' + token), true);
     }
     console.log('SKU_NATURAL_ORDER_BROWSER_PASS ' + checks + ' outbound=0 live_business_writes=0');

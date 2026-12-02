@@ -18,3 +18,12 @@ test('extra carton edits reconcile repeated changes and removal without reducing
  totals=sync(rows,groups,totals);assert.equal(rows[0].quantity,47);
  sync(rows,[],totals);assert.equal(rows[0].quantity,40);assert.equal(rows[1].quantity,0);assert.equal(rows[1].removed,true);
 });
+
+test('an already selected service does not ask the operator to select a carrier again',()=>{
+ const p={shippingPlanId:'P',carrierId:'C',country:'UK',raw:{estimated_total_cost:''}};
+ assert(c._spCostBreakdownHtml_(p,310).includes('Check customs terms and rate-card coverage.'));
+ assert(!c._spCostBreakdownHtml_(p,310).includes('choose a carrier'));
+ c.KMCID=require('../js/core/supply-planning-country-identity.js');
+ assert(c._spCostBreakdownHtml_({...p,country:'EU'},330).includes('destination country / warehouse has not been selected'));
+ assert(c._spCostBreakdownHtml_({shippingPlanId:'P',raw:{}},0).includes('Carrier and shipping service have not been selected.'));
+});

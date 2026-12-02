@@ -26,7 +26,7 @@
 // recovery object, and the Weekly page BINDS to both. An 11_ one round behind still approves and still fails
 // to create the shipment, but reports plain success — the exact silence this round closes, and
 // indistinguishable from a healthy deployment without this stamp moving.
-var SP_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1G-R15F2-R15G-S2-TAX1-WDL1-SBX-AF1-AD3-AD4-DW1-DW2-MC1';
+var SP_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1G-R15F2-R15G-S2-TAX1-WDL1-SBX-AF1-AD3-AD4-DW1-DW2-MC1-DUTY2';
 
 var SHIPPING_PLANS_HEADERS_ = [
   'shipping_plan_id', 'parent_shipping_plan_id', 'shipping_plan_no', 'plan_name',
@@ -2148,9 +2148,9 @@ function spRcWk1CustomsOnly_(body) { if (typeof editP1Gate15f2_ !== 'function' |
     var rc = null, q = null, why = !curC ? 'NO_CARRIER' : !fit.length ? 'NO_APPLICABLE_CARD' : fit.length > 1 ? 'CARD_CHOICE_REQUIRED' : '';
     if (!why) { rc = fit[0]; q = spRcStr_(rc.shipping_method_label) ? spRcQuote_(ss, p, rc, lines, tot, day, lane.origin, lane) : null;
       if (!q || q.rateCardId !== spRcStr_(rc.rate_card_id) || !shippingQuoteComplete_(q)) { why = q ? 'RATE_CARD_COST_UNRESOLVED' : 'RATE_CARD_LABEL_BLANK'; rc = null; q = null; } }
-    var w = rc ? { carrier_unit_rate: (rc.unit_rate === '' || rc.unit_rate == null) ? '' : rc.unit_rate, carrier_rate_type: spRcStr_(rc.charge_type), currency: q.currency,
+    var w = rc ? { carrier_unit_rate: (rc.unit_rate === '' || rc.unit_rate == null) ? '' : rc.unit_rate, carrier_rate_type: spRcStr_(rc.charge_type), import_duty_treatment: spRcStr_(rc.import_duty_treatment), currency: q.currency,
         estimated_freight_cost: q.estimatedFreightCost, estimated_duty: q.estimatedDuty, estimated_duty_currency: q.estimatedDutyCurrency, estimated_customs_fee: q.estimatedCustomsFee, estimated_total_cost: q.estimatedTotalCost }
-      : { carrier_unit_rate: '', carrier_rate_type: '', estimated_freight_cost: '', estimated_duty: '', estimated_duty_currency: '', estimated_customs_fee: '', estimated_total_cost: '' };   // explicitly UNPRICED
+      : { carrier_unit_rate: '', carrier_rate_type: '', import_duty_treatment: '', estimated_freight_cost: '', estimated_duty: '', estimated_duty_currency: '', estimated_customs_fee: '', estimated_total_cost: '' };   // explicitly UNPRICED
     if (body.service_only === true) { w.carrier_id = curC; w.shipping_method = curM; w.last_mile_delivery = curL; }
     w.customs_type = cxs.customs_type; w.updated_by = actor; w.updated_at = editNextStamp_(shippingPlanTimestamp_(), [p0.updated_at]);
     var miss = Object.keys(w).filter(function (k) { return r.headers.indexOf(k) === -1 && k !== 'updated_by'; });
@@ -2164,12 +2164,12 @@ function spRcWk1CustomsOnly_(body) { if (typeof editP1Gate15f2_ !== 'function' |
       r.sheet.getRange(r.row, cRt + 1).setValue(w.carrier_rate_type); n++;
       SpreadsheetApp.flush();
       var b = spRcPlanRow_(ss, planId).v;
-      var bad = ['customs_type', 'estimated_duty_currency', 'estimated_duty', 'estimated_freight_cost', 'estimated_customs_fee', 'estimated_total_cost', 'carrier_rate_type'].concat(body.service_only === true ? ['carrier_id', 'shipping_method', 'last_mile_delivery'] : []).concat(rc ? ['currency'] : []).filter(function (k) { return shipRcCanon_(b[k]) !== shipRcCanon_(w[k]); });
+      var bad = ['customs_type', 'import_duty_treatment', 'estimated_duty_currency', 'estimated_duty', 'estimated_freight_cost', 'estimated_customs_fee', 'estimated_total_cost', 'carrier_rate_type'].concat(body.service_only === true ? ['carrier_id', 'shipping_method', 'last_mile_delivery'] : []).concat(rc ? ['currency'] : []).filter(function (k) { return shipRcCanon_(b[k]) !== shipRcCanon_(w[k]); });
       if (bad.length) return jsonResponse_({ success: false, code: 'RATE_CARD_SELECTION_UNVERIFIED', error: 'RATE_CARD_SELECTION_UNVERIFIED', zero_write: false, writes: n, data: { fields: bad } });
     } catch (eW) { return jsonResponse_({ success: false, code: 'RATE_CARD_SELECTION_INTERRUPTED', error: 'RATE_CARD_SELECTION_INTERRUPTED', zero_write: n === 0, writes: n }); }
     return jsonResponse_({ success: true, verified: true, customs_only: true, explicit_service: exp15, quote_state: rc ? 'PRICED' : 'COST_PENDING', shipping_plan_id: planId, customs_type: cxs.customs_type, customs_type_label: cxs.label, carrier_id: curC,
       shipping_method: curM, last_mile_delivery: curL, priced: !!rc, unpriced_reason: why, rate_card_id: rc ? spRcStr_(rc.rate_card_id) : '', shipping_method_label: rc ? spRcStr_(rc.shipping_method_label) : '', currency: rc ? q.currency : '',
-      estimated_total_cost: w.estimated_total_cost, updated_at: editTokWritten15f2_(w.updated_at), writes: n });   // R15F2: as a read would return it
+      import_duty_treatment: w.import_duty_treatment, estimated_total_cost: w.estimated_total_cost, updated_at: editTokWritten15f2_(w.updated_at), writes: n });   // R15F2: as a read would return it
   } finally { try { lock.releaseLock(); } catch (e2) {} }
 }
 function spRcOrigin15_(ss, plan) {
@@ -2293,7 +2293,7 @@ function handleShippingPlanSelectRateCard_(body) { if (typeof editP1Gate15f2_ !=
     var q = spRcQuote_(ss, p, rc, lines, tot, day, lane.origin, lane);
     if (q.rateCardId !== id || !shippingQuoteComplete_(q)) return spRcNo_('RATE_CARD_COST_UNRESOLVED');
     var w = { carrier_id: spRcStr_(rc.carrier_id), shipping_method: spRcStr_(rc.shipping_method), last_mile_delivery: spRcStr_(rc.last_mile_delivery) || spRcStr_(p.last_mile_delivery),
-      carrier_unit_rate: (rc.unit_rate === '' || rc.unit_rate == null) ? '' : rc.unit_rate, carrier_rate_type: spRcStr_(rc.charge_type), currency: q.currency,
+      carrier_unit_rate: (rc.unit_rate === '' || rc.unit_rate == null) ? '' : rc.unit_rate, carrier_rate_type: spRcStr_(rc.charge_type), import_duty_treatment: spRcStr_(rc.import_duty_treatment), currency: q.currency,
       estimated_freight_cost: q.estimatedFreightCost, estimated_duty: q.estimatedDuty, estimated_duty_currency: q.estimatedDutyCurrency, estimated_customs_fee: q.estimatedCustomsFee, estimated_total_cost: q.estimatedTotalCost,
       updated_by: actor, updated_at: editNextStamp_(shippingPlanTimestamp_(), [p0.updated_at]) };
     if (cxs.asked) w.customs_type = cxs.customs_type;   // WK1: the customs is written with the cost it was priced with - never destination_* fields
@@ -2310,11 +2310,11 @@ function handleShippingPlanSelectRateCard_(body) { if (typeof editP1Gate15f2_ !=
       r.sheet.getRange(r.row, cRt + 1).setValue(w.carrier_rate_type); n++;
       SpreadsheetApp.flush();
       var b = spRcPlanRow_(ss, planId).v;
-      var bad = ['carrier_id', 'shipping_method', 'last_mile_delivery', 'currency', 'estimated_duty_currency', 'estimated_duty', 'estimated_freight_cost', 'estimated_customs_fee', 'estimated_total_cost', 'carrier_rate_type'].concat(cxs.asked ? ['customs_type'] : []).filter(function (k) { return shipRcCanon_(b[k]) !== shipRcCanon_(w[k]); });
+      var bad = ['carrier_id', 'shipping_method', 'last_mile_delivery', 'currency', 'import_duty_treatment', 'estimated_duty_currency', 'estimated_duty', 'estimated_freight_cost', 'estimated_customs_fee', 'estimated_total_cost', 'carrier_rate_type'].concat(cxs.asked ? ['customs_type'] : []).filter(function (k) { return shipRcCanon_(b[k]) !== shipRcCanon_(w[k]); });
       if (bad.length) return jsonResponse_({ success: false, code: 'RATE_CARD_SELECTION_UNVERIFIED', error: 'RATE_CARD_SELECTION_UNVERIFIED', zero_write: false, writes: n, data: { fields: bad } });
     } catch (eW) { return jsonResponse_({ success: false, code: 'RATE_CARD_SELECTION_INTERRUPTED', error: 'RATE_CARD_SELECTION_INTERRUPTED', zero_write: n === 0, writes: n }); }
     return jsonResponse_({ success: true, verified: true, shipping_plan_id: planId, rate_card_id: id, carrier_id: w.carrier_id, shipping_method: w.shipping_method,
-      shipping_method_label: spRcStr_(rc.shipping_method_label), last_mile_delivery: w.last_mile_delivery, currency: w.currency, estimated_freight_cost: w.estimated_freight_cost,
+      shipping_method_label: spRcStr_(rc.shipping_method_label), last_mile_delivery: w.last_mile_delivery, import_duty_treatment: w.import_duty_treatment, currency: w.currency, estimated_freight_cost: w.estimated_freight_cost,
       estimated_duty: w.estimated_duty, estimated_duty_currency: w.estimated_duty_currency, estimated_customs_fee: w.estimated_customs_fee, estimated_total_cost: w.estimated_total_cost, estimated_unit_cost: q.estimatedUnitCost,
       customs_type: spRcStr_(p.customs_type), customs_type_label: cxs.asked ? cxs.label : '',
       updated_at: editTokWritten15f2_(w.updated_at), writes: n });   // R15F2: as a read would return it
