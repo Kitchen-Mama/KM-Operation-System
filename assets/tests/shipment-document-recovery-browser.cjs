@@ -4,7 +4,7 @@ const {extract}=require('./ad4/extract.cjs');
 const runtime=process.env.KM_NODE_MODULES||'C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules';
 const {chromium}=require(require.resolve('playwright',{paths:[runtime]}));
 const source=fs.readFileSync('assets/js/pages/shipping-history.js','utf8');
-const names=['_shEsc','_shDispatchHeld14_','_shDispatchHold14_','_shDispatchUnknown_','_shCloseConfirmModal','_shActiveListEl_','_shToggleCardEl','_ensureShipmentOverviewMarkup','updateHistoryDateTriggerText','formatHistoryDate','shViewShipmentDocuments','shDocumentPanelHtml','_shDocRowHtml','_shDocIcon','_shDocLink','shDocPanelState','_shDocHelp','_shDocErrorHtml','shRetryDocument'];
+const names=['_shEsc','_shDispatchHeld14_','_shDispatchHold14_','_shDispatchUnknown_','_shStopDispatchWatch14_','_shDispatchWatchCurrent14_','_shWatchDispatch14_','_shCloseConfirmModal','_shActiveListEl_','_shToggleCardEl','_ensureShipmentOverviewMarkup','updateHistoryDateTriggerText','formatHistoryDate','shViewShipmentDocuments','shDocumentPanelHtml','_shDocRowHtml','_shDocIcon','_shDocLink','shDocPanelState','_shDocHelp','_shDocErrorHtml','shRetryDocument'];
 const vars=['historyState','shOverviewFilterState','SH_DISPATCH_HOLD14_','SH_DISPATCH_CHECK14_','SH_DISPATCHED_STATUSES_R71_','SH_DOC_REFRESH_','SH_DOC_STATE_LABEL_','SH_DOC_ALERT_STATE_','SH_DOC_PANEL_VISIBLE_ROWS_','SH_DOC_REASON_HELP_'];
 const extracted=extract(source,n=>names.includes(n),n=>vars.includes(n));
 for(const name of names)assert(extracted.some(p=>p.name===name),'Missing source extraction: '+name);

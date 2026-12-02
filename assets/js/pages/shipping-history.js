@@ -2248,7 +2248,38 @@ function _shTokReady_(shipmentId) {
 }
 // R71-FE-2 (first-launch run2-full): the dispatch answer was LOST. The dialog's button stays blocked and nothing is resent: the shipment is
 // re-read and the dialog says what the server holds - dispatched, or not dispatched (only then may Confirm & Dispatch be pressed again).
-var SH_DISPATCH_HOLD14_ = {}, SH_DISPATCH_CHECK14_ = {};
+var SH_DISPATCH_HOLD14_ = {}, SH_DISPATCH_CHECK14_ = {}, SH_DISPATCH_WATCH14_ = {}, SH_DISPATCH_WATCH_GENERATION14_ = 0;
+// Only a validated IN_PROGRESS proof schedules bounded reads; the watcher never retries a write.
+function _shStopDispatchWatch14_(sid) {
+    if (!sid) SH_DISPATCH_WATCH_GENERATION14_++;
+    (sid ? [sid] : Object.keys(SH_DISPATCH_WATCH14_)).forEach(function (id) {
+        var w = SH_DISPATCH_WATCH14_[id]; if (w && w.timer) clearTimeout(w.timer);
+        delete SH_DISPATCH_WATCH14_[id];
+    });
+}
+function _shDispatchWatchCurrent14_(w) {
+    return !!(w && SH_DISPATCH_WATCH14_[w.sid] === w && w.status.isConnected && document.getElementById('sh-confirm-status') === w.status &&
+        w.env === _shEnvId15c_() && w.scope === _shScopeId15c_());
+}
+function _shWatchDispatch14_(sid, res, go, cancel, status) {
+    if (!status || !status.isConnected || document.getElementById('sh-confirm-status') !== status) return;
+    var env = _shEnvId15c_(); if (!env || env === 'env:unknown') return;
+    var w = SH_DISPATCH_WATCH14_[sid];
+    if (!w || w.status !== status) {
+        _shStopDispatchWatch14_(sid);
+        w = SH_DISPATCH_WATCH14_[sid] = { sid: sid, status: status, env: env, scope: _shScopeId15c_(), reads: 0, until: Date.now() + 360000, timer: null };
+    }
+    if (!_shDispatchWatchCurrent14_(w)) { _shStopDispatchWatch14_(sid); return; }
+    if (w.reads >= 20 || Date.now() >= w.until) { status.textContent += ' Automatic checks stopped; use Check status. Nothing was resent.'; return; }
+    if (w.timer) return;
+    w.timer = setTimeout(function () {
+        w.timer = null;
+        if (!_shDispatchWatchCurrent14_(w)) { if (SH_DISPATCH_WATCH14_[sid] === w) _shStopDispatchWatch14_(sid); return; }
+        if (Date.now() >= w.until) { status.textContent += ' Automatic checks stopped; use Check status. Nothing was resent.'; return; }
+        w.reads++;
+        return _shDispatchUnknown_(sid, res, go, cancel, status, w);
+    }, 15000);
+}
 function _shDispatchHeld14_(sid) {
     if (SH_DISPATCH_HOLD14_[sid]) return true;
     try { return localStorage.getItem('km-dispatch-pending14:' + sid) === '1'; } catch (e) { return false; }
@@ -2261,10 +2292,14 @@ function _shDispatchHold14_(sid, hold) {
     } catch (e) { /* The in-memory hold still prevents a resend in this page. */ }
 }
 var SH_DISPATCHED_STATUSES_R71_ = { shipped: 1, in_transit: 1, arrived: 1, partially_received: 1, received: 1, closed: 1, stuck: 1 };
-function _shDispatchUnknown_(shipmentId, res, go, cancel, status) {
+function _shDispatchUnknown_(shipmentId, res, go, cancel, status, watched) {
+    if (watched && !_shDispatchWatchCurrent14_(watched)) return Promise.resolve();
+    var generation = SH_DISPATCH_WATCH_GENERATION14_;
+    function currentDialog() { return generation === SH_DISPATCH_WATCH_GENERATION14_ && (!watched || _shDispatchWatchCurrent14_(watched)); }
     function explain(text) { if(status) { status.style.color='#B45309';status.textContent=text; } else _shNote_(shipmentId,text); }
     _shDispatchHold14_(shipmentId, true);
     if (SH_DISPATCH_CHECK14_[shipmentId]) return;
+    var watch = SH_DISPATCH_WATCH14_[shipmentId]; if (watch && watch.timer) { clearTimeout(watch.timer); watch.timer = null; }
     SH_DISPATCH_CHECK14_[shipmentId] = true;
     if (go) { go.disabled = true; go.textContent = 'Checking...'; }
     if (cancel) { cancel.disabled = false; cancel.textContent = 'Close'; }
@@ -2276,13 +2311,14 @@ function _shDispatchUnknown_(shipmentId, res, go, cancel, status) {
         check.addEventListener('click', function () { _shDispatchUnknown_(shipmentId, res, go, cancel, status); }); actions.appendChild(check);
     }
     if (check) check.disabled = true;
-    var api = window.KM && window.KM.api, proofHandled=false, hasProofApi=false;
+    var api = window.KM && window.KM.api, proofHandled=false, hasProofApi=false, followup=false;
     // A ready status alone is not proof; only the server's stable ledger check can release the hold.
     return Promise.resolve().then(function () {
         var db=window.KM&&window.KM.DB;
         hasProofApi=!!(db&&typeof db.getShipmentDispatchStatus==='function');
         return hasProofApi?db.getShipmentDispatchStatus(shipmentId):null;
     }).then(function(proof){
+        if (!currentDialog()) { proofHandled=true; return null; }
         if(proof&&proof.success===true&&proof.proof_version==='DISPATCH-STATUS-V1'&&String(proof.shipment_id)===String(shipmentId)&&proof.read_only===true&&proof.writes_performed===0){
             if(proof.state==='NOT_DISPATCHED'&&proof.safe_to_retry===true&&proof.status==='ready_to_ship'&&proof.source_revision&&proof.current_updated_at){
                 proofHandled=true;_shDispatchHold14_(shipmentId,false);delete _shConfirmSaved_[shipmentId];_shCloseConfirmModal();
@@ -2292,6 +2328,8 @@ function _shDispatchUnknown_(shipmentId, res, go, cancel, status) {
                 proofHandled=true;
                 var pending=(proof.pending_writes||[]).map(function(w){return String(w.action||'Unknown write')+' ('+Math.ceil(Number(w.age_ms||0)/1000)+'s elapsed, lease up to '+Math.ceil(Number(w.remaining_ms||0)/1000)+'s remaining)';}).join('; ');
                 explain((proof.state==='IN_PROGRESS'?'A relevant or unclassified write is pending verification. ':'Confirmation needs review. ')+(proof.reason||proof.state)+(pending?': '+pending:'')+'. Nothing was resent.');
+                followup = proof.state === 'IN_PROGRESS';
+                if (followup) explain('The confirmation response is not yet verified. The server reports work in progress; checking status only. Do not Confirm again. ' + (proof.reason || proof.state) + (pending ? ': ' + pending : '') + '. Nothing was resent.');
                 return null;
             }
         }
@@ -2299,6 +2337,7 @@ function _shDispatchUnknown_(shipmentId, res, go, cancel, status) {
         if (!api || typeof api.getWorkspace !== 'function') throw new Error('READ_UNAVAILABLE');
         return api.getWorkspace('shipment', { filters: { shipmentId: shipmentId }, page: { number: 1, size: 5 }, include: { documents: true } });
     }).then(function (env) {
+        if (!currentDialog()) return;
         if(proofHandled)return;
         if (!env || env.success !== true) throw new Error('READ_FAILED');
         var model = window.KM.DB.adaptShipmentWorkspace(env.data);
@@ -2326,11 +2365,14 @@ function _shDispatchUnknown_(shipmentId, res, go, cancel, status) {
         if (cancel) { cancel.onclick = function () { _shCloseConfirmModal(); _shLoadAndRender(); }; }
         if (check) { check.remove(); check = null; }
     }).catch(function () {
+        if (!currentDialog()) return;
         explain('Status could not be verified. Do not confirm again. Check status later.');
     }).then(function () {
         delete SH_DISPATCH_CHECK14_[shipmentId];
+        if (!currentDialog()) return;
         if (_shDispatchHeld14_(shipmentId) && go) { go.disabled = true; go.textContent = 'Awaiting status'; }
         if (check) check.disabled = false;
+        if (followup) _shWatchDispatch14_(shipmentId, res, go, cancel, status); else _shStopDispatchWatch14_(shipmentId);
     });
 }
 
@@ -3823,6 +3865,7 @@ function shConfirmShipment(shipmentId) {
 }
 
 function _shCloseConfirmModal() {
+    _shStopDispatchWatch14_();
     var o = document.getElementById('sh-confirm-overlay'); if (o) o.remove();
     var m = document.getElementById('sh-confirm-modal'); if (m) m.remove();
 }
@@ -4367,7 +4410,7 @@ if (window.KM && window.KM.lifecycle) {
                 initShipmentOverviewPage();
             });
         },
-        unmount() {}
+        unmount() { _shStopDispatchWatch14_(); }
     });
 
     // Shipment Draft (compact Country + Status filter) → #shipment-draft-section
@@ -4379,7 +4422,7 @@ if (window.KM && window.KM.lifecycle) {
                 initShipmentDraftPage();
             });
         },
-        unmount() { try { _shDraftScroll15c_ = window.scrollY || 0; } catch (e) {} }   // R15C-B3B: the place on the page comes back with it
+        unmount() { _shStopDispatchWatch14_(); try { _shDraftScroll15c_ = window.scrollY || 0; } catch (e) {} }   // R15C-B3B: the place on the page comes back with it
     });
 }
 
