@@ -78,7 +78,7 @@ The canonical builder rebuilt Main's 64-module bundle and its two hash pins. Sou
 
 All new evidence is under Main's `tmp/carrier-contract-20261203/`; no new worktree or external test folder was created. Raw exports, financial data and backups must not be staged or pushed.
 
-Local Server's 12 reviewed planning/governance documents were committed and pushed as `31017c22` on existing `codex/local-server`. Four older untracked handoff documents were left alone. This is a documentation backup, not a server deployment.
+Local Server's 12 reviewed planning/governance documents were committed and pushed as `31017c22` on existing `codex/local-server`. The remaining four handoff documents were then checked and backed up in `4f6b2bf1`; that worktree is clean and tracks the same remote branch. These are documentation backups, not a server deployment.
 
 Long-term maintenance target remains three named roots: Main, Sandbox, Local Server. A temporary reviewed repair branch is not a fourth product/environment. Do not move active/dirty historical worktrees or delete remote branches during this repair. After owners finish, inventory each HEAD/dirty state, consolidate required history/evidence inside the three roots, update paths, verify, and retire only proven-unused worktrees with explicit approval.
 
