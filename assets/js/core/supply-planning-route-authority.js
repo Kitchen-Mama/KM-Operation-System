@@ -100,6 +100,7 @@
   ];
   function canonicalMethodKey(method) {
     var m = low(method); if (!m) return '';
+    if (m === 'sea_express') m = 'sea express';
     for (var i = 0; i < METHOD_ALIAS_RULES.length; i++) {
       var toks = METHOD_ALIAS_RULES[i].leadingTokens;
       for (var j = 0; j < toks.length; j++) { if (m.indexOf(toks[j]) === 0) return METHOD_ALIAS_RULES[i].canonical; }
@@ -114,6 +115,7 @@
     return {
       rateCardId: s(pick(raw.rate_card_id, raw.rateCardId)),
       carrierId: s(pick(raw.carrier_id, raw.carrierId)),
+      serviceId: s(pick(raw.service_id, raw.serviceId)),
       originCountry: s(pick(raw.origin_country, raw.originCountry)),
       destinationCountry: s(pick(raw.destination_country, raw.destinationCountry)),
       destinationWarehouseCode: s(pick(raw.destination_warehouse_code, raw.destinationWarehouseCode)),
@@ -139,6 +141,7 @@
     return {
       leadTimeId: s(pick(raw.lead_time_id, raw.leadTimeId)),
       carrierId: s(pick(raw.carrier_id, raw.carrierId)),
+      serviceId: s(pick(raw.service_id, raw.serviceId)),
       originCountry: s(pick(raw.origin_country, raw.originCountry)),
       destinationCountry: s(pick(raw.destination_country, raw.destinationCountry)),
       shippingMethod: method,
@@ -244,18 +247,26 @@
     if (planningSetMembers(query.destinationCountry)) return { days: null, source: 'REGION_DESTINATION_NOT_CHOSEN' };   // R15C-EU: never a set-wide transit
     var rows = (leadTimes || []).filter(leadTimeActive).map(normalizeLeadTime).filter(function (lt) {   // AD3 C round 3: inactive rows are no transit authority
       return lt.methodKey === key
+        && (s(query.carrierId) === '' || low(lt.carrierId) === low(query.carrierId))
+        && (s(query.serviceId) === '' || low(lt.serviceId) === low(query.serviceId))
         && axisOk(lt.originCountry, query.originCountry)
         && axisOk(lt.destinationCountry, query.destinationCountry)
         && (s(query.lastMile) === '' || axisOk(lt.lastMileDelivery, query.lastMile));
     });
     if (!rows.length) return { days: null, source: null };
-    var withAvg = rows.filter(function (r) { return isFinite(r.avgDays); })[0];
-    if (withAvg) return { days: withAvg.avgDays, source: 'avg' };
+    function unique(field, source) {
+      var values = {}, found = rows.filter(function (r) { return isFinite(r[field]); });
+      found.forEach(function (r) { values[String(r[field])] = true; });
+      if (Object.keys(values).length > 1) return { days: null, source: 'LEAD_TIME_AMBIGUOUS' };
+      return found.length ? { days: found[0][field], source: source } : null;
+    }
+    var withAvg = unique('avgDays', 'avg');
+    if (withAvg) return withAvg;
     if (opts.fallback) {
-      var wMax = rows.filter(function (r) { return isFinite(r.maxDays); })[0];
-      if (wMax) return { days: wMax.maxDays, source: 'max' };
-      var wMin = rows.filter(function (r) { return isFinite(r.minDays); })[0];
-      if (wMin) return { days: wMin.minDays, source: 'min' };
+      var wMax = unique('maxDays', 'max');
+      if (wMax) return wMax;
+      var wMin = unique('minDays', 'min');
+      if (wMin) return wMin;
     }
     return { days: null, source: null };
   }

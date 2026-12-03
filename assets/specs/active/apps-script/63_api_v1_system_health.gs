@@ -1029,7 +1029,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "90_generated_supply_planning_bundle.gs",
     "symbol": "KM_BUNDLE_CONTENT_HASH_",
-    "expected": "a2899f18b09e16b24292dc49718b1b2003e726fbe85fa88741eb73e8efc81518",
+    "expected": "d125f28d5ab314d11b8467645ef2e3d191c0166d8ef6221f52030866b41d896e",
     "owns": "the generated shared-core bundle (63 UMD modules), including mixed-carton packing, Site Inventory daily warehouse allocation and calendar-30 sales policy; identified by content hash"
   },
   {

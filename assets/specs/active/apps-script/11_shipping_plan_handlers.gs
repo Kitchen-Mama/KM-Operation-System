@@ -1976,7 +1976,7 @@ function spRcTierKey_(c) {
     'destination_postal_code_start', 'destination_postal_code_end', 'destination_warehouse_code', 'marketplace',
     'shipping_method', 'last_mile_delivery', 'currency', 'customs_type', 'battery_type', 'transit_type',
     'charge_type', 'charge_unit', 'dim_divisor', 'min_box_weight', 'min_box_weight_unit', 'min_charge',
-    'fuel_surcharge', 'customs_fee', 'doc_fee', 'import_duty_treatment'].map(function (k) { return k === 'carrier_id' ? spRcStr_(c[k]) : spRcStr_(c[k]).toLowerCase(); }));
+    'fuel_surcharge', 'customs_fee', 'doc_fee', 'import_duty_treatment', 'service_id', 'pricing_rule'].map(function (k) { return k === 'carrier_id' ? spRcStr_(c[k]) : spRcStr_(c[k]).toLowerCase(); }));
 }
 function spRcTierNumber_(v) {
   if (typeof v === 'boolean' || spRcStr_(v) === '') return null;
@@ -1990,6 +1990,12 @@ function spRcTierWeightKg_(c, tot) {
 function spRcApplicableTiers_(cards, tot) {
   var best = {}, eligible = [];
   (cards || []).forEach(function (c) {
+    if (spRcStr_(c.pricing_rule)) {
+      var pricedRule = shippingFreight_(c, { grossWeightKg: tot.gw, cbm: tot.cbm, cartons: tot.cartons });
+      if (pricedRule.unknown === 'RATE_TIER_NOT_APPLICABLE' || /^PRICING_RULE_/.test(pricedRule.unknown || '')) return;
+      var ruleKey = spRcTierKey_(c); best[ruleKey] = 0;
+      eligible.push({ card: c, key: ruleKey, tier: 0 }); return;
+    }
     var tier = spRcStr_(c.weight_tier) === '' ? 0 : spRcTierNumber_(c.weight_tier);
     var unit = spRcStr_(c.weight_tier_unit).toLowerCase(), weight = spRcTierWeightKg_(c, tot);
     if (tier === null || weight === null || (tier > 0 && unit !== 'kg' && unit !== 'lb')) return;
@@ -2244,7 +2250,7 @@ function handleShippingPlanRateCardOptions_(body) {
       estimate_only: !!lane.estimate_only, estimate_basis: lane.estimate_only ? 'COUNTRY_SERVICE' : '',
       charge_type: spRcStr_(c.charge_type), unit_rate: c.unit_rate, weight_tier: c.weight_tier, weight_tier_unit: spRcStr_(c.weight_tier_unit), effective_from: spRcStr_(c.effective_from), effective_to: spRcStr_(c.effective_to),
       quote: { cost_unknown: q.costUnknown || '', priced: q.rateCardId === spRcStr_(c.rate_card_id) && shippingQuoteComplete_(q), duty_currency: q.estimatedDutyCurrency || '', split_currency: !!q.splitCurrency, tax_reason: q.taxReason || '', currency: q.currency, freight: q.estimatedFreightCost, duty: q.estimatedDuty, customs_fee: q.estimatedCustomsFee, total: q.estimatedTotalCost, unit_cost: q.estimatedUnitCost },
-      lead_time: shipLt1g_(ss, c.carrier_id, c.shipping_method, spRcStr_(c.last_mile_delivery) || spRcStr_(p.last_mile_delivery), org1g, p.country) };
+      service_id: spRcStr_(c.service_id), lead_time: shipLt1g_(ss, c.carrier_id, c.shipping_method, spRcStr_(c.last_mile_delivery) || spRcStr_(p.last_mile_delivery), org1g, p.country, c.service_id) };
   });
   var curC = spRcStr_(p0.carrier_id), curM = spRcStr_(p0.shipping_method), curL = spRcStr_(p0.last_mile_delivery);
   var curOpt = opts.filter(function (o) { return o.carrier_id === curC && o.shipping_method.toLowerCase() === curM.toLowerCase() && spRcLastMileMatches_(o.last_mile_delivery, curL); });

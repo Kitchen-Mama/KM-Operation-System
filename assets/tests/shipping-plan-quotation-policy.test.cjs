@@ -397,7 +397,8 @@ test('actual creation preserves unknown carton weights and never prices their ze
     const saved = ctx.shippingPlanReadObjects_(sheets.shipping_plans)[0], savedLine = ctx.shippingPlanReadObjects_(sheets.shipping_plan_lines)[0];
     assert.equal(ctx.shippingPlanSkuLogisticsMap_(book).SKU.cartonWeight, weight === 0 ? 0 : '', 'map preserves unknown, not zero');
     assert.equal(savedLine.gross_weight, weight === 0 ? 0 : '');
-    assert.equal(saved.estimated_freight_cost, weight === 0 ? 0 : '');
+    // Known zero gross is valid, but nonzero volume still incurs dimensional weight.
+    assert.equal(saved.estimated_freight_cost, weight === 0 ? 8.33 : '');
     const options = ctx.handleShippingPlanRateCardOptions_({ shipping_plan_id: saved.shipping_plan_id });
     assert.equal(options.options.some(o => o.rate_card_id === 'R0' && o.quote.priced), weight === 0, 'only measured zero is eligible');
   }

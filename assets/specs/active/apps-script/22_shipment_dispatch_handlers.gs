@@ -953,6 +953,26 @@ return true;
 // later with SHIPMENT_SOURCE_WAREHOUSE_MISSING; the region fallback below keeps its own AD2 origin rule). A templates sheet WITHOUT an
 // origin_country column (legacy / synthetic worlds) keeps the previous rule too; the real master has the column.
 var oc3_ = c('origin_country'), sid3_ = String(sc('source_warehouse_id') || '').trim();
+// A saved rate identifies its service; a generic template remains a compatible fallback.
+var service = '', rateId = String(sc('rate_card_id') || '').trim(), serviceCol = c('service_id');
+if (rateId && typeof shippingReadRateCards_ === 'function') {
+  var selectedRate = shippingReadRateCards_(ss).filter(function (r) { return String(r.rate_card_id || '').trim() === rateId; });
+  if (selectedRate.length !== 1) return { ok: false, code: 'ROUTE_RATE_CARD_NOT_UNIQUE', error: 'The saved rate card is missing or duplicated.' };
+  if (String(selectedRate[0].carrier_id || '').trim() !== carrier) return { ok: false, code: 'ROUTE_RATE_CARD_CARRIER_MISMATCH', error: 'The saved rate card belongs to a different carrier.' };
+  service = String(selectedRate[0].service_id || '').trim();
+}
+var originWh = c('origin_warehouse_id');
+var sourceWh = String(sc('source_warehouse_id') || '').trim();
+var routeDay = sc('actual_departure_date') || sc('etd') || '';
+cand = cand.filter(function (r) {
+  if (val(r, originWh) && val(r, originWh) !== sourceWh) return false;
+  if (val(r, serviceCol) && val(r, serviceCol) !== service) return false;
+  if (routeDay && typeof shippingRateDay_ === 'function') {
+    var day = shippingRateDay_(routeDay), from = shippingRateDay_(c('effective_from') < 0 ? '' : r[c('effective_from')]), to = shippingRateDay_(c('effective_to') < 0 ? '' : r[c('effective_to')]);
+    if (day === null || from === null || to === null || (from && day < from) || (to && day > to)) return false;
+  }
+  return true;
+});
 if (sid3_ && oc3_ !== -1 && cand.length && !(opts && opts.skipOrigin)) {
   var src3_ = csdSourceCountry_(ss, sc);
   if (!src3_) return { ok: false, code: 'ROUTE_SOURCE_COUNTRY_UNKNOWN', error: 'ROUTE_SOURCE_COUNTRY_UNKNOWN: the source warehouse ' + sid3_ + ' is not ONE warehouses row with a legal 2-letter country - no template origin can be proven.' };
@@ -1008,6 +1028,10 @@ if (selected.length !== 1) return { ok: false, code: 'ROUTE_TEMPLATE_OVERRIDE_NO
 cand = selected;
 }
 if (!cand.length) return { ok: false, code: 'ROUTE_TEMPLATE_NOT_FOUND', error: 'No active route template matches the saved destination, carrier and method.' };
+if (!overrideId) {
+  if (service && cand.some(function (r) { return val(r, serviceCol) === service; })) cand = cand.filter(function (r) { return val(r, serviceCol) === service; });
+  if (cand.some(function (r) { return val(r, carc).toUpperCase() === carrier.toUpperCase(); })) cand = cand.filter(function (r) { return val(r, carc).toUpperCase() === carrier.toUpperCase(); });
+}
 if (cand.length > 1) return { ok: false, code: 'ROUTE_TEMPLATE_AMBIGUOUS', error: 'Multiple route templates match (' + cand.length + ') - please specify route_template_id.' };
 return { ok: true, templateId: val(cand[0], idc), warnings: [] };
 }

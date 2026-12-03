@@ -335,8 +335,12 @@ if (whole.length) { candidates = whole; }
 else if (candidates.length) { out.splitRequired = true; out.rateReview = true; return out; }
 }
 var rc = null;
-if (ctx.planRateCardId) rc = candidates.filter(function (c) { return String(c.rate_card_id || '').trim() === String(ctx.planRateCardId).trim(); })[0] || null;
-if (!rc) rc = candidates[0] || null;
+if (ctx.planRateCardId) {
+var selectedCards = candidates.filter(function (c) { return String(c.rate_card_id || '').trim() === String(ctx.planRateCardId).trim(); });
+if (selectedCards.length !== 1) { out.rateReview = true; out.costUnknown = selectedCards.length ? 'RATE_CARD_DUPLICATED' : 'SELECTED_RATE_CARD_NOT_APPLICABLE'; return out; }
+rc = selectedCards[0];
+} else if (candidates.length === 1) rc = candidates[0];
+else if (candidates.length > 1) { out.rateReview = true; out.costUnknown = 'RATE_CARD_CHOICE_REQUIRED'; return out; }
 if (!rc) { out.rateReview = true; return out; }
 var freight = shippingFreight_(rc, { grossWeightKg: ctx.grossWeightKg, cbm: ctx.cbm, cartons: ctx.cartons });
 if (freight.freight === '') { out.rateReview = true; out.costUnknown = freight.unknown || 'measure'; return out; }   // R15C-AGL: unknown measure -> NOT priced (never 0)
@@ -2197,7 +2201,10 @@ var SHIP_RC_VERSION_FIELDS_ = ['rate_card_id', 'carrier_id', 'origin_country', '
 'weight_tier', 'weight_tier_unit', 'currency', 'unit_rate', 'min_charge', 'fuel_surcharge', 'customs_fee', 'doc_fee', 'transit_type', 'battery_type', 'customs_type', 'import_duty_treatment',
 'effective_from', 'effective_to', 'status', 'updated_at'];
 function shipRateCardVersion_(rc) {
-var d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(SHIP_RC_VERSION_FIELDS_.map(function (k) { var v = rc[k]; return v instanceof Date ? v.toISOString() : String(v == null ? '' : v).trim(); })), Utilities.Charset.UTF_8);
+var fields = SHIP_RC_VERSION_FIELDS_.map(function (k) { var v = rc[k]; return v instanceof Date ? v.toISOString() : String(v == null ? '' : v).trim(); });
+if (Number(rc.dim_divisor) > 0 || String(rc.pricing_rule || '').trim()) fields.push('freight:chargeable-v1');
+['service_id', 'pricing_rule'].forEach(function (k) { if (String(rc[k] == null ? '' : rc[k]).trim()) fields.push(k + ':' + String(rc[k]).trim()); });
+var d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(fields), Utilities.Charset.UTF_8);
 return 'rcv1:' + d.slice(0, 12).map(function (b) { return ((b & 255) + 256).toString(16).slice(1); }).join('');
 }
 function shipRow_(ss, sid) {
@@ -2266,7 +2273,7 @@ service_vocabulary: shipServiceVocabulary_(ss), service: shipSvcStateOf_(ss, v),
 customs_applicable: shipCustomsApplicability_(ss, v, { allow_planned_destination: true }).applicable !== false,
 unpriced_approval: { enabled: true /* AD3-B: all environments */, available: unpriced.allowed, reason: unpriced.reason, recoverable: curV === 'pending-unpriced', label: unpriced.label || '', card_not_applied: cna4 ? { available: cna4.allowed === true, cards: cna4.cards || e04.cards || [], reason: cna4.reason, label: cna4.label || '' } : null, carrier_id: String(v.carrier_id || ''), carriers: Object.keys(names).map(function (id) { return { id: id, name: names[id] || id }; }), expected_updated_at: editTok_(v.updated_at), expected_rate_card_version: curV, expected_current_rate_card_id: cur },
 current: (function () { var k = shipRcMarker_(curV), ok = k.state === 'COMPLETE' && shipRcReceipt_(v, k.ver) === curV && shipRcStillOnLane16_(ss, v, ln, cur, k.ver, day);   // R15e U23 (+ REVIEW_R15E_FINAL m-5: 34_'s rule)
-var lt1g = shipLt1g_(ss, v.carrier_id, v.shipping_method, v.last_mile_delivery, org1g, shipRateCountry15e_(ss, v));   // R15C-EU
+var lt1g = shipLt1g_(ss, v.carrier_id, v.shipping_method, v.last_mile_delivery, org1g, shipRateCountry15e_(ss, v), shipRateService_(ss, v.rate_card_id));
 var automatic4 = shipNoRatePolicy_(ss, v, ln, day);
 var st4 = shipUnpricedValid_(ss, v, ln, day) ? 'UNPRICED_APPROVED' : automatic4.allowed ? 'COST_PENDING_AUTO' : !cur ? 'NONE' : ok ? 'COMPLETE' : k.state === 'COMPLETE' ? 'STALE' : k.state;
 return { unpriced_basis: meta4 ? (meta4.basis || 'NO_APPLICABLE_RATE') : '', lead_time: lt1g, eta_check: shipEtaCheck1g_(v, lt1g), rate_card_id: cur, rate_card_version: k.ver, chosen: !!(cur && ok), state: st4, cost_pending_reason: automatic4.reason || '', cargo_notice: automatic4.cargo_notice || '', quote_state: ({ UNPRICED_APPROVED: 'COST_PENDING', COST_PENDING_AUTO: 'COST_PENDING', COMPLETE: 'QUOTE_SELECTED', STALE: 'QUOTE_STALE', NONE: 'NO_QUOTE' })[st4] || st4 /* AD3-B */, audit: meta4 ? { actor: meta4.actor, actor_source: meta4.actor_source || 'unattributed', at: meta4.at, reason: meta4.reason } : null }; })(),
@@ -2274,7 +2281,7 @@ options: cards.map(function (c) { return { rate_card_id: String(c.rate_card_id |
 shipping_method_label: String(c.shipping_method_label || '').trim(), shipping_method: String(c.shipping_method || '').trim(), last_mile_delivery: String(c.last_mile_delivery || '').trim(),
 customs_type: String(c.customs_type || '').trim(), currency: String(c.currency || '').trim(), charge_type: String(c.charge_type || '').trim(), unit_rate: c.unit_rate, min_charge: c.min_charge, charge_unit: String(c.charge_unit || '').trim(), fuel_surcharge: c.fuel_surcharge, customs_fee: c.customs_fee, quote: shRcOptionQuote15c_(ss, v, c, ln, day),   /* AGL02-12 */
 effective_from: String(c.effective_from || '').trim(), effective_to: String(c.effective_to || '').trim(),
-lead_time: shipLt1g_(ss, c.carrier_id, c.shipping_method, c.last_mile_delivery, org1g, shipRateCountry15e_(ss, v)) }; }) });   /* R15C-EU */
+service_id: String(c.service_id || '').trim(), lead_time: shipLt1g_(ss, c.carrier_id, c.shipping_method, c.last_mile_delivery, org1g, shipRateCountry15e_(ss, v), c.service_id) }; }) });
 }
 function handleShipmentSelectRateCard_(body) {
 if (body && body.unpriced_release === true) return shipApproveUnpriced_(body);
@@ -2995,7 +3002,12 @@ function shipOriginCountry1g_(ss, whId) {
   var w = shippingPlanReadObjects_(sh).filter(function (r) { return String(r.warehouse_id || '').trim() === id; })[0];
   return w ? String(w.country || '').trim() : '';
 }
-function shipLt1g_(ss, carrierId, method, lastMile, originCountry, destCountry) {
+function shipRateService_(ss, rateCardId) {
+  var id = String(rateCardId || '').trim(); if (!id) return '';
+  var rows = shippingReadRateCards_(ss).filter(function (r) { return String(r.rate_card_id || '').trim() === id; });
+  return rows.length === 1 ? String(rows[0].service_id || '').trim() : '';
+}
+function shipLt1g_(ss, carrierId, method, lastMile, originCountry, destCountry, serviceId) {
   function S(v) { return String(v == null ? '' : v).trim(); }
   var Km = (typeof KMRA !== 'undefined' && KMRA) ? KMRA : null;
   var q = { originCountry: S(originCountry), destinationCountry: S(destCountry), lastMile: S(lastMile) }, base = { origin_country: q.originCountry, destination_country: q.destinationCountry };
@@ -3006,7 +3018,7 @@ function shipLt1g_(ss, carrierId, method, lastMile, originCountry, destCountry) 
   if (!c) return Object.assign({ state: 'UNKNOWN', reason: 'NO_CARRIER' }, base);
   if (!key) return Object.assign({ state: 'UNKNOWN', reason: 'NO_METHOD' }, base);
   var sh = ss.getSheetByName('carrier_lead_times'); if (!sh) return Object.assign({ state: 'UNKNOWN', reason: 'NO_LEAD_TIME_TABLE' }, base);
-  var rows = shippingPlanReadObjects_(sh).filter(function (r) { return S(r.carrier_id).toLowerCase() === c && shipLtActive_(r); })   // AD3-B: an inactive lead time never answers an ETA
+  var rows = shippingPlanReadObjects_(sh).filter(function (r) { return S(r.carrier_id).toLowerCase() === c && shipLtActive_(r) && (!S(serviceId) || S(r.service_id) === S(serviceId)); })
     .map(function (r) { var n = Km.normalizeLeadTime(r); n.methodKey = methodKey(n.shippingMethod); n.__id = S(r.lead_time_id); return n; })
     .filter(function (lt) { return lt.methodKey === key && Km.axisOk(lt.originCountry, q.originCountry) && Km.axisOk(lt.destinationCountry, q.destinationCountry) && (q.lastMile === '' || Km.axisOk(lt.lastMileDelivery, q.lastMile)); });
   if (!rows.length) return Object.assign({ state: 'UNKNOWN', reason: 'NO_LEAD_TIME_FOR_THIS_CARRIER_METHOD_LANE' }, base);

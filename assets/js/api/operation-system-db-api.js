@@ -1981,6 +1981,8 @@ function normalizeCarrierRateCardRecord(raw) {
     return {
         rateCardId: String(r.rate_card_id || '').trim(),
         editVersion: String(r.rate_edit_version || '').trim(),
+        serviceId: String(r.service_id || '').trim(),
+        pricingRule: String(r.pricing_rule || '').trim(),
         carrierId: String(r.carrier_id || '').trim(),
         originCountry: String(r.origin_country || '').trim(),
         originCity: String(r.origin_city || '').trim(),
@@ -2034,6 +2036,9 @@ function normalizeCarrierLeadTimeRecord(raw) {
     return {
         leadTimeId: String(r.lead_time_id || '').trim(),
         carrierId: String(r.carrier_id || '').trim(),
+        serviceId: String(r.service_id || '').trim(),
+        isActive: r.is_active,
+        status: String(r.status || '').trim(),
         originCountry: String(r.origin_country || '').trim(),
         destinationCountry: String(r.destination_country || '').trim(),
         shippingMethod: String(r.shipping_method || '').trim(),

@@ -747,27 +747,59 @@ function handleGetShippingMethodCandidates_(body) {
  */
 function shippingFreight_(rc, measures) {
   var m = measures || {};
-  var rate = shippingCostNum_(rc.unit_rate);
-  var ct = shippingCostLower_(rc.charge_type), cu = shippingCostLower_(rc.charge_unit);
-  var base = 0;
-  if (ct === 'weight') {
-    var w = shippingCostNum_(m.grossWeightKg);
-    if (cu === 'lb') w = w * 2.20462;
-    base = rate * w;
-  } else if (ct === 'volume') {
-    base = rate * shippingCostNum_(m.cbm);
-  } else if (ct === 'carton') {
-    base = rate * shippingCostNum_(m.cartons);
-  } else if (ct === 'shipment' || ct === 'container') {
-    base = rate;   // per-shipment (container count not modelled in Phase 1 rough)
-  } else {
-    base = rate;   // unknown charge_type → treat as per-shipment
+  function number(v) { return v == null || (typeof v !== 'number' && typeof v !== 'string') || String(v).trim() === '' || !isFinite(Number(v)) || Number(v) < 0 ? null : Number(v); }
+  function unknown(code) { return { base: '', fuel: '', freight: '', unknown: code }; }
+  var rule = {}, raw = rc.pricing_rule;
+  if (raw != null && String(raw).trim() !== '') {
+    try { rule = JSON.parse(String(raw)); } catch (e) { return unknown('PRICING_RULE_INVALID'); }
+    if (!rule || Array.isArray(rule) || rule.version !== 1) return unknown('PRICING_RULE_UNSUPPORTED');
+    var allowed = ['version', 'density_kg_per_cbm', 'min_quantity', 'max_quantity', 'min_inclusive', 'max_inclusive', 'tier_min', 'tier_min_inclusive'];
+    if (Object.keys(rule).some(function (k) { return allowed.indexOf(k) < 0; })) return unknown('PRICING_RULE_UNSUPPORTED');
+    if (['density_kg_per_cbm', 'min_quantity', 'max_quantity', 'tier_min'].some(function (k) { return rule[k] !== undefined && number(rule[k]) === null; })
+        || ['min_inclusive', 'max_inclusive', 'tier_min_inclusive'].some(function (k) { return rule[k] !== undefined && typeof rule[k] !== 'boolean'; })
+        || rule.density_kg_per_cbm === 0) return unknown('PRICING_RULE_INVALID');
   }
+  var rate = number(rc.unit_rate); if (rate === null) return unknown('UNIT_RATE_UNKNOWN');
+  var ct = shippingCostLower_(rc.charge_type), cu = shippingCostLower_(rc.charge_unit);
+  var quantity = null;
+  if (ct === 'weight') {
+    quantity = number(m.grossWeightKg);
+    if (quantity === null) return unknown('GROSS_WEIGHT_UNKNOWN');
+    if (rc.dim_divisor !== '' && rc.dim_divisor != null) {
+      var divisor = number(rc.dim_divisor), cbm = number(m.cbm);
+      if (!divisor || cbm === null) return unknown('DIMENSIONAL_WEIGHT_UNKNOWN');
+      quantity = Math.max(quantity, cbm * 1000000 / divisor);
+    }
+    if (cu === 'lb') quantity *= 2.20462;
+    else if (cu !== 'kg') return unknown('CHARGE_UNIT_UNSUPPORTED');
+  } else if (ct === 'volume') {
+    if (cu !== 'cbm') return unknown('CHARGE_UNIT_UNSUPPORTED');
+    quantity = number(m.cbm); if (quantity === null) return unknown('VOLUME_UNKNOWN');
+    if (rule.density_kg_per_cbm !== undefined) {
+      var gross = number(m.grossWeightKg); if (gross === null) return unknown('GROSS_WEIGHT_UNKNOWN');
+      quantity = Math.max(quantity, gross / rule.density_kg_per_cbm);
+    }
+  } else if (ct === 'carton') {
+    if (cu !== 'carton') return unknown('CHARGE_UNIT_UNSUPPORTED');
+    quantity = number(m.cartons); if (quantity === null) return unknown('CARTONS_UNKNOWN');
+  } else if (ct === 'shipment' || ct === 'container') {
+    quantity = 1;   // Retains the existing one-container rough estimate.
+  } else {
+    return unknown('CHARGE_TYPE_UNSUPPORTED');
+  }
+  if (rule.tier_min !== undefined && (quantity < rule.tier_min || (rule.tier_min_inclusive === false && quantity === rule.tier_min))) return unknown('RATE_TIER_NOT_APPLICABLE');
+  if (rule.max_quantity !== undefined && (quantity > rule.max_quantity || (rule.max_inclusive === false && quantity === rule.max_quantity))) return unknown('RATE_TIER_NOT_APPLICABLE');
+  if (rule.min_quantity !== undefined) {
+    if (rule.min_inclusive === false && quantity <= rule.min_quantity) return unknown('RATE_TIER_NOT_APPLICABLE');
+    quantity = Math.max(quantity, rule.min_quantity);
+  }
+  var base = rate * quantity;
+  if (!isFinite(base)) return unknown('FREIGHT_OVERFLOW');
   var minCharge = shippingCostNum_(rc.min_charge);
   if (minCharge > 0 && base < minCharge) base = minCharge;
   var fuelPct = shippingCostNum_(rc.fuel_surcharge);   // percentage value
   var fuel = base * fuelPct / 100;
-  return { base: shippingCostRound_(base, 2), fuel: shippingCostRound_(fuel, 2), freight: shippingCostRound_(base + fuel, 2) };
+  return { base: shippingCostRound_(base, 2), fuel: shippingCostRound_(fuel, 2), freight: shippingCostRound_(base + fuel, 2), chargeable_quantity: quantity, charge_unit: cu };
 }
 
 // Customs fee = the rate card's per-shipment customs_fee, charged ONCE. Never × qty / lines / cartons /
