@@ -2689,8 +2689,9 @@ window.KM.DB.loadFactoryInventoryWorkspace = async function () {
         var err = env && env.errors && env.errors[0];
         var e = new Error((err && err.message) || 'Factory Inventory read failed');
         e.apiCode = (err && err.code) || 'FACTORY_LIFECYCLE_READ_FAILED';
-        // FACTORY-POLICY-RETRY-1: km-transport's TYPED client-refusal flag (a request refused before it was sent), never text.
-        if (err && err.details && err.details.policy_refusal === true) e.apiPolicyRefusal = true;
+        // FACTORY-POLICY-RETRY-1: a request refused before it was sent, proved by OBJECT IDENTITY (KM.api.isClientRefusal),
+        // never by a field a server answer could carry (details.policy_refusal, meta.__km_synthesized) and never by text.
+        if (err && typeof api.isClientRefusal === 'function' && api.isClientRefusal(err) === true) e.apiPolicyRefusal = true;
         throw e;
     }
     var d = env.data || {}, scoped = normalizeOperationDb({ factory_stock: d.factory_stock || [],

@@ -669,6 +669,13 @@
       return { success: false, phase: phase, code: code, message: message,
         details: details || {}, data: null, timings: timings || {}, retryable: false };
     }
+    // FACTORY-POLICY-RETRY-1 (review blocker) — WHICH RESULTS ARE CLIENT REFUSALS IS DECIDED BY OBJECT IDENTITY.
+    // A field such as details.policy_refusal can arrive in a server answer, so it proves nothing. Only a result this
+    // instance built in its refusal branch is recorded here; nothing outside this closure can add to the set.
+    var _clientRefusals = (typeof WeakSet === 'function') ? new WeakSet() : null;
+    function isClientRefusal(res) {
+      return !!(_clientRefusals && res && typeof res === 'object' && _clientRefusals.has(res));
+    }
 
     // One request through the whole machine. `opts`:
     //   action    the router action (required — a blank action is refused in BUILD, before the network)
@@ -978,8 +985,10 @@
             // sends nothing, and cannot succeed in this page session. The typed code is carried verbatim; only a
             // well-formed code is trusted, and nothing is read from the message.
             if (err && typeof err.sandboxCode === 'string' && /^[A-Z][A-Z0-9_]{2,63}$/.test(err.sandboxCode)) {
-              return fail(PHASE.DISPATCH, err.sandboxCode, str(err.message || err.sandboxCode),
+              var refusal = fail(PHASE.DISPATCH, err.sandboxCode, str(err.message || err.sandboxCode),
                 { action: action, request_id: requestId || null, zero_write: true, httpStatus: null, retryable: false, policy_refusal: true }, t);
+              if (_clientRefusals) _clientRefusals.add(refusal);   // identity, not the descriptive policy_refusal field
+              return refusal;
             }
             return fail(PHASE.DISPATCH, CODES.HTTP_TRANSPORT_ERROR,
               'The request could not reach the API: ' + str((err && err.message) || err),
@@ -1294,6 +1303,8 @@
       readUrl: readUrl, readQuery: readQuery, READ_URL_MAX: READ_URL_MAX,
       // policy
       isAutoRetryable: isAutoRetryable, retryDelayMs: retryDelayMs,
+      // FACTORY-POLICY-RETRY-1 — true only for a result object this instance synthesized as a client refusal
+      isClientRefusal: isClientRefusal,
       // concurrency
       singleFlight: singleFlight, isMetadataKey: isMetadataKey, inflightKeys: inflightKeys,
       // F1-7N-FB-4E-R3 §E — scope-keyed in-flight reuse for BUSINESS reads (separate from the metadata latch)

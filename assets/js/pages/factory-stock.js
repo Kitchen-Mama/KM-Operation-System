@@ -235,10 +235,11 @@ function _fsReadFailure_(err) {
     // Classified from TYPED facts only, never from message text. Permanent for this page session, so never offered as retryable:
     //   - a Sandbox health-gate VERDICT (backend / pin / gate / caller / scope pairing): the guard has stopped the page; the remedy
     //     is a pin or deployment fix and a reload;
-    //   - any other SANDBOX_* code (the guard's per-request policy refusal, or the Sandbox router gate), or a request km-transport
-    //     marks policy_refusal (refused before it was sent, e.g. URL_UNPARSEABLE / BODY_UNPARSEABLE / KM_BODY_*).
+    //   - any other SANDBOX_* code (the guard's per-request policy refusal, or the Sandbox router gate), or a request the
+    //     workspace loader proved, by object identity (KM.api.isClientRefusal), was refused before it was sent (e.g.
+    //     URL_UNPARSEABLE / BODY_UNPARSEABLE / KM_BODY_*). No field a server answer can carry decides this.
     var verdict = /^SANDBOX_(BACKEND_|PIN_|GATE_|CALLER_CREDENTIAL_|CONFIG_URL_NOT_HELD$|IMPORT_SCOPE_MISMATCH$)[A-Z0-9_]*$/.test(String(code));
-    var policy = !verdict && (/^SANDBOX_[A-Z0-9_]{2,60}$/.test(String(code)) || t.policy_refusal === true || !!(err && err.apiPolicyRefusal === true));
+    var policy = !verdict && (/^SANDBOX_[A-Z0-9_]{2,60}$/.test(String(code)) || !!(err && err.apiPolicyRefusal === true));
     var nonRetryable = verdict || policy || (code === 'API_ENDPOINT_CONFIGURATION_INVALID' || code === 'HTTP_NOT_FOUND_HTML'
         || code === 'AUTH_OR_ACCESS_HTML' || code === 'DEPLOYMENT_CONTRACT_MISMATCH');
     return {

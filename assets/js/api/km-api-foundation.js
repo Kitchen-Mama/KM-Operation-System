@@ -671,17 +671,31 @@
     // an echoed request id: nothing answered, so correlation is NOT_ECHOED (reported, tolerated) rather than a
     // manufactured match.
     // ------------------------------------------------------------------------------------------------------
-    function transportFailureEnvelope(action, res) {
+    //
+    // FACTORY-POLICY-RETRY-1 (review blocker) — A CLIENT REFUSAL IS PROVED BY IDENTITY, NEVER BY A FIELD. A server
+    // envelope's errors[] is passed through verbatim (normalizeWorkspaceEnvelope), so details.policy_refusal,
+    // meta.__km_synthesized and meta.source can all arrive from the server. The error object built below is
+    // recorded in this private set only when the transport proves, by ITS OWN identity set, that the result is a
+    // refusal it synthesized; isClientRefusal(errObj) answers from the set. A copy of the object is not in it.
+    var _clientRefusalErrors = (typeof WeakSet === 'function') ? new WeakSet() : null;
+    function isClientRefusal(errObj) {
+      return !!(_clientRefusalErrors && errObj && typeof errObj === 'object' && _clientRefusalErrors.has(errObj));
+    }
+    function transportFailureEnvelope(action, res, tp) {
       var d = (res && isObj(res.details)) ? res.details : {};
+      var errObj = {
+        code: (res && res.code) || API_ERROR_CODES.TRANSPORT_ERROR,
+        message: (res && res.message) || 'The read could not be completed.',
+        details: Object.assign({}, d, { action: normName(action), zero_write: true })
+      };
+      if (_clientRefusalErrors && tp && typeof tp.isClientRefusal === 'function' && tp.isClientRefusal(res) === true) {
+        _clientRefusalErrors.add(errObj);
+      }
       return {
         success: false,
         data: null,
         meta: { action: normName(action), source: 'transport', __km_synthesized: true },
-        errors: [{
-          code: (res && res.code) || API_ERROR_CODES.TRANSPORT_ERROR,
-          message: (res && res.message) || 'The read could not be completed.',
-          details: Object.assign({}, d, { action: normName(action), zero_write: true })
-        }]
+        errors: [errObj]
       };
     }
     var _workspaceInvokeRaw = (typeof deps.workspaceInvoke === 'function') ? deps.workspaceInvoke : function (action, dto, signal) {
@@ -690,7 +704,7 @@
         return tp.request({ action: action, kind: 'read', payload: dto,
           requestId: dto && dto.requestId, signal: signal })
           .then(function (res) {
-            var env = (res && isObj(res.envelope)) ? res.envelope : transportFailureEnvelope(action, res);
+            var env = (res && isObj(res.envelope)) ? res.envelope : transportFailureEnvelope(action, res, tp);
             // The transport is the ONLY layer that knows which id went on the wire, so it is the one that
             // records it. A bounded recovery is a second physical request with its own id, and this is where
             // that fact reaches the correlation check instead of being lost.
@@ -1544,6 +1558,8 @@
       recordRecommendationDiagnostic: recordRecommendationDiagnostic,
       // ApiClient (facade)
       client: client, getWorkspace: client.getWorkspace, executeCommand: client.executeCommand,
+      // FACTORY-POLICY-RETRY-1 — true only for an errors[] object this instance synthesized for a transport client refusal
+      isClientRefusal: isClientRefusal,
       // independent layers (each testable in isolation)
       transport: transport, getTransportStatus: getTransportStatus,
       dispatcher: { dispatch: dispatch, dispatchCommand: dispatchCommand, dispatchWorkspace: dispatchWorkspace },
