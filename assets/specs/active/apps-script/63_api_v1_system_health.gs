@@ -402,7 +402,7 @@ var SYS_DEPLOYMENT_RELEASE_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71';
 
 
 
-var SYS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-R15F2-R15G-S2-TAX1-DOC1-CP1-CP2-CP2A-CP2B-CP2C-PFI2-WDL1-SBX-PA1-SSK1-R2-AF1-FCA1-SC1R2-SC2-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2";
+var SYS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-R15F2-R15G-S2-TAX1-DOC1-CP1-CP2-CP2A-CP2B-CP2C-PFI2-WDL1-SBX-PA1-SSK1-R2-AF1-FCA1-SC1R2-SC2-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-ND3";
 
 
 
@@ -534,7 +534,7 @@ var SYS_DEPLOYED_ACTION_CONTRACT_VERSION_ = 25;
 
 
 
-var SYS_REQUIRED_ACTION_LIST_VERSION_ = 20;
+var SYS_REQUIRED_ACTION_LIST_VERSION_ = 28;
 
 
 
@@ -663,7 +663,15 @@ var SYS_REQUIRED_ACTIONS_ = [
 
 
 { action: 'marketplace.allocationPriority.set', handler: 'handleSetMarketplaceAllocationPriority_', used_by: 'Site Priority — the bounded allocation_priority writer (canonical-collision refusal + marketplace_id identity guard + mandatory compare-and-set; owner = 03_)' },
-{ action: 'upsertMarketplace', handler: 'handleUpsertMarketplace_', used_by: 'Add Marketplace — the marketplace master upsert (owner = 03_)' }
+{ action: 'upsertMarketplace', handler: 'handleUpsertMarketplace_', used_by: 'Add Marketplace — the marketplace master upsert (owner = 03_)' },
+{ action: 'updateShippingPlanStatus', handler: 'handleUpdateShippingPlanStatus_', used_by: 'Shipping Plan Review - status transitions (owner = 11_; ND3)' },
+{ action: 'completeShippingPlan', handler: 'handleCompleteShippingPlan_', used_by: 'Shipping Plan Review - complete a plan (owner = 11_; ND3)' },
+{ action: 'updateShippingPlanLineQty', handler: 'handleUpdateShippingPlanLineQty_', used_by: 'Shipping Plan Review - line quantities (owner = 11_; ND3)' },
+{ action: 'appendShippingPlanNote', handler: 'handleAppendShippingPlanNote_', used_by: 'Shipping Plan Review - plan notes (owner = 11_; ND3)' },
+{ action: 'shippingPlan.rateCardOptions', handler: 'handleShippingPlanRateCardOptions_', used_by: 'Shipping Plan Review - rate-card options read (owner = 11_; ND3)' },
+{ action: 'shippingPlan.selectRateCard', handler: 'handleShippingPlanSelectRateCard_', used_by: 'Shipping Plan Review - rate-card selection save (owner = 11_; ND3)' },
+{ action: 'updateShipment', handler: 'handleUpdateShipment_', used_by: 'Shipment Draft - shipment edits (owner = 12_; ND3)' },
+{ action: 'shippingPlan.mixedCartons.save', handler: 'handleWeeklyDraftLines_', used_by: 'Shipping Plan Review - mixed-carton save (owner = 83_; ND3)' }
 
 
 
@@ -855,7 +863,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "63_api_v1_system_health.gs",
     "symbol": "SYS_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-R15F2-R15G-S2-TAX1-DOC1-CP1-CP2-CP2A-CP2B-CP2C-PFI2-WDL1-SBX-PA1-SSK1-R2-AF1-FCA1-SC1R2-SC2-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2",
+    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-R15F2-R15G-S2-TAX1-DOC1-CP1-CP2-CP2A-CP2B-CP2C-PFI2-WDL1-SBX-PA1-SSK1-R2-AF1-FCA1-SC1R2-SC2-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-ND3",
     "owns": "this module: deployment identity, health and local PFI2/WDL1 dependency stamps"
   },
   {
