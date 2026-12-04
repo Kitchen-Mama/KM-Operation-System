@@ -98,3 +98,35 @@ test('5. negative: a malformed typed code is not trusted as a policy code', asyn
   assert.equal(r.failure.retryable, true, JSON.stringify(r.failure));
   assert.doesNotMatch(r.html, /not a code/);
 });
+
+// Review nits (2026-12-05). The guard also refuses with codes outside SANDBOX_* (a malformed request it will never send), and its
+// health-gate VERDICTS (backend / pin / gate) have a different remedy than a per-action policy refusal.
+test('6. a guard refusal outside SANDBOX_* (URL_UNPARSEABLE, BODY_UNPARSEABLE, KM_BODY_*, QUERY_BODY_ACTION_MISMATCH, NO_ACTION) is typed and non-retryable', async () => {
+  for (const code of ['URL_UNPARSEABLE', 'BODY_UNPARSEABLE', 'KM_BODY_ACTION_MISMATCH', 'KM_BODY_UNPARSEABLE', 'QUERY_BODY_ACTION_MISMATCH', 'NO_ACTION']) {
+    const r = await pageState(() => guardError(code, 'factoryInventory.workspace.get'));
+    assert.equal(r.failure.code, code, JSON.stringify(r.failure));
+    assert.equal(r.failure.retryable, false, code);
+    assert.doesNotMatch(r.html, /<button/i, code); assert.doesNotMatch(r.html, /Press Retry/, code);
+    assert.equal(r.calls, 1, code + ': no automatic retry');
+  }
+});
+
+test('7. a guard health-gate VERDICT is non-retryable with its own remedy (reload / pin / deployment), not the policy wording', async () => {
+  for (const code of ['SANDBOX_BACKEND_UNREACHABLE', 'SANDBOX_PIN_RELEASE_MISMATCH', 'SANDBOX_GATE_ALLOWLIST_MISMATCH', 'SANDBOX_IMPORT_SCOPE_MISMATCH']) {
+    const r = await pageState(() => guardError(code));
+    assert.equal(r.failure.retryable, false, code);
+    assert.equal(r.failure.uiState, 'NON_RETRYABLE_SANDBOX_VERDICT', code);
+    assert.match(r.failure.nextAction, /reload/i, code);
+    assert.doesNotMatch(r.failure.nextAction, /policy does not allow/, code);
+    assert.doesNotMatch(r.html, /<button/i, code);
+  }
+  const p = await pageState(() => guardError('SANDBOX_WRITE_NOT_ALLOWED', 'factoryInventory.workspace.get'));
+  assert.equal(p.failure.uiState, 'NON_RETRYABLE_POLICY_REFUSAL');
+});
+
+test('8. negative: the same non-SANDBOX code WITHOUT the transport\'s typed policy flag stays retryable (typed flag only)', () => {
+  const b = boot(() => new TypeError('unused'));
+  b.ctx.__e = Object.assign(new Error('URL_UNPARSEABLE - x'), { apiCode: 'URL_UNPARSEABLE' });
+  const f = JSON.parse(JSON.stringify(vm.runInContext('_fsReadFailure_(__e)', b.ctx)));
+  assert.equal(f.retryable, true, JSON.stringify(f));
+});
