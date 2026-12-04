@@ -46,7 +46,7 @@
     <link rel="stylesheet" href="assets/css/core/km-sticky-header.css?v=donenotice-20260811">
     <link rel="stylesheet" href="assets/css/pages/home.css?v=donenotice-20260811">
     <link rel="stylesheet" href="assets/css/pages/inventory-replenishment.css?v=inventory-cache-notes-20261126-v1">
-    <link rel="stylesheet" href="assets/css/pages/factory-stock.css?v=r76-a2sad3-20261129">
+    <link rel="stylesheet" href="assets/css/pages/factory-stock.css?v=fpr1-20261205-v1">
     <link rel="stylesheet" href="assets/css/pages/overseas-ops.css?v=donenotice-20260811">
     <link rel="stylesheet" href="assets/css/pages/overseas-stock.css?v=r76-a2sad3-20261129">
     <link rel="stylesheet" href="assets/css/pages/fc-overview.css?v=ops-repair-20261126-v1">
@@ -589,7 +589,7 @@
          DIAGNOSIS rather than function - but the order is what makes the diagnosis available at all.
          Same-origin, no CDN, no runtime fetch. km-data-access.js is the portable backend boundary (§G): it
          holds the resource->action map and the two adapters, and it depends on the transport above it. -->
-    <script src="assets/js/api/km-transport.js?v=r76-a2sad3-20261129" defer></script>
+    <script src="assets/js/api/km-transport.js?v=fpr1-20261205-v1" defer></script>
     <script src="assets/js/api/km-data-access.js?v=r76-a2sad3-20261129" defer></script>
     <script src="assets/js/api/operation-system-db-api.js?v=shipment-workspace-active-20261126-v1" defer></script>
     <!-- Shared loading-state contract (F1-7B) — transport/UI only; no business data -->
@@ -629,7 +629,7 @@
          first opened. See KM_ROUTE_ASSETS_ in app.js. Its shared demo fixture stays at boot because
          Weekly Shipping Plan reads it. -->
     <script src="assets/js/data/replenishment-mock-data.js?v=r76-a2sad3-20261129" defer></script>
-    <script src="assets/js/pages/factory-stock.js?v=po200-shared-20261127-v2" defer></script>
+    <script src="assets/js/pages/factory-stock.js?v=fpr1-20261205-v1" defer></script>
     <!-- S8-B3-R3-CP2M-R3 — overseas-stock.js is now ROUTE-OWNED (KM_ROUTE_ASSETS_['overseas-stock']).
          108 KB that every session paid for before Home could paint, for a page most sessions never open. -->
     <script src="assets/js/pages/overseas-ops-preview.js?v=r76-a2sad3-20261129" defer></script>

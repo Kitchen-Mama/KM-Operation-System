@@ -230,8 +230,12 @@ function _fsConfiguredApi_() {
 // HTML body, never a URL beyond the masked identity — the transport layer has already reduced both.
 function _fsReadFailure_(err) {
     var t = (err && err.kmTransport) || {};
-    var code = t.code || (err && err.code) || 'READ_FAILED';
-    var nonRetryable = (code === 'API_ENDPOINT_CONFIGURATION_INVALID' || code === 'HTTP_NOT_FOUND_HTML'
+    // FACTORY-POLICY-RETRY-1: the workspace read throws its typed code as err.apiCode (loadFactoryInventoryWorkspace).
+    var code = t.code || (err && err.code) || (err && err.apiCode) || 'READ_FAILED';
+    // A SANDBOX_* code is a policy refusal (the Sandbox guard's own typed refusal, carried by km-transport, or the Sandbox
+    // router gate): permanent for this page session, so it is never offered as retryable. Classified from the TYPED code only.
+    var policy = /^SANDBOX_[A-Z0-9_]{2,60}$/.test(String(code));
+    var nonRetryable = policy || (code === 'API_ENDPOINT_CONFIGURATION_INVALID' || code === 'HTTP_NOT_FOUND_HTML'
         || code === 'AUTH_OR_ACCESS_HTML' || code === 'DEPLOYMENT_CONTRACT_MISMATCH');
     return {
         code: code, phase: t.phase || null, action: t.action || null, table: t.table || null,
@@ -239,11 +243,14 @@ function _fsReadFailure_(err) {
         maskedEndpoint: t.maskedFinalEndpoint || t.maskedRequestedEndpoint || null,
         htmlSource: t.html_source || null,
         retryable: nonRetryable ? false : (t.retryable !== false),
-        uiState: nonRetryable ? 'NON_RETRYABLE_CONFIGURATION_OR_DEPLOYMENT_ERROR' : 'TRANSIENT_ERROR',
+        uiState: policy ? 'NON_RETRYABLE_POLICY_REFUSAL'
+            : (nonRetryable ? 'NON_RETRYABLE_CONFIGURATION_OR_DEPLOYMENT_ERROR' : 'TRANSIENT_ERROR'),
         message: (err && err.message) ? String(err.message) : 'The read failed.',
-        nextAction: nonRetryable
-            ? 'This will not be fixed by retrying: correct the Web App endpoint, sign in, or publish a new Apps Script deployment version.'
-            : 'Press Retry. It issues exactly one new request.'
+        nextAction: policy
+            ? 'This environment’s policy does not allow this read. Retrying cannot change that, so nothing more is sent.'
+            : (nonRetryable
+                ? 'This will not be fixed by retrying: correct the Web App endpoint, sign in, or publish a new Apps Script deployment version.'
+                : 'Press Retry. It issues exactly one new request.')
     };
 }
 function _fsEscHtml_(v) {

@@ -972,6 +972,15 @@
                 : fail(PHASE.DISPATCH, CODES.REQUEST_TIMEOUT, 'No answer arrived within ' + Math.round(ms / 1000) + 's.',
                     { action: action, request_id: requestId || null, zero_write: true, retryable: false, timeout_ms: ms }, t);
             }
+            // FACTORY-POLICY-RETRY-1 — A CLIENT POLICY REFUSAL IS NOT A NETWORK FAILURE. The Sandbox guard refuses a
+            // request before it leaves the browser and types the refusal (e.sandboxCode). Flattening it into
+            // HTTP_TRANSPORT_ERROR made it auto-retryable and showed "Retryable: yes": a retry is refused again,
+            // sends nothing, and cannot succeed in this page session. The typed code is carried verbatim; only a
+            // well-formed code is trusted, and nothing is read from the message.
+            if (err && typeof err.sandboxCode === 'string' && /^[A-Z][A-Z0-9_]{2,63}$/.test(err.sandboxCode)) {
+              return fail(PHASE.DISPATCH, err.sandboxCode, str(err.message || err.sandboxCode),
+                { action: action, request_id: requestId || null, zero_write: true, httpStatus: null, retryable: false, policy_refusal: true }, t);
+            }
             return fail(PHASE.DISPATCH, CODES.HTTP_TRANSPORT_ERROR,
               'The request could not reach the API: ' + str((err && err.message) || err),
               { action: action, request_id: requestId || null, zero_write: (kind !== 'write'), httpStatus: null, retryable: (kind === 'read') }, t);
