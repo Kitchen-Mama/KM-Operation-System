@@ -2,8 +2,9 @@
 
 Date: 2026-12-05, Asia/Taipei. Base: Main `53fef369`. Branch `codex/factory-policy-retry-20261205`.
 Commits: `0e0c71d7` RED test, `df6f0656` fix, `a2306bed` card, `0198a641` RED (review nits),
-`8736fff5` nit fix, `5f09fb50` GS-prep test scope, plus this card update. Local only: not pushed, not deployed.
-APPS_SCRIPT_SYNC_REQUIRED: NO. BUNDLE_REBUILD_REQUIRED: NO. FRONTEND_UPDATE_REQUIRED: YES (4 files).
+`8736fff5` nit fix, `5f09fb50` GS-prep test scope, `6f8c525a` card, `7eaf1321` RED (identity blocker),
+`ca75be1e` identity fix, plus this card update. Local only: not pushed, not deployed.
+APPS_SCRIPT_SYNC_REQUIRED: NO. BUNDLE_REBUILD_REQUIRED: NO. FRONTEND_UPDATE_REQUIRED: YES (5 files; factory-stock.css token only).
 
 ## Defect
 
@@ -26,46 +27,60 @@ Root cause, two links:
   that code, `zero_write`, `retryable:false`, `policy_refusal:true`. Not `HTTP_TRANSPORT_ERROR`, so it is never
   auto-retried. Nothing is read from the message. Production never sets `sandboxCode`, so Production
   behaviour is unchanged.
-- `operation-system-db-api.js` `loadFactoryInventoryWorkspace`: carries that typed `details.policy_refusal`
-  as `err.apiPolicyRefusal` (never from text).
+- Client refusal is proved by OBJECT IDENTITY, never by a field (review blocker): `env.errors[]` can be a server
+  answer passed through verbatim (`normalizeWorkspaceEnvelope`), so `details.policy_refusal`, `meta.__km_synthesized`
+  and `meta.source` are all server-reachable. `km-transport.js` records the refusal result it builds in a private
+  `WeakSet` (`isClientRefusal(res)`); `km-api-foundation.js` `transportFailureEnvelope` records its `errors[0]`
+  object in its own private `WeakSet` only when the transport proves identity, and exposes
+  `KM.api.isClientRefusal(errObj)`. The pass-through keeps the same object reference (test 11); a copy is not in
+  the set. `details.policy_refusal` stays as a descriptive field only.
+- `operation-system-db-api.js` `loadFactoryInventoryWorkspace`: sets `err.apiPolicyRefusal` only when
+  `KM.api.isClientRefusal(errors[0])` is true (never from a field, never from text).
 - `factory-stock.js` `_fsReadFailure_`: also reads `err.apiCode`. Typed classification only:
   - Sandbox health-gate verdict (`SANDBOX_BACKEND_*`, `SANDBOX_PIN_*`, `SANDBOX_GATE_*`, `SANDBOX_CALLER_CREDENTIAL_*`,
     `SANDBOX_CONFIG_URL_NOT_HELD`, `SANDBOX_IMPORT_SCOPE_MISMATCH`): `NON_RETRYABLE_SANDBOX_VERDICT`, remedy
     "fix the pin or deployment, then reload";
-  - any other `SANDBOX_*` code, or `apiPolicyRefusal` (the guard's `URL_UNPARSEABLE`, `BODY_UNPARSEABLE`, `KM_BODY_*`,
+  - any other `SANDBOX_*` code (unchanged: server-typed `SANDBOX_*` via `apiCode` is the Sandbox router gate), or `apiPolicyRefusal` (the guard's `URL_UNPARSEABLE`, `BODY_UNPARSEABLE`, `KM_BODY_*`,
     `QUERY_BODY_ACTION_MISMATCH`, `NO_ACTION`): `NON_RETRYABLE_POLICY_REFUSAL`;
   - neither shows a Retry button or "Press Retry". Other codes keep their classification; side effect: a workspace
     failure now shows its real code instead of `READ_FAILED` (the four existing non-retryable configuration codes now
     also apply to workspace failures).
-- `index.html`: `km-transport.js`, `operation-system-db-api.js`, `factory-stock.js` and the declared co-changed
-  `factory-stock.css` move to `fpr1-20261205-v1`.
+- `index.html`: `km-transport.js`, `km-api-foundation.js`, `operation-system-db-api.js`, `factory-stock.js` and the
+  declared co-changed `factory-stock.css` move to `fpr1-20261205-v2` (v1 was never released; its bytes changed).
 
 No guard check is relaxed, `factoryInventory.workspace.get` stays unrouted in the Sandbox, and a message
-lookalike is NOT classified (tests 4, 8).
+lookalike is NOT classified (tests 4, 8), and a server envelope carrying the flag or a forged
+`__km_synthesized` stays retryable (tests 9, 10).
 
 ## Files
 
 The repository stores these files LF; a Windows checkout has them CRLF. Hashes are sha256 (first 16 hex);
 "LF" = the committed content (`git show <rev>:<file>`), "CRLF checkout" = the working-tree bytes on this machine.
 
-| file | before: LF / blob | after: LF / blob | after: CRLF checkout | token |
+| file | before (Main 53fef369): LF / blob | after: LF / blob | after: CRLF checkout | token |
 | --- | --- | --- | --- | --- |
-| `assets/js/api/km-transport.js` | `e9d502dd7990f8bd` / `0c0ff606` | `232c4822fb11364d` / `6856b909` | `91ff27daa27b5d01` | `r76-a2sad3-20261129` -> `fpr1-20261205-v1` |
-| `assets/js/api/operation-system-db-api.js` | `b3845ccac89142a9` / `13f5cdc9` | `e5c8f0b3947d9d39` / `bbee26b8` | `59a70ba5b9a72891` | `shipment-workspace-active-20261126-v1` -> `fpr1-20261205-v1` |
-| `assets/js/pages/factory-stock.js` | `50b566e888501f26` / `93c2fd87` | `14863718573053b5` / `bd835820` | `ba37cd34b44d2f62` | `po200-shared-20261127-v2` -> `fpr1-20261205-v1` |
-| `index.html` | `09aa99fa0282f546` / `77d37ca5` | `03795e4abeb01190` / `fc5ef2bf` | `9702f0ff5696138e` | also `factory-stock.css` `r76-a2sad3-20261129` -> `fpr1-20261205-v1` |
+| `assets/js/api/km-transport.js` | `e9d502dd7990f8bd` / `0c0ff606` | `6e7d4d597fcd04ae` / `0f4b5862` | `1f6e8df8601cf347` | `r76-a2sad3-20261129` -> `fpr1-20261205-v2` |
+| `assets/js/api/km-api-foundation.js` | `0928b3f5dae90ec0` / `811ab0f0` | `46acfeed958430dc` / `675521a7` | `f1551d4e2a17dd28` | `warehouse-lifecycle-20261125-v1` -> `fpr1-20261205-v2` |
+| `assets/js/api/operation-system-db-api.js` | `b3845ccac89142a9` / `13f5cdc9` | `a040c44e36c141cc` / `c50f235a` | `c552dda6f98977b1` | `shipment-workspace-active-20261126-v1` -> `fpr1-20261205-v2` |
+| `assets/js/pages/factory-stock.js` | `50b566e888501f26` / `93c2fd87` | `910daf1dedff9088` / `f240054f` | `ee2bc03f26960505` | `po200-shared-20261127-v2` -> `fpr1-20261205-v2` |
+| `index.html` | `09aa99fa0282f546` / `77d37ca5` | `4620a00925e8bb10` / `daff5f4a` | `fceb84df6d9db15a` | also `factory-stock.css` (bytes unchanged, blob `1c0f9bbe`) `r76-a2sad3-20261129` -> `fpr1-20261205-v2` |
 
 ## Tests
 
 `assets/tests/factory-policy-refusal-retry-r1.test.cjs` (real adapter chain + `loadFactoryInventoryWorkspace`
 + the page's own `_fsReadFailure_` / `_fsStateHtml_`; fetch rejects in the guard's `namedError` shape):
-RED 3/2 on 53fef369 -> 5/0 (`df6f0656`); review cases RED 6/2 (`0198a641`) -> 8/0 (`8736fff5`).
+RED 3/2 on 53fef369 -> 5/0 (`df6f0656`); review cases RED 6/2 (`0198a641`) -> 8/0 (`8736fff5`);
+identity blocker RED 8/3 (`7eaf1321`) -> 11/0 (`ca75be1e`).
 Cases: cross-layer typed + non-retryable + exactly one guard call; renderer has no button / "Press Retry";
 control network failure retryable with Retry (one auto retry, as before); lookalike message stays retryable;
 malformed typed code not trusted; six non-SANDBOX guard codes typed and non-retryable; four verdict codes get the
-verdict state and reload remedy; an `apiCode` without the typed flag stays retryable.
+verdict state and reload remedy; an `apiCode` without the typed flag stays retryable; an HTTP-200 server envelope
+with `details.policy_refusal:true` stays TRANSIENT/retryable with Retry, also with forged `meta.__km_synthesized` /
+`source:"transport"`; `KM.api.isClientRefusal` is true only for the synthesized object (false for a JSON or
+`Object.assign` copy, a server error with the same fields, and a network failure).
 
-Regression (one at a time, baseline = same suite on 53fef369 without the fix): identical FAIL sets for
+Regression (one at a time; rerun after `ca75be1e`, FAIL sets compared to the same suite at `7eaf1321`, and
+earlier to 53fef369, identical): identical FAIL sets for
 shared-api-transport-reliability-f1-7n-fb-4e (365/7), shared-transport-timeout-classification r3 (115/5),
 s3-r1a-factory-inventory-loading-stability (54/6), factory-inventory-adjustment-stability-r1 (94/1); the same
 counts for sku-read-path-reliability-f1-7n-fb-4c-r1 (183/6) and deployment-identity-and-workset-truth fb-3a
@@ -78,8 +93,8 @@ private-read guard), km-body-request-contract s8-r4d-e5 (SyntaxError in the suit
 
 ## Rollback
 
-Revert the branch's commits (`git revert 5f09fb50 8736fff5 0198a641 a2306bed df6f0656 0e0c71d7`, or only the
-product commits `8736fff5 df6f0656`), or re-publish the before blobs above. No data, GS or settings involved.
+Revert the branch's commits (`git revert ca75be1e 7eaf1321 6f8c525a 5f09fb50 8736fff5 0198a641 a2306bed df6f0656 0e0c71d7`,
+or only the product commits `ca75be1e 8736fff5 df6f0656`), or re-publish the before blobs above. No data, GS or settings involved.
 
 ## Known follow-up (not in this delta)
 
