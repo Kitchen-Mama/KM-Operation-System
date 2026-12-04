@@ -125,7 +125,9 @@ test('no other Production profile, action allowlist, routing or module expectati
 });
 
 test('old frontend, including already accepted Package U, remains unchanged', () => {
-  assert.equal(git(['diff', '--name-only', U, '--', 'index.html', 'assets/js', 'assets/html', 'assets/css']), '');
+  // Scoped to the ND3 GS preparation commit itself (U -> 53fef369). Compared against the working tree, this pinned every LATER
+  // reviewed frontend change on Main (e.g. FACTORY-POLICY-RETRY-1) as a GS-prep violation.
+  assert.equal(git(['diff', '--name-only', U, '53fef369c23710250fd515336ff91511c403bcec', '--', 'index.html', 'assets/js', 'assets/html', 'assets/css']), '');
 });
 
 test('baseline RED: real Main health does not know any of the eight existing routes', () => {
