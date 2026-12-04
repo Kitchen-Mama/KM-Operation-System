@@ -2688,7 +2688,10 @@ window.KM.DB.loadFactoryInventoryWorkspace = async function () {
     if (!env || env.success === false) {
         var err = env && env.errors && env.errors[0];
         var e = new Error((err && err.message) || 'Factory Inventory read failed');
-        e.apiCode = (err && err.code) || 'FACTORY_LIFECYCLE_READ_FAILED'; throw e;
+        e.apiCode = (err && err.code) || 'FACTORY_LIFECYCLE_READ_FAILED';
+        // FACTORY-POLICY-RETRY-1: km-transport's TYPED client-refusal flag (a request refused before it was sent), never text.
+        if (err && err.details && err.details.policy_refusal === true) e.apiPolicyRefusal = true;
+        throw e;
     }
     var d = env.data || {}, scoped = normalizeOperationDb({ factory_stock: d.factory_stock || [],
         warehouses: d.warehouses || [], sku_details: d.sku_details || [], sku_regional_details: d.sku_regional_details || [] });

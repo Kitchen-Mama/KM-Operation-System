@@ -232,10 +232,14 @@ function _fsReadFailure_(err) {
     var t = (err && err.kmTransport) || {};
     // FACTORY-POLICY-RETRY-1: the workspace read throws its typed code as err.apiCode (loadFactoryInventoryWorkspace).
     var code = t.code || (err && err.code) || (err && err.apiCode) || 'READ_FAILED';
-    // A SANDBOX_* code is a policy refusal (the Sandbox guard's own typed refusal, carried by km-transport, or the Sandbox
-    // router gate): permanent for this page session, so it is never offered as retryable. Classified from the TYPED code only.
-    var policy = /^SANDBOX_[A-Z0-9_]{2,60}$/.test(String(code));
-    var nonRetryable = policy || (code === 'API_ENDPOINT_CONFIGURATION_INVALID' || code === 'HTTP_NOT_FOUND_HTML'
+    // Classified from TYPED facts only, never from message text. Permanent for this page session, so never offered as retryable:
+    //   - a Sandbox health-gate VERDICT (backend / pin / gate / caller / scope pairing): the guard has stopped the page; the remedy
+    //     is a pin or deployment fix and a reload;
+    //   - any other SANDBOX_* code (the guard's per-request policy refusal, or the Sandbox router gate), or a request km-transport
+    //     marks policy_refusal (refused before it was sent, e.g. URL_UNPARSEABLE / BODY_UNPARSEABLE / KM_BODY_*).
+    var verdict = /^SANDBOX_(BACKEND_|PIN_|GATE_|CALLER_CREDENTIAL_|CONFIG_URL_NOT_HELD$|IMPORT_SCOPE_MISMATCH$)[A-Z0-9_]*$/.test(String(code));
+    var policy = !verdict && (/^SANDBOX_[A-Z0-9_]{2,60}$/.test(String(code)) || t.policy_refusal === true || !!(err && err.apiPolicyRefusal === true));
+    var nonRetryable = verdict || policy || (code === 'API_ENDPOINT_CONFIGURATION_INVALID' || code === 'HTTP_NOT_FOUND_HTML'
         || code === 'AUTH_OR_ACCESS_HTML' || code === 'DEPLOYMENT_CONTRACT_MISMATCH');
     return {
         code: code, phase: t.phase || null, action: t.action || null, table: t.table || null,
@@ -243,11 +247,13 @@ function _fsReadFailure_(err) {
         maskedEndpoint: t.maskedFinalEndpoint || t.maskedRequestedEndpoint || null,
         htmlSource: t.html_source || null,
         retryable: nonRetryable ? false : (t.retryable !== false),
-        uiState: policy ? 'NON_RETRYABLE_POLICY_REFUSAL'
-            : (nonRetryable ? 'NON_RETRYABLE_CONFIGURATION_OR_DEPLOYMENT_ERROR' : 'TRANSIENT_ERROR'),
+        uiState: verdict ? 'NON_RETRYABLE_SANDBOX_VERDICT' : (policy ? 'NON_RETRYABLE_POLICY_REFUSAL'
+            : (nonRetryable ? 'NON_RETRYABLE_CONFIGURATION_OR_DEPLOYMENT_ERROR' : 'TRANSIENT_ERROR')),
         message: (err && err.message) ? String(err.message) : 'The read failed.',
-        nextAction: policy
-            ? 'This environment’s policy does not allow this read. Retrying cannot change that, so nothing more is sent.'
+        nextAction: verdict
+            ? 'The Sandbox page stopped itself: its backend, pin or gate does not match this build. Retrying sends nothing; fix the pin or deployment, then reload the page.'
+            : policy
+            ? 'This request was refused before it was sent: this environment’s policy does not allow this read, or the request is malformed. Retrying cannot change that, so nothing more is sent.'
             : (nonRetryable
                 ? 'This will not be fixed by retrying: correct the Web App endpoint, sign in, or publish a new Apps Script deployment version.'
                 : 'Press Retry. It issues exactly one new request.')
