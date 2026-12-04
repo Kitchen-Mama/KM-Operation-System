@@ -34,7 +34,7 @@ function guardError(code, detail) { const e = new Error(code + (detail ? ' - ' +
 
 function boot(rejectWith) {
   const calls = [];
-  const fetch = async (url) => { calls.push(String(url)); throw rejectWith(); };
+  const fetch = async (url) => { calls.push(String(url)); const r = rejectWith(); if (r && r.__body) return new Response(JSON.stringify(r.__body), { status: 200, headers: { 'content-type': 'application/json' } }); throw r; };
   const store = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), clear: () => m.clear() }; };
   const noop = () => {};
   const document = { readyState: 'complete', addEventListener: noop, removeEventListener: noop, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],
@@ -129,4 +129,45 @@ test('8. negative: the same non-SANDBOX code WITHOUT the transport\'s typed poli
   b.ctx.__e = Object.assign(new Error('URL_UNPARSEABLE - x'), { apiCode: 'URL_UNPARSEABLE' });
   const f = JSON.parse(JSON.stringify(vm.runInContext('_fsReadFailure_(__e)', b.ctx)));
   assert.equal(f.retryable, true, JSON.stringify(f));
+});
+
+// Review blocker (2026-12-05). env.errors[] can be a SERVER answer passed through verbatim (normalizeWorkspaceEnvelope), and every
+// field on it, including details.policy_refusal, meta.__km_synthesized and meta.source, is something the server can send. The
+// client-refusal decision must therefore come from OBJECT IDENTITY that only the client can create, never from a field.
+const serverBody = (meta, details) => ({ __body: { success: false, data: null, meta: Object.assign({ action: 'factoryInventory.workspace.get' }, meta),
+  errors: [{ code: 'SERVICE_BUSY', message: 'try later', details }] } });
+test('9. negative: an HTTP-200 SERVER envelope carrying details.policy_refusal:true stays retryable (a field is not identity)', async () => {
+  const control = await pageState(() => serverBody({}, {}));
+  const r = await pageState(() => serverBody({}, { policy_refusal: true }));
+  assert.equal(control.failure.retryable, true, JSON.stringify(control.failure));
+  assert.equal(r.failure.retryable, true, JSON.stringify(r.failure));
+  assert.equal(r.failure.uiState, control.failure.uiState);
+  assert.equal(r.failure.uiState, 'TRANSIENT_ERROR');
+  assert.match(r.html, /<button[^>]*_fsRetryRead_[^>]*>Retry<\/button>/);
+});
+
+test('10. negative: a FORGED meta.__km_synthesized / source:"transport" plus the flag still stays retryable', async () => {
+  const r = await pageState(() => serverBody({ source: 'transport', __km_synthesized: true }, { policy_refusal: true, zero_write: true }));
+  assert.equal(r.failure.retryable, true, JSON.stringify(r.failure));
+  assert.equal(r.failure.uiState, 'TRANSIENT_ERROR');
+  assert.match(r.html, />Retry<\/button>/);
+});
+
+test('11. identity: KM.api.isClientRefusal is true only for the error object the transport synthesized, never for a copy or a server error', async () => {
+  const g = boot(() => guardError('URL_UNPARSEABLE', 'x'));
+  assert.equal(typeof g.win.KM.api.isClientRefusal, 'function', 'KM.api.isClientRefusal is exposed');
+  const env = await g.win.KM.api.getWorkspace('factoryInventory', {});
+  assert.equal(env.success, false);
+  assert.equal(g.win.KM.api.isClientRefusal(env.errors[0]), true, 'the pass-through keeps the synthesized object reference');
+  assert.equal(g.win.KM.api.isClientRefusal(JSON.parse(JSON.stringify(env.errors[0]))), false, 'a structural copy is not the object');
+  assert.equal(g.win.KM.api.isClientRefusal(Object.assign({}, env.errors[0])), false);
+  assert.equal(g.win.KM.api.isClientRefusal(null), false);
+  assert.equal(g.win.KM.api.isClientRefusal('x'), false);
+  const s = boot(() => serverBody({ source: 'transport', __km_synthesized: true }, { policy_refusal: true }));
+  const senv = await s.win.KM.api.getWorkspace('factoryInventory', {});
+  assert.equal(s.win.KM.api.isClientRefusal(senv.errors[0]), false, 'a server error with the same fields is not a client refusal');
+  // A transport failure that is NOT a policy refusal (network) is synthesized too, but is not a refusal.
+  const n = boot(() => new TypeError('Failed to fetch'));
+  const nenv = await n.win.KM.api.getWorkspace('factoryInventory', {});
+  assert.equal(n.win.KM.api.isClientRefusal(nenv.errors[0]), false, 'a network failure is not a policy refusal');
 });
