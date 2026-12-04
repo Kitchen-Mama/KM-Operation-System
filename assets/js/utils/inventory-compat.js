@@ -325,7 +325,8 @@
     // Callers that do not pass the SKU (scope.sku absent) get exactly the c2 answer.
     var platform = isAmazon ? null : platformDestinationFor(warehouses, scope);
     if (platform && platform.offered) toList.push(platform.destination);
-    return { from: dedup(from), to: toList, isAmazon: isAmazon, platformDestination: platform };
+    // R18-U (Owner, 2026-12-04): a platform To that is NOT offered is described (platformBlocked), never added to `to`.
+    return { from: dedup(from), to: toList, isAmazon: isAmazon, platformDestination: platform, platformBlocked: platformBlockedFor(platform, scope, warehouses) };
   }
 
   // AD3 D (Owner decision 12) - IS THIS SKU PLATFORM-FULFILLED AT THIS SITE? company x country x site x SKU, the same keys as poolLinkIndex.
@@ -369,13 +370,7 @@
     var out = { offered: false, reason: mode.reason, skuMode: mode, platformWarehouseIds: [], destination: null };
     if (!mode.platform) return out;
     var mkt = trimS(scope.marketplace);
-    (warehouses || []).forEach(function (w) {
-      if (!isActive(w) || !isFBA(w)) return;
-      if (!trimS(w.company) || !eqv(w.company, scope.company)) return;
-      if (!warehouseCountryMatches(w.country, scope.country)) return;
-      if (trimS(w.marketplace) !== mkt) return;
-      out.platformWarehouseIds.push(String(w.warehouseId));
-    });
+    out.platformWarehouseIds = sitePlatformWarehouseIds(warehouses, scope);
     if (!out.platformWarehouseIds.length) { out.reason = 'PLATFORM_WAREHOUSE_MISSING'; return out; }
     out.offered = true;
     out.destination = {
@@ -385,6 +380,44 @@
       platformWarehouseIds: out.platformWarehouseIds.slice()
     };
     return out;
+  }
+  // The site's OWN platform warehouse rows: Active, type FBA, the same company (exact, never blank), a compatible country, marketplace = the
+  // site's marketplace. One filter for the offered To (platformDestinationFor) and the not-offered entry (platformBlockedFor).
+  function sitePlatformWarehouseIds(warehouses, scope) {
+    var mkt = trimS(scope && scope.marketplace), ids = [];
+    (warehouses || []).forEach(function (w) {
+      if (!isActive(w) || !isFBA(w)) return;
+      if (!trimS(w.company) || !eqv(w.company, scope.company)) return;
+      if (!warehouseCountryMatches(w.country, scope.country)) return;
+      if (trimS(w.marketplace) !== mkt) return;
+      ids.push(String(w.warehouseId));
+    });
+    return ids;
+  }
+  // R18-U (Owner, 2026-12-04) - WHY the site's platform To is not offered for this SKU, as the text of a DISABLED To entry. Display only:
+  // eligibility stays platformSkuMode / platformDestinationFor. Shown only where the site does use its platform (hybrid) or the master
+  // lacks the site's own platform warehouse; a site that never uses its platform (self / no marketplaces row / no SKU / Amazon) shows nothing.
+  // Review r1: a SKU-mode reason (HYBRID_SKU_SELF / HYBRID_SKU_MODE_UNRESOLVED) is shown ONLY when the site has at least one platform
+  // warehouse of its own (sitePlatformWarehouseIds). Without one the site has no platform To to explain, so NOTHING is shown (hidden, the
+  // same as a site that never uses its platform). PLATFORM_WAREHOUSE_MISSING stays shown, but only for a SKU that IS platform-fulfilled.
+  var PLATFORM_REASON_TEXT = {
+    HYBRID_SKU_SELF: '不可選：此 SKU 在此站點設定為自行出貨',
+    HYBRID_SKU_MODE_UNRESOLVED: '不可選：此 SKU 的履約方式未明確設定為平台履約',
+    PLATFORM_WAREHOUSE_MISSING: '不可選：主檔缺少此站點的平台倉',
+    // HYBRID_SKU_MODE_UNRESOLVED, by platformSkuMode's skuMode
+    SKU_MODE_MISSING: '不可選：此 SKU 尚未設定此站點的履約方式',
+    SKU_MODE_CONFLICT: '不可選：此 SKU 在此站點的履約設定互相衝突',
+    SKU_MODE_UNREADABLE: '不可選：SKU 履約設定尚未讀取'
+  };
+  function platformBlockedFor(platform, scope, warehouses) {
+    if (!platform || platform.offered) return null;
+    var reason = String(platform.reason || ''), shown = { HYBRID_SKU_SELF: 1, HYBRID_SKU_MODE_UNRESOLVED: 1, PLATFORM_WAREHOUSE_MISSING: 1 };
+    if (!shown[reason]) return null;
+    if (reason !== 'PLATFORM_WAREHOUSE_MISSING' && !sitePlatformWarehouseIds(warehouses, scope).length) return null;
+    var sm = (platform.skuMode && platform.skuMode.skuMode) || '', text = PLATFORM_REASON_TEXT[reason];
+    if (reason === 'HYBRID_SKU_MODE_UNRESOLVED' && PLATFORM_REASON_TEXT['SKU_MODE_' + String(sm).toUpperCase()]) text = PLATFORM_REASON_TEXT['SKU_MODE_' + String(sm).toUpperCase()];
+    var mkt = trimS(scope && scope.marketplace);
+    return { marketplace: mkt, company: trimS(scope && scope.company), reason: reason, skuMode: sm, text: text, label: mkt + ' — ' + text };
   }
 
   // ===========================================================================================================
@@ -588,7 +621,11 @@
   //          stock row / pool hold per SKU / stock > 0). An overseas warehouse with no verdict (availability not computed) is NOT offered.
   //   To   = the candidate contract minus the warehouse chosen as this row's From (a route never ships to itself).
   //   Label = warehouse name; when two LISTED options share a name, ' (' + warehouse code + ')' - the code only, nothing else. Value = warehouse
-  //          id (the Amazon logical destination keeps its token). No disabled option, no group, no quantity, no reason text.
+  //          id (the Amazon logical destination keeps its token). No group, no quantity, no reason text on a legal option.
+  //   R18-U (Owner, 2026-12-04): the ONE exception - the site's platform To that is not offered for this SKU (candidates.platformBlocked) is
+  //          appended LAST to `to` as { disabled: true, value: '' } labelled '<site> — <reason>'. It carries no token, type, marketplace or
+  //          company, is never selected, and never counts as a legal To (selectedToId / toEmpty ignore it). When it is the only To entry, toNote
+  //          is BLOCKED with that label so the field says why there is nothing to pick.
   //   A saved selection that is not in its list is NOT inserted: the select stays blank and the reason is returned as a note for the field.
   //   A usable From whose planned quantity is above the proven available quantity stays selected with a SHORT note (server binds at Draft).
   function buildRoutePickerOptions(input) {
@@ -632,7 +669,12 @@
       var code1 = (fromOk && selTo === selFrom) ? 'SAME_AS_DESTINATION' : 'NOT_A_CANDIDATE';
       toNote = { state: 'STALE', warehouseId: selTo, reason: code1, text: FROM_REASON_TEXT[code1] };
     }
-    return { from: from, to: to, fromEmpty: !from.length, toEmpty: !to.length, fromNote: fromNote, toNote: toNote,
+    var toEmpty = !to.length, blocked = cand.platformBlocked || null;
+    if (blocked) {
+      to.push({ value: '', label: blocked.label, name: '', code: '', type: '', country: '', logical: false, disabled: true, selected: false, blockedReason: blocked.reason });
+      if (toEmpty && !toNote) toNote = { state: 'BLOCKED', warehouseId: '', reason: blocked.reason, text: blocked.label };
+    }
+    return { from: from, to: to, fromEmpty: !from.length, toEmpty: toEmpty, fromNote: fromNote, toNote: toNote,
       selectedFromId: fromOk ? selFrom : '', selectedToId: toOk ? selTo : '' };
   }
 
@@ -650,7 +692,8 @@
     buildCandidates: buildCandidates, dedup: dedup,
     fromAvailability: fromAvailability, fromExcluded: fromExcluded, fromOptionLabel: fromOptionLabel, FROM_REASON_TEXT: FROM_REASON_TEXT,   // C5
     buildRoutePickerOptions: buildRoutePickerOptions, poolLinkIndex: poolLinkIndex,   // A-delta2 F (Owner rule 5)
-    platformSkuMode: platformSkuMode, platformDestinationFor: platformDestinationFor   // AD3 D (Owner decision 12)
+    platformSkuMode: platformSkuMode, platformDestinationFor: platformDestinationFor,   // AD3 D (Owner decision 12)
+    platformBlockedFor: platformBlockedFor, PLATFORM_REASON_TEXT: PLATFORM_REASON_TEXT   // R18-U (display only)
   };
 
   // ===== Part C (Round 4): pure Draft-persistence payload builders (deterministically testable) =====

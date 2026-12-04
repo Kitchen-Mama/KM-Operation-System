@@ -295,7 +295,7 @@ function routeRow(spec) {
 }
 
 var COLLECT_VARS = ['IR_ROUTE_PERSISTABLE_FIELDS', 'IR_ISO_DATE_RE_'];
-var COLLECT_FNS = ['_saveAllocationDraftFromDom', '_isRouteComplete', '_irRouteSignature_', '_irMarkRouteTouched_',
+var COLLECT_FNS = ['_saveAllocationDraftFromDom', '_execBlockedToReason_', '_isRouteComplete', '_irRouteSignature_', '_irMarkRouteTouched_',
   '_irTouchedInstances_', '_irCanonicalDateOrBlank_', '_irCancelUnusedDraftHeaders_', 'addExecutionRoute',
   '_irAckStore_', '_irAckUnknownIsHeld_', '_irHoldAckUnknown_', '_irClearAckUnknown_', '_irReleaseAckUnknown_',  // R6-R6 §7 — the write scope's hold
   '_irAnySaveInFlight_',

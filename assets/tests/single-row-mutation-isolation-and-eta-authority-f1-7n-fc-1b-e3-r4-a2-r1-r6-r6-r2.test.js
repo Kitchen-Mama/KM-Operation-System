@@ -141,7 +141,9 @@ Object.defineProperty(El.prototype, 'innerHTML', {
 function field(name, value, optAttrs) {
   var e = new El(); e._field = name; e.value = value == null ? '' : String(value);
   if (optAttrs) {
-    e.options = [{ getAttribute: function (a) { return optAttrs[a] == null ? '' : String(optAttrs[a]); } }];
+    // R18-U: an ABSENT attribute reads as null, as on a real <option> (Element.getAttribute); returning '' made every option look like
+    // one carrying an empty data-wh-blocked, which no real option does. Present attributes are unchanged.
+    e.options = [{ getAttribute: function (a) { return optAttrs[a] == null ? null : String(optAttrs[a]); } }];
     e.selectedIndex = 0;
   }
   return e;
@@ -232,6 +234,8 @@ function World() {
     'var IR_ROUTE_PERSISTABLE_FIELDS = ' + (/var IR_ROUTE_PERSISTABLE_FIELDS = ([\s\S]*?\]);/.exec(PAGE) || [])[1] + ';' + NL
     + extractFn(PAGE, '_irRouteSignature_') + NL
     + extractFn(PAGE, '_irRouteProvenanceOf_') + NL
+    // R18-U: the collector's To guard (a To select standing on the disabled not-offered entry is no destination) - a real dependency
+    + extractFn(PAGE, '_execBlockedToReason_') + NL
     + extractFn(PAGE, '_saveAllocationDraftFromDom') + NL + 'return _saveAllocationDraftFromDom;'
   )(
     { getElementById: function (id) { return id === 'shipping-methods-' + SKU ? self.list : null; } },

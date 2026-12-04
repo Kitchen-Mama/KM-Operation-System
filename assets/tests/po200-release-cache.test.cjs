@@ -24,7 +24,7 @@ test('each caller is reachable through a freshly versioned entry point', () => {
       page === 'shipping-history' ? 'shipment-dispatch-followup-20261202-v1' : token;
     assert(index.includes('assets/js/pages/' + page + '.js?v=' + entryToken), page);
   }
-  assert(index.includes('assets/js/app.js?v=carrier-cargo-type-20261202-v1'));
+  assert(index.includes('assets/js/app.js?v=w-u-20261204-v1'));
   assert(read('assets/js/app.js').includes('assets/js/pages/overseas-stock.js?v=' + token));
 });
 

@@ -8306,6 +8306,8 @@ function _saveAllocationDraftFromDom(sku) {
         var shipFromCode = selOptData('source_warehouse_id', 'data-wh-code') ||
             String(rowEl.getAttribute('data-src-code-persisted') || '');
         var destinationCode = selOptData('destination_warehouse_id', 'data-wh-code');
+        // R18-U: a To select standing on the disabled "not offered" platform entry is no destination (never a token, never a payload)
+        if (_execBlockedToReason_(rowEl.querySelector('[data-field="destination_warehouse_id"]'))) { destRawValue = ''; destination = ''; destType = ''; destinationCode = ''; }
         // Round 4 Decision B: an Amazon logical destination (MARKETPLACE_DESTINATION token) persists as
         // marketplace=Amazon + destination_warehouse_id=null (NEVER a fake warehouse_id). Real 3PL keeps
         // its warehouse_id. The actual FBA warehouse_id is resolved later at the Shipment Draft stage.
@@ -9701,9 +9703,23 @@ function _execRoutePickers_(cand, avail, fromSelId, toSelId) {
         fromNote: (fromSelId && !fOk) ? { state: 'STALE', warehouseId: String(fromSelId), reason: 'NOT_A_CANDIDATE', text: '不在此站點可選的倉庫內' } : null,
         toNote: (toSelId && !tOk) ? { state: 'STALE', warehouseId: String(toSelId), reason: 'NOT_A_CANDIDATE', text: '不在此站點可選的倉庫內' } : null };
 }
+// R18-U: the disabled "not offered" To entry (data-wh-blocked) is display only. A To select standing on it - a script, an old browser - has
+// NO destination: the collect blanks value, name, type and code. Returns the blocked reason, '' otherwise.
+// DELIBERATE (review r1): ANY selected option that is `disabled` counts, not only one marked data-wh-blocked. The To picker renders no other
+// disabled option, so a disabled selection can only come from a script or a stale build, and an option the page refused to make
+// selectable must never become a destination.
+function _execBlockedToReason_(selectEl) {
+    if (!selectEl || !selectEl.options || !(selectEl.selectedIndex >= 0)) return '';
+    var o = selectEl.options[selectEl.selectedIndex];
+    if (!o) return '';
+    var r = o.getAttribute ? o.getAttribute('data-wh-blocked') : null;
+    return r != null ? String(r || 'BLOCKED') : (o.disabled ? 'DISABLED' : '');
+}
 function _execPickerOptionsHtml_(opts, placeholder) {
     var html = '<option value="">' + _execEsc(placeholder) + '</option>';
     (opts || []).forEach(function (o) {
+        // R18-U: the "not offered" platform entry - disabled, value '', no name / type / marketplace / company, never selected
+        if (o.disabled) { html += '<option value="" disabled data-wh-blocked="' + _execEsc(o.blockedReason || 'BLOCKED') + '">' + _execEsc(o.label) + '</option>'; return; }
         html += '<option value="' + _execEsc(o.value) + '" data-wh-name="' + _execEsc(o.name) + '" data-wh-code="' + _execEsc(o.code || '') +
             '" data-wh-type="' + _execEsc(o.type || '') + '" data-wh-country="' + _execEsc(o.country || '') + '"' +
             (o.logical ? ' data-wh-marketplace="' + _execEsc(o.marketplace || '') + '" data-wh-company="' + _execEsc(o.company || '') + '"' : '') +
@@ -9716,13 +9732,14 @@ function _execPickerNoteText_(note, empty, which) {
     if (note && note.state === 'STALE') return '原本選的' + (which === 'from' ? '出貨倉' : '目的地') + '目前不能使用：' + String(note.text || note.reason || '') + '。請重新選擇。';
     if (note && note.state === 'SHORT') return '計畫 ' + note.need + ' 超過此倉可用 ' + note.availableQty + '（建立 Shipment Draft 時會被拒絕）。';
     if (note && note.state === 'SERVER') return String(note.text || '');
+    if (note && note.state === 'BLOCKED') return String(note.text || '') + '。';   // R18-U: the only To is the not-offered platform
     if (empty) return which === 'from' ? ('此 SKU 目前沒有可出貨的來源倉' + (_execFactoryPoolsFor_ && (typeof window !== 'undefined') && window.KM && window.KM.factoryAvailability && !_execFactoryPoolsForAny_() ? '（工廠可出貨量尚未讀取）' : '') + '。') : '此站點目前沒有可選的目的地。';
     return '';
 }
 function _execFactoryPoolsForAny_() { try { var fa = window.KM && window.KM.factoryAvailability; return !!(fa && ((typeof fa.status === 'function' && fa.status() === 'READY') || (typeof fa.displayAt === 'function' && fa.displayAt()))); } catch (e) { return false; } }
 function _execPickerNoteHtml_(note, empty, which) {
     var txt = _execPickerNoteText_(note, empty, which), st = note ? note.state : (empty ? 'EMPTY' : 'NONE');
-    var cls = 'exec-from-check' + (st === 'SHORT' ? ' exec-from-check--short' : (st === 'STALE' || st === 'SERVER' || st === 'EMPTY') ? ' exec-from-check--unusable' : '');
+    var cls = 'exec-from-check' + (st === 'SHORT' ? ' exec-from-check--short' : (st === 'STALE' || st === 'SERVER' || st === 'EMPTY' || st === 'BLOCKED') ? ' exec-from-check--unusable' : '');
     return '<span class="' + cls + '" data-field="' + (which === 'from' ? 'from_check' : 'to_check') + '" data-state="' + st + '" data-reason="' + _execEsc((note && note.reason) || '') + '" role="status">' + _execEsc(txt) + '</span>';
 }
 function _execSetPickerNote_(rowEl, which, note, empty) {

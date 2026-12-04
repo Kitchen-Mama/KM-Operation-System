@@ -131,7 +131,18 @@ eq(/buildPhysicalThirdPartyBreakdown\(/.test(js), true, 'wire: UK summary+detail
 eq(/sitePlanningAvailable\)\.toLocaleString\(\)/.test(js), false, 'wire: summary no longer displays sitePlanningAvailable');
 eq(/window\.IRWarehouse\.buildCandidates\(/.test(js), true, 'wire: candidate builder delegates to IRWarehouse.buildCandidates');
 eq(/resolveDestinationPayload\(/.test(js), true, 'wire: save path serializes destination via resolveDestinationPayload');
-eq(/data-wh-type="MARKETPLACE_DESTINATION"/.test(js), true, 'wire: To renders Amazon logical destination option');
+// STALE SINCE fd6a9d85 (2026-11-22, A-delta2 F / Owner rule 5), not since R18-U: the To option markup moved from a hard-coded
+// '... data-wh-type="MARKETPLACE_DESTINATION" ...' string into the shared picker (IRWarehouse.buildRoutePickerOptions ->
+// _execPickerOptionsHtml_), which writes data-wh-type from the option's type, so that literal no longer exists in the page source.
+// The guard now checks the RENDERED option, which is what it was always about: the page's own renderer, on the shared picker's
+// output for an Amazon site, emits the enabled logical Amazon option with the MARKETPLACE_DESTINATION type.
+var extractFns = require(path.join(__dirname, 'ad4', 'extract.cjs')).extract;
+var pgx = { window: { IRWarehouse: IRWarehouse } };
+require('vm').createContext(pgx);
+require('vm').runInContext(extractFns(js, function (n) { return n === '_execEsc' || n === '_execPickerOptionsHtml_'; }, function () { return false; }).map(function (x) { return x.text; }).join('\n'), pgx);
+var amzPick = IRWarehouse.buildRoutePickerOptions({ candidates: IRWarehouse.buildCandidates([{ warehouseId: 'W-US', warehouseType: '3PL', company: 'KM', country: 'US', isActive: true }], { company: 'KM', country: 'US', marketplace: 'Amazon' }), selectedToId: '' });
+var amzHtml = typeof pgx._execPickerOptionsHtml_ === 'function' ? pgx._execPickerOptionsHtml_(amzPick.to, 'To') : '';
+eq(/<option value="MARKETPLACE_DESTINATION:Amazon:US" data-wh-name="Amazon" data-wh-code="" data-wh-type="MARKETPLACE_DESTINATION" data-wh-country="US"[^>]*>Amazon<\/option>/.test(amzHtml) && !/ disabled/.test(amzHtml), true, 'wire: To renders Amazon logical destination option');
 var compat = fs.readFileSync(path.join(__dirname, '..', 'js', 'utils', 'inventory-compat.js'), 'utf8');
 eq(/SALES_AGG_LEGACY/.test(compat), false, 'wire: no legacy EU sales fallback');
 

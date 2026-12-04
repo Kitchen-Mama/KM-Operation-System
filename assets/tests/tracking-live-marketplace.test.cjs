@@ -41,7 +41,7 @@ for (const [key, value] of Object.entries({ search: 'missing', company: 'Other',
 }
 check('new release cache chain is pinned', () => {
   const token = 'tracking-live-marketplace-20261130-v1';
-  assert(fs.readFileSync(path.join(root, 'index.html'), 'utf8').includes('assets/js/app.js?v=carrier-cargo-type-20261202-v1'));
+  assert(fs.readFileSync(path.join(root, 'index.html'), 'utf8').includes('assets/js/app.js?v=w-u-20261204-v1'));
   assert(fs.readFileSync(path.join(root, 'assets/js/app.js'), 'utf8').includes(file + '?v=' + token));
 });
 const old = context(execFileSync('git', ['show', 'ec68cccd:' + file], { cwd: root, encoding: 'utf8' }));
