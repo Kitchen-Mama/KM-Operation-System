@@ -3,7 +3,7 @@
 Date: 2026-12-05, Asia/Taipei. Base: Main `53fef369`. Branch `codex/factory-policy-retry-20261205`.
 Commits: `0e0c71d7` RED test, `df6f0656` fix, `a2306bed` card, `0198a641` RED (review nits),
 `8736fff5` nit fix, `5f09fb50` GS-prep test scope, `6f8c525a` card, `7eaf1321` RED (identity blocker),
-`ca75be1e` identity fix, plus this card update. Local only: not pushed, not deployed.
+`ca75be1e` identity fix, `43dfe189` card, `c803a5f6` comment reword (PG1), plus this card update. Local only: not pushed, not deployed.
 APPS_SCRIPT_SYNC_REQUIRED: NO. BUNDLE_REBUILD_REQUIRED: NO. FRONTEND_UPDATE_REQUIRED: YES (5 files; factory-stock.css token only).
 
 ## Defect
@@ -62,7 +62,7 @@ The repository stores these files LF; a Windows checkout has them CRLF. Hashes a
 | `assets/js/api/km-transport.js` | `e9d502dd7990f8bd` / `0c0ff606` | `6e7d4d597fcd04ae` / `0f4b5862` | `1f6e8df8601cf347` | `r76-a2sad3-20261129` -> `fpr1-20261205-v2` |
 | `assets/js/api/km-api-foundation.js` | `0928b3f5dae90ec0` / `811ab0f0` | `46acfeed958430dc` / `675521a7` | `f1551d4e2a17dd28` | `warehouse-lifecycle-20261125-v1` -> `fpr1-20261205-v2` |
 | `assets/js/api/operation-system-db-api.js` | `b3845ccac89142a9` / `13f5cdc9` | `a040c44e36c141cc` / `c50f235a` | `c552dda6f98977b1` | `shipment-workspace-active-20261126-v1` -> `fpr1-20261205-v2` |
-| `assets/js/pages/factory-stock.js` | `50b566e888501f26` / `93c2fd87` | `910daf1dedff9088` / `f240054f` | `ee2bc03f26960505` | `po200-shared-20261127-v2` -> `fpr1-20261205-v2` |
+| `assets/js/pages/factory-stock.js` | `50b566e888501f26` / `93c2fd87` | `e646700d19835d88` / `ce5e1910` | `914e9051e2be94b3` | `po200-shared-20261127-v2` -> `fpr1-20261205-v2` |
 | `index.html` | `09aa99fa0282f546` / `77d37ca5` | `4620a00925e8bb10` / `daff5f4a` | `fceb84df6d9db15a` | also `factory-stock.css` (bytes unchanged, blob `1c0f9bbe`) `r76-a2sad3-20261129` -> `fpr1-20261205-v2` |
 
 ## Tests
@@ -85,7 +85,8 @@ shared-api-transport-reliability-f1-7n-fb-4e (365/7), shared-transport-timeout-c
 s3-r1a-factory-inventory-loading-stability (54/6), factory-inventory-adjustment-stability-r1 (94/1); the same
 counts for sku-read-path-reliability-f1-7n-fb-4c-r1 (183/6) and deployment-identity-and-workset-truth fb-3a
 (6 FAIL of 201); factory-template-live-cache-bust-f1-7n-r1 9/1 -> 10/0; s3-r8-request-budget-and-settlement 70/0;
-nd3-production-health-release 32/0 after `5f09fb50` (its "frontend unchanged since U" check compared the WORKING
+km-api-foundation-compat 49/1 (PG1 offender list campaign-risk.js only, as on Main; a factory-stock.js comment
+naming the foundation global had added it, reworded in `c803a5f6`); nd3-production-health-release 32/0 after `5f09fb50` (its "frontend unchanged since U" check compared the WORKING
 TREE, so any later frontend change failed it; it is now scoped to the GS-prep commit U..53fef369, intent unchanged).
 NOT RUN (before and after alike): apps-script-read-redirect-transport r4a1 (reads 00_config, refused by the
 private-read guard), km-body-request-contract s8-r4d-e5 (SyntaxError in the suite itself), po-factory-200-rows
@@ -94,7 +95,7 @@ private-read guard), km-body-request-contract s8-r4d-e5 (SyntaxError in the suit
 ## Rollback
 
 Revert the branch's commits (`git revert ca75be1e 7eaf1321 6f8c525a 5f09fb50 8736fff5 0198a641 a2306bed df6f0656 0e0c71d7`,
-or only the product commits `ca75be1e 8736fff5 df6f0656`), or re-publish the before blobs above. No data, GS or settings involved.
+or only the product commits `c803a5f6 ca75be1e 8736fff5 df6f0656`), or re-publish the before blobs above. No data, GS or settings involved.
 
 ## Known follow-up (not in this delta)
 
