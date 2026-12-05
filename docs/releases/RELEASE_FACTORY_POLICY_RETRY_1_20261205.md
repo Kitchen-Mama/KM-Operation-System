@@ -102,3 +102,50 @@ or only the product commits `c803a5f6 ca75be1e 8736fff5 df6f0656`), or re-publis
 `production-guard.js` refuses with plain `Error('PRODUCTION_ACTION_NOT_ENABLED')` etc. (no typed property), so a
 Production client-side policy refusal is still flattened to `HTTP_TRANSPORT_ERROR` and auto-retried once. Typing it
 (e.g. a `productionCode` property carried the same way) is a separate, reviewed change.
+
+## Main narrow package (REV3 §8, 2026-12-05)
+
+**Latest Main, read-only fetch:** `git fetch origin main` and `git ls-remote origin refs/heads/main` both answered
+`53fef369c23710250fd515336ff91511c403bcec` - the base of this branch, so nothing landed on Main since. Trial merge
+(`git merge-tree --write-tree origin/main 7db818ca`): fast-forward, no conflict, result tree `51416fd703a79cd87ed5a671911f3478dbc4368c`
+= the tree of `7db818ca`. No rebase needed.
+
+**Product diff** (5 files, +73 / -19): `assets/js/api/km-transport.js`, `assets/js/api/km-api-foundation.js`,
+`assets/js/api/operation-system-db-api.js`, `assets/js/pages/factory-stock.js`, `index.html` (5 tokens -> `fpr1-20261205-v2`). No
+`assets/specs` file. Tests: `assets/tests/factory-policy-refusal-retry-r1.test.cjs` (new), `assets/tests/nd3-production-health-release.test.cjs`
+(scope narrowed, acknowledged by its owner). This card.
+
+| role | commits (full SHA) |
+| --- | --- |
+| product | `df6f0656816f6bfc75e373c2dc2e0a9e9da70e14`, `8736fff5431ca25766d6e9b9f77105d9fdbdcbfe`, `ca75be1e04b917306af140cdd5e080fa132b0a9c`, `c803a5f623ffb6224ff6d4c09b70f6db467ab335` |
+| tests | `0e0c71d7833ee6e2dc66b74225d1d6d389561922`, `0198a6415676f89e6af5d39ba1846a33595b02e2`, `7eaf13219f02a2f328021e71af5b60bc44af8024`, `5f09fb50192f168efc6603c3e24f553230fe2ad9` |
+| card | `a2306bed126a624976bdbff05a166e9d3ca5faac`, `6f8c525aa430bc0eb18c3006c003350743e0fc7a`, `43dfe1894437e2f9ac88cc12dae1335205963a27`, `7db818ca5f39a8e2a496ed263b1f99d0ba858193`, plus this section |
+
+**Dependencies:** Main `53fef369` only. APPS_SCRIPT_SYNC_REQUIRED: NO; BUNDLE_REBUILD_REQUIRED: NO; no data / settings / trigger.
+Independent of Chat, T, PO200, W, F, ALLOC, ORDER. NOT in this package and never to Main: the Sandbox copy `-auth4g`, the Sandbox
+guard / overlay / pin binding, and every TEST tool or reproducer.
+
+**Regressions on the merge result** (fresh worktree at `7db818ca`, one suite at a time): factory-policy-refusal-retry-r1 11/0;
+km-api-foundation-compat 49/1 (PG1 offender `campaign-risk.js` only, as on Main); factory-template-live-cache-bust 10/0;
+nd3-production-health-release 32/0; s3-r8 70/0; and with the same FAIL sets as Main `53fef369`: shared-api-transport fb-4e 365/7,
+timeout r3 115/5, s3-r1a 54/6, factory-inventory-adjustment 94/1, sku-read-path 183/6, fb-3a 6 of 201. NOT RUN as listed above.
+
+**Reviews:** first review APPROVE WITH NITS (nits closed in `8736fff5`); nit round REQUEST CHANGES (blocker: a server-reachable field
+decided the refusal), closed by `ca75be1e`; identity fix independent review APPROVE WITH NITS; its two nits (`c803a5f6` and the Sandbox
+branch file sync) were verified closed by the coordinator - not a second independent review.
+
+**Minimum native evidence and what is missing:** native NOT RUN anywhere. (1) Sandbox: `-auth4g` retest - Factory Inventory shows the
+policy refusal with no Retry and no automatic retry (card on the Sandbox branch); not served yet. (2) Production after publish (read-only):
+the page serves the five `fpr1-20261205-v2` tokens and Factory Inventory loads normally. Production never sets `sandboxCode`, so the
+refusal branch cannot fire there; the visible Production change is that a workspace read failure shows its real code instead of
+`READ_FAILED`. The old message-only reproducer case stays red by design (no message-text classification).
+
+**Paired rollback (frontend only):** `git revert --no-edit c803a5f6 ca75be1e 8736fff5 df6f0656` (product; restores the five old tokens),
+or the whole range; then the user publishes. No Apps Script step, nothing to pair on the GS side.
+
+**Sensitive-history scan** of `53fef369..7db818ca` (12 commits, added lines and messages): Apps Script / deployment ids 0, real `/exec` ids 0
+(the test uses a synthetic `P` x 40 id), webhooks 0, caller credential values 0, PIN files / symbols 0, `tmp/` or scratch paths 0, secret
+values 0, sheet ids 0. Emails: only the `Co-Authored-By` noreply trailer (12). Private-name mentions: two card lines naming the private config
+file as the reason a suite was NOT RUN (text only, no content), and one `.envelope` property match in km-api-foundation.js (not a file).
+
+Production guard follow-up (untyped `production-guard.js` errors) stays separate, as above.
