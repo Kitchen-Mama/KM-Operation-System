@@ -144,8 +144,8 @@ refusal branch cannot fire there; the visible Production change is that a worksp
 or the whole range; then the user publishes. No Apps Script step, nothing to pair on the GS side.
 
 **Sensitive-history scan** of `53fef369..7db818ca` (12 commits, added lines and messages): Apps Script / deployment ids 0, real `/exec` ids 0
-(the test uses a synthetic `P` x 40 id), webhooks 0, caller credential values 0, PIN files / symbols 0, `tmp/` or scratch paths 0, secret
+(the test uses a synthetic `P` x 40 id), webhooks 0, caller credential values 0, PIN files / symbols 0, temporary-folder or scratch paths 0, secret
 values 0, sheet ids 0. Emails: only the `Co-Authored-By` noreply trailer (12). Private-name mentions: two card lines naming the private config
-file as the reason a suite was NOT RUN (text only, no content), and one `.envelope` property match in km-api-foundation.js (not a file).
+file as the reason a suite was NOT RUN (text only, no content), and one property-name match (the word envelope) in km-api-foundation.js (not a file).
 
 Production guard follow-up (untyped `production-guard.js` errors) stays separate, as above.
