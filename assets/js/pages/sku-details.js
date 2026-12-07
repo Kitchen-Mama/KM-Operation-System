@@ -792,16 +792,22 @@ function _skuComboControl(key, value, source, label) {
     return '<div class="skuf-combo">' +
         '<input id="' + id + '" class="skuf-combo-input" type="text" autocomplete="off" value="' + _skuEsc(v) + '"' +
             ' role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="' + id + '-list" aria-label="' + _skuEsc(label) + '"' +
-            ' oninput="skuComboFilter(\'' + id + '\')" onfocus="skuComboFilter(\'' + id + '\')" onblur="skuComboBlur(\'' + id + '\')" onkeydown="skuComboKey(\'' + id + '\', event)">' +
+            ' oninput="skuComboFilter(\'' + id + '\')" onfocus="skuComboFilter(\'' + id + '\', true)" onblur="skuComboBlur(\'' + id + '\')" onkeydown="skuComboKey(\'' + id + '\', event)">' +
         '<ul id="' + id + '-list" class="skuf-combo-list" role="listbox" hidden></ul>' +
     '</div>';
 }
-function _skuComboOptions(d) { return d.persisted.concat(d.temp); }
+function _skuComboOptions(d) {
+    return d.persisted.concat(d.temp.filter(function (v) {
+        return !d.persisted.some(function (p) { return p.toLowerCase() === v.toLowerCase(); });
+    }));
+}
 
-function skuComboFilter(id) {
+function skuComboFilter(id, showAll) {
     var input = document.getElementById(id), listEl = document.getElementById(id + '-list'), d = _skuComboData[id];
     if (!input || !listEl || !d) return;
-    var q = String(input.value || '').trim(), ql = q.toLowerCase();
+    // A modal may open before the scoped SKU read finishes; never retain that empty option snapshot.
+    d.persisted = _skuDistinctValues(d.kind);
+    var q = showAll === true ? '' : String(input.value || '').trim(), ql = q.toLowerCase();
     var all = _skuComboOptions(d);
     var matches = (q === '') ? all.slice(0, 50) : all.filter(function (o) { return o.toLowerCase().indexOf(ql) !== -1; }).slice(0, 50);
     var html = matches.map(function (o) {
@@ -837,7 +843,7 @@ function skuComboKey(id, ev) {
     var listEl = document.getElementById(id + '-list'), d = _skuComboData[id];
     if (!listEl || !d) return;
     var opts = Array.prototype.slice.call(listEl.querySelectorAll('.skuf-combo-opt'));
-    if (ev.key === 'ArrowDown') { ev.preventDefault(); if (listEl.hidden) { skuComboFilter(id); return; } d.active = Math.min(opts.length - 1, d.active + 1); _skuComboHi(opts, d.active); }
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); if (listEl.hidden) { skuComboFilter(id, true); return; } d.active = Math.min(opts.length - 1, d.active + 1); _skuComboHi(opts, d.active); }
     else if (ev.key === 'ArrowUp') { ev.preventDefault(); if (listEl.hidden) return; d.active = Math.max(0, d.active - 1); _skuComboHi(opts, d.active); }
     else if (ev.key === 'Enter') { ev.preventDefault(); if (!listEl.hidden && d.active >= 0 && opts[d.active]) skuComboPick(id, opts[d.active]); else _skuComboClose(id); }
     else if (ev.key === 'Escape') { if (!listEl.hidden) { ev.stopPropagation(); _skuComboRestore(id); _skuComboClose(id); } }
