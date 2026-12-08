@@ -125,3 +125,33 @@ test('scheduled entry requires enabled LIVE twice-daily configuration and curren
   w.context.kmChatLiveInstallTwiceDaily();w.context.kmChatLiveScheduledReminder();assert.equal(w.context.sent,1);
   const outside=helperWorld({hour:13});outside.context.kmChatLiveInstallTwiceDaily();outside.context.kmChatLiveScheduledReminder();assert.equal(outside.context.sent,0);
 });
+
+test('read-only diagnostics distinguish missing, malformed and shared destinations without exposing values', () => {
+  const cases = [
+    ['LIVE_WEBHOOK_MISSING',w=>w.props.delete('KM_CHAT_APPROVAL_LIVE_WEBHOOK_URL')],
+    ['LIVE_WEBHOOK_MALFORMED',w=>w.props.set('KM_CHAT_APPROVAL_LIVE_WEBHOOK_URL','https://chat.google.com/room/SYNTHETIC')],
+    ['LIVE_WEBHOOK_MALFORMED',w=>w.props.set('KM_CHAT_APPROVAL_LIVE_WEBHOOK_URL',' '+w.props.get('KM_CHAT_APPROVAL_LIVE_WEBHOOK_URL'))],
+    ['TEST_WEBHOOK_MALFORMED',w=>w.props.set('KM_CHAT_APPROVAL_TEST_WEBHOOK_URL','SYNTHETIC-BAD-SECRET')],
+    ['LIVE_TEST_SPACE_SHARED',w=>w.props.set('KM_CHAT_APPROVAL_TEST_WEBHOOK_URL',w.props.get('KM_CHAT_APPROVAL_LIVE_WEBHOOK_URL').replace('SYNTHETIC/messages','synthetic/messages'))],
+    ['LIVE_MENTION_REQUIRED',w=>w.props.set('KM_CHAT_APPROVAL_LIVE_MENTION_USER_ID','SYNTHETIC-NOT-A-NUMBER')],
+    ['LIVE_SITE_URL_REQUIRED',w=>w.props.delete('KM_CHAT_APPROVAL_SITE_URL')],
+    ['STATE_UNREADABLE_DO_NOT_RESET',w=>w.props.set('KM_CHATN_LIVE_STATE','SYNTHETIC-BAD-STATE')]
+  ];
+  for(const [issue,change] of cases) {
+    const w=helperWorld();change(w);const before=Array.from(w.props.entries());
+    const r=w.context.kmChatLiveScheduleReadOnly();assert.equal(r.config_ready,false);assert.ok(r.issues.includes(issue));
+    const shown=JSON.stringify(r);
+    for(const secret of ['SYNTHETIC','synthetic','100000000001','https://','key=','token=','example.invalid']) assert.equal(shown.includes(secret),false);
+    if(issue==='LIVE_WEBHOOK_MALFORMED'&&w.props.get('KM_CHAT_APPROVAL_LIVE_WEBHOOK_URL').startsWith(' ')) assert.equal(r.checks.live_webhook_outer_whitespace,true);
+    assert.throws(()=>w.context.kmChatLiveInstallTwiceDaily(),new RegExp(issue));
+    assert.deepEqual(Array.from(w.props.entries()),before);assert.equal(w.made.length,0);assert.equal(w.context.sent,0);
+  }
+});
+
+test('absent TEST webhook is allowed; a valid separate TEST space passes without rewriting credentials', () => {
+  const w=helperWorld();assert.equal(w.context.kmChatLiveScheduleReadOnly().config_ready,true);
+  w.props.set('KM_CHAT_APPROVAL_TEST_WEBHOOK_URL',w.props.get('KM_CHAT_APPROVAL_LIVE_WEBHOOK_URL').replace('/SYNTHETIC/','/SYNTHETIC-TEST/'));
+  const before=Array.from(w.props.entries()),r=w.context.kmChatLiveScheduleReadOnly();
+  assert.equal(r.config_ready,true);assert.equal(r.checks.distinct_spaces,true);assert.equal(r.issues.length,0);
+  assert.deepEqual(Array.from(w.props.entries()),before);
+});

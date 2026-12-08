@@ -7,7 +7,7 @@ Sandbox Chat 已另外停用，不能用 Sandbox 收件代表 Live 已驗收。
 1. 更新或新增 86_chat_approval_notifier.gs，完整使用本次產生的版本：
    CHAT-APPROVAL-NOTIFIER-20261208-RO6。
 2. 新增 91_chat_live_schedule.gs：
-   CHAT-LIVE-SCHEDULE-20261208-10-15。
+   CHAT-LIVE-SCHEDULE-20261208-10-15-D1。
 若 Live 已有同名或同功能檔案，先備份與比對，不能盲目新增第二份或覆蓋其他用途的 91_。
 不需要更改 router、00_config、DB schema、前端或任何出貨產檔 GS。
 不需要複製 Sandbox 的 Script Properties、webhook、庫存、訂單、quota 或 ledger。
@@ -39,6 +39,19 @@ Sandbox Chat 已另外停用，不能用 Sandbox 收件代表 Live 已驗收。
    預期 production/config_ready/enabled/live_mode/twice_daily/ro_enabled 均 true，
    own_timers=2、legacy_timers=0。再由觸發條件 UI 核對兩筆排程和擁有者。
 
+設定診斷（D1）
+唯讀報告新增 checks / issues，僅列布林值與固定代碼，不顯示 Webhook、Space ID、User ID 或 ledger 內容。
+- LIVE_WEBHOOK_MISSING：KM_CHAT_APPROVAL_LIVE_WEBHOOK_URL 未設定或空白。
+- LIVE_WEBHOOK_MALFORMED：不是完整合法 Incoming Webhook；不是 Chat 空間頁面 URL。
+  live_webhook_outer_whitespace=true 代表值前後含空白，請在專案設定內修正，不要貼出秘密。
+- TEST_WEBHOOK_MALFORMED：TEST webhook 存在但格式無法確認；必須修正成實際獨立測試空間，不能用假字串佔位。
+- LIVE_TEST_SPACE_SHARED：LIVE 與 TEST webhook 指向同一個空間；使用不同 key/token 仍不算不同空間。
+- LIVE_MENTION_REQUIRED / LIVE_SITE_URL_REQUIRED：補核准者數字 ID / 正式站 HTTPS 入口。
+- STATE_UNREADABLE_DO_NOT_RESET：既有 ledger 無法讀取，停止安裝，不可自行清除。
+- CONFIG_UNREADABLE：無法完成設定讀取，停止安裝；不會把原始例外或秘密印入紀錄。
+第一次安裝前 enabled/live_mode/twice_daily/ro_enabled=false 並不異常；
+要先使 config_ready=true、issues=[]，才能執行安裝。請勿只手動開啟 ENABLED 繞過 preflight。
+
 通知規則
 - 時區固定 Asia/Taipei。上午 10 時、下午 15 時各掃描一次。
 - 沒有 Pending Approval 就不送；RO 與 SP 合併同一則，每時段最多一則。
@@ -62,5 +75,5 @@ Sandbox Chat 已另外停用，不能用 Sandbox 收件代表 Live 已驗收。
 [ ] Confirm/出貨/採購/庫存排程與資料不受影響。
 
 本機驗證：node --test assets/tests/chat-approval-*.test.cjs
-2026-12-08：206 tests，206 pass，0 fail；包含雙時段與安裝/回滾/隔離測試。
+2026-12-08 D1：208 tests，208 pass，0 fail；包含雙時段、安裝/回滾/隔離及私密設定脫敏診斷測試。
 重建核對：node assets/tools/build-chat-approval-notifier-gs.cjs --check

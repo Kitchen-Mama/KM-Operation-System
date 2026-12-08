@@ -1,5 +1,5 @@
 /* Manual installation only. Loading this file creates no trigger or message. */
-var KM_CHAT_LIVE_SCHEDULE_BUILD_ = 'CHAT-LIVE-SCHEDULE-20261208-10-15';
+var KM_CHAT_LIVE_SCHEDULE_BUILD_ = 'CHAT-LIVE-SCHEDULE-20261208-10-15-D1';
 
 function kmChatLiveScheduleGuard_() {
   if (typeof RTR_PRODUCTION_PROFILE_ === 'undefined' || RTR_PRODUCTION_PROFILE_.db_fp !== '8fa2c42600619bf8')
@@ -14,27 +14,44 @@ function kmChatLiveScheduleGuard_() {
     throw new Error('TWICE_DAILY_MODULE_REQUIRED');
 }
 
+function kmChatLiveScheduleInspect_(store) {
+  var out = { checks: {}, issues: [] };
+  try {
+    var hook = store.getProperty('KM_CHAT_APPROVAL_LIVE_WEBHOOK_URL');
+    var other = store.getProperty('KM_CHAT_APPROVAL_TEST_WEBHOOK_URL');
+    var space = KMChatApprovalWrapper.webhookSpace(hook);
+    var otherSpace = KMChatApprovalWrapper.webhookSpace(other);
+    out.checks.live_webhook_present = typeof hook === 'string' && hook !== '';
+    out.checks.live_webhook_valid = space !== '';
+    out.checks.live_webhook_outer_whitespace = typeof hook === 'string' && /^\s|\s$/.test(hook);
+    out.checks.test_webhook_present = typeof other === 'string' && other !== '';
+    out.checks.test_webhook_valid = out.checks.test_webhook_present ? otherSpace !== '' : null;
+    out.checks.distinct_spaces = space && otherSpace ? space.toLowerCase() !== otherSpace.toLowerCase() : null;
+    if (!out.checks.live_webhook_present) out.issues.push('LIVE_WEBHOOK_MISSING');
+    else if (!out.checks.live_webhook_valid) out.issues.push('LIVE_WEBHOOK_MALFORMED');
+    if (out.checks.test_webhook_present && !out.checks.test_webhook_valid) out.issues.push('TEST_WEBHOOK_MALFORMED');
+    if (out.checks.distinct_spaces === false) out.issues.push('LIVE_TEST_SPACE_SHARED');
+    out.checks.mention_valid = /^[0-9]{5,30}$/.test(store.getProperty('KM_CHAT_APPROVAL_LIVE_MENTION_USER_ID') || '');
+    if (!out.checks.mention_valid) out.issues.push('LIVE_MENTION_REQUIRED');
+    out.checks.site_url_valid = /^https:\/\/[^\s]+$/.test(store.getProperty('KM_CHAT_APPROVAL_SITE_URL') || '');
+    if (!out.checks.site_url_valid) out.issues.push('LIVE_SITE_URL_REQUIRED');
+    out.checks.state_readable = KMChatApprovalCooldown.parseState(store.getProperty('KM_CHATN_LIVE_STATE'), 'LIVE').status !== 'UNREADABLE';
+    if (!out.checks.state_readable) out.issues.push('STATE_UNREADABLE_DO_NOT_RESET');
+  } catch (e) { out.issues.push('CONFIG_UNREADABLE'); }
+  return out;
+}
+
 function kmChatLiveScheduleConfig_(store) {
-  var hook = store.getProperty('KM_CHAT_APPROVAL_LIVE_WEBHOOK_URL');
-  var other = store.getProperty('KM_CHAT_APPROVAL_TEST_WEBHOOK_URL');
-  var space = KMChatApprovalWrapper.webhookSpace(hook);
-  if (!space || (other && (!KMChatApprovalWrapper.webhookSpace(other) ||
-      KMChatApprovalWrapper.webhookSpace(other).toLowerCase() === space.toLowerCase())))
-    throw new Error('LIVE_DESTINATION_REQUIRED_OR_NOT_ISOLATED');
-  if (!/^[0-9]{5,30}$/.test(store.getProperty('KM_CHAT_APPROVAL_LIVE_MENTION_USER_ID') || ''))
-    throw new Error('LIVE_MENTION_REQUIRED');
-  if (!/^https:\/\/[^\s]+$/.test(store.getProperty('KM_CHAT_APPROVAL_SITE_URL') || ''))
-    throw new Error('LIVE_SITE_URL_REQUIRED');
-  if (KMChatApprovalCooldown.parseState(store.getProperty('KM_CHATN_LIVE_STATE'), 'LIVE').status === 'UNREADABLE')
-    throw new Error('STATE_UNREADABLE_DO_NOT_RESET');
+  var inspection = kmChatLiveScheduleInspect_(store);
+  if (inspection.issues.length) throw new Error(inspection.issues[0]);
 }
 
 function kmChatLiveScheduleReadOnly() {
   kmChatLiveScheduleGuard_();
-  var store = PropertiesService.getScriptProperties(), configReady = true;
-  try { kmChatLiveScheduleConfig_(store); } catch (e) { configReady = false; }
+  var store = PropertiesService.getScriptProperties(), inspection = kmChatLiveScheduleInspect_(store);
   var report = { read_only: true, production: true, build: KM_CHAT_LIVE_SCHEDULE_BUILD_,
-    config_ready: configReady, enabled: store.getProperty('KM_CHAT_APPROVAL_ENABLED') === 'ENABLED',
+    config_ready: inspection.issues.length === 0, checks: inspection.checks, issues: inspection.issues,
+    enabled: store.getProperty('KM_CHAT_APPROVAL_ENABLED') === 'ENABLED',
     live_mode: store.getProperty('KM_CHAT_APPROVAL_MODE') === 'LIVE',
     twice_daily: store.getProperty('KM_CHAT_APPROVAL_LIVE_SCHEDULE') === 'DAILY_10_15',
     ro_enabled: store.getProperty('KM_CHAT_APPROVAL_RO_ENABLED') === 'ENABLED',
