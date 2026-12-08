@@ -12,20 +12,20 @@ Sandbox Chat 已另外停用，不能用 Sandbox 收件代表 Live 已驗收。
 不需要更改 router、00_config、DB schema、前端或任何出貨產檔 GS。
 不需要複製 Sandbox 的 Script Properties、webhook、庫存、訂單、quota 或 ledger。
 
-超過 50 個屬性時的私密輸入介面
+超過 50 個屬性時的私密填寫方式
 - 新增 92_chat_live_setup.gs；不需要刪除既有屬性，也不需要改 Web App deployment。
-- 先保持通知停用。在 Live Apps Script 編輯器執行 kmChatLiveOpenPrivateSetup。
-- 輸入視窗會出現在綁定的正式 Operation System Database 試算表，不是在程式碼編輯區。
-- Live Chat Webhook URL：填正式空間的 Incoming Webhook；密碼型欄位，不回填既有值。
-- Iris User ID：填已核對的純數字 User ID，不加 people/ 或 users/。
-- Live Site URL：預設 https://kitchen-mama.github.io/KM-Operation-System/。
-- 按 Save configuration，只儲存三個目的地設定；不發訊息、不建立排程、不啟用通知。
-- 需由目前登入且直接執行的編輯者本人操作，空白身分/代理執行拒絕；
-  儲存使用使用者專屬、10 分鐘、單次 nonce 與 ScriptLock，拒絕重播及同時啟用衝突。
-- 必須通過原 91_ 的目的地隔離、mention、網址、ledger 驗證；只寫三個固定 key。
-- 不在 console、回傳、Git、快取或畫面中輸出既有秘密；新輸入的 webhook 不存瀏覽器儲存區。
-- Cancel 或視窗逾時不更動任何設定。若逾時或失敗，重開視窗重新輸入。
-- 成功後仍須 kmChatLiveScheduleReadOnly -> kmChatLiveInstallTwiceDaily -> 唯讀再核對。
+- Live 專案不能從這個執行環境呼叫 SpreadsheetApp.getUi()，不再使用試算表彈出視窗。
+- 先保持通知停用。在 Live Apps Script 編輯器執行 kmChatLivePreparePrivateSettings。
+- 這個函式只替不存在的三個固定 key 建立空值/公開網址預設；已存在的設定一律保留。
+- 不需在程式碼中輸入任何秘密，也不發訊息、不建排程、不啟用通知。
+- 若專案設定頁已開啟且有未儲存編輯，先保留/完成那些編輯，不要直接重新整理而弄丟輸入。
+- 回到「專案設定 -> 指令碼屬性 -> 編輯指令碼屬性」，直接編輯已建立的三列，不按新增。
+- KM_CHAT_APPROVAL_LIVE_WEBHOOK_URL：填正式空間完整的 Incoming Webhook URL，不是 Chat 空間網頁 URL。
+- KM_CHAT_APPROVAL_LIVE_MENTION_USER_ID：填已核對的 Iris 純數字 User ID，不加 people/ 或 users/。
+- KM_CHAT_APPROVAL_SITE_URL：預設 https://kitchen-mama.github.io/KM-Operation-System/。
+- 點「儲存指令碼屬性」。Webhook 不貼到聊天、Git、程式碼或不相干的試算表儲存格。
+- 若編輯器連既有屬性的儲存都拒絕，停止，不刪除/覆寫其他屬性來湊 50；另行處理私密設定管道。
+- 存好後執行 kmChatLiveScheduleReadOnly；config_ready=true、issues=[] 才可安裝雙時段排程。
 
 執行前
 - 先取得並備份實際 Live 的目前來源、部署版本與現有通知觸發器。
@@ -90,5 +90,5 @@ Sandbox Chat 已另外停用，不能用 Sandbox 收件代表 Live 已驗收。
 [ ] Confirm/出貨/採購/庫存排程與資料不受影響。
 
 本機驗證：node --test assets/tests/chat-approval-*.test.cjs
-2026-12-08 私密輸入版：215 tests，215 pass，0 fail；包含雙時段、安裝/回滾/隔離、脫敏診斷及單次私密設定測試。
+2026-12-08 欄位準備版：包含雙時段、安裝/回滾/隔離、脫敏診斷及三欄位準備/保留既有值測試；完整結果以本次測試紀錄為準。
 重建核對：node assets/tools/build-chat-approval-notifier-gs.cjs --check
