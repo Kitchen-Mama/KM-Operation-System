@@ -1,0 +1,48 @@
+Chat Notification: Narrow Main Release (2026-12-08, Asia/Taipei)
+
+Owner authorization: isolate the accepted notification feature, push it to main,
+then disconnect Sandbox Chat. Do not mix procurement, overseas allocation,
+shipment Confirm, renderer, database rows, webhooks or environment settings.
+
+Scope
+- Import only the common notification module, its canonical sources, build tool
+  and regression suites from codex/rev22-chat-20261206 (34b6af19).
+- Shared reviewed module stamp: CHAT-APPROVAL-NOTIFIER-20261206-RO4.
+- The core and wrapper are the same shared logic exercised by Sandbox RO5.
+  Sandbox-only all-eligible scopes, budgets and time-window helpers are NOT
+  copied to Production, nor is 90_sandbox_connected_automation.gs.
+- Defaults OFF. This commit does not install a trigger or send any message.
+- No front-end, router, production configuration, health-owner or shipping
+  renderer file is changed. No existing main work is reverted.
+
+Behavior
+- Count Pending Approval Shipping Plans and, when explicitly enabled, Request
+  Orders. Ignore non-approvable child plans, completed and non-pending rounds.
+- Space-wide three-hour cooldown, one combined RO/SP message, daily 10:00
+  Taipei reminder, deduplication, bounded state and unknown-delivery protection.
+- Keep strict LIVE/Production DB binding and TEST/approved DB/space binding.
+- Keep credentials private in Script Properties; do not copy Sandbox settings.
+- Sandbox's optional 09:30-18:30 test window is not a Production policy change.
+
+Verification and evidence boundary
+- Owner reported receiving the morning notification on 2026-12-08 in Sandbox.
+  This is not a claim that the current Production GS has been deployed/enabled.
+- Rebuild check: node assets/tools/build-chat-approval-notifier-gs.cjs --check
+- Regression: node --test assets/tests/chat-approval-*.test.cjs
+- Shipping, procurement and inventory acceptance remain separate.
+
+Deployment boundary
+Git push does NOT deploy Apps Script. Production activation remains a separate
+step: read back the actual Live project, retain its current code and settings,
+review/install only 86_chat_approval_notifier.gs, verify its saved source/version,
+then configure its own LIVE destination/mention/site and schedule explicitly.
+Do not overwrite 01/13/34/35/37/38/39/63 or reset any notification ledger merely
+to install this standalone module. Check for an existing notification function
+or timer before enabling anything, to avoid duplicate reminders.
+
+Sandbox disconnect
+Run the existing bound-Sandbox-only kmSandboxDisconnectChat(). It disables only
+KM_CHAT_APPROVAL_ENABLED and removes only kmSandboxApprovalTick triggers.
+It preserves credentials, the spent-budget/cooldown ledgers, Confirm triggers,
+procurement authorization and all Live settings. Read back disabled + zero own
+Chat timers afterwards. No test message is needed to verify disconnection.
