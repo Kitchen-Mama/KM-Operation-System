@@ -32,6 +32,7 @@ function world(opts={}) {
 test('private modal does not prefill secrets or write Script Properties',()=>{
   const w=world();w.open();assert.equal(w.writes.length,0);assert.match(w.html(),/type="password"/);assert.ok(!w.html().includes(input.webhook));
   assert.match(w.html(),/kmChatLiveSavePrivateSetup/);assert.equal(w.cache.size,1);
+  assert.ok(!/[;,]status=/.test(w.html()), 'do not shadow the browser window.status string property');
 });
 test('save adds exactly three keys beyond 50, retains all existing properties and stays disabled',()=>{
   const w=world(),before=Array.from(w.properties.entries());w.open();const r=w.save();
