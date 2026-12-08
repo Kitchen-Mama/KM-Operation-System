@@ -1,0 +1,66 @@
+Live Chat 雙時段安裝與驗證（2026-12-08，Asia/Taipei）
+
+狀態：程式及本機測試完成不等於 Live 安裝/啟用。本輪沒有操作實際 Live GS。
+Sandbox Chat 已另外停用，不能用 Sandbox 收件代表 Live 已驗收。
+
+需要的 GS
+1. 更新或新增 86_chat_approval_notifier.gs，完整使用本次產生的版本：
+   CHAT-APPROVAL-NOTIFIER-20261208-RO6。
+2. 新增 91_chat_live_schedule.gs：
+   CHAT-LIVE-SCHEDULE-20261208-10-15。
+若 Live 已有同名或同功能檔案，先備份與比對，不能盲目新增第二份或覆蓋其他用途的 91_。
+不需要更改 router、00_config、DB schema、前端或任何出貨產檔 GS。
+不需要複製 Sandbox 的 Script Properties、webhook、庫存、訂單、quota 或 ledger。
+
+執行前
+- 先取得並備份實際 Live 的目前來源、部署版本與現有通知觸發器。
+- 安裝來源前先將既有 KM_CHAT_APPROVAL_ENABLED 設為 DISABLED，確認先前執行已結束；
+  不清除任何 ledger。最後由安裝函式重新啟用，避免換檔期間舊通知程式啟動。
+- 將上述兩檔保存到 Live；另一個編輯器獨立讀回核對來源及 build。
+- Live 專案需綁定正式 Production DB；91_ 會核對 Production profile 與資料庫指紋，Sandbox 無法安裝。
+- 確認執行安裝的帳號也是舊通知觸發器的建立者。getProjectTriggers 只能列出目前帳號建立的觸發器；
+  若另一位管理員也建過通知排程，需由該管理員確認/移除，安裝函式不能宣稱替他清掉。
+- 在 Script Properties 保留/設定正式站自己的私密值，不要貼進聊天、Git 或文件：
+  KM_CHAT_APPROVAL_LIVE_WEBHOOK_URL（正式 Chat Space）
+  KM_CHAT_APPROVAL_LIVE_MENTION_USER_ID（核准者數字 ID）
+  KM_CHAT_APPROVAL_SITE_URL（正式站 HTTPS 入口，不是 127.0.0.1 或 Sandbox）
+- 若存在 TEST webhook，必須指向不同 Space。缺漏/無效或與 LIVE 共用 Space 時拒絕安裝。
+- KM_CHATN_LIVE_STATE 必須是不存在或可讀的既有狀態。不可為了安裝而刪除/清空。
+
+需執行的函式（在 Live Apps Script 編輯器）
+1. kmChatLiveScheduleReadOnly
+   唯讀檢查環境與設定；不發送訊息，不新增 trigger。
+2. kmChatLiveInstallTwiceDaily
+   明確啟用 LIVE、RO/SP 通知與 DAILY_10_15，建立兩個每日時鐘觸發器。
+   可重跑：取代目前帳號的 kmChatLiveScheduledReminder / kmChatApprovalReminderRun 排程，
+   其他排程（包含 Confirm）不動；不重設 ledger、不發送測試訊息。
+   部分新 trigger 建立失敗會清理本次新建並保留原排程/設定。
+3. kmChatLiveScheduleReadOnly
+   預期 production/config_ready/enabled/live_mode/twice_daily/ro_enabled 均 true，
+   own_timers=2、legacy_timers=0。再由觸發條件 UI 核對兩筆排程和擁有者。
+
+通知規則
+- 時區固定 Asia/Taipei。上午 10 時、下午 15 時各掃描一次。
+- 沒有 Pending Approval 就不送；RO 與 SP 合併同一則，每時段最多一則。
+- 非兩時段不會因新增待審而即時發送，也不會在其他時段補發。
+- 同時段重複觸發、並行、HTTP 失敗或結果不明，不會當成未送而重發。
+- 上午與下午分開去重；仍保留共用三小時 cooldown 與既有 ledger。
+- Apps Script 不是精準整點排程。atHour(10/15) + nearMinute(15) 有約 +/-15 分鐘誤差，
+  預期約 10:00-10:30、15:00-15:30；程式只接受 [10:00,11:00)、[15:00,16:00)。
+  若觸發器因故延遲到視窗外，跳過、不晚發。需要精確 10:00/15:00 時應另評估外部排程，
+  不能把 Apps Script 描述為精準整點。
+- 新 installer 設為 RO_ENABLED=ENABLED，同時掃描 request_orders / shipping_plans。
+- 觸發器執行專案已保存的 HEAD，不依賴 Web App deployment version；僅這個獨立通知功能
+  不必為了時間觸發器重新部署整個 Web App，也不應順帶部署未驗收的出貨功能。
+
+驗收
+[ ] 實際 Live 來源已讀回，確認只有兩個通知檔案及必要設定改變。
+[ ] 正式目的地與 mention 核對，非 Sandbox；無另一個管理員的重複通知排程。
+[ ] 唯讀報告六個旗標 true、own_timers=2、legacy_timers=0。
+[ ] 實際上午與下午各一次掃描紀錄；有待審時收件，無待審不發送。
+[ ] 同時段不重複，上午仍待審下午可再次提醒，時段外無即時通知。
+[ ] Confirm/出貨/採購/庫存排程與資料不受影響。
+
+本機驗證：node --test assets/tests/chat-approval-*.test.cjs
+2026-12-08：206 tests，206 pass，0 fail；包含雙時段與安裝/回滾/隔離測試。
+重建核對：node assets/tools/build-chat-approval-notifier-gs.cjs --check

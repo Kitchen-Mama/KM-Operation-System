@@ -25,7 +25,7 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..', '..');
 const OUT_NAME = '86_chat_approval_notifier.gs';
 const OUT_REL = 'assets/specs/active/apps-script/' + OUT_NAME;
-const STAMP = 'CHAT-APPROVAL-NOTIFIER-20261206-RO4';
+const STAMP = 'CHAT-APPROVAL-NOTIFIER-20261208-RO6';
 const SOURCES = [
   'assets/specs/candidates/chat-approval/chat-approval-cooldown-core.js',
   'assets/specs/candidates/chat-approval-wrapper/chat-approval-wrapper-candidate.js',
@@ -35,7 +35,7 @@ const SOURCES = [
 // Every global the module declares, and every Script Property it reads or writes.
 const TOP_NAMES = ['KM_CHAT_APPROVAL_NOTIFIER_BUILD_VERSION_', 'KMChatApprovalCooldown', 'KMChatApprovalWrapper', 'KMChatApprovalHttpAdapter',
   'KMChatApprovalNative', 'kmChatApprovalNativeScan_', 'kmChatApprovalReminderRun', 'kmChatApprovalPreview'];
-const PROPERTY_NAMES = ['KM_CHAT_APPROVAL_ENABLED', 'KM_CHAT_APPROVAL_MODE', 'KM_CHAT_APPROVAL_SITE_URL',
+const PROPERTY_NAMES = ['KM_CHAT_APPROVAL_ENABLED', 'KM_CHAT_APPROVAL_MODE', 'KM_CHAT_APPROVAL_SITE_URL', 'KM_CHAT_APPROVAL_LIVE_SCHEDULE',
   'KM_CHAT_APPROVAL_TEST_WEBHOOK_URL', 'KM_CHAT_APPROVAL_TEST_MENTION_USER_ID', 'KM_CHAT_APPROVAL_TEST_DB_FP', 'KM_CHAT_APPROVAL_TEST_SPACE_FP',
   'KM_CHAT_APPROVAL_TEST_SEND_LIMIT', 'KM_CHAT_APPROVAL_TEST_PLAN_FP', 'KM_CHAT_APPROVAL_TEST_TWO_KIND_EXPIRES_AT', 'KM_CHAT_APPROVAL_RO_ENABLED', 'KM_CHAT_APPROVAL_TEST_RO_FP', 'KM_CHAT_APPROVAL_LIVE_WEBHOOK_URL', 'KM_CHAT_APPROVAL_LIVE_MENTION_USER_ID', 'KM_CHATN_TEST_STATE', 'KM_CHATN_LIVE_STATE', 'KM_CHATN_TEST_SLOTS', 'KM_CHATN_TEST_DIAG_MARKER'];
 const CR = String.fromCharCode(13), LF = String.fromCharCode(10);

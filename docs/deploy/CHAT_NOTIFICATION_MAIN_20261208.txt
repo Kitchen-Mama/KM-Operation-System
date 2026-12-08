@@ -7,7 +7,10 @@ shipment Confirm, renderer, database rows, webhooks or environment settings.
 Scope
 - Import only the common notification module, its canonical sources, build tool
   and regression suites from codex/rev22-chat-20261206 (34b6af19).
-- Shared reviewed module stamp: CHAT-APPROVAL-NOTIFIER-20261206-RO4.
+- Original shared reviewed module stamp: CHAT-APPROVAL-NOTIFIER-20261206-RO4.
+- Owner follow-up: LIVE opts into DAILY_10_15 through the explicit Production-only
+  installer in 91_chat_live_schedule.gs. Updated module stamp:
+  CHAT-APPROVAL-NOTIFIER-20261208-RO6. See CHAT_LIVE_10_15_INSTALL_20261208.txt.
 - The core and wrapper are the same shared logic exercised by Sandbox RO5.
   Sandbox-only all-eligible scopes, budgets and time-window helpers are NOT
   copied to Production, nor is 90_sandbox_connected_automation.gs.
@@ -19,7 +22,9 @@ Behavior
 - Count Pending Approval Shipping Plans and, when explicitly enabled, Request
   Orders. Ignore non-approvable child plans, completed and non-pending rounds.
 - Space-wide three-hour cooldown, one combined RO/SP message, daily 10:00
-  Taipei reminder, deduplication, bounded state and unknown-delivery protection.
+  Taipei reminder in legacy mode, deduplication, bounded state and unknown-delivery protection.
+- LIVE DAILY_10_15 sends only in its 10/15 Taipei slots; AM/PM deduplicate separately,
+  preserve the existing ledger format and share the same three-hour cooldown.
 - Keep strict LIVE/Production DB binding and TEST/approved DB/space binding.
 - Keep credentials private in Script Properties; do not copy Sandbox settings.
 - Sandbox's optional 09:30-18:30 test window is not a Production policy change.

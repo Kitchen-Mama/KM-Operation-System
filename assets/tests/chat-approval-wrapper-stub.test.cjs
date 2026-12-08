@@ -325,7 +325,8 @@ S['one scan, in order: state and rows in ONE lock hold, reservation read back, l
   assert.equal(rep.reservation, 'STORED'); assert.equal(rep.outcomeWrite, 'STORED'); assert.equal(rep.pendingCount, 2);
   const sk = K.state.LIVE;
   assert.deepEqual(eventsOf(w, 'A'), [
-    'get:' + K.mode, 'get:' + K.hook.LIVE, 'get:' + K.mention.LIVE, 'get:' + K.site, 'get:' + K.hook.TEST, 'id',
+    'get:' + K.mode, 'get:' + K.hook.LIVE, 'get:' + K.mention.LIVE, 'get:' + K.site, 'get:' + K.hook.TEST,
+    'get:KM_CHAT_APPROVAL_LIVE_SCHEDULE', 'id',
     'lock.try', 'clock', 'get:' + sk, 'sheet', 'clock', 'get:' + sk, 'set:' + sk, 'get:' + sk, 'lock.release',
     'http',
     'lock.try', 'get:' + sk, 'set:' + sk, 'get:' + sk, 'lock.release'

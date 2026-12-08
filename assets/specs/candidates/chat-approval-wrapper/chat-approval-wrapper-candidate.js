@@ -196,6 +196,15 @@ var KMChatApprovalWrapper = (function () {
     var hookReason = webhookRefusal(hook, otherHook);
     if (hookReason !== '') { fail(rep, 'NOT_CONFIGURED', hookReason); return null; }
     var cfg = { mode: mode, webhookPresent: true, mentionUserId: id, siteUrl: typeof site === 'string' ? site : '' };
+    if (mode === 'LIVE') {
+      var schedule;
+      try { schedule = props.getProperty('KM_CHAT_APPROVAL_LIVE_SCHEDULE'); }
+      catch (eSchedule) { fail(rep, 'CONFIG_UNREADABLE', 'SETTINGS'); return null; }
+      if (schedule !== null && schedule !== undefined && schedule !== '' && schedule !== 'DAILY_10_15') {
+        fail(rep, 'NOT_CONFIGURED', 'SETTINGS'); return null;
+      }
+      if (schedule === 'DAILY_10_15') cfg.dailySchedule = schedule;
+    }
     var g = core.gate(cfg);
     if (g.action !== 'READY') { fail(rep, g.action, g.reason); return null; }
     return { cfg: cfg, webhook: hook, stateKey: stateKey(mode) };

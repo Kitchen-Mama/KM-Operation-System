@@ -16,7 +16,7 @@
  * KM_CHATN_TEST_SLOTS), and makes at most one outbound call per run, outside the script lock. The
  * Shipping Plan Submit path does not call it, so a Chat failure never changes a Submit.
  */
-var KM_CHAT_APPROVAL_NOTIFIER_BUILD_VERSION_ = 'CHAT-APPROVAL-NOTIFIER-20261206-RO4';
+var KM_CHAT_APPROVAL_NOTIFIER_BUILD_VERSION_ = 'CHAT-APPROVAL-NOTIFIER-20261208-RO6';
 
 // ===== BEGIN assets/specs/candidates/chat-approval/chat-approval-cooldown-core.js =====
 /*
@@ -496,6 +496,17 @@ var KMChatApprovalCooldown = (function () {
 
     if (rounds.length === 0) return skip('SKIP_NOTHING_PENDING', invalid > 0 ? 'ONLY_INVALID_ROWS' : (children > 0 ? 'ONLY_CHILD_ROWS' : ''));
 
+    // Opt-in LIVE policy: the reservation timestamp distinguishes today's two slots
+    // without changing or resetting the existing bounded state format.
+    if (mode === 'LIVE' && config.dailySchedule === 'DAILY_10_15') {
+      var slotHour = Math.floor(((now + TAIPEI_OFFSET_MS) % DAY_MS) / HOUR_MS);
+      if (slotHour !== 10 && slotHour !== 15) return skip('SKIP_OUTSIDE_SCHEDULE', '');
+      var slotStart = dailyWindowStart(now) + (slotHour === 15 ? 5 * HOUR_MS : 0);
+      if (st && st.dd === taipeiDay(now) && st.at >= slotStart) return skip('SKIP_DAILY_ALREADY_DONE', '');
+      if (st && st.at + COOLDOWN_MS > slotStart) return skip('SKIP_DAILY_IN_COOLDOWN', '');
+      return reserve('D', rounds);
+    }
+
     var inCooldown = st ? cooldownActive(st.at, now) : false;
     var daily = 'NOT_IN_WINDOW';
     if (inDailyWindow(now)) {
@@ -921,6 +932,15 @@ var KMChatApprovalWrapper = (function () {
     var hookReason = webhookRefusal(hook, otherHook);
     if (hookReason !== '') { fail(rep, 'NOT_CONFIGURED', hookReason); return null; }
     var cfg = { mode: mode, webhookPresent: true, mentionUserId: id, siteUrl: typeof site === 'string' ? site : '' };
+    if (mode === 'LIVE') {
+      var schedule;
+      try { schedule = props.getProperty('KM_CHAT_APPROVAL_LIVE_SCHEDULE'); }
+      catch (eSchedule) { fail(rep, 'CONFIG_UNREADABLE', 'SETTINGS'); return null; }
+      if (schedule !== null && schedule !== undefined && schedule !== '' && schedule !== 'DAILY_10_15') {
+        fail(rep, 'NOT_CONFIGURED', 'SETTINGS'); return null;
+      }
+      if (schedule === 'DAILY_10_15') cfg.dailySchedule = schedule;
+    }
     var g = core.gate(cfg);
     if (g.action !== 'READY') { fail(rep, g.action, g.reason); return null; }
     return { cfg: cfg, webhook: hook, stateKey: stateKey(mode) };
@@ -1504,7 +1524,7 @@ var KMChatApprovalNative = (function () {
   var CODES = [
     'ABSENT', 'ACCEPTED', 'ADAPTER_NOT_WIRED', 'ALREADY_SETTLED', 'BEFORE_ROWS', 'BEFORE_WRITE', 'BODY_REFUSED',
     'CANDIDATE_FILES_MISSING', 'CLOCK_INVALID', 'CLOCK_THREW', 'COLUMN_MISSING', 'COLUMN_TWICE', 'CONFIG_UNREADABLE',
-    'DAILY_DAY', 'DEGRADED', 'DESTINATION_REFUSED', 'DISABLED', 'DONE', 'DUE', 'EMPTY', 'ENABLED', 'ENTITY_UNKNOWN', 'ENVIRONMENT_UNKNOWN', 'EXCEPTION',
+    'DAILY_DAY', 'DAILY_10_15', 'DEGRADED', 'DESTINATION_REFUSED', 'DISABLED', 'DONE', 'DUE', 'EMPTY', 'ENABLED', 'ENTITY_UNKNOWN', 'ENVIRONMENT_UNKNOWN', 'EXCEPTION',
     'FETCH_EXCEPTION', 'FETCH_OPTIONS_REFUSED', 'FETCH_TIMEOUT', 'FIELDS', 'HTTP', 'HTTP_2XX', 'HTTP_2XX_ODD_BODY',
     'HTTP_429', 'HTTP_4XX', 'HTTP_5XX', 'HTTP_EXCEPTION', 'HTTP_ODD_RESPONSE', 'HTTP_OTHER', 'HTTP_TIMEOUT',
     'INTERNAL_ERROR', 'KIND', 'LIVE', 'LIVE_OUTSIDE_PRODUCTION', 'LOCK_BUSY', 'LOCK_ERROR', 'LOCK_RELEASE_FAILED', 'MASTER_SWITCH_OFF',
@@ -1519,7 +1539,7 @@ var KMChatApprovalNative = (function () {
     'REVISION', 'RL', 'RO', 'RO_SCOPE_UNREADABLE', 'RO_SHEET_THREW', 'ROWS_NOT_AN_ARRAY', 'ROW_NOT_AN_OBJECT', 'ROW_NOT_A_LIST', 'RUN', 'SCAN', 'SEND_ACCEPTED',
     'SEND_DAILY', 'SEND_NEW', 'SEND_RATE_LIMITED', 'SEND_REJECTED', 'SEND_UNKNOWN', 'SETS', 'SETTINGS',
     'SETTLED_NOT_SENT', 'SET_DUPLICATE', 'SET_MEMBER', 'SET_OVER_CAP', 'SHEET_MISSING', 'SHEET_THREW', 'SKIPPED',
-    'SKIP_COOLDOWN', 'SKIP_DAILY_ALREADY_DONE', 'SKIP_DAILY_IN_COOLDOWN', 'SKIP_NOTHING_PENDING', 'SKIP_NO_NEW',
+    'SKIP_COOLDOWN', 'SKIP_DAILY_ALREADY_DONE', 'SKIP_DAILY_IN_COOLDOWN', 'SKIP_NOTHING_PENDING', 'SKIP_NO_NEW', 'SKIP_OUTSIDE_SCHEDULE',
     'SNAPSHOT_NOT_STAMPED', 'SNAPSHOT_STALE', 'SNAPSHOT_STAMP', 'SNAPSHOT_STAMP_IN_FUTURE', 'SNAPSHOT_TOO_LARGE', 'SP',
     'SPREADSHEET_UNAVAILABLE', 'STAMP', 'STAMP_IN_FUTURE', 'STATE_ABSENT', 'STATE_CHANGED_UNDER_LOCK', 'STATE_OVERSIZE',
     'STATE_READ_FAILED', 'STATE_REVISION_MISMATCH', 'STATE_UNREADABLE', 'STATE_UNWRITABLE', 'STATE_WRITE_FAILED',

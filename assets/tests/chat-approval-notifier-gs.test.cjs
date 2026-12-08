@@ -233,7 +233,7 @@ test('86_ H2D: with other pending plans present, the one TEST message counts and
   const mine = ['SP-TESTCHAIN-1', 'SP-TESTCHAIN-1', 'WSP-TESTCHAIN-1', 'pending_approval', 1, '2026-12-04 11:00:00', ''];
   [Date.UTC(2026, 11, 4, 5, 0, 0), Date.UTC(2026, 11, 5, 2, 5, 0)].forEach(function (at, i) {
     const w = gsWorld({ props: Object.assign({}, props), rows: others.concat([mine]) });
-    assert.equal(vm.runInContext('KM_CHAT_APPROVAL_NOTIFIER_BUILD_VERSION_', w.ctx), 'CHAT-APPROVAL-NOTIFIER-20261206-RO4');
+    assert.equal(vm.runInContext('KM_CHAT_APPROVAL_NOTIFIER_BUILD_VERSION_', w.ctx), require(TOOL_PATH).STAMP);
     const r = w.run(at);
     assert.equal(r.outcome, 'SEND_ACCEPTED', 'run ' + i); assert.equal(r.decision, i === 0 ? 'SEND_NEW' : 'SEND_DAILY', 'run ' + i);
     assert.equal(r.pendingCount, 1, 'run ' + i); assert.equal(w.bodies.length, 1);

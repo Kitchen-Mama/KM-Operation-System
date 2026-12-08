@@ -475,6 +475,17 @@ var KMChatApprovalCooldown = (function () {
 
     if (rounds.length === 0) return skip('SKIP_NOTHING_PENDING', invalid > 0 ? 'ONLY_INVALID_ROWS' : (children > 0 ? 'ONLY_CHILD_ROWS' : ''));
 
+    // Opt-in LIVE policy: the reservation timestamp distinguishes today's two slots
+    // without changing or resetting the existing bounded state format.
+    if (mode === 'LIVE' && config.dailySchedule === 'DAILY_10_15') {
+      var slotHour = Math.floor(((now + TAIPEI_OFFSET_MS) % DAY_MS) / HOUR_MS);
+      if (slotHour !== 10 && slotHour !== 15) return skip('SKIP_OUTSIDE_SCHEDULE', '');
+      var slotStart = dailyWindowStart(now) + (slotHour === 15 ? 5 * HOUR_MS : 0);
+      if (st && st.dd === taipeiDay(now) && st.at >= slotStart) return skip('SKIP_DAILY_ALREADY_DONE', '');
+      if (st && st.at + COOLDOWN_MS > slotStart) return skip('SKIP_DAILY_IN_COOLDOWN', '');
+      return reserve('D', rounds);
+    }
+
     var inCooldown = st ? cooldownActive(st.at, now) : false;
     var daily = 'NOT_IN_WINDOW';
     if (inDailyWindow(now)) {
