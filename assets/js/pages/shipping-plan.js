@@ -228,7 +228,8 @@ function renderPlanCards(containerId, plans, statusType, startIndex) {
                                         <th>Current Stock</th>
                                         <th>Avg. Sales</th>
                                         <th>Days of Supply</th>
-                                        <th>Shipping Qty</th>
+                                        <th>Shipment On the Way</th>
+                                        <th class="sp-shipping-qty">Shipping Qty</th>
                                         <th>Cartons</th>
                                     </tr>
                                 </thead>
@@ -242,7 +243,8 @@ function renderPlanCards(containerId, plans, statusType, startIndex) {
                                             <td>${item.skuData.currentInventory}</td>
                                             <td>${item.skuData.avgDailySales}</td>
                                             <td>${item.skuData.daysOfSupply}</td>
-                                            <td>
+                                            <td title="Shipment data is unavailable in this local plan view.">--</td>
+                                            <td class="sp-shipping-qty">
                                                 <input type="number" value="${item.qty}" max="${item.qty}"
                                                        oninput="validateShippingQty(this, ${item.qty})"
                                                        style="text-align: right;">
@@ -901,6 +903,7 @@ function _spRegionHasContent_() {
 
 function renderShippingPlanFromDb() {
     var mySeq = ++_spReadSeq;
+    _spOnWayReader = null;
     var region = _spEnsureLoadRegion_();
     if (region) region.beginLoad(_spRegionHasContent_());   // INITIAL_LOADING or REFRESHING
     // F1-7N-FC-1A §J.2 — the deployment verdict is refreshed alongside the read, not instead of it. It is
@@ -1000,6 +1003,7 @@ function _spRenderReadModel_(model) {
     // Apply the current Status filter so cancelled stays hidden under "All Active".
     if (typeof filterByStatus === 'function') filterByStatus();
     _spRestoreCardState_(_keep15c);
+    _spOnWayRefreshExpanded_();
 }
 
 // R15C-UI (Owner R15 P1 "Expand collapses by itself"): every Weekly re-render rebuilds the cards with container.innerHTML (a readback after any
@@ -1064,6 +1068,69 @@ function _spRestoreCardState_(st) {
     if (st.anchor) { var a = document.getElementById(st.anchor.id); if (a && a.getBoundingClientRect && typeof window.scrollBy === 'function') { var d = a.getBoundingClientRect().top - st.anchor.top; if (d) window.scrollBy(0, d); } }
     try { _spReholdBusy_(); } catch (eRh) {}   // R15C-UI batch 2
     if (lost.length) _spNotify_('Some unsaved values were not put back because the plan changed on the server: ' + lost.join('; ') + '. Nothing was sent - check the plan and type them again if they are still wanted.');
+}
+
+var _spOnWayReader = null;
+function _spOnWayGetReader_() {
+    if (_spOnWayReader) return _spOnWayReader;
+    var km = window.KM || {}, db = km.DB || {};
+    if (!km.shipmentOnWay || !km.api || typeof db.adaptInventoryReplenishmentWorkspace !== 'function') return null;
+    _spOnWayReader = km.shipmentOnWay.createReader({ api: km.api, adapt: db.adaptInventoryReplenishmentWorkspace });
+    return _spOnWayReader;
+}
+function _spOnWayScope_(line, plan) {
+    return { company: String(plan.company || '').trim(), country: String(plan.country || '').trim(),
+        marketplace: String(line.marketplace || plan.marketplace || '').trim() };
+}
+function _spOnWayContent_(scope, sku) {
+    var reader = _spOnWayGetReader_(), entry = reader && reader.peek(scope);
+    if (entry && entry.state === 'READY') {
+        var key = String(sku || '').trim().toLowerCase(), qty = entry.totals[key];
+        return { html: (qty == null ? 0 : qty).toLocaleString(), title: 'Current shipment remaining total for this exact site and SKU.' };
+    }
+    if (entry && entry.state === 'FAILED') return {
+        html: '<button type="button" class="sp-onway-retry" onclick="spOnWayRetry(this)">Retry</button>',
+        title: 'Shipment total unavailable; unknown, not zero. ' + String(entry.code || entry.reason || '')
+    };
+    return { html: entry && entry.state === 'LOADING' ? '...' : '--',
+        title: reader ? 'Shipment data has not finished loading.' : 'Shipment data reader is unavailable.' };
+}
+function _spOnWayCell_(line, plan) {
+    var scope = _spOnWayScope_(line, plan), content = _spOnWayContent_(scope, line.sku);
+    return '<td class="sp-onway-cell" data-sp-onway-scope="' + _spEsc(JSON.stringify(scope)) +
+        '" data-sp-onway-sku="' + _spEsc(line.sku) + '" title="' + _spEsc(content.title) + '">' + content.html + '</td>';
+}
+function _spOnWayCellScope_(cell) {
+    try { return JSON.parse(cell.getAttribute('data-sp-onway-scope')); } catch (e) { return null; }
+}
+function _spOnWayPaint_() {
+    document.querySelectorAll('#shippingplan-section .sp-onway-cell').forEach(function (cell) {
+        var scope = _spOnWayCellScope_(cell); if (!scope) return;
+        var content = _spOnWayContent_(scope, cell.getAttribute('data-sp-onway-sku'));
+        cell.innerHTML = content.html; cell.title = content.title;
+    });
+}
+function _spOnWayRefreshCard_(card) {
+    var reader = _spOnWayGetReader_(), seq = _spReadSeq;
+    if (!reader || !card) return;
+    var seen = Object.create(null);
+    card.querySelectorAll('.sp-onway-cell').forEach(function (cell) {
+        var scope = _spOnWayCellScope_(cell); if (!scope) return;
+        var key = JSON.stringify([scope.company, scope.country, scope.marketplace].map(function (v) { return String(v).toLowerCase(); }));
+        if (seen[key]) return; seen[key] = true;
+        reader.read(scope).then(function () { if (seq === _spReadSeq && reader === _spOnWayReader) _spOnWayPaint_(); });
+    });
+    _spOnWayPaint_();
+}
+function _spOnWayRefreshExpanded_() {
+    document.querySelectorAll('#shippingplan-section .sp-card.is-expanded').forEach(_spOnWayRefreshCard_);
+}
+function spOnWayRetry(button) {
+    var cell = button && button.closest('.sp-onway-cell'), scope = cell && _spOnWayCellScope_(cell);
+    var reader = _spOnWayGetReader_(), seq = _spReadSeq;
+    if (!scope || !reader) return;
+    reader.retry(scope).then(function () { if (seq === _spReadSeq && reader === _spOnWayReader) _spOnWayPaint_(); });
+    _spOnWayPaint_();
 }
 
 function _spLiveSiteMetrics_(line, plan) {
@@ -1242,7 +1309,8 @@ function _spRenderDbSection(containerId, plans, statusType, linesByPlan, emptyMs
                 '<td>' + disp.currentStock + '</td>' +
                 '<td>' + disp.avgSales + '</td>' +
                 '<td>' + disp.daysOfSupply + '</td>' +
-                '<td>' + qtyCell + '</td>' +
+                _spOnWayCell_(l, plan) +
+                '<td class="sp-shipping-qty">' + qtyCell + '</td>' +
                 '<td id="sp-line-carton-' + _spEsc(l.shippingPlanLineId) + '">' + _spNum(l.cartonQty) + '</td>' +
                 '</tr>';
         }).join('');
@@ -1250,12 +1318,12 @@ function _spRenderDbSection(containerId, plans, statusType, linesByPlan, emptyMs
         // SKU Shipping Details footer totals (Total SKU / Total Qty / Total Cartons).
         if (planLines.some(function (l) {return String((l.raw||l).note).indexOf('[KMPACK1:')>=0;})) {
             try { rows=_spPackingRows_(planLines,plan,live); }
-            catch(e) {rows='<tr><td colspan="6" role="alert">'+_spEsc(e.code||e.message)+'</td></tr>';}
+            catch(e) {rows='<tr><td colspan="7" role="alert">'+_spEsc(e.code||e.message)+'</td></tr>';}
         }
         var footer = '<tfoot><tr class="sp-sku-footer" style="font-weight:600; border-top:2px solid #CBD5E1;">' +
             '<td>Total SKU: ' + totalSku + '</td>' +
-            '<td>—</td><td>—</td><td>—</td>' +
-            '<td id="sp-foot-pcs-' + _spEsc(pid) + '" style="text-align:right;">' + totalPcs + '</td>' +
+            '<td>—</td><td>—</td><td>—</td><td>—</td>' +
+            '<td class="sp-shipping-qty" id="sp-foot-pcs-' + _spEsc(pid) + '" style="text-align:right;">' + totalPcs + '</td>' +
             '<td id="sp-foot-cartons-' + _spEsc(pid) + '">' + totalCartons + '</td>' +
             '</tr></tfoot>';
 
@@ -1301,7 +1369,7 @@ function _spRenderDbSection(containerId, plans, statusType, linesByPlan, emptyMs
                         '<h4 class="sp-section-title sp-sku-heading">SKU Shipping Details' +
                             (editable ? '<button type="button" class="sp-btn" onclick="spDbEditSkus(\'' + _spEsc(pid) + '\')">Edit SKUs</button>' : '') + '</h4>' +
                         '<table class="sp-sku-table"><thead><tr>' +
-                            '<th>SKU</th><th>Current Stock</th><th>Avg. Sales</th><th>Days of Supply</th><th>Shipping Qty</th><th>Cartons</th>' +
+                            '<th>SKU</th><th>Current Stock</th><th>Avg. Sales</th><th>Days of Supply</th><th>Shipment On the Way</th><th class="sp-shipping-qty">Shipping Qty</th><th>Cartons</th>' +
                         '</tr></thead><tbody>' + rows + '</tbody>' + footer + '</table>' +
                         (_spNote15 ? '<details class="sp-src-scope15" style="color:#64748B;font-size:11px;margin-top:4px;"><summary>Amazon report source</summary>' + _spEsc(_spNote15) + '</details>' : '') +
                     '</div>' +
@@ -1403,7 +1471,7 @@ function toggleSpDbCard(planId) {
     var btn = card.querySelector('.sp-btn-expand');
     card.classList.toggle('is-expanded');
     if (btn) btn.textContent = card.classList.contains('is-expanded') ? 'Collapse' : 'Expand';
-    if (card.classList.contains('is-expanded')) spRcRefresh(planId);
+    if (card.classList.contains('is-expanded')) { spRcRefresh(planId); _spOnWayRefreshCard_(card); }
 }
 
 // sku_details logistics lookup (rebuilt each render). Used for the live header CBM/weight totals
@@ -1731,7 +1799,7 @@ function _spPackingRows_(lines,plan,live) {
     blocks.sort(function(a,b){return _spSkuOrder_(a.rows[0],b.rows[0]);});
     return blocks.map(function(b){if(b.mixed)number++;
         return b.rows.map(function(r,i){var l=r.source.source,disp=_spLineDisplay(l,plan,live);
-            return '<tr'+(b.mixed?' class="sp-mixed-row"':'')+'><td>'+(i===0?'<small class="sp-packing-label">'+(b.mixed?'Mixed '+number:'Standard')+'</small>':'')+_spEsc(r.sku)+'</td><td>'+disp.currentStock+'</td><td>'+disp.avgSales+'</td><td>'+disp.daysOfSupply+'</td><td style="text-align:right">'+r.quantity+'</td>'+
+            return '<tr'+(b.mixed?' class="sp-mixed-row"':'')+'><td>'+(i===0?'<small class="sp-packing-label">'+(b.mixed?'Mixed '+number:'Standard')+'</small>':'')+_spEsc(r.sku)+'</td><td>'+disp.currentStock+'</td><td>'+disp.avgSales+'</td><td>'+disp.daysOfSupply+'</td>'+_spOnWayCell_(l,plan)+'<td class="sp-shipping-qty" style="text-align:right">'+r.quantity+'</td>'+
                 (i===0?'<td rowspan="'+b.rows.length+'">'+b.cartons+'</td>':'')+'</tr>';
         }).join('');
     }).join('');

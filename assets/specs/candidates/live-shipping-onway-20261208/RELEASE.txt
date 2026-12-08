@@ -1,0 +1,41 @@
+LIVE SHIPPING ON THE WAY - 2026-12-08
+
+Shipping Plan Review L2 adds Shipment On the Way before Shipping Qty.
+The existing Site Inventory display authority is preserved: sum remaining shipment
+quantity after receipts for the exact company/country/marketplace/SKU across all
+ETA buckets. Terminal shipments are excluded; DISPLAY_ONLY is already part of the
+display total, not another addition. This is not a warehouse on-way value or a
+planning recommendation. New plan quantities are not added again.
+
+Only the existing read-only inventoryReplenishment.workspace.get four-table scope
+is used. Capped, malformed or unproven reads show unavailable with explicit Retry,
+never zero. A complete empty scope proves zero. Frozen lineage is never replaced
+by a shipment header fallback. Identical site reads share one flight.
+
+Only display cells are painted; unsaved quantity inputs are not rebuilt. Page-read
+generations fence stale callbacks. Mixed carton rowspan, quantity totals,
+decision snapshots and Submit/Approve/Cancel/save payloads are unchanged.
+Shipping Qty has a blue header/cell tint. Narrow layouts put the detail table
+above rationale and cost; mobile scroll stays within the table section.
+
+No GS change, feature flag or Script Property is needed for this feature. The
+combined owner update package also contains the prior 94 V2 schedule correction:
+LIVE-SCHEDULE-SAFETY-20261208-V2, with the V1 router module stamp retained.
+If 01/22/89 are installed from the prior release, replace only 94 and publish a
+new version of the existing Live Web App deployment. Do not reinstall, reset
+configuration, enable schedules or dispatch as a validation shortcut.
+
+The combined ZIP contains all four compatible GS dependencies plus a frontend
+delta for reference. The delta is not a standalone application. Main hosts the
+actual frontend; backend upload/deployment remains an owner action.
+
+Verification: 134 portable tests passed (118 existing + 16 projection/loader).
+Offline Playwright covers desktop/mobile, genuine zero, failed reads and Retry,
+draft input preservation, generation fencing, mixed row alignment, totals,
+column styling and viewport containment. All API/write work is mocked.
+Independent source review found no blockers, including backend60/foundation/
+production-guard compatibility. Actual Live GS was not uploaded or deployed.
+
+Live inspected read-only after owner login: both shipment schedules OFF, Trigger
+None, Confirm18:00 and Documents18:30. No schedule/config/business write or
+document generation was performed by this release task. Chat10:00/15:00 unchanged.
