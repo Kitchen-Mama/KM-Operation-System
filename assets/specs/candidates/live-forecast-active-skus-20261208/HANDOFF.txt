@@ -1,0 +1,58 @@
+FORECAST ACTIVE-SITE SKU PICKERS - FRONTEND ONLY
+
+Parent applies/pushes after review. This sidecar never edits shared active files.
+Baseline is git show 2c81520e, not the dirty working index or API.
+
+Production delta:
+1. Copy site/assets/js/pages/fc-summary.js from this candidate into the same main
+   path. Review/rebase if another agent has changed Forecast Management meanwhile.
+2. Apply ONLY index-token.json's find/replace to the current index.html. Do not
+   replace the whole index: PO/Confirm tokens and every other script stay intact.
+3. Commit assets/tests/live-forecast-active-skus-20261208.test.cjs and these candidate
+   files: active-site-skus.js, transform.cjs, index-token.json, fixtures/contract.json,
+   fixtures/site-inventory-adapter.js, HANDOFF.txt. The full candidate site/ page is
+   a source bundle for copying/review only and is NOT required by CI.
+   The local assets/tools builder is optional; tests do not execute it, use git,
+   read external worktrees, or need old candidate trees or installed packages.
+
+Test merged main with Node's standard library:
+  node --test assets/tests/live-forecast-active-skus-20261208.test.cjs
+Tests default to the actual checked-out main page. For explicit pre-merge local
+review ONLY, set FORECAST_ACTIVE_SITE to the candidate's site/ directory. No builder
+or candidate page copy is loaded by the normal CI command. Only selected unchanged
+financial/history functions are pinned, never whole index/API/page file hashes.
+
+APPS_SCRIPT_SYNC_REQUIRED = NONE
+BUNDLE_REBUILD_REQUIRED = false
+No property changes, migrations, timers, API policy changes, or activation steps.
+No automatic two-year forecast rows. Load/picker changes issue reads only.
+
+Authority and semantics:
+- Existing Site Inventory workspace, only marketplaces + marketplace_skus.
+  In this main version the API is KM.api.getWorkspace('inventoryReplenishment',
+  {only:[...]}), not siteInventory.getAll. No new backend API is introduced.
+- No target-year or selected-year parameter reaches that catalog read. New 2027
+  authoring can select an active SKU that has only a 2026 FC row, or no FC row.
+- Same lifecycle rule as Site Inventory: inactive/discontinued excluded; blank
+  and other statuses remain eligible. Full company/country/marketplace required.
+  marketplace_id matches the unique registry site first; legacy rows use the full
+  triple. Ambiguous/incomplete registry scope refuses instead of widening.
+  ID-matched copies project the resolved triple for downstream existing filters;
+  raw records are retained unchanged. ID/triple conflicts follow Site Inventory's
+  canonical-ID-first policy rather than letting legacy text move a SKU to a site.
+- Both new builders use one catalog/read flight. Reopening New FC invalidates it;
+  stale generations cannot commit. Failed/malformed/capped reads block authoring
+  with the existing prerequisite error UI, never fall back to year-FC rows.
+- Historical table editing is unchanged. Existing-event hydration/pricing retains
+  the original path, rather than filtering a saved inactive SKU out of history.
+- Existing regular writer validates SKU master/identity and can create the requested
+  year without a pre-existing forecast. Special Event still requires the canonical
+  campaign/SKU graph and existing backend validation. Nothing weakens those gates.
+
+Residual limits:
+- SKU catalog uses the server's existing capped table projection; a capped or
+  unproven-complete result fails closed. No new pagination/backend widening.
+- The new catalog read is two reference tables, not the whole inventory workbook.
+  Existing builder prerequisites and pricing/source reads remain authoritative.
+- No browser or Live services were used. Regressions execute real scoped page
+  functions under VM/DOM/service mocks, not real Sheets writes or UI screenshots.

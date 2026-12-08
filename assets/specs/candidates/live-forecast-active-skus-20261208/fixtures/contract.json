@@ -1,0 +1,23 @@
+{
+  "release": "LIVE-FORECAST-ACTIVE-SKUS-20261208",
+  "baseline": "2c81520e30475c90a08c7e50612af1559a181570",
+  "page_sha256": "969af089f15336568f1550a8219b2c49b44c23d877069a54b1a7b27177968e3f",
+  "unchanged_functions_sha256": {
+    "_getDbFcRegularData": "4f2b6bf83e0197bf241ad08bdcd818c29ba3d2009cca411729c983fefd547d07",
+    "_getDbFcEventData": "0ff6ca54602fafae19f30fccede59628be741dec57b36377459367bd3889019d",
+    "_regularFindFc": "e8f8d9693916661cb074e09b04d5f47e125de316794c9110226abd59b97152db",
+    "_regularExistingMonths": "cc7dc98f149f03ab9f8fc096b2087ca27ec5c071d036223ac9bcf363ceae311d",
+    "_evtHydrateExisting_": "baeeeac91821cd63c3dc3f4d1bc1c27637ae90ed33d8156d95d86f241c0b8d7c",
+    "_regularBuildPreview": "96057b65d5ed1e85c8babe40ce20379a94bc5b695f783487de9216f97c76a149",
+    "_regularBaseValue_": "1d80abaca0f7bf267b6b0f2c6125529f6bbd141e3a21b8e3958a8bf8eda29635",
+    "resolveRegionalPricingContext": "84a6504a80f28f5d4887ab5e893730ab01c1b9ee0005b19eec37609b189db54e",
+    "_evtCanonicalCreate_": "b68845fddb7caf8b0049f6dc108047fce1a2964b7c6a27ec70969975e15d9c20",
+    "saveRegularUpdate": "a2bb70900dc13af60e4ff630533f3b263e8aeb834129ec3e1a18f09074314d1d",
+    "saveEventUpdate": "cb9dea3705f13a5a0c7c06a78696562d39f1ae267421c263cee33a0d52038364"
+  },
+  "backend_updates": [],
+  "backend_validation_evidence": {
+    "regular": "04_marketplace_forecast_import.gs: handleImportFcRegularForecastBatch_ validates sku_details then creates requested year/site/SKU; no prior forecast row required.",
+    "special": "Existing saveCampaignBundle and campaign SKU validation remain unchanged; catalog selection cannot bypass them."
+  }
+}

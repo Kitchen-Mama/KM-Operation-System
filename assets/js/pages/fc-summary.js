@@ -2777,6 +2777,8 @@ const actualUnitsData = {}; // Format: { sku: { year: [jan, feb, ...] } }
 
 // Open mode selection modal
 function openAddEventModal() {
+  _evtEditing_ = null;
+  _fcActiveSkuReset_();
   // Get current year and set target year to next year
   const currentYear = new Date().getFullYear();
   fcTargetYear = currentYear + 1;
@@ -2794,7 +2796,7 @@ function proceedToFcMode() {
   var selectedMode = sel ? sel.value : 'regular';
   _fcClearPrereqRefusal_();
 
-  if (!_fcPrereqNeeded_(selectedMode) && !_fcBaseFcSourceMissing_(selectedMode)) {
+  if (!_fcPrereqNeeded_(selectedMode) && !_fcBaseFcSourceMissing_(selectedMode) && !_fcActiveSkuNeeded_()) {
     _fcPrereqState_ = FC_PREREQ_.READY; _fcOpenBuilder_(selectedMode); return;
   }
 
@@ -2823,7 +2825,7 @@ function openRegularUpdateModal() {
   // primary render never loads it, so lazy-load it here (once) before populating the builder, then re-open.
   // FC-SUMMARY-R1 — prerequisites are the CALLER's responsibility (proceedToFcMode). A missing one
   // refuses visibly and recoverably; it never silently re-enters this opener in a retry loop.
-  if (_fcPrereqNeeded_('regular')) { showFcModal('fc-mode-select-modal');
+  if (_fcPrereqNeeded_('regular') || _fcActiveSkuNeeded_()) { showFcModal('fc-mode-select-modal');
     _fcShowPrereqRefusal_({ code: 'FC_PREREQUISITES_MISSING', message: 'builder data is not loaded' }); return; }
   var now = new Date();
   document.getElementById('regular-target-year').value = fcTargetYear;
@@ -3001,7 +3003,7 @@ function _populateRegularScopeSelects() {
   // Demo ON → demo dataset only; Demo OFF (live) → live sources only (never mix demo into live,
   // which previously produced duplicate marketplaces e.g. two "Amazon").
   var demoOn = window.KM && window.KM.DemoData && window.KM.DemoData.isEnabled && window.KM.DemoData.isEnabled();
-  var mkts = demoOn ? [] : _fcGetMarketplaces();   // §14.4 — the page's one marketplaces owner
+  var mkts = demoOn ? [] : _fcActiveSkuMarketplaces_();   // §14.4 — the page's one marketplaces owner
   var fcRows = demoOn ? [] : _fcGetRegularForecast();   // §2 — and the page's one forecast owner
   function distinct(arr) { var o = [], s = {}; arr.forEach(function(v){ v = String(v||'').trim(); if (v && !s[v]) { s[v]=1; o.push(v); } }); return o.sort(); }
   var srcCountries = demoOn
@@ -3132,7 +3134,7 @@ function _regularPopulateSkuDatalist() {
   function up(v){ return String(v==null?'':v).trim().toUpperCase(); }
   function lo(v){ return String(v==null?'':v).trim().toLowerCase(); }
   var mkey = _fcResolveMarketplaceKey(site.marketplace);
-  var mskus = (window.KM && window.KM.DB && window.KM.DB.getMarketplaceSkus) ? window.KM.DB.getMarketplaceSkus() : [];
+  var mskus = _fcActiveSkuDemo_() ? ((window.KM && window.KM.DB && window.KM.DB.getMarketplaceSkus) ? window.KM.DB.getMarketplaceSkus() : []) : _fcActiveSkuRows_(site);
   var seen = {}, opts = [];
   mskus.forEach(function(m){
     if (site.company && up(m.company) !== up(site.company)) return;
@@ -3154,7 +3156,7 @@ function _fcRegularSiteOptions(country) {
   // Demo ON → demo dataset only; Demo OFF (live) → live registry + live fc_regular_forecast only.
   // (Mixing the demo dataset into live is what produced duplicate marketplaces like two "Amazon".)
   var demoOn = window.KM && window.KM.DemoData && window.KM.DemoData.isEnabled && window.KM.DemoData.isEnabled();
-  var mkts = demoOn ? [] : _fcGetMarketplaces();   // §14.4 — the page's one marketplaces owner
+  var mkts = demoOn ? [] : _fcActiveSkuMarketplaces_();   // §14.4 — the page's one marketplaces owner
   var fcRows = demoOn ? [] : _fcGetRegularForecast();   // §2 — and the page's one forecast owner
   function tr(v){ return String(v==null?'':v).trim(); }
   function up(v){ return tr(v).toUpperCase(); }
@@ -3471,16 +3473,18 @@ function _regularCandidateSkus(site) {
   function lo(v){ return String(v==null?'':v).trim().toLowerCase(); }
   var details = (window.KM && window.KM.DB && window.KM.DB.getSkuDetails) ? window.KM.DB.getSkuDetails() : [];
   var detBySku = {}; details.forEach(function(d){ detBySku[up(d.sku)] = d; });
+  var demoOn = _fcActiveSkuDemo_();
+  var activeRows = demoOn ? [] : _fcActiveSkuRows_(site);
   if (_regularMode() === 'single') {
     var sku = ((document.getElementById('regular-sku') || {}).value || '').trim();
-    if (!sku) return [];
+    if (!sku || (!demoOn && !activeRows.some(function (r) { return up(r.sku) === up(sku); }))) return [];
     var d = detBySku[up(sku)] || {};
     return [{ sku: sku, category: d.category || '', series: d.series || '', company: site.company }];
   }
   var cats = _regularMsValues('category');   // null = All Category
   var series = _regularMsValues('series');   // null = All Series
   var mkey = _fcResolveMarketplaceKey(site.marketplace);
-  var mskus = (window.KM && window.KM.DB && window.KM.DB.getMarketplaceSkus) ? window.KM.DB.getMarketplaceSkus() : [];
+  var mskus = demoOn ? ((window.KM && window.KM.DB && window.KM.DB.getMarketplaceSkus) ? window.KM.DB.getMarketplaceSkus() : []) : activeRows;
   var seen = {}, out = [];
   mskus.filter(function(m){
     return (!site.country || up(m.country) === up(site.country)) && (!mkey || lo(m.marketplace) === lo(mkey)) &&
@@ -4086,7 +4090,7 @@ function _evtOpenLegacyModal_() {
   // SECONDARY surface: the Special Event Builder reads campaigns / marketplace_skus / sku_details / pricing_list from
   // the broad cache. In Workspace mode the primary render never loads it, so lazy-load it here (once) before opening.
   // FC-SUMMARY-R1 — see openRegularUpdateModal: refuse visibly, never re-enter.
-  if (_fcPrereqNeeded_('event')) { showFcModal('fc-mode-select-modal');
+  if (_fcPrereqNeeded_('event') || _fcActiveSkuNeeded_()) { showFcModal('fc-mode-select-modal');
     _fcShowPrereqRefusal_({ code: 'FC_PREREQUISITES_MISSING', message: 'builder data is not loaded' }); return; }
   document.getElementById('event-target-year').value = fcTargetYear;
   var flagEl = document.getElementById('event-name-input'); if (flagEl) flagEl.value = 'Normal';
@@ -4197,7 +4201,7 @@ function _evtMode() {
 // ResUS Amazon are separate scopes. Company is derived from the selected site, never guessed.
 function _populateEventScopeSelects() {
   var demoOn = window.KM && window.KM.DemoData && window.KM.DemoData.isEnabled && window.KM.DemoData.isEnabled();
-  var mkts = demoOn ? [] : _fcGetMarketplaces();   // §14.4 — the page's one marketplaces owner
+  var mkts = demoOn ? [] : _fcActiveSkuMarketplaces_();   // §14.4 — the page's one marketplaces owner
   var fcRows = demoOn ? [] : _fcGetRegularForecast();   // §2 — and the page's one forecast owner
   function distinct(arr) { var o = [], s = {}; arr.forEach(function(v){ v = String(v||'').trim(); if (v && !s[v]) { s[v]=1; o.push(v); } }); return o.sort(); }
   var srcCountries = demoOn
@@ -4411,6 +4415,7 @@ function _evtSetPreviewEnabled(on) {
 // Company is part of the scope key, so KM Amazon SKUs never leak into a ResUS Amazon scope.
 var _EVT_INACTIVE_STATUS = { inactive: 1, discontinued: 1, closed: 1, archived: 1, delisted: 1, inactive_sku: 1 };
 function _evtScopedMskus() {
+  if (!_fcActiveSkuDemo_() && !_fcActiveSkuHistorical_()) return _fcActiveSkuRows_(_evtSelectedSite());
   var site = _evtSelectedSite();
   function up(v){ return String(v==null?'':v).trim().toUpperCase(); }
   function lo(v){ return String(v==null?'':v).trim().toLowerCase(); }
@@ -8107,7 +8112,7 @@ function _fcPricingRows_() {
    table reads to finish would have moved the cost rather than removed it. */
 function _fcPrereqAndSources_(mode) {
   return Promise.all([_fcLoadPrerequisites_(mode), _fcEnsureBaseFcSource_(mode),
-    _fcEnsureEventSource_(mode)]).then(function () {});
+    _fcEnsureEventSource_(mode), _fcActiveSkuLoad_()]).then(function () {});
 }
 function _fcPrereqNeeded_(mode) {
   if (!_fcEffectiveWorkspace()) return false;
@@ -9657,4 +9662,66 @@ if (window.KM && window.KM.lifecycle) {
             console.log('[FCSummary] unmount');
         }
     });
+}
+
+// LIVE-FORECAST-ACTIVE-SKUS-20261208: authoring catalog, independent of forecast year.
+var _fcActiveSkuCatalog_ = { generation: 0, data: null, flight: null };
+function _fcActiveSkuDemo_() {
+  return !!(window.KM && window.KM.DemoData && window.KM.DemoData.isEnabled && window.KM.DemoData.isEnabled());
+}
+function _fcActiveSkuHistorical_() { return typeof _evtEditingActive_ === 'function' && _evtEditingActive_(); }
+function _fcActiveSkuReset_() {
+  _fcActiveSkuCatalog_ = { generation: _fcActiveSkuCatalog_.generation + 1, data: null, flight: null };
+}
+function _fcActiveSkuNeeded_() { return !_fcActiveSkuDemo_() && !_fcActiveSkuHistorical_() && !_fcActiveSkuCatalog_.data; }
+function _fcActiveSkuLoad_() {
+  if (!_fcActiveSkuNeeded_()) return Promise.resolve();
+  var state = _fcActiveSkuCatalog_;
+  if (state.flight) return state.flight;
+  state.flight = Promise.resolve().then(function () {
+    var api = window.KM && window.KM.api;
+    if (!api || typeof api.getWorkspace !== 'function') throw new Error('Site Inventory SKU reader is unavailable.');
+    // This main version exposes Site Inventory through this existing workspace, not siteInventory.getAll.
+    return api.getWorkspace('inventoryReplenishment', { only: ['marketplaces', 'marketplace_skus'], include: { summary: false } });
+  }).then(function (env) {
+    if (_fcActiveSkuCatalog_ !== state) throw new Error('Site Inventory SKU read was superseded. Reopen the builder.');
+    var data = env && env.data;
+    if (!env || env.success !== true || !data || !Array.isArray(data.marketplaces) || !Array.isArray(data.marketplace_skus)) {
+      throw new Error('Site Inventory SKU list could not be read. Nothing was created.');
+    }
+    if (!data.capped || data.capped.marketplaces !== false || data.capped.marketplace_skus !== false) {
+      throw new Error('Site Inventory SKU list is incomplete. Nothing was created.');
+    }
+    var DB = window.KM.DB;
+    if (!DB || typeof DB.adaptInventoryReplenishmentWorkspace !== 'function') throw new Error('Site Inventory SKU adapter is unavailable.');
+    var adapted = DB.adaptInventoryReplenishmentWorkspace(data);
+    if (!adapted || !Array.isArray(adapted.getMarketplaces) || !Array.isArray(adapted.getMarketplaceSkus)) throw new Error('Site Inventory SKU list is invalid.');
+    state.data = { marketplaces: adapted.getMarketplaces, rows: adapted.getMarketplaceSkus };
+  }).then(function () { state.flight = null; }, function (error) { state.flight = null; throw error; });
+  return state.flight;
+}
+function _fcActiveSkuMarketplaces_() {
+  if (_fcActiveSkuDemo_() || _fcActiveSkuHistorical_()) return _fcGetMarketplaces();
+  return _fcActiveSkuCatalog_.data ? _fcActiveSkuCatalog_.data.marketplaces : [];
+}
+function _fcActiveSkuRows_(site) {
+  function key(v) { return String(v == null ? '' : v).trim().toUpperCase(); }
+  if (!site || !key(site.company) || !key(site.country) || !key(site.marketplace)) return [];
+  var data = _fcActiveSkuCatalog_.data;
+  if (!data && !_fcActiveSkuDemo_()) return [];
+  var DB = window.KM && window.KM.DB;
+  var rows = data ? data.rows : (DB && DB.getMarketplaceSkus ? DB.getMarketplaceSkus() : []);
+  var markets = data ? data.marketplaces : _fcGetMarketplaces();
+  var matches = markets.filter(function (m) {
+    return key(m.company) === key(site.company) && key(m.country) === key(site.country) && key(m.marketplace) === key(site.marketplace);
+  });
+  if (matches.length !== 1) return [];
+  var mid = String(matches[0].marketplaceId || '').trim();
+  return rows.filter(function (r) {
+    // Exactly Site Inventory's lifecycle rule: blank/other statuses remain eligible; two explicit exclusions.
+    if (/^(inactive|discontinued)$/i.test(String(r.marketplaceSkuStatus || '').trim())) return false;
+    if (!String(r.sku || '').trim()) return false;
+    if (r.marketplaceId) return !!mid && String(r.marketplaceId) === mid;
+    return key(r.company) === key(site.company) && key(r.country) === key(site.country) && key(r.marketplace) === key(site.marketplace);
+  }).map(function (r) { return Object.assign({}, r, { company: site.company, country: site.country, marketplace: site.marketplace }); });
 }
