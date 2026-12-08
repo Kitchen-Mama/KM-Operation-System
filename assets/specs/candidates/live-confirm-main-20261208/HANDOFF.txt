@@ -1,0 +1,46 @@
+PARENT HANDOFF - THREE FEATURES ONLY - NO LIVE ACTIVATION
+
+Copy these 10 reviewed delta files from output/live-confirm-main-20261208:
+  apps-script/01_router.gs -> assets/specs/active/apps-script/01_router.gs
+  apps-script/22_shipment_dispatch_handlers.gs -> assets/specs/active/apps-script/22_shipment_dispatch_handlers.gs
+  apps-script/89_api_v1_shipment_confirm_job.gs -> assets/specs/active/apps-script/89_api_v1_shipment_confirm_job.gs
+  apps-script/94_live_confirm_install_schedule.gs -> assets/specs/active/apps-script/94_live_confirm_install_schedule.gs
+  site/index.html -> index.html
+  site/production-config.js -> production-config.js
+  site/production-guard.js -> production-guard.js
+  site/assets/js/api/operation-system-db-api.js -> assets/js/api/operation-system-db-api.js
+  site/assets/js/pages/shipping-history.js -> assets/js/pages/shipping-history.js
+  site/assets/js/pages/automation-schedule.js -> assets/js/pages/automation-schedule.js
+
+COMMIT REQUIRED: the 10 destination files above, plus these 8 portable files:
+  assets/tests/live-confirm-main-20261208.test.cjs
+  assets/specs/candidates/live-confirm-main-20261208/apps-script/89_api_v1_shipment_confirm_job.gs
+  assets/specs/candidates/live-confirm-main-20261208/apps-script/94_live_confirm_install_schedule.gs
+  assets/specs/candidates/live-confirm-main-20261208/frontend/live-confirm-ui.js
+  assets/specs/candidates/live-confirm-main-20261208/fixtures/main-contract.json
+  assets/specs/candidates/live-confirm-main-20261208/INSTALL.txt
+  assets/specs/candidates/live-confirm-main-20261208/DEPENDENCIES.txt
+  assets/specs/candidates/live-confirm-main-20261208/HANDOFF.txt
+
+Do NOT commit the local build-live-confirm-main-20261208.cjs helper, old Sandbox
+candidate trees, output/, external-worktree references, or unrelated shared files.
+The final runtime has no build-time dependency on R5/R6/R7 source. CI requires only
+Node's standard library and already-tracked protected main GS files.
+
+Run from a clean main checkout after copying, with no package override:
+  node --test assets/tests/live-confirm-main-20261208.test.cjs
+
+The protected 34/35/37/38/39 files must remain untouched. Their normalized full
+content hashes are pinned in the fixture; the local output manifest retains raw
+byte hashes. Existing main 39 is used, not a Sandbox renderer or template.
+
+Frontend-first deployment is explicitly supported: old successful capability data
+uses original manual Confirm. New actions require the new backend policy and an
+installed/enabled capability. Unknown accept never falls back, even after backend
+rollback. All previous allowed-action decisions are checked against a captured
+minimal old-policy fixture. No schedule is enabled or timer created by a commit.
+
+Review remaining operational risks in DEPENDENCIES.txt. Prepare/install are editor
+functions for a later, separately authorized Live installation, not this main sync.
+No git operation, deployment, browser, business write or external API was executed
+by the sidecar task.

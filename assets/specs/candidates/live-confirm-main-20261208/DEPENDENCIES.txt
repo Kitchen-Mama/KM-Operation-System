@@ -1,0 +1,56 @@
+Baseline and risks
+
+Read-only baseline: clean notification main worktree supplied by the user. Full
+input byte hashes and R5/R6/R7/R9 reference hashes are recorded in MANIFEST.json.
+The final baseline was confirm-main-20261208/operation-system, user-labeled
+ee750351. Runtime and regression tests do NOT depend on that checkout existing.
+fixtures/main-contract.json retains only policy/action expectations, hashes and
+provenance. Protected-content tests normalize checkout CRLF to LF; no renderer
+content changes are allowed. Raw baseline byte hashes remain in the local output
+manifest. The historical source trees and local builder are not CI dependencies.
+R7 89 uses helper extractions absent from main 22 and a deadline-aware 39 variant.
+This package supplies helpers from main's actual rules, adds only the internal
+dispatch defer hook to main 22, and calls main 39 unchanged. R7 90 is NOT imported.
+R5/R6/R7 differences are recorded in REFERENCE_DIFFS.json by the regression suite.
+
+Dependencies retained from main:
+  00/02/12/22/29/31/32 and shipment/consolidation/stock/allocation authorities;
+  34/35/37/38/39 real snapshot/renderer/file/folder/registry pipeline;
+  45 read-only schedule view, envelope, authority hook (not its mutation path);
+  router production profile/target check, shared password/session API;
+  frontend bounded fetch, password injection, production guard/environment key;
+  localStorage and crypto.randomUUID for durable browser outcome recovery.
+No quota restrictions, alternate stock engine, substitute template or fake renderer.
+
+Important operational limits:
+- The business dispatch transaction still needs its short canonical script lock.
+  This is not lock-free inventory mutation. Slow Drive work holds no queue/global
+  source lease, so unrelated Submit/Save can proceed after the transaction.
+- Main 39 is not R7's deadline-aware renderer. A single document batch may exceed
+  execution time. The watchdog and two-attempt cap retain recovery/needs-review;
+  main generated_documents leases/idempotency/orphan rules remain authoritative.
+  This package does not claim per-document budget handoff on unchanged main 39.
+- Main 39 can write snapshot/registry outside the main source lease. A revision
+  invalidation occurs after the document call; partial writes on hard timeout may
+  not invalidate caches until recovery. No inventory/PO writes occur in that stage.
+- The scan only enqueues saved ready_to_ship rows passing main preflight, revision,
+  line, destination and existing allocation rules. It never prepares PO allocations,
+  chooses a route fallback, edits carrier/rate or populates missing business fields.
+  No Sandbox-only SEL2 quote restriction or five-shipment TEST scope is imported.
+- Manual logistics remains an explicit manual choice. Main's read-only route rule
+  is also applied before acceptance, preserving the existing route fallback UI.
+  An unattended scan cannot consent on the user's behalf; it skips those rows.
+- Scan status is bounded to fit Script Properties; only the first 50 item details
+  are retained by the upstream R7 scan. Ledger request-key dedup remains the final
+  duplicate-dispatch defense when a large scan resumes. Not a strict FIFO guarantee.
+- Time-based triggers are best effort and tied to the installing operator. Trigger
+  inventory visibility is per user; designate one installer/schedule owner.
+- A schedule property/trigger operation can fail partially. Runtime rereads config,
+  failures are returned, duplicate own timers are visible, other handlers are never
+  removed. Re-saving that job reconciles only that handler.
+- Existing deployment/session access and 45 authority hook govern edits; there is
+  no fabricated per-user admin role. Router and browser scope updates to two keys.
+- Only local VM/service-mock tests were executed. No browser, external APIs, live
+  Drive rendering, real dispatch, deployment or real timer execution was tested.
+  The unchanged main 39 orchestration was executed with service/render mocks to
+  prove its reserve/finalize locks are not held during its render callback.

@@ -14,6 +14,7 @@
   // moves NO runtime ownership to the frontend and duplicates NO registry data — it only decides which server-provided
   // card renders inside which section, and in what order (never alphabetical / never raw iteration order).
   var AUTOMATION_GROUPS = [
+    { key: 'shipment', title: 'Shipment', desc: '', members: ['shipmentConfirmScan', 'shipmentDocumentGeneration'] },
     { key: 'source', title: 'Source Data', desc: 'Feeds the planning pipelines below.',
       members: ['amazonImport'] },
     { key: 'inventory', title: 'Inventory Planning', desc: 'Builds inventory gaps, then weekly inventory recommendations.',
@@ -150,6 +151,9 @@
       selectVal(card, 'minute', job.minute);
       if (job.dayOfWeek) selectVal(card, 'dayOfWeek', job.dayOfWeek);
       if (job.dayOfMonth != null) selectVal(card, 'dayOfMonth', job.dayOfMonth);
+      if (job.available === false || (job.key !== 'shipmentConfirmScan' && job.key !== 'shipmentDocumentGeneration')) {
+        Array.prototype.forEach.call(card.querySelectorAll('input,select,button'), function (control) { control.disabled = true; });
+      }
       // Toggle the day-of-week / day-of-month field when frequency changes (WEEKLY → dow, MONTHLY → dom, else none).
       var freq = card.querySelector('[data-field="frequency"]');
       if (freq) freq.addEventListener('change', function () {
@@ -201,6 +205,7 @@
     if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
     setMsg(card, '', null);
     var cfg = readCardConfig(card);
+    if (key !== 'shipmentConfirmScan' && key !== 'shipmentDocumentGeneration') { _busy[key] = false; return; }
 
     Promise.resolve(window.KM.DB.updateAutomationSchedule({ key: key, config: cfg })).then(function (res) {
       if (res && res.success && res.data) {
@@ -213,7 +218,7 @@
         if (card2) setMsg(card2, 'Schedule updated. Target time: ' + timeLabel + ' Asia/Taipei · Trigger: ' + trig, 'ok');
       } else {
         // User-safe message only; keep the technical error in the console / response metadata (§10).
-        var code = (res && res.error && res.error.code) || 'UPDATE_FAILED';
+        var code = (res && res.errors && res.errors[0] && res.errors[0].code) || (res && res.error && res.error.code) || 'UPDATE_FAILED';
         try { console.warn('[AutomationSchedule] update failed', res && res.error); } catch (e) {}
         setMsg(card, friendlyError(code), 'err');
         if (btn) { btn.disabled = false; btn.textContent = 'Save & Apply'; }

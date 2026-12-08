@@ -8094,3 +8094,17 @@ function _kmInstallWriteCommandGuards_() {
     });
 }
 _kmInstallWriteCommandGuards_();
+
+// Use the existing bounded, session-aware transport; never auto-replay a write or reload all DB data on enqueue.
+async function _kmLiveConfirmRequest_(action, payload, readOnly) {
+    if (!isOperationDbApiConfigured()) return { success: false, stage: 'config', zero_write: true, code: 'API_NOT_CONFIGURED' };
+    try {
+        var dto = Object.assign({}, payload || {}, { action: action });
+        var response = await _kmFetchBounded_(OP_DB_API_BASE_URL, { method: 'POST', cache: 'no-store',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(dto) }, readOnly ? 'read' : 'write', action);
+        if (!response.ok) return { success: false, stage: 'network', code: 'HTTP_ERROR' };
+        return await response.json();
+    } catch (e) { return { success: false, stage: 'network', code: 'OUTCOME_UNKNOWN' }; }
+}
+window.KM.DB.acceptShipmentConfirm = function (p) { return _kmLiveConfirmRequest_('shipment.confirm.accept', p, false); };
+window.KM.DB.getShipmentConfirmJob = function (p) { return _kmLiveConfirmRequest_('shipment.confirm.job.status', p, true); };

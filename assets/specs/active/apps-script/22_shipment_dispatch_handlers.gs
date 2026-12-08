@@ -1,3 +1,4 @@
+var LCM_DISPATCH_HOOK_BUILD_ = 'LIVE-CONFIRM-MAIN-20261208-V1';
 
 
 
@@ -265,7 +266,7 @@ function csdPendingStockEvidence_(movementSheet, warehouseId, skus, overseas) {
   t.rows.slice(1).forEach(function(r){var sku=String(r[s]||'').trim();if(String(r[w]||'').trim()===warehouseId&&skus.indexOf(sku)>=0)last[sku]=shipmentBooksInt_(r[a]);});
   return skus.every(function(sku){return last[sku]!==undefined&&last[sku]!==null&&last[sku]>=0;});
 }
-function handleConfirmShipmentAndDispatch_(body) {
+function handleConfirmShipmentAndDispatch_(body, internal) {
 body = body || {};
 var shipmentId = String(body.shipment_id || body.draft_id || '').trim();
 var actor = String(body.actor || body.updated_by || 'system_user').trim();
@@ -743,6 +744,7 @@ lock.releaseLock();
 
 
 
+if (internal && internal.defer_documents === true) return jsonResponse_({ success: true, data: { shipment_id: shipmentId, status: CSD_CONFIRMED_STATUS_, document_generation: { status: 'DEFERRED' } } });
 var shippedAtFinal = String(prevShippedAt || '').trim() || now;
 var docResult = { ok: false, reason: 'NOT_ATTEMPTED' };
 try { docResult = vGate.status==='NOT_REQUIRED' ? dgsNoShipmentDocuments_(shipmentId) : dgsGenerateShipmentDocuments_(ss, shipmentId, actor, { prebuilt: vGate.built }); }

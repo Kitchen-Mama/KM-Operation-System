@@ -131,7 +131,7 @@ return {
 'system.requestOrderSendReconcile': handleRequestOrderSendReconcile_,
 'system.allocationDraftIdentityDiagnostic': handleAllocationDraftIdentityDiagnostic_,
 
-'automationSchedule.get': handleAutomationScheduleGet_,
+'automationSchedule.get': function (body) { return lcmAugmentView_(handleAutomationScheduleGet_(body)); },
 
 
 
@@ -200,7 +200,7 @@ for (var k in p) if (k.indexOf(KM_SRC_PEND_) === 0 && Date.now() - Number(p[k]) 
 } catch (e) {}
 }
 
-var RTR_POST_READS_ = ' shipment.receipt.diagnose shippingPlan.rateCardOptions getOperationDb getTable getClientCapabilities system.health inventoryScope.registry.get system.submitFlowDiagnostic system.shippingAllocationDraftDiagnostic system.executionPlanConflictDiagnostic system.executionPlanDuplicateLineDiagnostic system.shippingAllocationSchemaDiagnostic system.requestOrderSendDiagnostic system.twoVerticalFlowsDiagnostic openPoRemaining.raw.get fcSummary.raw.get rawInventory.get leadTime.raw.get overseasAllocationPreview.job.status overseasAllocationPreview.result.get getShippingMethodCandidates getShipmentFinalOutput shipmentDocument.get document.get document.export document.exportNonce shipment.rateCardOptions getShippingAllocationDraftWorkspace getRecommendationDraftToken warehouseAllocation.get factoryOperationConfig.get import.template.get import.validate import.receipt.get import.history.list factoryInventory.import.validate shipment.documentValues.check ';
+var RTR_POST_READS_ = ' shipment.confirm.job.status shipment.confirm.scan.status shipment.receipt.diagnose shippingPlan.rateCardOptions getOperationDb getTable getClientCapabilities system.health inventoryScope.registry.get system.submitFlowDiagnostic system.shippingAllocationDraftDiagnostic system.executionPlanConflictDiagnostic system.executionPlanDuplicateLineDiagnostic system.shippingAllocationSchemaDiagnostic system.requestOrderSendDiagnostic system.twoVerticalFlowsDiagnostic openPoRemaining.raw.get fcSummary.raw.get rawInventory.get leadTime.raw.get overseasAllocationPreview.job.status overseasAllocationPreview.result.get getShippingMethodCandidates getShipmentFinalOutput shipmentDocument.get document.get document.export document.exportNonce shipment.rateCardOptions getShippingAllocationDraftWorkspace getRecommendationDraftToken warehouseAllocation.get factoryOperationConfig.get import.template.get import.validate import.receipt.get import.history.list factoryInventory.import.validate shipment.documentValues.check ';
 
 // Production profile: shared-password sessions and a closed, build-bound action policy.
 var RTR_PFI_SCOPE_ = "po_factory_stock|NEW_RECEIPT|OPENING_PO_FOR_EXISTING_STOCK|UPDATE_REMAINING;overseas_inventory|SET|ADD|POST_ONLY;shipment|ADD_NEW|UPDATE|ROUTE_INIT";   // SHIP-OPEN (Owner Q1)
@@ -358,6 +358,9 @@ delete body.access_session; // Never expose credentials to business validation, 
 
 var _prodAction = rtrActionGate_(action, body); if (_prodAction) return rtrGateRefusal_(_prodAction, 'doPost', action);
 var _prodTarget = rtrProductionTargetCheck_(); if (_prodTarget) return rtrGateRefusal_(_prodTarget, 'doPost', action);
+if (action === 'shipment.confirm.accept') return handleShipmentConfirmAccept_(body);
+if (action === 'shipment.confirm.job.status') return handleShipmentConfirmJobStatus_(body);
+if (action === 'shipment.confirm.scan.status') return handleShipmentConfirmScanStatus_(body);
 if (action === 'getOperationDb') return handleGetOperationDb_();
 if (action === 'getTable') return handleGetTable_(String(body.table || '').trim());
 var _paReads = rtrGetReadHandlers_();
@@ -1215,7 +1218,7 @@ if (action === 'automationSchedule.get') {
 return jsonResponse_(handleAutomationScheduleGet_(body));
 }
 if (action === 'automationSchedule.update') {
-return jsonResponse_(handleAutomationScheduleUpdate_(body));
+return jsonResponse_(handleLiveConfirmScheduleUpdate_(body));
 }
 
 
@@ -1290,6 +1293,10 @@ var RTR_PRODUCTION_PROFILE_ = {
     "appendShippingPlanNote",
     "auditFcSpecialEventIds",
     "automationSchedule.get",
+    "automationSchedule.update",
+    "campaign.builder.get",
+    "campaign.builder.save",
+    "campaign.builder.status",
     "cancelRequestOrderTier",
     "cancelShipmentDraft",
     "cancelShippingAllocationDraft",
@@ -1310,6 +1317,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     "document.retry",
     "documentTemplate.getFields",
     "documentTemplate.list",
+    "factoryInventory.workspace.get",
     "factoryStockGuard.get",
     "fcSummary.raw.get",
     "fcSummary.workspace.get",
@@ -1347,7 +1355,6 @@ var RTR_PRODUCTION_PROFILE_ = {
     "orderPlanningGap.job.start",
     "orderPlanningGap.recalculate.all",
     "overseasStock.workspace.get",
-    "factoryInventory.workspace.get",
     "pricing.update",
     "pricing.write.status",
     "productPricing.siteUniverse.get",
@@ -1365,8 +1372,12 @@ var RTR_PRODUCTION_PROFILE_ = {
     "requestOrder.workspace.get",
     "requestOrderDraft.getActive",
     "shipment.assignCarrier",
+    "shipment.confirm.accept",
+    "shipment.confirm.job.status",
+    "shipment.confirm.scan.status",
     "shipment.consolidationPolicy.get",
     "shipment.consolidationPolicy.save",
+    "shipment.dispatch.status",
     "shipment.documentValues.check",
     "shipment.eta.update",
     "shipment.rateCardOptions",
@@ -1375,11 +1386,11 @@ var RTR_PRODUCTION_PROFILE_ = {
     "shipment.removePlanFromConsolidated",
     "shipment.route.advance",
     "shipment.selectRateCard",
-    "shipment.dispatch.status",
     "shipment.workspace.get",
     "shipmentDocument.generate",
     "shipmentDocument.get",
     "shipmentDocument.list",
+    "shippingPlan.mixedCartons.save",
     "shippingPlan.rateCardOptions",
     "shippingPlan.selectRateCard",
     "siteSku.planning.list",
@@ -1400,7 +1411,6 @@ var RTR_PRODUCTION_PROFILE_ = {
     "updateRequestOrderStatus",
     "updateShipment",
     "updateShippingPlanLineQty",
-    "shippingPlan.mixedCartons.save",
     "updateShippingPlanStatus",
     "updateSkuLifecycle",
     "upsertCampaign",
@@ -1420,18 +1430,18 @@ var RTR_PRODUCTION_PROFILE_ = {
     "upsertTaxRateComponent",
     "upsertTaxReferralRate",
     "warehouseAllocation.get",
-    "weeklyShipping.workspace.get",
-    "campaign.builder.get",
-    "campaign.builder.status",
-    "campaign.builder.save"
+    "weeklyShipping.workspace.get"
   ],
   "reads": [
     "aiPlanFirstLayer.get",
     "automationSchedule.get",
+    "campaign.builder.get",
+    "campaign.builder.status",
     "document.diagnostic.shipment",
     "document.export",
     "document.exportNonce",
     "document.get",
+    "factoryInventory.workspace.get",
     "factoryStockGuard.get",
     "fcSummary.raw.get",
     "fcSummary.workspace.get",
@@ -1455,7 +1465,6 @@ var RTR_PRODUCTION_PROFILE_ = {
     "openPoRemaining.raw.get",
     "orderPlanningGap.get",
     "overseasStock.workspace.get",
-    "factoryInventory.workspace.get",
     "pricing.write.status",
     "productPricing.siteUniverse.get",
     "productPricing.workspace.get",
@@ -1466,11 +1475,13 @@ var RTR_PRODUCTION_PROFILE_ = {
     "requestOrder.sendWorkset.get",
     "requestOrder.workspace.get",
     "requestOrderDraft.getActive",
+    "shipment.confirm.job.status",
+    "shipment.confirm.scan.status",
     "shipment.consolidationPolicy.get",
+    "shipment.dispatch.status",
     "shipment.documentValues.check",
     "shipment.rateCardOptions",
     "shipment.receipt.diagnose",
-    "shipment.dispatch.status",
     "shipment.workspace.get",
     "shipmentDocument.get",
     "shippingPlan.rateCardOptions",
@@ -1479,9 +1490,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     "system.health",
     "system.sourceRevision",
     "warehouseAllocation.get",
-    "weeklyShipping.workspace.get",
-    "campaign.builder.get",
-    "campaign.builder.status"
+    "weeklyShipping.workspace.get"
   ],
   "blocked": [
     "adjustFactoryInventory",
@@ -1531,7 +1540,11 @@ var RTR_PRODUCTION_PROFILE_ = {
   "administration_enabled": false,
   "ai_plan_enabled": false,
   "module_stamps": [
-    {"symbol":"PARTY_BUILD_VERSION_","expected":"PARTY-WAREHOUSE-DESTINATION-20261126-V1","optional":false},
+    {
+      "symbol": "PARTY_BUILD_VERSION_",
+      "expected": "PARTY-WAREHOUSE-DESTINATION-20261126-V1",
+      "optional": false
+    },
     {
       "symbol": "CORE_DB_BUILD_VERSION_",
       "expected": "CORE-DB-RATE-VERSION-20261126",
@@ -1831,6 +1844,21 @@ var RTR_PRODUCTION_PROFILE_ = {
       "symbol": "DFO_BUILD_VERSION_",
       "expected": "DW2-RENDERER-20261122",
       "optional": false
+    },
+    {
+      "symbol": "SCJ_BUILD_VERSION_",
+      "expected": "LIVE-CONFIRM-MAIN-20261208-V1",
+      "optional": false
+    },
+    {
+      "symbol": "LCM_BUILD_",
+      "expected": "LIVE-CONFIRM-MAIN-20261208-V1",
+      "optional": false
+    },
+    {
+      "symbol": "LCM_DISPATCH_HOOK_BUILD_",
+      "expected": "LIVE-CONFIRM-MAIN-20261208-V1",
+      "optional": false
     }
   ],
   "import_scopes": {
@@ -1849,7 +1877,7 @@ var RTR_PRODUCTION_PROFILE_ = {
       "ROUTE_INIT"
     ]
   },
-  "policy_sha256": "c90ab7ff3b0ab63f8e0630a529275fab4a7661cd120a2b564ea88b4a7313dfb5"
+  "policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb"
 };
 function rtrProductionRequestBody_(e) {
   var p = e && e.parameter || {};
@@ -1889,6 +1917,7 @@ function rtrWithProductionGate_(out) {
   var j;
   try { j = JSON.parse(out.getContent()); } catch (ignore) { return out; }
   j.production_gate = rtrProductionGateInfo_();
+  if (j.data) j.data.shipmentConfirmAsync = scjCapability_();
   if (j.data) { j.data.inventoryAiPlanDbGenerationEnabled = false; j.data.productionProfile = RTR_PRODUCTION_PROFILE_.profile_id; }
   return jsonResponse_(j);
 }
@@ -1898,6 +1927,7 @@ function rtrShipmentDocumentRetryScope_(body) {
     ['entity_type', 'entity_id', 'shipment_id', 'purchase_order_id'].every(function (k) { return !Object.prototype.hasOwnProperty.call(body, k); });
 }
 function rtrActionGate_(action, body) {
+  if (action === 'automationSchedule.update' && !lcmJob_((body && body.payload || body || {}).key)) return { code: 'PRODUCTION_LIVE_SCHEDULE_SCOPE_REFUSED' };
   if (RTR_PRODUCTION_PROFILE_.allowed.indexOf(String(action || '')) < 0) return { code: 'PRODUCTION_ACTION_NOT_ENABLED' };
   if (action === 'updateRecommendationDecisionLocked' && !rtrMonthlyAllocationEditScope_(body)) return { code: 'PRODUCTION_ALLOCATION_EDIT_SCOPE_REFUSED' };
   if (action === 'document.retry' && !rtrShipmentDocumentRetryScope_(body)) return { code: 'PRODUCTION_DOCUMENT_RETRY_SCOPE_REFUSED' };

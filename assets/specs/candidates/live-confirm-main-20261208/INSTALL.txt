@@ -1,0 +1,83 @@
+LIVE-CONFIRM-MAIN-20261208-V1 - REVIEW CANDIDATE, NOT INSTALLED
+
+Scope
+1. Async Confirm accepts a durable job, closes the modal, and releases the page.
+2. Daily Confirm defaults to 18:00 Asia/Taipei, DISABLED.
+3. Automation page edits only Confirm and Shipment Documents schedules. Documents
+   default to 18:30, DISABLED. Manual Confirm documents run immediately; scheduler
+   documents wait for their enabled document schedule. Neither job sends messages.
+
+Portable verification AFTER the parent copies the reviewed delta into main:
+  node --test assets/tests/live-confirm-main-20261208.test.cjs
+The regression reads actual main source files and the committed minimal JSON
+fixture. It does not invoke a builder, read an external worktree, contact a service,
+or depend on output/, R5/R6/R7 sources, node_modules or an absolute machine path.
+Use HANDOFF.txt for the exact required commit list. The local builder is NOT part
+of that list and is not required by CI. Final 89/94 runtime sources live here under
+apps-script/. Output is a review delta, not a complete site.
+
+Exact Apps Script updates:
+  UPDATE 01_router.gs (existing auth, target and closed action policy retained)
+  UPDATE 22_shipment_dispatch_handlers.gs (internal defer_documents return only)
+  NEW    89_api_v1_shipment_confirm_job.gs (durable R7 queue + main preflight)
+  NEW    94_live_confirm_install_schedule.gs (binding, schedules, installer)
+Do NOT paste over any 34/35/37/38/39 file, template, document row, or folder setting.
+Do NOT import Sandbox 01/13/39/45/90, guards, TEST scope, approvals, notification
+quotas or procurement. Existing 45 schedule engine stays unchanged.
+
+Exact frontend replacements (from output/site, after parent review):
+  index.html
+  production-config.js
+  production-guard.js
+  assets/js/api/operation-system-db-api.js
+  assets/js/pages/shipping-history.js
+  assets/js/pages/automation-schedule.js
+Main's password/session injection and production guard remain required. New actions
+are denied against an older backend policy; existing actions retain rollout parity.
+No unauthenticated GET or direct public provisioning route is introduced.
+
+Operator-only installation, NOT EXECUTED BY THIS TASK:
+1. Save/review the four GS files as one candidate; verify project timezone is
+   Asia/Taipei. Preserve all existing properties and triggers. Do not reset ledgers.
+2. Run kmLiveConfirmReadOnly20261208: before installation expect disabled.
+3. Explicitly run kmLiveConfirmPrepare20261208 in the Apps Script editor. Under
+   the Live target guard it sets only the fixed acknowledgement property, without
+   needing the property UI. No secret, activation, sheet write or timer is involved.
+4. Explicitly run kmLiveConfirmInstall20261208 once in that project. It reuses the
+   existing production target checker, privately fingerprints the bound DB and
+   script, creates only missing shipment_confirm_jobs with the exact SCJ_HEADERS_,
+   and refuses an existing malformed ledger, conflicting binding or missing main
+   shipment/document schemas BEFORE enabling async acceptance. It does not
+   edit a business row, import a secret, delete a property, or create a timer.
+5. Run kmLiveConfirmReadOnly20261208 and verify ready, ledger available and both
+   schedules disabled/no timers. Installer preserves existing schedules on rerun.
+6. Only after explicit operator authorization, enable/save Confirm at 18:00 and
+   Shipment Documents at the desired time using Automation. Both targets are
+   approximate Apps Script scheduling windows, never a guarantee of exact 18:00.
+7. Parent handles deployment and frontend release separately after review.
+
+Properties owned by this candidate:
+  KM_LIVE_CONFIRM_INSTALL_ACK (operator acknowledgement; no secret)
+  KM_LIVE_CONFIRM_BINDING_V1 (private version/db_fp/script_fp, never raw IDs)
+  KM_LIVE_CONFIRM_ENABLED (absent = disabled; installer sets ENABLED)
+  KM_LIVE_CONFIRM_SCHEDULE_V1 (absent = both disabled; JSON version 1/jobs)
+Queue runtime properties (existing R7 contract, not configured manually):
+  SCJ_WORKER_WAKE_V1, SCJ_LOCKBUSY_V1,
+  SHIP_CONFIRM_SCAN_LAST_RUN_V1, SHIP_CONFIRM_SCAN_LAST_SKIP_V1
+No webhook, caller token, shared password or document credentials are provisioned.
+
+Frontend-first rollout safety:
+  Existing policy hashes and all unrelated action gates retain the same behavior.
+  A successful capability read proving old/unavailable async uses the original
+  manual Confirm, before any accept is attempted. New actions require the new GS
+  policy. Failed capability reads stop without sending. Once accept is attempted,
+  unknown results NEVER fall back or resend; recovery uses only the request id.
+
+Disable/rollback:
+  Disable both new schedules in Automation before reverting files. Set
+  KM_LIVE_CONFIRM_ENABLED = DISABLED to stop acceptance and worker business work.
+  Retain the ledger and binding. Already accepted jobs are not cancelled by hiding
+  the UI; inspect their status before any retry or rollback. Preserve issued files.
+  Existing timers may fire while disabled but perform no business writes. Remove
+  ONLY exact candidate-owned handlers manually if explicitly authorized. This
+  package does not ship a destructive cleanup or uninstall routine.
