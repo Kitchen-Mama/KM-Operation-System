@@ -19,12 +19,19 @@ Sandbox Chat 已另外停用，不能用 Sandbox 收件代表 Live 已驗收。
 - 這個函式只替不存在的三個固定 key 建立空值/公開網址預設；已存在的設定一律保留。
 - 不需在程式碼中輸入任何秘密，也不發訊息、不建排程、不啟用通知。
 - 若專案設定頁已開啟且有未儲存編輯，先保留/完成那些編輯，不要直接重新整理而弄丟輸入。
-- 回到「專案設定 -> 指令碼屬性 -> 編輯指令碼屬性」，直接編輯已建立的三列，不按新增。
+- 實際 Live 介面明示：超過 50 個時只顯示前 50 個且唯讀，不能依賴該介面編輯既有欄位。
+- 正式採用本機私密 JSON -> 本人獨享的 My Drive 暫存檔 -> Live 匯入，不使用試算表對話框或唯讀設定頁。
+- 本機檔案名 KM_LIVE_CHAT_SETTINGS.private.json，放在使用者 Temp，禁止加入 Git 或貼進聊天。
+- JSON 只含下列三個同名欄位。Webhook 由 Owner 在本機編輯；Iris ID 與正式網址可預填。
 - KM_CHAT_APPROVAL_LIVE_WEBHOOK_URL：填正式空間完整的 Incoming Webhook URL，不是 Chat 空間網頁 URL。
 - KM_CHAT_APPROVAL_LIVE_MENTION_USER_ID：填已核對的 Iris 純數字 User ID，不加 people/ 或 users/。
 - KM_CHAT_APPROVAL_SITE_URL：預設 https://kitchen-mama.github.io/KM-Operation-System/。
-- 點「儲存指令碼屬性」。Webhook 不貼到聊天、Git、程式碼或不相干的試算表儲存格。
-- 若編輯器連既有屬性的儲存都拒絕，停止，不刪除/覆寫其他屬性來湊 50；另行處理私密設定管道。
+- Owner 將 JSON 上傳到自己 My Drive，一般存取受限制、沒有其他協作者，不放 Shared Drive 或共用資料夾。
+- 新增 93_chat_live_private_import.gs，執行 kmChatLiveImportPrivateSettings；同名有效檔案必須恰好一份。
+- 匯入前檢查檔案 owner 等於目前直接執行者，Advanced Drive v3 permissions 清單只能有該 owner 一筆；
+  共用/權限無法證明/重名/過大/JSON 欄位錯誤均拒絕，未確認私密權限前不讀取內容。
+- 私密值只由 Drive 直接寫入三個 Script Properties；不回傳、不輸出 log、不修改/刪除來源檔。
+- 匯入不啟用通知、不裝排程。核對成功後由 Owner 清理本機/Drive 暫存私密檔；不自動永久刪除。
 - 存好後執行 kmChatLiveScheduleReadOnly；config_ready=true、issues=[] 才可安裝雙時段排程。
 
 執行前
