@@ -1,5 +1,6 @@
 // Sidecar only. No load-time writes, timers, network calls, or business mutations.
 var LCM_BUILD_ = 'LIVE-CONFIRM-MAIN-20261208-V1';
+var LCM_SCHEDULE_PATCH_ = 'LIVE-SCHEDULE-SAFETY-20261208-V2';
 var LCM_ENABLED_ = 'KM_LIVE_CONFIRM_ENABLED';
 var LCM_BINDING_ = 'KM_LIVE_CONFIRM_BINDING_V1';
 var LCM_CONFIG_ = 'KM_LIVE_CONFIRM_SCHEDULE_V1';
@@ -32,11 +33,11 @@ function lcmReadConfig_() {
   var raw = PropertiesService.getScriptProperties().getProperty(LCM_CONFIG_), saved = {}, out = {};
   if (raw) {
     var parsed = JSON.parse(raw);
-    if (!parsed || parsed.version !== 1 || !parsed.jobs || Array.isArray(parsed.jobs)) throw new Error('LIVE_SCHEDULE_CONFIG_INVALID');
+    if (!parsed || parsed.version !== 1 || !parsed.jobs || typeof parsed.jobs !== 'object' || Array.isArray(parsed.jobs)) throw new Error('LIVE_SCHEDULE_CONFIG_INVALID');
     saved = parsed.jobs;
   }
   LCM_JOBS_.forEach(function (j) {
-    var c = saved[j.key] || { enabled: false, frequency: 'DAILY', hour: j.hour, minute: j.minute };
+    var c = Object.prototype.hasOwnProperty.call(saved, j.key) ? saved[j.key] : { enabled: false, frequency: 'DAILY', hour: j.hour, minute: j.minute };
     if (!lcmValidConfig_(c)) throw new Error('LIVE_SCHEDULE_CONFIG_INVALID');
     out[j.key] = { enabled: c.enabled, frequency: 'DAILY', hour: c.hour, minute: c.minute, updatedAt: c.updatedAt || null };
   });
@@ -48,10 +49,31 @@ function lcmValidConfig_(c) {
     typeof c.minute === 'number' && isFinite(c.minute) && Math.floor(c.minute) === c.minute && c.minute >= 0 && c.minute <= 59;
 }
 function lcmConfig_(key) { try { return lcmGate_() ? null : lcmReadConfig_()[key] || null; } catch (e) { return null; } }
-function lcmView_() {
-  var cfg = lcmReadConfig_(), gate = lcmGate_(), triggers = ScriptApp.getProjectTriggers();
+function lcmScheduleError_(code) { var e = new Error(code); e.code = code; return e; }
+function lcmConfigErrorCode_(e) {
+  return e && (e.name === 'SyntaxError' || e.message === 'LIVE_SCHEDULE_CONFIG_INVALID') ? 'LIVE_SCHEDULE_CONFIG_INVALID' : 'LIVE_SCHEDULE_CONFIG_UNREADABLE';
+}
+function lcmTriggerCounts_() {
+  try {
+    var triggers = ScriptApp.getProjectTriggers(), counts = {};
+    if (!Array.isArray(triggers)) throw new Error('INVALID_TRIGGER_LIST');
+    LCM_JOBS_.forEach(function (j) { counts[j.key] = triggers.filter(function (t) { return t.getHandlerFunction() === j.handler; }).length; });
+    return counts;
+  } catch (e) { throw lcmScheduleError_('LIVE_SCHEDULE_TRIGGER_READ_FAILED'); }
+}
+function lcmUnknownView_(reason) {
   return LCM_JOBS_.map(function (j) {
-    var c = cfg[j.key], count = triggers.filter(function (t) { return t.getHandlerFunction() === j.handler; }).length;
+    return { key: j.key, label: j.label, implemented: true, weeklyCapable: false, monthlyCapable: false,
+      enabled: null, status: 'UNKNOWN', frequency: null, hour: null, minute: null, timezone: 'Asia/Taipei',
+      triggerActive: null, triggerCount: null, lastUpdatedAt: null, available: false, unavailableReason: reason,
+      details: { handler: j.handler } };
+  });
+}
+function lcmView_() {
+  var cfg; try { cfg = lcmReadConfig_(); } catch (e) { throw lcmScheduleError_(lcmConfigErrorCode_(e)); }
+  var gate = lcmGate_(), counts = lcmTriggerCounts_();
+  return LCM_JOBS_.map(function (j) {
+    var c = cfg[j.key], count = counts[j.key];
     return { key: j.key, label: j.label, implemented: true, weeklyCapable: false, monthlyCapable: false,
       enabled: c.enabled, status: c.enabled ? 'ENABLED' : 'DISABLED', frequency: 'DAILY', hour: c.hour, minute: c.minute,
       timezone: 'Asia/Taipei', triggerActive: count > 0, triggerCount: count, lastUpdatedAt: c.updatedAt,
@@ -59,8 +81,31 @@ function lcmView_() {
   });
 }
 function lcmAugmentView_(result) {
-  if (result && result.success && result.data) result.data.jobs = result.data.jobs.concat(lcmView_());
+  if (result && result.success && result.data) {
+    var jobs, reason = '';
+    try { jobs = lcmView_(); } catch (e) {
+      reason = e && e.code || 'LIVE_SCHEDULE_VIEW_UNAVAILABLE'; jobs = lcmUnknownView_(reason);
+      result.data.warnings = (result.data.warnings || []).concat([{ code: reason, severity: 'warning',
+        message: 'Shipment schedule state is unknown. This read changed no configuration or timer.' }]);
+    }
+    result.data.jobs = (result.data.jobs || []).filter(function (j) { return !lcmJob_(j.key); }).concat(jobs);
+    result.data.liveSchedule = { patch: LCM_SCHEDULE_PATCH_, status: reason ? 'UNKNOWN' : 'KNOWN', reason: reason };
+  }
   return result;
+}
+function lcmScheduleFailure_(saved, reason, cleanup, reconcile) {
+  var code = saved === true ? 'LIVE_SCHEDULE_RECONCILIATION_REQUIRED' : saved === null ? 'LIVE_SCHEDULE_OUTCOME_UNKNOWN' :
+    reconcile ? 'LIVE_SCHEDULE_TRIGGER_RECONCILIATION_REQUIRED' : 'LIVE_SCHEDULE_UPDATE_FAILED';
+  var details = { configuration_saved: saved, reconciliation_required: code !== 'LIVE_SCHEDULE_UPDATE_FAILED', reason: reason,
+    trigger_cleanup: cleanup, retryable: false, automatic_retry: false, business_writes: 0, schedule_patch: LCM_SCHEDULE_PATCH_ };
+  var out = automationEnvelope_(false, null, [{ code: code, reason: reason, details: details,
+    message: saved === true ? 'Configuration was saved. Timer or view reconciliation requires review; do not retry automatically.' :
+      saved === null ? 'Configuration outcome is unknown. Retained timers require review; do not retry automatically.' :
+      'Configuration was not confirmed saved. Review the reported timer cleanup before retrying.' }]);
+  out.configuration_saved = saved; out.reconciliation_required = details.reconciliation_required;
+  out.reason = reason; out.trigger_cleanup = cleanup; out.retryable = false; out.automatic_retry = false;
+  out.business_writes = 0; out.schedule_patch = LCM_SCHEDULE_PATCH_;
+  return out;
 }
 function handleLiveConfirmScheduleUpdate_(body) {
   var p = body && body.payload || body || {}, job = lcmJob_(p.key), c = p.config;
@@ -69,27 +114,55 @@ function handleLiveConfirmScheduleUpdate_(body) {
   var gate = lcmGate_(); if (gate) return automationEnvelope_(false, null, [{ code: gate }]);
   var authority = automationScheduleAuthority_(body);
   if (!authority || !authority.ok) return automationEnvelope_(false, null, [{ code: 'NOT_AUTHORIZED' }]);
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(3000)) return automationEnvelope_(false, null, [{ code: 'SCHEDULE_BUSY' }]);
-  var made = null, props = PropertiesService.getScriptProperties();
+  var lock = null, held = false, made = null, saved = false, cleanup = 'NONE', reason = 'LIVE_SCHEDULE_UPDATE_FAILED';
+  var props, oldRaw, raw, attempted = false;
   try {
+    reason = 'SCHEDULE_LOCK_UNAVAILABLE'; lock = LockService.getScriptLock(); held = lock.tryLock(3000);
+    if (!held) return automationEnvelope_(false, null, [{ code: 'SCHEDULE_BUSY' }]);
+    reason = 'LIVE_SCHEDULE_CONFIG_UNREADABLE';
+    props = PropertiesService.getScriptProperties(); oldRaw = props.getProperty(LCM_CONFIG_);
     // Create before retiring ONLY this job's timers; failure never removes a working timer.
-    var cfg = lcmReadConfig_(), old = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === job.handler; });
+    reason = 'LIVE_SCHEDULE_CONFIG_UNREADABLE';
+    var cfg = lcmReadConfig_(); reason = 'LIVE_SCHEDULE_TRIGGER_READ_FAILED';
+    var old = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === job.handler; });
     if (c.enabled) {
+      reason = 'CONFIRM_JOB_LEDGER_UNAVAILABLE';
       if (!scjLedger_(SpreadsheetApp.getActiveSpreadsheet())) throw new Error('CONFIRM_JOB_LEDGER_UNAVAILABLE');
+      reason = 'SCHEDULE_TRIGGER_CREATE_UNPROVEN';
       made = ScriptApp.newTrigger(job.handler).timeBased().inTimezone('Asia/Taipei').everyDays(1).atHour(c.hour).nearMinute(c.minute).create();
+      if (!made || made.getHandlerFunction() !== job.handler) throw new Error('TRIGGER_OWNERSHIP_UNPROVEN');
     }
     cfg[job.key] = { enabled: c.enabled, frequency: 'DAILY', hour: c.hour, minute: c.minute, updatedAt: scjIso_(Date.now()) };
-    var raw = JSON.stringify({ version: 1, jobs: cfg });
-    props.setProperty(LCM_CONFIG_, raw);
-    if (props.getProperty(LCM_CONFIG_) !== raw) throw new Error('SCHEDULE_READBACK_FAILED');
+    raw = JSON.stringify({ version: 1, jobs: cfg });
+    attempted = true; saved = null; var writeError = false, back;
+    try { props.setProperty(LCM_CONFIG_, raw); } catch (eWrite) { writeError = true; }
+    reason = 'SCHEDULE_CONFIG_READBACK_UNAVAILABLE'; back = props.getProperty(LCM_CONFIG_);
+    if (back === raw) saved = true;
+    else if (back === oldRaw) {
+      saved = false; reason = 'SCHEDULE_CONFIG_NOT_SAVED';
+      // Only a proven unchanged property permits removing this call's returned trigger.
+      if (made) {
+        cleanup = 'NEW_TRIGGER_RETAINED';
+        reason = 'SCHEDULE_NEW_TRIGGER_CLEANUP_FAILED';
+        if (made.getHandlerFunction() !== job.handler) throw new Error('TRIGGER_OWNERSHIP_UNPROVEN');
+        ScriptApp.deleteTrigger(made); cleanup = 'NEW_TRIGGER_REMOVED';
+      }
+      return lcmScheduleFailure_(false, 'SCHEDULE_CONFIG_NOT_SAVED', cleanup, false);
+    } else { reason = 'SCHEDULE_CONFIG_OUTCOME_UNKNOWN'; throw new Error(reason); }
+    if (writeError) { reason = 'SCHEDULE_CONFIG_WRITE_REPORTED_ERROR'; throw new Error(reason); }
+    reason = 'SCHEDULE_TRIGGER_CLEANUP_FAILED';
     old.forEach(function (t) { ScriptApp.deleteTrigger(t); });
     // A time change is not a Run Now. Subsequent worker ticks consult this canonical config.
-    return lcmAugmentView_(handleAutomationScheduleGet_({}));
+    reason = 'SCHEDULE_VIEW_READBACK_FAILED';
+    var result = lcmAugmentView_(handleAutomationScheduleGet_({}));
+    if (!result || result.success !== true || !result.data || result.data.liveSchedule.status === 'UNKNOWN') throw new Error(reason);
+    result.configuration_saved = true; result.reconciliation_required = false; result.schedule_patch = LCM_SCHEDULE_PATCH_;
+    return result;
   } catch (e) {
-    // A newly-created stale timer is harmless: runtime re-reads config. Report the failure; do not claim applied.
-    return automationEnvelope_(false, null, [{ code: 'LIVE_SCHEDULE_UPDATE_FAILED', message: String(e.message || e) }]);
-  } finally { lock.releaseLock(); }
+    if (made && cleanup === 'NONE') cleanup = 'NEW_TRIGGER_RETAINED';
+    return lcmScheduleFailure_(attempted ? saved : false, reason, cleanup,
+      cleanup === 'NEW_TRIGGER_RETAINED' || reason === 'SCHEDULE_TRIGGER_CREATE_UNPROVEN');
+  } finally { if (held) try { lock.releaseLock(); } catch (eRelease) {} }
 }
 
 // Provisioner is private, fixed-key and append-only. No secret material is imported, returned or logged.
@@ -141,11 +214,30 @@ function kmLiveConfirmInstall20261208() {
   return kmLiveConfirmReadOnly20261208();
 }
 function kmLiveConfirmReadOnly20261208() {
-  var gate = lcmGate_(), jobs = null, error = '';
-  try { jobs = lcmView_(); } catch (e) { error = 'LIVE_SCHEDULE_CONFIG_UNREADABLE'; }
-  return { read_only: true, build: LCM_BUILD_, ready: !gate && !error,
-    reason: gate || error, ledger_available: !!scjLedger_(SpreadsheetApp.getActiveSpreadsheet()), jobs: jobs,
-    timers_created: 0, business_writes: 0 };
+  var gate = lcmGate_(), jobs, error = '', counts = null, countReason = '', ledger = null;
+  try {
+    jobs = lcmView_(); counts = {}; jobs.forEach(function (j) { counts[j.key] = j.triggerCount; });
+  } catch (e) {
+    error = e && e.code || 'LIVE_SCHEDULE_VIEW_UNAVAILABLE'; jobs = lcmUnknownView_(error);
+    if (error !== 'LIVE_SCHEDULE_TRIGGER_READ_FAILED') {
+      try { counts = lcmTriggerCounts_(); } catch (eCount) { countReason = 'LIVE_SCHEDULE_TRIGGER_READ_FAILED'; }
+    } else countReason = error;
+  }
+  try { ledger = !!scjLedger_(SpreadsheetApp.getActiveSpreadsheet()); }
+  catch (eLedger) { if (!error) error = 'CONFIRM_JOB_LEDGER_UNREADABLE'; }
+  var total = counts ? LCM_JOBS_.reduce(function (n, j) { return n + counts[j.key]; }, 0) : null;
+  var consistent = !error && counts ? jobs.every(function (j) { return j.enabled ? j.triggerCount === 1 : j.triggerCount === 0; }) : null;
+  var report = { read_only: true, build: LCM_BUILD_, schedule_patch: LCM_SCHEDULE_PATCH_, ready: !gate && !error && ledger === true,
+    reason: gate || error || (ledger === false ? 'CONFIRM_JOB_LEDGER_UNAVAILABLE' : ''), ledger_available: ledger, jobs: jobs,
+    timer_counts: counts, actual_timer_count: total, timer_count_reason: countReason, schedule_consistent: consistent, timers_created: 0, business_writes: 0 };
+  // Log only public status fields, never raw properties, service exception messages, timestamps or IDs.
+  var summary = { read_only: true, build: report.build, schedule_patch: report.schedule_patch, ready: report.ready,
+    reason: report.reason, ledger_available: ledger, actual_timer_count: total, timer_counts: counts, timer_count_reason: countReason,
+    schedule_consistent: consistent,
+    jobs: jobs.map(function (j) { return { key: j.key, status: j.status, enabled: j.enabled, hour: j.hour, minute: j.minute,
+      triggerCount: counts ? counts[j.key] : null, available: j.available, reason: j.unavailableReason }; }), business_writes: 0 };
+  try { console.log(JSON.stringify(summary)); } catch (eLog) {}
+  return report;
 }
 function lcmDocumentDueInMs_(job) {
   if (scjStr_(job.source) !== 'SCHEDULER') return 0;

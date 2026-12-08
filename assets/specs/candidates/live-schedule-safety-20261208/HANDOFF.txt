@@ -1,0 +1,83 @@
+LIVE SCHEDULE SAFETY V2 - FROZEN SIDECAR
+
+Baseline: main 817d7d61, 94_live_confirm_install_schedule.gs only.
+Parent applies the reviewed candidate to the actual main file and handles push.
+No Live install, activation, API call, business write or actual timer operation was
+performed. Do not copy or change 01/45/89, UI, policy guards, or other GS files.
+
+REQUIRED COMMIT FILES (3):
+  assets/specs/active/apps-script/94_live_confirm_install_schedule.gs
+  assets/tests/live-schedule-safety-20261208.test.cjs
+  assets/specs/candidates/live-schedule-safety-20261208/HANDOFF.txt
+The candidate 94 and output/ are delivery artifacts only; no duplicate candidate
+runtime is needed in the parent commit. Parent updates only the existing 94 hash
+in the prior live-confirm regression fixture as already planned.
+
+APPS_SCRIPT_SYNC_REQUIRED: 94_live_confirm_install_schedule.gs
+No deployment or GS activation is performed by this sidecar.
+LCM_BUILD_ remains LIVE-CONFIRM-MAIN-20261208-V1 for 01 module-stamp compatibility.
+LCM_SCHEDULE_PATCH_ is the separate LIVE-SCHEDULE-SAFETY-20261208-V2 marker.
+Prepare/install/target/binding/global-enabled guards and document timing functions
+are unchanged; the new tests pin those exact function bodies from baseline 817d.
+
+TESTS:
+  node --test assets/tests/live-schedule-safety-20261208.test.cjs
+By default the tests read the actual checked-out main 94, not the candidate.
+Pre-merge local validation ONLY may explicitly set LCM_SAFETY_SOURCE to the
+candidate path. CI requires only the actual GS file, test and Node standard library;
+no external worktree, git history, builder, fixture directory or package install.
+The suite executes the real 94 in a VM with service mocks, including injected
+property failures before/after commit, unknown readback, old/new trigger cleanup
+failure, post-commit view failure, malformed config, trigger-read failure, safe logs
+and unchanged guard/document contracts. All effects remain inside those mocks.
+
+RESPONSE CONTRACT (success=false for all failures below):
+  configuration_saved=true:
+    LIVE_SCHEDULE_RECONCILIATION_REQUIRED
+  configuration_saved=null:
+    LIVE_SCHEDULE_OUTCOME_UNKNOWN
+  configuration_saved=false + retained/unproven trigger reconciliation:
+    LIVE_SCHEDULE_TRIGGER_RECONCILIATION_REQUIRED
+  configuration_saved=false + proven clean failure:
+    LIVE_SCHEDULE_UPDATE_FAILED
+configuration_saved/reconciliation_required/reason/trigger_cleanup/retryable=false/
+automatic_retry=false/business_writes=0/schedule_patch are returned at top level
+and in errors[0].details, so the existing DB envelope adapter can retain them.
+No failure claims zero_write=true. Saved does not mean enabled: disabling a job
+can also be confirmed saved while cleanup requires reconciliation.
+
+Exactly one property-set attempt and one outcome readback; no automatic retry.
+A set() exception can occur after persistence, so its readback determines saved
+true/false/null. Cleanup of this call's returned new trigger is permitted ONLY
+when the readback exactly equals the pre-update raw config. An unknown/different
+readback retains all triggers. Selected-handler old timers are retired only after
+successful write/readback with no reported write exception. No other handler is
+ever swept, and no business table is written by these schedule/read-only paths.
+
+GET/VIEW:
+lcmAugmentView_ retains legacy jobs and warnings on config/trigger errors, replaces
+only the two owned cards with UNKNOWN/unavailable cards (enabled/time/count null),
+and adds data.liveSchedule {patch,status:UNKNOWN,reason}. Missing config remains a
+valid intentional default; malformed JSON/jobs/job blocks never become DISABLED.
+Known reasons include LIVE_SCHEDULE_CONFIG_INVALID, LIVE_SCHEDULE_CONFIG_UNREADABLE,
+LIVE_SCHEDULE_TRIGGER_READ_FAILED and LIVE_SCHEDULE_VIEW_UNAVAILABLE.
+ScriptApp trigger listing has no capped/pagination envelope; an invalid/non-array
+response is UNKNOWN, never an invented empty list.
+
+READ-ONLY DIAGNOSTIC:
+kmLiveConfirmReadOnly20261208 returns its report AND emits one safe JSON log.
+It reports schedule_patch, readiness/reason, ledger availability, per-job configured
+enabled/hour/minute, actual owned triggerCount, timer_counts, actual_timer_count,
+timer_count_reason and optional schedule_consistent. Counts refer ONLY to the two
+owned daily handlers, excluding unrelated project timers. Unreadable counts remain
+null; config-invalid diagnostics can still count readable owned timers.
+schedule_consistent=false for enabled/count!=1 or disabled/count!=0, null if state
+cannot be proven. This flag does not change lcmGate_, Save eligibility or timers.
+Logs exclude raw properties, binding values, raw spreadsheet/script/trigger IDs,
+timestamps and service exception text. Diagnostic reads never set properties,
+write business data, create/delete triggers, reset state or authorize a retry.
+
+DOCUMENT SEMANTICS UNCHANGED:
+Manual Confirm documents are due immediately when its worker reaches that stage.
+SCHEDULER jobs wait for the independent document schedule to be enabled/due.
+Global Live Confirm target/binding/enabled gates continue to apply.

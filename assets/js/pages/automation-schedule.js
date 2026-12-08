@@ -8,6 +8,7 @@
 
   var WEEKDAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
   var _busy = {};   // per-job in-flight guard (prevents duplicate submission)
+  var _jobs = {};
 
   // F1-6B-AUTOMATION-SCHEDULE-UI-GROUPING-R2 — PRESENTATION-ONLY grouping of the automation cards into three visible
   // sections. `members` are the EXISTING registry keys (server view keys) in the exact required display order; this map
@@ -50,8 +51,10 @@
   // Build ONE implemented-automation card. Fields are seeded from the server view (human-friendly labels; the
   // technical handler lives only under the Details expander — no Script ID / URL / secret is ever rendered).
   function renderJobCard(job) {
-    var statusCls = job.status === 'ENABLED' ? 'enabled' : (job.status === 'COMING_SOON' ? 'coming' : 'disabled');
-    var statusText = job.status === 'ENABLED' ? 'Enabled' : (job.status === 'COMING_SOON' ? 'Coming Soon' : 'Disabled');
+    var label = job.key === 'shipmentConfirmScan' ? 'Automatic Confirm Shipment' :
+      (job.key === 'shipmentDocumentGeneration' ? 'Scheduled Shipment Documents' : job.label);
+    var statusCls = job.status === 'UNKNOWN' ? 'unknown' : (job.status === 'ENABLED' ? 'enabled' : (job.status === 'COMING_SOON' ? 'coming' : 'disabled'));
+    var statusText = job.status === 'UNKNOWN' ? 'Unknown' : (job.status === 'ENABLED' ? 'Enabled' : (job.status === 'COMING_SOON' ? 'Coming Soon' : 'Disabled'));
 
     if (!job.implemented) {
       return '<div class="auto-card auto-card--coming auto-card--disabled-job" data-key="' + esc(job.key) + '">'
@@ -64,7 +67,7 @@
     var isWeekly = job.frequency === 'WEEKLY';
     var isMonthly = job.frequency === 'MONTHLY';
     var triggerCls = job.triggerActive ? 'active' : 'inactive';
-    var triggerText = job.triggerActive ? ('Trigger: Active' + (job.triggerCount > 1 ? ' (' + job.triggerCount + ' found — Save & Apply normalizes to one)' : '')) : 'Trigger: None';
+    var triggerText = job.triggerCount == null ? 'Trigger: Unknown' : (job.triggerActive ? ('Trigger: Active' + (job.triggerCount > 1 ? ' (' + job.triggerCount + ' found — Save & Apply normalizes to one)' : '')) : 'Trigger: None');
     // Frequency options are data-driven: Daily always; Weekly if the job is weekly-capable (or already weekly);
     // Monthly if the job is monthly-capable (or already monthly). Product isolation is by handler, never by frequency.
     var showWeekly = job.weeklyCapable || isWeekly;
@@ -72,7 +75,7 @@
 
     return '<div class="auto-card" data-key="' + esc(job.key) + '">'
       + '<div class="auto-card__head">'
-      +   '<span class="auto-card__name">' + esc(job.label) + '</span>'
+      +   '<span class="auto-card__name">' + esc(label) + '</span>'
       +   '<span class="auto-card__status auto-card__status--' + statusCls + '">' + statusText + '</span>'
       + '</div>'
       + '<div class="auto-card__grid">'
@@ -92,7 +95,8 @@
       + '<div class="auto-card__foot">'
       +   '<span class="auto-card__trigger auto-card__trigger--' + triggerCls + '">' + esc(triggerText) + '</span>'
       +   '<span class="auto-card__meta">Last updated: ' + (job.lastUpdatedAt ? esc(job.lastUpdatedAt) : '—') + '</span>'
-      +   '<span class="auto-card__msg" data-role="msg"></span>'
+      +   '<span class="auto-card__msg' + (job.available === false ? ' auto-card__msg--err' : '') + '" data-role="msg">' +
+          (job.available === false ? esc(friendlyError(job.unavailableReason || 'LIVE_CONFIRM_UNAVAILABLE')) : '') + '</span>'
       +   '<button type="button" class="auto-btn" data-role="save" onclick="automationSaveJob(\'' + esc(job.key) + '\')">Save &amp; Apply</button>'
       + '</div>'
       + '<details class="auto-details"><summary>Details</summary><div class="auto-details__body">Handler: <code>' + esc(job.details && job.details.handler ? job.details.handler : 'n/a') + '</code></div></details>'
@@ -136,6 +140,8 @@
     var host = el('auto-sched-cards');
     if (!host) return;
     var jobs = (view && view.jobs) || [];
+    _jobs = {};
+    jobs.forEach(function (job) { _jobs[job.key] = job; });
     // S4-R6 §7 — a PROVEN empty list, told apart from a failed read by its own state. The grouped
     // render stays ONE statement: F1-6B-R2 rule H reads this line to prove the flat jobs.map list is
     // gone, and there is no reason for a state repair to cost that rule its anchor.
@@ -149,6 +155,8 @@
       if (!card) return;
       selectVal(card, 'hour', job.hour);
       selectVal(card, 'minute', job.minute);
+      var enabledControl = card.querySelector('[data-field="enabled"]');
+      if (enabledControl) enabledControl.indeterminate = job.enabled == null;
       if (job.dayOfWeek) selectVal(card, 'dayOfWeek', job.dayOfWeek);
       if (job.dayOfMonth != null) selectVal(card, 'dayOfMonth', job.dayOfMonth);
       if (job.available === false || (job.key !== 'shipmentConfirmScan' && job.key !== 'shipmentDocumentGeneration')) {
@@ -197,6 +205,11 @@
     var card = host && host.querySelector('.auto-card[data-key="' + key + '"]');
     if (!card) return;
     var btn = card.querySelector('[data-role="save"]');
+    if (key !== 'shipmentConfirmScan' && key !== 'shipmentDocumentGeneration') return;
+    if (!_jobs[key] || _jobs[key].available === false) {
+      setMsg(card, friendlyError(_jobs[key] && _jobs[key].unavailableReason || 'LIVE_CONFIRM_UNAVAILABLE'), 'err');
+      return;
+    }
     if (!(window.KM && window.KM.DB && typeof window.KM.DB.updateAutomationSchedule === 'function')) {
       setMsg(card, 'Automation API is unavailable.', 'err');
       return;
@@ -205,12 +218,18 @@
     if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
     setMsg(card, '', null);
     var cfg = readCardConfig(card);
-    if (key !== 'shipmentConfirmScan' && key !== 'shipmentDocumentGeneration') { _busy[key] = false; return; }
 
     Promise.resolve(window.KM.DB.updateAutomationSchedule({ key: key, config: cfg })).then(function (res) {
       if (res && res.success && res.data) {
         var updated = null;
         (res.data.jobs || []).forEach(function (j) { if (j.key === key) updated = j; });
+        if (!updated || updated.available === false || updated.enabled !== cfg.enabled || updated.frequency !== cfg.frequency ||
+            updated.hour !== cfg.hour || updated.minute !== cfg.minute ||
+            (cfg.enabled ? updated.triggerCount !== 1 : updated.triggerCount !== 0)) {
+          setMsg(card, friendlyError('SCHEDULE_READBACK_UNCONFIRMED'), 'err');
+          if (btn) { btn.disabled = false; btn.textContent = 'Save & Apply'; }
+          return;
+        }
         var timeLabel = updated ? (pad2(updated.hour) + ':' + pad2(updated.minute)) : '';
         var trig = (updated && updated.triggerActive) ? 'Active' : 'None';
         render(res.data);   // re-render truthful state (trigger status, last-updated, warnings) for all cards
@@ -218,27 +237,56 @@
         if (card2) setMsg(card2, 'Schedule updated. Target time: ' + timeLabel + ' Asia/Taipei · Trigger: ' + trig, 'ok');
       } else {
         // User-safe message only; keep the technical error in the console / response metadata (§10).
-        var code = (res && res.errors && res.errors[0] && res.errors[0].code) || (res && res.error && res.error.code) || 'UPDATE_FAILED';
+        var code = updateErrorCode(res && res.errors && res.errors[0] || res && res.error || res);
         try { console.warn('[AutomationSchedule] update failed', res && res.error); } catch (e) {}
         setMsg(card, friendlyError(code), 'err');
         if (btn) { btn.disabled = false; btn.textContent = 'Save & Apply'; }
       }
     }).catch(function (err) {
       try { console.warn('[AutomationSchedule] update error', err); } catch (e) {}
-      setMsg(card, 'Could not update the schedule. Please try again.', 'err');
+      setMsg(card, friendlyError(updateErrorCode(err)), 'err');
       if (btn) { btn.disabled = false; btn.textContent = 'Save & Apply'; }
     }).then(function () { _busy[key] = false; });
   }
 
+  function updateErrorCode(error) {
+    var candidates = error ? [error.apiCode, error.code, error.transport && error.transport.code,
+      error.details && error.details.code, error.message] : [];
+    for (var i = 0; i < candidates.length; i++) {
+      if (typeof candidates[i] === 'string' && /^[A-Z][A-Z0-9_]{2,79}$/.test(candidates[i])) return candidates[i];
+    }
+    return 'UPDATE_FAILED';
+  }
+
   function friendlyError(code) {
     switch (code) {
+      case 'LIVE_CONFIRM_DISABLED': return 'Live Confirm is not installed or is disabled. Verify its installation before enabling a schedule. (' + code + ')';
+      case 'LIVE_CONFIRM_BINDING_MISMATCH':
+      case 'LIVE_CONFIRM_UNAVAILABLE': return 'Live Confirm readiness could not be verified. Check the Live installation and deployment. (' + code + ')';
+      case 'PRODUCTION_ACTION_NOT_ENABLED': return 'This page has an older Live configuration. Open the latest Live release and sign in again. (' + code + ')';
+      case 'DEPLOYMENT_ACTION_MISMATCH':
+      case 'DEPLOYMENT_CONTRACT_MISMATCH':
+      case 'PRODUCTION_ALLOCATION_EDIT_BACKEND_UPDATE_REQUIRED': return 'The deployed Live backend does not support this schedule update. Verify the Live GS deployment. (' + code + ')';
+      case 'SCHEDULE_READBACK_UNCONFIRMED':
+      case 'SCHEDULE_READBACK_FAILED':
+      case 'LIVE_SCHEDULE_UPDATE_FAILED': return 'The schedule update was not confirmed. Reload schedules and check saved settings before saving again. (' + code + ')';
+      case 'LIVE_SCHEDULE_RECONCILIATION_REQUIRED': return 'Settings were saved, but trigger reconciliation or readback needs review. Do not save again until the current schedule is checked. (' + code + ')';
+      case 'LIVE_SCHEDULE_OUTCOME_UNKNOWN': return 'The saved schedule is unknown. Check the read-only Live diagnostic before another update. (' + code + ')';
+      case 'LIVE_SCHEDULE_TRIGGER_RECONCILIATION_REQUIRED': return 'Timer cleanup could not be confirmed. Check the read-only Live diagnostic before another update. (' + code + ')';
+      case 'LIVE_SCHEDULE_READBACK_UNAVAILABLE':
+      case 'LIVE_SCHEDULE_CONFIG_UNREADABLE':
+      case 'LIVE_SCHEDULE_CONFIG_INVALID':
+      case 'LIVE_SCHEDULE_TRIGGER_READ_FAILED':
+      case 'LIVE_SCHEDULE_VIEW_UNAVAILABLE':
+      case 'LIVE_SCHEDULE_TRIGGER_INVENTORY_UNAVAILABLE': return 'Schedule status is unknown because its settings could not be read. Verify the Live diagnostic before enabling it. (' + code + ')';
+      case 'SCHEDULE_BUSY': return 'Another schedule update is running. Check saved settings after it finishes. (' + code + ')';
       case 'WEEKLY_RECOMMENDATION_NOT_AVAILABLE': return 'This automation is not available yet and cannot be enabled.';
       case 'INVALID_TIME': return 'Please enter a valid target time.';
       case 'INVALID_DAY_OF_WEEK': return 'Please choose a day of the week for a weekly schedule.';
       case 'INVALID_DAY_OF_MONTH': return 'Please choose a day of the month (1–28) for a monthly schedule.';
       case 'INVALID_FREQUENCY': return 'Please choose Daily, Weekly or Monthly.';
       case 'NOT_AUTHORIZED': return 'You are not authorized to change automation schedules.';
-      default: return 'Could not update the schedule. Please try again.';
+      default: return 'The schedule update was not confirmed. Check saved settings before retrying. (' + updateErrorCode({ code: code }) + ')';
     }
   }
 
