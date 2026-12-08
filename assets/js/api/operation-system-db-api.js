@@ -1499,7 +1499,7 @@ function normalizePurchaseOrderRecord(raw) {
     return {
         purchaseOrderId: String(r.purchase_order_id || '').trim(),
         poNo: poNo,
-        kmPoNo: String(r.km_po_no || '').trim(),
+        kmPoNo: String(r.km_po_no || '').trim() || String(r.km_purchase_order_no || '').trim(),
         purchaseOrderNo: String(r.purchase_order_no || r.po_no || '').trim(),
         poVersion: parseFloat(r.po_version) || 1,
         parentPurchaseOrderId: String(r.parent_purchase_order_id || '').trim(),

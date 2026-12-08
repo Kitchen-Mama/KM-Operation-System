@@ -1,0 +1,88 @@
+PO / KM PO number display only - 2026-12-08
+
+Baseline
+  Confirm main 184b81a73b4e41973bb47761136b74469c08b34b.
+  Source read only: C:/Users/viczh/.codex/worktrees/confirm-main-20261208/operation-system.
+  R9 reference: output/sandbox-uat-20261208-r9/frontend-overlay/site/assets/js/pages/.
+  No R7/R9 command handlers or full pages were copied.
+
+Actual runtime candidates (parent copies to matching paths in main)
+  output/live-po-number-display-20261208/site/assets/js/pages/purchase-order-list.js
+  output/live-po-number-display-20261208/site/assets/js/pages/purchase-order-overview.js
+  output/live-po-number-display-20261208/site/assets/js/api/operation-system-db-api.js
+  output/live-po-number-display-20261208/site/index.html
+
+Exact runtime delta from baseline (LF-normalized)
+  assets/js/pages/purchase-order-list.js: +41 -10
+    This file is displayed as Purchase Order Overview by main's HTML.
+    Existing KM first; labeled PO No separately; PO No/legacy alias/ID fallback.
+    SKU search also matches KM, PO No, legacy number and ID, case-insensitively.
+    Table, Gantt, tooltip and view modal all follow the same number policy.
+    Primary display number breaks order-date sort ties.
+    Wrap long escaped numbers in table/Gantt/modal; Gantt lanes grow vertically.
+  assets/js/pages/purchase-order-overview.js: +35 -5
+    This file is displayed as Purchase Order Workspace by main's HTML.
+    Same display policy in card summary and PO selector.
+    Selector includes both labeled numbers and filters by stable PO ID so
+    duplicate existing numbers do not accidentally select several orders.
+    Existing modal titles follow the primary view-model display number.
+    Selector width is constrained; card numbers wrap instead of overflowing.
+  assets/js/api/operation-system-db-api.js: +1 -1
+    Main already preserves km_po_no. Add only read-only km_purchase_order_no
+    fallback for kmPoNo when canonical km_po_no is empty/whitespace.
+    poNo, purchaseOrderNo, IDs and raw data remain untouched.
+    Tested with broad DB normalizer AND scoped workspace adapter.
+  index.html: +3 -3
+    Cache token for these three JS assets only:
+    live-po-number-display-20261208-v1.
+
+Number policy
+  Existing meaningful scalar kmPoNo -> PO No -> purchaseOrderNo -> ID -> '--'.
+  Blank/whitespace and placeholder KM values ('--', '-', N/A, null, undefined)
+  are not treated as valid existing KM numbers. No KM format is invented.
+  With KM present, original number is always separately labeled 'PO No',
+  including when both values happen to be identical. ID fallback is 'PO ID'.
+  Trimming/validation affect display only; no raw or persisted field is changed.
+
+Nonchanges
+  No git writes, branch/commit/push, browser, network/API/GS calls or deployment.
+  No changes outside the four authorized write scopes.
+  No 13GS/autonumber/backend/schema/Create PO/price/Send/Receive/Confirm changes.
+  No KM226 numbering generation. Entire remaining runtime source is locked by
+  reversible-edit SHA-256 tests against the approved baseline.
+  Main runtime assets were NOT overwritten. Parent owns copy/commit/push.
+
+Tests after parent copies runtime candidates into a fresh main checkout
+  node --test assets/tests/live-po-number-display-20261208.test.cjs
+
+  Commit the test, changes.cjs and fixtures.json together. They use only Node
+  built-ins and the local checkout. No builder, external worktree, generated
+  output, browser, network, credentials or installed packages are required.
+  Optional PO_DISPLAY_SITE selects a candidate site during local development.
+
+Verification performed
+  29/29 tests against generated candidate site.
+  29/29 tests in output/live-po-number-display-20261208/portable-main with
+  PO_DISPLAY_SITE absent; only the four runtime files, test and two fixtures
+  were present. This demonstrates default-checkout portability without builder
+  or external baseline access. It is not a separate git checkout.
+  Full JS parsed/executed offline; search, selector, pagination and rendering
+  exercised using a minimal DOM with network/persistence/commands forbidden.
+  Browser/layout screenshot verification was not run, as explicitly requested.
+  Responsive verification is limited to rendered markup/style constraints.
+
+Local-only rebuild (optional, fails closed on any baseline hash mismatch)
+  node assets/tools/build-live-po-number-display-20261208.cjs <clean-baseline-path>
+  It writes ONLY output/live-po-number-display-20261208/ and never applies
+  files, changes git or contacts a service. All baseline guards run first.
+
+Evidence / exact file diff / committable files
+  output/live-po-number-display-20261208/display.diff
+  output/live-po-number-display-20261208/manifest.json
+  output/live-po-number-display-20261208/committable-files.txt
+  output/live-po-number-display-20261208/test-results.tap
+  output/live-po-number-display-20261208/portable-test-results.txt
+
+  Commit paths listed in committable-files.txt only. Generated site files map
+  to their runtime destination paths; do not commit baseline/, portable-main/,
+  or duplicate generated runtime copies as application sources.

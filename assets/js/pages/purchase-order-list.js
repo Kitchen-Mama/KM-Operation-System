@@ -13,6 +13,29 @@
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
+
+    // Existing numbers only: never allocate, persist, or infer a KM number.
+    function poNumberText(value) {
+        if (typeof value !== 'string' && !(typeof value === 'number' && isFinite(value))) return '';
+        var text = String(value).trim();
+        return /^(?:-+|n\/a|null|undefined)$/i.test(text) ? '' : text;
+    }
+    function poNumbers(o) {
+        var km = poNumberText(o.kmPoNo);
+        var original = poNumberText(o.poNo) || poNumberText(o.purchaseOrderNo);
+        return { km: km, original: original,
+            primary: km || original || poNumberText(o.purchaseOrderId) || '--',
+            label: km ? 'KM PO No' : (original ? 'PO No' : 'PO ID') };
+    }
+    function poNumberCaption(o) {
+        var n = poNumbers(o);
+        return n.label + ': ' + n.primary + (n.km && n.original ? ' | PO No: ' + n.original : '');
+    }
+    function poOriginalHtml(o) {
+        var n = poNumbers(o);
+        return n.km && n.original ? '<span style="display:block;white-space:normal;overflow-wrap:anywhere;word-break:break-word;">PO No: ' + esc(n.original) + '</span>' : '';
+    }
+
     function num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
     function money(v, cur) {
         if (v === '' || v == null || isNaN(parseFloat(v))) return '--';
@@ -193,6 +216,13 @@
 
     function loadAndRender() {
         var tbody = document.getElementById('pol-tbody');
+        var numberSearch = document.getElementById('pol-f-sku');
+        if (numberSearch) {
+            numberSearch.placeholder = 'SKU / PO No / KM PO No';
+            numberSearch.setAttribute('aria-label', 'SKU / PO No / KM PO No');
+            var searchLabel = numberSearch.parentElement && numberSearch.parentElement.querySelector('label');
+            if (searchLabel) searchLabel.textContent = 'SKU / PO No / KM PO No';
+        }
         var note = document.getElementById('pol-mode-note');
         if (!tbody) return;
         if (!useDb()) {
@@ -390,7 +420,7 @@
             if (fSupplier.length && fSupplier.indexOf(String(o.supplierName || o.supplierId || '').trim()) === -1) return false;
             if (fCategory.length && !m.categoryList.some(function (c) { return fCategory.indexOf(c) !== -1; })) return false;
             if (fSeries.length && !m.seriesList.some(function (s) { return fSeries.indexOf(s) !== -1; })) return false;
-            if (fSku && m.skuList.join(' ').toLowerCase().indexOf(fSku) === -1) return false;
+            if (fSku && m.skuList.concat([poNumbers(o).km, o.poNo, o.purchaseOrderNo, o.purchaseOrderId]).join(' ').toLowerCase().indexOf(fSku) === -1) return false;
             var created = String(o.createdAt || '').slice(0, 10);
             if (fFrom && created && created < fFrom) return false;
             if (fTo && created && created > fTo) return false;
@@ -420,8 +450,8 @@
         rows.sort(function (a, b) {
             var ad = /^\d{4}-\d{2}-\d{2}/.test(String(a.o.orderDate || '')) ? String(a.o.orderDate).slice(0, 10) : '9999-12-31';
             var bd = /^\d{4}-\d{2}-\d{2}/.test(String(b.o.orderDate || '')) ? String(b.o.orderDate).slice(0, 10) : '9999-12-31';
-            var an = a.o.poNo || a.o.purchaseOrderNo || a.o.purchaseOrderId || '';
-            var bn = b.o.poNo || b.o.purchaseOrderNo || b.o.purchaseOrderId || '';
+            var an = poNumbers(a.o).primary;
+            var bn = poNumbers(b.o).primary;
             return ad.localeCompare(bd) || String(an).localeCompare(String(bn)) || String(a.o.purchaseOrderId).localeCompare(String(b.o.purchaseOrderId));
         });
 
@@ -477,7 +507,7 @@
     function renderPoGroup(m) {
         var o = m.o;
         var id = o.purchaseOrderId;
-        var poNo = o.poNo || o.purchaseOrderNo || id;
+        var numbers = poNumbers(o), poNo = numbers.primary;
         var status = m.status;
         var skuRows = m.skuRows.length ? m.skuRows
             : [{ sku: '', category: '', series: '', ordered: 0, completed: 0, shipped: 0, remaining: 0, inProduction: 0, note: '' }];
@@ -498,7 +528,8 @@
         // PO cell (rowspan whole group): PO No link + status badge + ready date.
         // Inline min-width overrides .pol-cell--po (150px) → 112px, i.e. 25% narrower PO column.
         var poCell = '<td class="pol-cell pol-cell--po" rowspan="' + span + '" style="min-width:112px;">' +
-            '<a href="#" class="pol-po-link" onclick="polOpenOverview(\'' + esc(id) + '\');return false;">' + dash(poNo) + '</a>' +
+            '<a href="#" class="pol-po-link" style="display:block;max-width:200px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;" onclick="polOpenOverview(\'' + esc(id) + '\');return false;">' + esc(numbers.label) + ': ' + dash(poNo) + '</a>' +
+            '<span class="pol-secondary" style="max-width:200px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;">' + poOriginalHtml(o) + '</span>' +
             '<span class="pol-po-badge procurement-badge procurement-badge--' + esc(status) + '">' + esc(PO_STATUS_LABEL[status] || status || '--') + '</span>' +
             '<span class="pol-secondary">Ready: ' + dateOnly(o.expectedCompletionDate) + '</span></td>';
         // Supplier / Factory cell (rowspan whole group).
@@ -573,21 +604,21 @@
 
         var lanesHtml = lanes.map(function (ln) {
             var m = ln.m, o = m.o;
-            var poNo = o.poNo || o.purchaseOrderNo || o.purchaseOrderId;
+            var numbers = poNumbers(o), poNo = numbers.primary;
             var left = pct(ln.lo), width = Math.max(1.5, pct(ln.hi) - pct(ln.lo));
             // Tooltip: PO No · SKU list + per-SKU qty · expected completion · status.
             var skuLines = m.skuRows.map(function (r) {
                 return '  ' + (r.sku || '(blank)') + ': ' + quantityColumns().map(function(c){return c.label + ' ' + num(r[c.key]);}).join(' / ');
             }).join('\n');
-            var tip = poNo + '\nSKUs:\n' + (skuLines || '  --') +
+            var tip = poNumberCaption(o) + '\nSKUs:\n' + (skuLines || '  --') +
                 '\nExpected Completion: ' + dateOnly(o.expectedCompletionDate) +
                 '\nStatus: ' + (PO_STATUS_LABEL[m.status] || m.status || '--');
             function tick(ms, cls, label) {
                 if (ms == null) return '';
                 return '<span class="pol-gantt-tick ' + cls + '" style="left:' + pct(ms) + '%" title="' + esc(label) + '"></span>';
             }
-            return '<div class="pol-gantt-lane" title="' + esc(tip) + '">' +
-                '<div class="pol-gantt-label"><a href="#" class="pol-po-link" onclick="polOpenOverview(\'' + esc(o.purchaseOrderId) + '\');return false;">' + dash(poNo) + '</a></div>' +
+            return '<div class="pol-gantt-lane" style="height:auto;min-height:24px;" title="' + esc(tip) + '">' +
+                '<div class="pol-gantt-label" style="white-space:normal;overflow-wrap:anywhere;word-break:break-word;"><a href="#" class="pol-po-link" onclick="polOpenOverview(\'' + esc(o.purchaseOrderId) + '\');return false;">' + esc(numbers.label) + ': ' + dash(poNo) + '</a>' + poOriginalHtml(o) + '</div>' +
                 '<div class="pol-gantt-track">' +
                     '<div class="pol-gantt-bar pol-gantt-bar--' + esc(m.status) + '" style="left:' + left + '%;width:' + width + '%"></div>' +
                     tick(ln.ins, 'tick-ins', 'Inspection: ' + dateOnly(o.inspectionDate)) +
@@ -667,7 +698,7 @@
         overlay.className = 'pc-modal-overlay';
         overlay.innerHTML =
             '<div class="pc-modal">' +
-                '<div class="pc-modal__head"><h3>' + esc(o.purchaseOrderNo || id) + ' — ' + esc(PO_STATUS_LABEL[o.status] || o.status) + '</h3>' +
+                '<div class="pc-modal__head"><h3 style="min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:break-word;">' + esc(poNumberCaption(o)) + ' — ' + esc(PO_STATUS_LABEL[o.status] || o.status) + '</h3>' +
                     '<button class="pc-modal__close" onclick="polCloseView()">×</button></div>' +
                 '<div class="pc-modal__body">' +
                     '<div class="pc-modal__grid">' +

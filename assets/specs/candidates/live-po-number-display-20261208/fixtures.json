@@ -1,0 +1,125 @@
+{
+  "baselineCommit": "184b81a73b4e41973bb47761136b74469c08b34b",
+  "baselineSha256": {
+    "assets/js/pages/purchase-order-list.js": "2672f55284c43abb2fbbd4903eaa4322767c90425d24ec07f3ff51533644edba",
+    "assets/js/pages/purchase-order-overview.js": "b14a4a8739b937c02ad1e1fdbcd8e38e7ee9215a95aa50bc4083898af3c31c1c",
+    "assets/js/api/operation-system-db-api.js": "5ebd6081c3d9661f6d3558a486b48e3cb29ee95cde731b9880a0773328a0f650",
+    "index.html": "5da1e049d06b73ba61d304e37803a6fb8798c5112795228ae68583a8807a10ad"
+  },
+  "cases": [
+    { "name": "existing KM and original", "order": { "purchaseOrderId": "id-1", "kmPoNo": " KM-existing-012 ", "poNo": " FACTORY-123 " }, "primary": "KM-existing-012", "label": "KM PO No", "original": "FACTORY-123" },
+    { "name": "historical blank KM", "order": { "purchaseOrderId": "id-2", "kmPoNo": "  ", "poNo": "HISTORY-001" }, "primary": "HISTORY-001", "label": "PO No", "original": "HISTORY-001" },
+    { "name": "legacy number alias", "order": { "purchaseOrderId": "id-3", "poNo": " ", "purchaseOrderNo": "LEGACY-001" }, "primary": "LEGACY-001", "label": "PO No", "original": "LEGACY-001" },
+    { "name": "id fallback", "order": { "purchaseOrderId": "id-4", "kmPoNo": null, "poNo": "" }, "primary": "id-4", "label": "PO ID", "original": "" },
+    { "name": "empty order", "order": {}, "primary": "--", "label": "PO ID", "original": "" },
+    { "name": "placeholder is not KM", "order": { "purchaseOrderId": "id-5", "kmPoNo": "--", "poNo": "OLD-5" }, "primary": "OLD-5", "label": "PO No", "original": "OLD-5" },
+    { "name": "KM only", "order": { "purchaseOrderId": "id-6", "kmPoNo": "EXISTING-KM-6" }, "primary": "EXISTING-KM-6", "label": "KM PO No", "original": "" },
+    { "name": "equal numbers retain both labels", "order": { "purchaseOrderId": "id-7", "kmPoNo": "SAME-7", "poNo": "SAME-7" }, "primary": "SAME-7", "label": "KM PO No", "original": "SAME-7" },
+    { "name": "numeric persisted numbers", "order": { "purchaseOrderId": "id-8", "kmPoNo": 123456, "poNo": 987654 }, "primary": "123456", "label": "KM PO No", "original": "987654" }
+  ],
+  "scopeSections": [
+    {
+      "file": "assets/js/pages/purchase-order-list.js",
+      "start": "    function polRunLegacyImportAction(kind) {",
+      "end": "\n    window.polToggleActionsMenu = polToggleActionsMenu; window.polRunAction = polRunAction;",
+      "sha256": "54959ea4e41dd110d06bb60b1f0a7f40c7f1350ae00bfe1b8c68368981251601"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "start": "    function renderActions(m, groupKey) {",
+      "end": "\n    }",
+      "sha256": "6afb4b2148b609b46d44c31ade486df38b4b9401b3fc82fb8ef4c7bcaed1d03b"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "start": "    function receive(id) {",
+      "end": "\n    // ---- selectors / pagination ----",
+      "sha256": "1e08e1ab9f77099cf384e15c20e3ba0f48ea33fadb4155fb49d7e0e5a925e476"
+    },
+    {
+      "file": "assets/js/api/operation-system-db-api.js",
+      "start": "function normalizePurchaseOrderRecord(raw) {",
+      "end": "\n}",
+      "sha256": "b323b8216794e456019265e3fb765067b51b972c0cda42a9642550d65257008f",
+      "normalizeAlias": true
+    },
+    {
+      "file": "assets/js/api/operation-system-db-api.js",
+      "start": "function normalizePurchaseOrderLineRecord(raw) {",
+      "end": "\n}",
+      "sha256": "c7c82e20f0cfb7de6a59a69a78facdaecd4d2c1f4022298b3c1c2d3cd36ff0e7"
+    },
+    {
+      "file": "assets/js/api/operation-system-db-api.js",
+      "start": "window.KM.DB.adaptPurchaseOrderWorkspace = function(data) {",
+      "end": "\n};",
+      "sha256": "53d1d9481a3bb784c5aedcae6b8c94bac14ba98d9b3a9a339030d9c2ff23cf80"
+    },
+    {
+      "file": "assets/js/api/operation-system-db-api.js",
+      "start": "window.KM.DB.createPurchaseOrderFromRequest = async function(payload) {",
+      "end": "\n};",
+      "sha256": "ef0def9c5f2006940fc22cf376bac00b3d1d0eceeeb4179848651a1509333f38"
+    },
+    {
+      "file": "assets/js/api/operation-system-db-api.js",
+      "start": "window.KM.DB.updatePurchaseOrderStatus = async function(payload) {",
+      "end": "\n};",
+      "sha256": "6572f04b6c2436e54131049498250080ddb090141e01e444295b3691d81a9b7d"
+    },
+    {
+      "file": "assets/js/api/operation-system-db-api.js",
+      "start": "window.KM.DB.updatePurchaseOrderLine = async function(payload) {",
+      "end": "\n};",
+      "sha256": "e0050d3239cad3df21a95ae6146ef1c149a6b572a7fc3576d375d234dbd0017b"
+    },
+    {
+      "file": "assets/js/api/operation-system-db-api.js",
+      "start": "window.KM.DB.updatePurchaseOrderHeader = async function(payload) {",
+      "end": "\n};",
+      "sha256": "33bea8e645428e89a71f938353d7a98f9854c5361a7083ccb8ffa38f4a1a3537"
+    },
+    {
+      "file": "assets/js/api/operation-system-db-api.js",
+      "start": "window.KM.DB.getPurchaseOrderReceiptPreconditions = async function(purchaseOrderId) {",
+      "end": "\n};",
+      "sha256": "3a3993a4884f604bd3d9e822b4091d63e5d2ab4df17df2f386b41d04e8bd5124"
+    },
+    {
+      "file": "assets/js/api/operation-system-db-api.js",
+      "start": "window.KM.DB.receivePurchaseOrderLines = async function(payload) {",
+      "end": "\n};",
+      "sha256": "9576dbef90cab357ed58ae9b7f4d0f6108ced373cf954a56766e90872fac9c27"
+    },
+    {
+      "file": "assets/js/api/operation-system-db-api.js",
+      "start": "window.KM.DB.updatePricing = async function(payload) {",
+      "end": "\n};",
+      "sha256": "abb41e44461631fabefff525cd0b12902a131692e5846d046fd681fb5be145cf"
+    },
+    {
+      "file": "assets/js/api/operation-system-db-api.js",
+      "start": "async function _kmFetchBounded_(url, init, kind, action) {",
+      "end": "\n}",
+      "sha256": "4ae38914c233d3b3d70c0593faa13ec00e0763f1089a2ab33eef293d604bf41f"
+    },
+    {
+      "file": "assets/js/api/operation-system-db-api.js",
+      "start": "async function _kmLiveConfirmRequest_(action, payload, readOnly) {",
+      "end": "\n}",
+      "sha256": "b02ec5b297afab4ed0a608bc2107758b4f67a7cebe62219a5f479d1e2814148e"
+    },
+    {
+      "file": "assets/js/api/operation-system-db-api.js",
+      "start": "function _kmGuardWriteCommand_(name, fn) {",
+      "end": "\n}",
+      "sha256": "0e4ce913583528158b826b13794c398bec6fbc589265e6efbc99c74c152a90e5"
+    },
+    {
+      "file": "assets/js/api/operation-system-db-api.js",
+      "start": "function _kmWriteFlightKey_(name, args) {",
+      "end": "\n}",
+      "sha256": "98c2ec0874da571718d0856feb32715fa18a4a5526e9f2a8f8370757807120ca"
+    }
+  ]
+}

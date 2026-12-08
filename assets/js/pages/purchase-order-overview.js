@@ -18,6 +18,29 @@
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
+
+    // Existing numbers only: never allocate, persist, or infer a KM number.
+    function poNumberText(value) {
+        if (typeof value !== 'string' && !(typeof value === 'number' && isFinite(value))) return '';
+        var text = String(value).trim();
+        return /^(?:-+|n\/a|null|undefined)$/i.test(text) ? '' : text;
+    }
+    function poNumbers(o) {
+        var km = poNumberText(o.kmPoNo);
+        var original = poNumberText(o.poNo) || poNumberText(o.purchaseOrderNo);
+        return { km: km, original: original,
+            primary: km || original || poNumberText(o.purchaseOrderId) || '--',
+            label: km ? 'KM PO No' : (original ? 'PO No' : 'PO ID') };
+    }
+    function poNumberCaption(o) {
+        var n = poNumbers(o);
+        return n.label + ': ' + n.primary + (n.km && n.original ? ' | PO No: ' + n.original : '');
+    }
+    function poOriginalHtml(o) {
+        var n = poNumbers(o);
+        return n.km && n.original ? '<span style="display:block;white-space:normal;overflow-wrap:anywhere;word-break:break-word;">PO No: ' + esc(n.original) + '</span>' : '';
+    }
+
     function num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
     function money(v, cur) {
         if (v === '' || v == null || isNaN(parseFloat(v))) return '--';
@@ -220,7 +243,7 @@
             return {
                 o: o, lines: poLines, aggSku: aggSku,
                 id: o.purchaseOrderId,
-                poNo: o.poNo || o.purchaseOrderNo || o.purchaseOrderId,
+                poNo: poNumbers(o).primary,
                 status: status,
                 group: groupOf(status),
                 orderDate: o.orderDate || '',
@@ -245,7 +268,7 @@
         return models.filter(function (m) {
             if (state.factory !== 'all' && m.factoryTab !== state.factory) return false;
             if (state.series !== 'all' && m.seriesList.indexOf(state.series) === -1) return false;
-            if (state.po !== 'all' && m.poNo !== state.po) return false;
+            if (state.po !== 'all' && String(m.id) !== state.po) return false;
             return true;
         }).sort(function (a, b) {
             var ad = toYMD(a.orderDate) || '9999-12-31';
@@ -335,9 +358,16 @@
         }
         var pSel = document.getElementById('po-po-select');
         if (pSel) {
-            var pos = models.map(function (m) { return m.poNo; }).sort();
+            var pos = models.slice().sort(function (a, b) { return String(a.poNo).localeCompare(String(b.poNo)); });
+            pSel.style.maxWidth = '100%';
+            pSel.style.minWidth = '0';
+            pSel.style.width = '240px';
+            if (pSel.parentElement) { pSel.parentElement.style.minWidth = '0'; pSel.parentElement.style.maxWidth = '100%'; }
+            pSel.setAttribute('aria-label', 'KM PO No / PO No');
+            var poLabel = pSel.parentElement && pSel.parentElement.querySelector('span');
+            if (poLabel) poLabel.textContent = 'KM PO No / PO No';
             pSel.innerHTML = '<option value="all">All POs</option>' +
-                pos.map(function (p) { return '<option value="' + esc(p) + '"' + (state.po === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('');
+                pos.map(function (m) { return '<option value="' + esc(m.id) + '"' + (state.po === String(m.id) ? ' selected' : '') + '>' + esc(poNumberCaption(m.o)) + '</option>'; }).join('');
         }
     }
 
@@ -367,7 +397,7 @@
                 '<span class="sp-summary-value">' + m.totalQty.toLocaleString() + '</span>' +
             '</div>';
         var summary =
-            summaryItem('PO No', '<span class="po-no">' + esc(m.poNo) + '</span>') +
+            summaryItem(poNumbers(m.o).label, '<span class="po-no" style="white-space:normal;overflow-wrap:anywhere;word-break:break-word;">' + esc(m.poNo) + '</span>' + poOriginalHtml(m.o)) +
             summaryItem('Order Date', dateOnly(m.orderDate)) +
             seriesQtyItem +
             summaryItem('Expected Completion', dateOnly(m.o.expectedCompletionDate));
