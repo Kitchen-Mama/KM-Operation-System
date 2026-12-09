@@ -147,16 +147,10 @@ function _roFmt(v) {
   if (v == null) return '--';
   return (typeof v === 'number') ? v.toLocaleString() : String(v);
 }
-// POST-NIGHT 2026-10-28 (F4): the Ongoing cell never presents unverified supply as a settled number or as "none". When the
-// SKU's Ongoing has parts no site holds (review / unallocated) or lines it could not count, the cell keeps its own verified
-// share and adds a marker; with no share it reads "?" instead of "--" (which means no Ongoing). The detail is in the title
-// and in the row's Incoming table. Display only - no number changes.
+// The first layer is the verified site quantity only. Review / unallocated / uncounted PO facts remain in Incoming.
 function _roOngoingCellHtml(item) {
-  var d = item && item.ongoingDetail, t = item ? item.totalOngoingOrders : null, sum = function (a) { return (a || []).reduce(function (s, x) { return s + (+x.qty || 0); }, 0); };
-  var rv = d ? sum(d.review) : 0, un = d ? sum(d.unallocated) : 0, uc = d ? (d.uncounted || []).length : 0;
-  if (!rv && !un && !uc) return _roFmt(t);
-  var tip = 'Not verified: this SKU also has ' + [rv ? rv + ' in review' : '', un ? un + ' given to no site' : '', uc ? uc + ' line(s) not counted' : ''].filter(Boolean).join(', ') + ' - see the row’s Incoming';
-  return (t == null ? '' : _roFmt(t)) + '<span class="ro-og-open" title="' + _roEsc(tip) + '" aria-label="' + _roEsc(tip) + '">' + (t == null ? '?' : '*') + '</span>';
+  var t = item && item.totalOngoingOrders;
+  return typeof t === 'number' && isFinite(t) && t >= 0 ? _roFmt(t) : '0';
 }
 
 // ---- Runtime month helper (Mapping v2) ----
