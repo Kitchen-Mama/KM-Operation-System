@@ -228,9 +228,9 @@ function renderPlanCards(containerId, plans, statusType, startIndex) {
                                         <th>Current Stock</th>
                                         <th>Avg. Sales</th>
                                         <th>Days of Supply</th>
-                                        <th>Shipment On the Way</th>
+                                        <th>On the way</th>
                                         <th class="sp-shipping-qty">Shipping Qty</th>
-                                        <th>Cartons</th>
+                                        <th class="sp-shipping-cartons">Cartons</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -250,7 +250,7 @@ function renderPlanCards(containerId, plans, statusType, startIndex) {
                                                        style="text-align: right;">
                                                 <div class="qty-error" style="display: none; color: #EF4444; font-size: 11px; margin-top: 2px;">\u4e0d\u53ef\u5927\u65bc ${item.qty}</div>
                                             </td>
-                                            <td>${Math.ceil(item.qty / itemUnitsPerCarton)}</td>
+                                            <td class="sp-shipping-cartons">${Math.ceil(item.qty / itemUnitsPerCarton)}</td>
                                         </tr>
                                     `}).join('')}
                                 </tbody>
@@ -1311,7 +1311,7 @@ function _spRenderDbSection(containerId, plans, statusType, linesByPlan, emptyMs
                 '<td>' + disp.daysOfSupply + '</td>' +
                 _spOnWayCell_(l, plan) +
                 '<td class="sp-shipping-qty">' + qtyCell + '</td>' +
-                '<td id="sp-line-carton-' + _spEsc(l.shippingPlanLineId) + '">' + _spNum(l.cartonQty) + '</td>' +
+                '<td class="sp-shipping-cartons" id="sp-line-carton-' + _spEsc(l.shippingPlanLineId) + '">' + _spNum(l.cartonQty) + '</td>' +
                 '</tr>';
         }).join('');
 
@@ -1323,8 +1323,8 @@ function _spRenderDbSection(containerId, plans, statusType, linesByPlan, emptyMs
         var footer = '<tfoot><tr class="sp-sku-footer" style="font-weight:600; border-top:2px solid #CBD5E1;">' +
             '<td>Total SKU: ' + totalSku + '</td>' +
             '<td>—</td><td>—</td><td>—</td><td>—</td>' +
-            '<td class="sp-shipping-qty" id="sp-foot-pcs-' + _spEsc(pid) + '" style="text-align:right;">' + totalPcs + '</td>' +
-            '<td id="sp-foot-cartons-' + _spEsc(pid) + '">' + totalCartons + '</td>' +
+            '<td class="sp-shipping-qty" id="sp-foot-pcs-' + _spEsc(pid) + '">' + totalPcs + '</td>' +
+            '<td class="sp-shipping-cartons" id="sp-foot-cartons-' + _spEsc(pid) + '">' + totalCartons + '</td>' +
             '</tr></tfoot>';
 
         var visibleNote = _spVisibleNotes_(plan.note);
@@ -1369,7 +1369,7 @@ function _spRenderDbSection(containerId, plans, statusType, linesByPlan, emptyMs
                         '<h4 class="sp-section-title sp-sku-heading">SKU Shipping Details' +
                             (editable ? '<button type="button" class="sp-btn" onclick="spDbEditSkus(\'' + _spEsc(pid) + '\')">Edit SKUs</button>' : '') + '</h4>' +
                         '<table class="sp-sku-table"><thead><tr>' +
-                            '<th>SKU</th><th>Current Stock</th><th>Avg. Sales</th><th>Days of Supply</th><th>Shipment On the Way</th><th class="sp-shipping-qty">Shipping Qty</th><th>Cartons</th>' +
+                            '<th>SKU</th><th>Current Stock</th><th>Avg. Sales</th><th>Days of Supply</th><th>On the way</th><th class="sp-shipping-qty">Shipping Qty</th><th class="sp-shipping-cartons">Cartons</th>' +
                         '</tr></thead><tbody>' + rows + '</tbody>' + footer + '</table>' +
                         (_spNote15 ? '<details class="sp-src-scope15" style="color:#64748B;font-size:11px;margin-top:4px;"><summary>Amazon report source</summary>' + _spEsc(_spNote15) + '</details>' : '') +
                     '</div>' +
@@ -1800,7 +1800,7 @@ function _spPackingRows_(lines,plan,live) {
     return blocks.map(function(b){if(b.mixed)number++;
         return b.rows.map(function(r,i){var l=r.source.source,disp=_spLineDisplay(l,plan,live);
             return '<tr'+(b.mixed?' class="sp-mixed-row"':'')+'><td>'+(i===0?'<small class="sp-packing-label">'+(b.mixed?'Mixed '+number:'Standard')+'</small>':'')+_spEsc(r.sku)+'</td><td>'+disp.currentStock+'</td><td>'+disp.avgSales+'</td><td>'+disp.daysOfSupply+'</td>'+_spOnWayCell_(l,plan)+'<td class="sp-shipping-qty" style="text-align:right">'+r.quantity+'</td>'+
-                (i===0?'<td rowspan="'+b.rows.length+'">'+b.cartons+'</td>':'')+'</tr>';
+                (i===0?'<td class="sp-shipping-cartons" rowspan="'+b.rows.length+'">'+b.cartons+'</td>':'')+'</tr>';
         }).join('');
     }).join('');
 }

@@ -2,7 +2,7 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
 const { chromium } = require('C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1130-87-0_26.1130.87.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright');
 const root = path.resolve(__dirname, '../..');
 const site = process.env.SITE_ROOT || root;
-const out = path.join(root, 'output/live-shipping-onway-20261208/verification');
+const out = process.env.BROWSER_OUTPUT || path.join(root, 'output/live-shipping-onway-20261208/verification');
 fs.mkdirSync(out, { recursive: true });
 (async () => {
     const browser = await chromium.launch({ headless: true, executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
@@ -38,7 +38,7 @@ fs.mkdirSync(out, { recursive: true });
                 };
             });
             const card = page.locator('#sp-card-P1');
-            assert.deepEqual(await card.locator('thead th').allTextContents(), ['SKU', 'Current Stock', 'Avg. Sales', 'Days of Supply', 'Shipment On the Way', 'Shipping Qty', 'Cartons']);
+            assert.deepEqual(await card.locator('thead th').allTextContents(), ['SKU', 'Current Stock', 'Avg. Sales', 'Days of Supply', 'On the way', 'Shipping Qty', 'Cartons']);
             await card.locator('.sp-btn-expand').click();
             await page.waitForFunction(() => calls.length === 1);
             const input = card.locator('input[data-line-id="PL0"]'); await input.fill('80');
@@ -52,6 +52,25 @@ fs.mkdirSync(out, { recursive: true });
             await card.locator('.sp-btn-expand').click(); await card.locator('.sp-btn-expand').click();
             assert.equal(await page.evaluate(() => calls.length), 1, 'reopening uses same read');
             assert.notEqual(await card.locator('th.sp-shipping-qty').evaluate(e => getComputedStyle(e).backgroundColor), await card.locator('th').first().evaluate(e => getComputedStyle(e).backgroundColor));
+            async function checkColumnStyles() {
+                const styles = await card.evaluate(e => {
+                    const style = selector => getComputedStyle(e.querySelector(selector));
+                    return {
+                        onWay: Array.from(e.querySelectorAll('.sp-onway-cell')).map(c => getComputedStyle(c).textAlign),
+                        total: style('tfoot .sp-shipping-qty').textAlign,
+                        qtyHeader: style('th.sp-shipping-qty').backgroundColor,
+                        cartonsHeader: style('th.sp-shipping-cartons').backgroundColor,
+                        qtyCells: Array.from(e.querySelectorAll('td.sp-shipping-qty')).map(c => getComputedStyle(c).backgroundColor),
+                        cartonsCells: Array.from(e.querySelectorAll('td.sp-shipping-cartons')).map(c => getComputedStyle(c).backgroundColor)
+                    };
+                });
+                assert(styles.onWay.length && styles.onWay.every(v => v === 'left'));
+                assert.equal(styles.total, 'left');
+                assert.equal(styles.qtyHeader, styles.cartonsHeader);
+                assert(styles.cartonsCells.length && styles.qtyCells.every(v => v === 'rgb(239, 246, 255)'));
+                assert(styles.cartonsCells.every(v => v === styles.qtyCells[0]));
+            }
+            await checkColumnStyles();
             assert(await card.evaluate(e => e.getBoundingClientRect().right <= innerWidth + 1), 'card fits viewport');
             assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'page has no horizontal overflow');
             if (width === 1440) assert(await card.locator('.sp-section').first().evaluate(e => e.scrollWidth <= e.clientWidth + 1), 'desktop details need no horizontal scrolling');
@@ -94,6 +113,12 @@ fs.mkdirSync(out, { recursive: true });
             assert.equal(await card.locator('tbody tr').first().locator('td').count(), 7);
             assert.equal(await card.locator('tbody tr').nth(1).locator('td').count(), 6);
             assert.equal(await card.locator('tbody td[rowspan]').getAttribute('rowspan'), '2');
+            await checkColumnStyles();
+            await page.evaluate(() => _spRenderDbSection('shippingPlanCards', [plan], 'pending_approval', { P1: lines }, '', {}));
+            await page.locator('#sp-card-P1 .sp-btn-expand').click();
+            await checkColumnStyles();
+            assert.equal(await card.locator('input[data-line-id]').count(), 0);
+            assert.equal(await page.locator('#sp-foot-pcs-P1').textContent(), '120');
             assert.deepEqual(errors, []); console.log('PASS ' + width + ' ready, zero, retry, draft preservation, stale read, mixed cartons, overflow');
             await page.close();
         }

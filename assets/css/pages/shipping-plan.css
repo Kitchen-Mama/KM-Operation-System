@@ -222,16 +222,21 @@
     border-bottom: 1px solid var(--border-light);
 }
 
-#shippingplan-section .sp-sku-table th.sp-shipping-qty {
+#shippingplan-section .sp-sku-table th.sp-shipping-qty,
+#shippingplan-section .sp-sku-table th.sp-shipping-cartons {
     background: #dbeafe;
     color: #1e3a5f;
-    border-left: 2px solid #93c5fd;
 }
-#shippingplan-section .sp-sku-table td.sp-shipping-qty {
+#shippingplan-section .sp-sku-table td.sp-shipping-qty,
+#shippingplan-section .sp-sku-table td.sp-shipping-cartons {
     background: #eff6ff;
+}
+#shippingplan-section .sp-sku-table th.sp-shipping-qty,
+#shippingplan-section .sp-sku-table td.sp-shipping-qty {
     border-left: 2px solid #93c5fd;
 }
-#shippingplan-section .sp-onway-cell { text-align: right; white-space: nowrap; }
+#shippingplan-section .sp-sku-table tfoot .sp-shipping-qty { text-align: left; }
+#shippingplan-section .sp-onway-cell { text-align: left; white-space: nowrap; }
 #shippingplan-section .sp-onway-retry {
     padding: 3px 7px; border: 1px solid #cbd5e1; border-radius: 4px;
     background: #fff; color: #334155; cursor: pointer;
