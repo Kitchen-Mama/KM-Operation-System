@@ -1765,8 +1765,10 @@ function _shRenderDbCard(s, planLines, mode) {
             note = '目的地是 ' + (String(s.destination || s.marketplace || '').trim() || 'Walmart') + '（WFS 邏輯目的地）：請選這一票實際的 WFS 收貨倉。' + (fba.length ? '' : ' 倉庫主檔目前沒有這個平台的 WFS 實際倉（需先新增主檔列）。');
         }
         var hasCandidates = legal.length > 0;
+        var search = '<input type="search" class="sh-wh-search" aria-label="Warehouse code search" placeholder="Warehouse code" autocomplete="off"' + (hasCandidates ? '' : ' disabled') +
+            ' oninput="shWarehouseSearch(this)" onkeydown="shWarehouseSearchKey(event,this)" style="width:100%;min-width:0;padding:5px 8px;border:1px solid #CBD5E1;border-radius:4px;font-size:13px;box-sizing:border-box;">';
         var placeholder = '<option value="" data-code="">' + _shEsc(hasCandidates ? '-- Select warehouse --' : '--') + '</option>';
-        var sel = '<select class="sh-exec-input" data-field="warehouse_id"' + (curId ? ' data-canonical="' + _shEsc(curId) + '"' : '') + (held ? ' data-held="' + _shEsc(held) + '"' : '') + (hasCandidates ? '' : ' disabled') + ' onchange="shWarehousePick(\'' + _shEsc(sid) + '\');_shLaneEdited_(\'' + _shEsc(sid) + '\')" ' +
+        var sel = '<select class="sh-exec-input" aria-label="Destination Warehouse" data-field="warehouse_id"' + (curId ? ' data-canonical="' + _shEsc(curId) + '"' : '') + (held ? ' data-held="' + _shEsc(held) + '"' : '') + (hasCandidates ? '' : ' disabled') + ' onchange="shWarehousePick(\'' + _shEsc(sid) + '\');_shLaneEdited_(\'' + _shEsc(sid) + '\')" ' +
             'style="width:100%;padding:5px 8px;border:1px solid #CBD5E1;border-radius:4px;font-size:13px;box-sizing:border-box;">' +
             placeholder + legal.map(optOf).join('') + '</select>';
         var noteHtml = note ? '<div class="sh-wh-note" data-field-note="warehouse_id" role="status" style="font-size:11px;color:#B91C1C;margin-top:3px;white-space:normal;overflow-wrap:anywhere;">' + _shEsc(note) + '</div>' : '';
@@ -1774,7 +1776,7 @@ function _shRenderDbCard(s, planLines, mode) {
         // warehouse_id and warehouse_code (identity + snapshot).
         var hidden = '<input type="hidden" data-field="warehouse_code" id="sh-whcode-' + _shEsc(sid) + '" value="' + _shEsc(curCode) + '">';
         var help = hasCandidates ? '' : '<div style="font-size:11px;color:#DC2626;margin-top:3px;">No active warehouse for this company / country. Set the shipment context, or add a warehouse in Warehouse Master.</div>';
-        return '<div style="display:flex;flex-direction:column;gap:2px;">' + label + sel + hidden + noteHtml + help + '</div>';
+        return '<div class="sh-wh-picker" data-shipment-id="' + _shEsc(sid) + '" style="display:flex;flex-direction:column;gap:2px;min-width:0;">' + label + search + sel + '<span class="sh-wh-search-status" role="status" style="font-size:11px;color:#64748B;"></span>' + hidden + noteHtml + help + '</div>';
     }
     var execGrid =
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;">' +
@@ -4208,6 +4210,32 @@ function shShipmentDone(shipmentId) {
 // Warehouse Picker onchange: copy the selected warehouse's code (data-code) into the hidden
 // warehouse_code mirror so _shCollectExec persists BOTH warehouse_id (identity) and warehouse_code
 // (snapshot). warehouse_code is never independently typed. Selecting the blank placeholder clears both.
+function shWarehouseSearch(input, chooseSingle) {
+    var picker = input && input.closest('.sh-wh-picker');
+    var sel = picker && picker.querySelector('select[data-field="warehouse_id"]');
+    if (!sel || sel.disabled) return;
+    var query = String(input.value || '').trim().toLowerCase(), matches = [], exact = [];
+    Array.prototype.forEach.call(sel.options, function (opt) {
+        if (!opt.value) return;
+        var code = String(opt.getAttribute('data-code') || '').trim().toLowerCase();
+        var hit = !query || [code, opt.value, opt.textContent].join(' ').toLowerCase().indexOf(query) !== -1;
+        opt.hidden = !hit;
+        if (hit) matches.push(opt);
+        if (query && code === query) exact.push(opt);
+    });
+    var status = picker.querySelector('.sh-wh-search-status');
+    if (status) status.textContent = query && !matches.length ? 'No matching warehouse' : '';
+    var choice = exact.length === 1 ? exact[0] : (chooseSingle && matches.length === 1 ? matches[0] : null);
+    if (choice && sel.value !== choice.value) {
+        sel.value = choice.value;
+        var sid = picker.getAttribute('data-shipment-id');
+        shWarehousePick(sid); _shLaneEdited_(sid);
+    }
+}
+function shWarehouseSearchKey(event, input) {
+    if (event.key === 'Enter') { event.preventDefault(); shWarehouseSearch(input, true); }
+    else if (event.key === 'Escape') { event.preventDefault(); input.value = ''; shWarehouseSearch(input); }
+}
 function shWarehousePick(shipmentId) {
     var box = document.getElementById('sh-exec-' + shipmentId);
     if (!box) return;
@@ -4216,6 +4244,8 @@ function shWarehousePick(shipmentId) {
     if (!sel || !hidden) return;
     var opt = sel.options[sel.selectedIndex];
     hidden.value = opt ? (opt.getAttribute('data-code') || '') : '';
+    var picker = sel.closest('.sh-wh-picker'), note = picker && picker.querySelector('.sh-wh-note');
+    if (note) note.hidden = true;
     // N01 (A final2): choosing the blank option on a Draft that HAS a destination is an EXPLICIT clear - sent as destination_warehouse_id ''
     // (the server never clears the destination from a blank warehouse_id alone). Choosing a warehouse again withdraws it.
     var clr = document.getElementById('sh-whclear-' + shipmentId);
