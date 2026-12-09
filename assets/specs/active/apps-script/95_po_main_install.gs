@@ -18,7 +18,9 @@ function poMainSchemaPlan_() {
     var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(function (h) { return String(h).trim(); });
     if (headers.some(function (h, i) { return !h || headers.indexOf(h) !== i; })) throw new Error('PO_MAIN_HEADERS_AMBIGUOUS:' + spec.name);
     var columns = spec.additions.filter(function (h) { return headers.indexOf(h) < 0; });
-    return { sheet: sheet, name: spec.name, headers: headers, columns: columns, missing: columns.length > 0 };
+    var capacity = sheet.getMaxColumns();
+    if (!isFinite(capacity) || Math.floor(capacity) !== capacity || capacity < headers.length) throw new Error('PO_MAIN_GRID_INVALID:' + spec.name);
+    return { sheet: sheet, name: spec.name, headers: headers, columns: columns, capacity: capacity, missing: columns.length > 0 };
   });
   // Validate every target before the first additive schema write.
   prodRequireSheet_(ss, 'purchase_orders', PURCHASE_ORDERS_HEADERS_);
@@ -47,6 +49,8 @@ function kmPoMainInstall20261209() {
     }
     plan.plans.forEach(function (p) {
       if (!p.missing) return;
+      var extra = p.headers.length + p.columns.length - p.capacity;
+      if (extra > 0) p.sheet.insertColumnsAfter(p.capacity, extra);
       prodMigrateAppendColumns_(p.sheet, p.columns, {
         migrationId: 'PO-MAIN-20261209-ADDITIVE-HEADERS', expectedSpreadsheetId: plan.ss.getId(), expectedSheetName: p.name,
         expectedOldHeaderHash: S.headerHash(p.headers), expectedNewHeaderHash: S.headerHash(p.headers.concat(p.columns)),

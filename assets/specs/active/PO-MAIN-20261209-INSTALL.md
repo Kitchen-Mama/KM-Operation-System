@@ -37,6 +37,7 @@ Do not copy Sandbox guards, configuration, provisioners or test business rows.
    `supplier_expected_ready_date` header to `request_order_lines` and
    `purchase_order_lines`, plus the fourteen merged-production ledger headers to
    `order_planning_gap`. Historical business rows are not rewritten or backfilled.
+   If a sheet grid has no spare columns, only the required blank columns are added.
    Header backup is logged first; it creates no business
    rows, stock movements, properties or triggers. It is idempotent. If interrupted,
    inspect the log and rerun this installer, not Send/Approve/Receive.
