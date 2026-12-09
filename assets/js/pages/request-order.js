@@ -5482,7 +5482,46 @@ window._roBuildSendIntents_ = _roBuildSendIntents_;
 //   · the workset is NEVER rebuilt by the client, and a changed source is refused server-side as drift.
 // The loop is bounded, reports each continuation, and stops on the first non-continuable answer.
 // ------------------------------------------------------------------------------------------------------------
+async function _roPrepareSendPlan_(DB, basePayload) {
+  var pv = await DB.sendRequestOrderOrchestration(Object.assign({ mode: 'preview' }, basePayload));
+  if (!pv || pv.success === true || String((pv.error && pv.error.code) || pv.code || '') !== 'SEND_EXECUTION_RECONCILIATION_REQUIRED') return pv;
+  function stop(code, message) {
+    return { success: false, recoveryPending: true, error: { code: code, message: message,
+      details: { prior_result_possible: true } } };
+  }
+  if (typeof DB.getRequestOrderSendStatus !== 'function') return stop('SEND_RECOVERY_STATUS_UNAVAILABLE', 'The saved Send cannot be checked on this page version. Reload; do not start another Send.');
+  var checked;
+  try { checked = await DB.getRequestOrderSendStatus(Object.assign({}, basePayload)); }
+  catch (e) { return stop('SEND_RECOVERY_STATUS_UNAVAILABLE', 'The saved Send status could not be read. Do not start another Send.'); }
+  var s = checked && checked.success === true && checked.data;
+  if (!s || !s.orchestration_key || !s.workset_checksum || s.planning_cycle !== basePayload.planning_cycle || s.tier_scope !== basePayload.tier_scope ||
+      !s.counts || !Number.isFinite(Number(s.counts.positive_selected_tier_allocations)) || Number(s.counts.positive_selected_tier_allocations) <= 0)
+    return stop('SEND_RECOVERY_STATUS_UNVERIFIED', 'The saved Send identity or frozen source could not be verified. Do not start another Send.');
+  if (s.status === 'COMPLETED') {
+    if (!s.result || !/^(COMPLETED|ALREADY_COMPLETED)$/.test(s.result.status)) return stop('SEND_RECOVERY_RESULT_UNVERIFIED', 'The completed Send result is incomplete. Check Request Orders before retrying.');
+    return { success: true, data: Object.assign({}, s, { recovery: true, completedResult: s.result, confirm_with_checksum: s.workset_checksum }) };
+  }
+  if (s.lease_held !== false || (s.cycle_owner && s.cycle_owner !== s.orchestration_key))
+    return stop('SEND_RECOVERY_BUSY', 'A Send execution is still active. Wait for it to finish; do not start another Send.');
+  if (s.resumable !== true || !/^(PREVIEW|FAILED|PARTIAL|RUNNING|OUTPUT_VERIFICATION_FAILED|TRANSITION_FAILED)$/.test(s.status))
+    return stop('SEND_RECOVERY_STATUS_UNVERIFIED', 'The saved Send is not proven resumable. Check its status before retrying.');
+  return { success: true, data: Object.assign({}, s, { recovery: true, confirm_with_checksum: s.workset_checksum }) };
+}
+function _roSendResumeConfirmSummary_(plan, typeLabel) {
+  var c = plan.counts || {};
+  return (plan.completedResult ? 'Read completed Send' : 'Continue saved Send') + ' - ' + typeLabel +
+    '\n\nPlanning cycle: ' + plan.planning_cycle + '\nTier scope: ' + plan.tier_scope +
+    '\nSaved status: ' + plan.status + '\nSeries already recorded: ' + plan.series_done + ' / ' + plan.series_total +
+    '\nFrozen Request Orders: ' + c.expected_request_order_headers + '\nFrozen lines: ' + c.expected_request_order_lines +
+    '\nFrozen units: ' + c.total_units + '\n\nExecution key: ' + plan.orchestration_key +
+    '\nFrozen source: ' + plan.workset_checksum +
+    (plan.completedResult ? '\n\nThis Send already completed. Only its saved result will be read; no order will be sent again.' :
+      '\n\nContinue the SAME execution and frozen source. Existing orders are reused, not recreated. Changed source data will be refused by the server.') +
+    '\n\nProceed?';
+}
 async function _roSendRunToCompletion_(basePayload, checksum, plan, sendMount) {
+  if (plan && plan.completedResult && /^(COMPLETED|ALREADY_COMPLETED)$/.test(plan.completedResult.status))
+    return { done: true, data: plan.completedResult, continuation: 0, confirmedByReadback: true };
   var DB = window.KM.DB;
   var maxLoops = 40;                 // matches the server's ROS_MAX_CONTINUATIONS_; the server refuses beyond it
   var continuation = 0;
@@ -5490,6 +5529,8 @@ async function _roSendRunToCompletion_(basePayload, checksum, plan, sendMount) {
   // REV22 review (Send text): the ROs already reported by EARLIER continuations travel with every not-done return, so a later
   // refusal / unknown answer can never be reported as "nothing written" (see _roSendWrittenSoFar_).
   var written = { created: [], reused: [] };
+  if (plan && plan.recovery && (plan.request_orders || []).length)
+    written = _roSendWrittenSoFar_(written, { request_orders_reused: plan.request_orders });
   for (var i = 0; i < maxLoops; i++) {
     var payload = Object.assign({}, basePayload, { mode: 'execute', confirmed_checksum: checksum, continuation: continuation });
     var res = await DB.sendRequestOrderOrchestration(payload);
@@ -5751,10 +5792,11 @@ async function handleSendRequest() {
   // checksum the execute call must present back. The counts the user approves are therefore the ones that will
   // execute, not a page-side prediction of them.
   _roSetSendState_('LOADING', 'Freezing the persisted allocation…');
-  const pv = await DB.sendRequestOrderOrchestration(Object.assign({ mode: 'preview' }, basePayload));
+  const pv = await _roPrepareSendPlan_(DB, basePayload);
   if (!pv || pv.success !== true) {
-    _roSetSendState_('ERROR', 'Send could not be prepared. Nothing was written.');
-    alert(_roSendOrchestrationErrorMessage_(pv, false, 'preview'));   // REV22 F5: a preview writes no business row
+    var recoveryPending = !!(pv && pv.recoveryPending);
+    _roSetSendState_('ERROR', recoveryPending ? 'Saved Send is not confirmed. Do not start a new Send.' : 'Send could not be prepared. Nothing was written.');
+    alert(_roSendOrchestrationErrorMessage_(pv, recoveryPending, recoveryPending ? 'recovery' : 'preview'));
     return;
   }
   const plan = pv.data || {};
@@ -5777,7 +5819,7 @@ async function handleSendRequest() {
     alert('Send Request 已停止：伺服器未回傳凍結後的來源檢查碼（workset checksum）。\n\nNothing was written. Reload and try again; if it persists, the Apps Script deploy is incomplete.');
     return;
   }
-  if (!confirm(_roSendConfirmSummary_({ all_page_rows_loaded: _roExcluded.all_page_rows,
+  if (!confirm(plan.recovery ? _roSendResumeConfirmSummary_(plan, typeLabel) : _roSendConfirmSummary_({ all_page_rows_loaded: _roExcluded.all_page_rows,
       sku_rows_with_positive_tier: _roWorkset.sku_rows_with_positive_tier,
       tier_cells_with_positive_qty: _roWorkset.tier_cells_with_positive_qty }, plan, typeLabel) +
       (partialCount ? ('\n\n(Partial-carton lines on this page: ' + partialCount + ' — allowed, recorded with loose units.)') : ''))) {

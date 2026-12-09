@@ -301,6 +301,43 @@ test('old payload key and unknown-outcome journal survive: preview cannot erase 
   assert.equal(io.tables.request_orders.length, 1); assert.equal(retry.data.status, 'COMPLETED');
 });
 
+test('real client recovers a schema-failed 66 journal through read-only status and same-key execute exactly once', async () => {
+  const h = host(); h.ensure(); const io = sendIo(h), p = sendPayload(h), first = preview(h, io, p);
+  const writer = io.createRequestOrderDraft;
+  io.createRequestOrderDraft = () => ({ success: false, code: 'HEADER_ORDER_MISMATCH', error: 'PRODUCTION_SAFETY:HEADER_ORDER_MISMATCH [request_orders]', zero_write: true });
+  assert.equal(execute(h, io, p, first.data.confirm_with_checksum).success, false);
+  assert.equal(io.tables.request_orders.length, 0);
+  io.createRequestOrderDraft = writer;
+  const clientSource = read('assets/js/pages/request-order.js');
+  const names = ['_roPrepareSendPlan_', '_roSendRunToCompletion_', '_roSendWrittenSoFar_'];
+  const code = extract(clientSource.replace(/^async function /gm, 'function '), n => names.includes(n), () => false)
+    .map(f => ['_roPrepareSendPlan_', '_roSendRunToCompletion_'].includes(f.name) ? 'async ' + f.text : f.text).join('\n');
+  const modes = []; let reads = 0;
+  const db = {
+    sendRequestOrderOrchestration: async payload => {
+      modes.push(payload.mode); io.resetClock();
+      const r = h.c.handleRequestOrderSendOrchestrate_(payload, io);
+      return r.success ? r : { ...r, error: r.errors[0] };
+    },
+    getRequestOrderSendStatus: async payload => {
+      reads++; const before = JSON.stringify(io.store);
+      const r = h.c.handleRequestOrderSendStatus_(payload, io);
+      assert.equal(JSON.stringify(io.store), before, 'Status read must not repair/reset journal'); return r;
+    }
+  };
+  const client = vm.createContext({ window: { KM: { DB: db } }, console }); vm.runInContext(code, client);
+  const plan = await client._roPrepareSendPlan_(db, p);
+  assert.equal(plan.success, true); assert.equal(plan.data.status, 'FAILED'); assert.equal(reads, 1);
+  assert.equal(plan.data.orchestration_key, first.data.orchestration_key);
+  assert.equal(plan.data.confirm_with_checksum, first.data.confirm_with_checksum);
+  assert.deepEqual(modes, ['preview']); assert.equal(io.tables.request_orders.length, 0, 'Preparation never executes');
+  const done = await client._roSendRunToCompletion_(p, plan.data.confirm_with_checksum, plan.data, 1);
+  assert.equal(done.done, true, JSON.stringify(done)); assert.deepEqual(modes, ['preview', 'execute']);
+  assert.equal(io.tables.request_orders.length, 1); assert.equal(io.calls(), 1);
+  assert.equal(execute(h, io, p, first.data.confirm_with_checksum).data.status, 'ALREADY_COMPLETED');
+  assert.equal(io.tables.request_orders.length, 1); assert.equal(io.calls(), 1);
+});
+
 test('preview checksum and identity guards reject source drift, absent successor identity and stale generation sets', () => {
   const h = host(); const initial = h.ensure(); h.submit(initial.data.request_allocation_draft_id);
   h.ensure({ creation_base_id: initial.data.request_allocation_draft_id });
