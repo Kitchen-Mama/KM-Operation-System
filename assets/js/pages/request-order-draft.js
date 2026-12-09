@@ -22,6 +22,12 @@
         return (cur ? esc(cur) + ' ' : '') + Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
     }
     function dash(v) { var s = String(v == null ? '' : v).trim(); return s ? esc(s) : '--'; }
+    function createdDate(v) {
+        var raw = String(v == null ? '' : v).trim();
+        // Legacy unzoned timestamps are local dates; zoned instants use the Taipei date helper.
+        var local = /^(\d{4}-\d{2}-\d{2})[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?$/.exec(raw);
+        return dash(_roDateInputValue_(local ? local[1] : raw).value);
+    }
 
     function useDb() {
         // F1-7M-B2-HOTFIX (Shape-2 cold-start): cloud eligibility INDEPENDENT of whether the broad _opDbCache is primed
@@ -321,7 +327,7 @@
             roSummary('Total Qty', '<span id="ro-total-qty-' + esc(id) + '">' + totalQty.toLocaleString() + '</span>') +
             roSummary('Total Ctn', '<span id="ro-total-ctn-' + esc(id) + '">' + totalCartons.toLocaleString() + '</span>') +
             roSummary('Est. Amount', money(o.estimatedAmount, o.currency)) +
-            roSummary('Created', dash(o.createdAt));
+            roSummary('Created', createdDate(o.createdAt));
 
         var actions = '<button class="sp-btn sp-btn-expand" onclick="roToggleCard(\'' + esc(id) + '\')">Expand</button>' + renderActions(o);
         var rejectedBanner = (String(o.rejectedReason || '').trim())
@@ -747,9 +753,9 @@
         try {
             var d = b.dataset, pressed = b.getAttribute('data-km-cmd') === L.cmd;
             if (d.kmBusy !== '1') {
-                d.kmBusy = '1'; d.kmPrevDisabled = b.disabled ? '1' : '0'; d.kmPrevLabel = b.textContent; d.kmPrevWidth = b.style.width || '';
-                var w = b.offsetWidth || 0;   // keep the width stable while the label changes
-                if (w > 0) { b.style.width = w + 'px'; b.style.whiteSpace = 'nowrap'; b.style.overflow = 'hidden'; b.style.textOverflow = 'ellipsis'; }
+                d.kmBusy = '1'; d.kmPrevDisabled = b.disabled ? '1' : '0'; d.kmPrevLabel = b.textContent; d.kmPrevMinWidth = b.style.minWidth || '';
+                // Only the executing button needs a width floor; sibling labels stay untouched.
+                if (pressed && b.offsetWidth > 0) b.style.minWidth = Math.ceil(b.getBoundingClientRect().width) + 'px';
             }
             b.disabled = true;
             if (pressed) { b.textContent = L.label; b.setAttribute('aria-busy', 'true'); } else b.removeAttribute('aria-busy');
@@ -759,8 +765,8 @@
         try {
             var d = b.dataset; if (!d || d.kmBusy !== '1') return;
             b.textContent = d.kmPrevLabel; b.disabled = d.kmPrevDisabled === '1';
-            b.style.width = d.kmPrevWidth || ''; b.style.whiteSpace = ''; b.style.overflow = ''; b.style.textOverflow = '';
-            delete d.kmBusy; delete d.kmPrevDisabled; delete d.kmPrevLabel; delete d.kmPrevWidth;
+            b.style.minWidth = d.kmPrevMinWidth || '';
+            delete d.kmBusy; delete d.kmPrevDisabled; delete d.kmPrevLabel; delete d.kmPrevMinWidth;
             b.removeAttribute('aria-busy');
         } catch (e) { /* a detached button is harmless */ }
     }

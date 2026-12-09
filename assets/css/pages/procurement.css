@@ -309,6 +309,9 @@ select.pc-input:disabled {
 #request-order-draft-section .plan-status-badge--cancelled { background: #E2E8F0; color: #475569; }
 #request-order-draft-section .sp-card-actions { display: flex; gap: 8px; margin-left: 16px; flex-wrap: wrap; }
 #request-order-draft-section .sp-btn { padding: 8px 16px; border: none; border-radius: 6px; font-size: 13px; font-weight: 500; cursor: pointer; transition: all .2s; background: #E2E8F0; color: #334155; }
+/* Reserve room for Saving / Submitting without resizing or clipping adjacent commands. */
+#request-order-draft-section .ro-save-btn,
+#request-order-draft-section .ro-submit-btn { min-width: 112px; flex-shrink: 0; white-space: nowrap; }
 #request-order-draft-section .sp-btn-expand { background: var(--soft-green, #7CB342); color: #fff; }
 #request-order-draft-section .sp-btn-expand:hover { background: #6FA055; }
 #request-order-draft-section .sp-btn-submit { background: #3B82F6; color: #fff; }
