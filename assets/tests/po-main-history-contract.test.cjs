@@ -176,7 +176,8 @@ test('portable main PO/KM PO display rules remain exactly unchanged',()=>{
     for(const [order,expected] of [[{kmPoNo:'KM-7',poNo:'ORIGINAL'},['KM-7','KM PO No']], [{kmPoNo:'--',poNo:'ORIGINAL'},['ORIGINAL','PO No']], [{purchaseOrderNo:'LEGACY'},['LEGACY','PO No']], [{purchaseOrderId:'ID'},['ID','PO ID']]]) {
         const n=h.poNumbers(order);assert.equal(n.primary,expected[0]);assert.equal(n.label,expected[1]);
     }
-    assert.match(h.poOriginalHtml({kmPoNo:'KM-7',poNo:'<original>'}),/PO No: &lt;original&gt;/);
+    assert.match(h.poOriginalHtml({kmPoNo:'KM-7',poNo:'<original>'}),/>&lt;original&gt;<\/span>/);
+    assert.doesNotMatch(h.poOriginalHtml({kmPoNo:'KM-7',poNo:'<original>'}),/PO No:/);
     assert.equal(h.poOriginalHtml({poNo:'ORIGINAL'}),'');
     assert.match(source,/historyReset\(\);\s*document\.getElementById\('pol-history-close'\)\.focus\(\)/);
     assert.match(html,/oninput="polHistoryDraftChanged\(\)"/);
@@ -200,5 +201,3 @@ test('history fixes ten-column geometry and wraps long PO content without changi
     assert.match(css,/\.pol-history-table-wrap \.pol-po-link \{\s*overflow-wrap: anywhere;\s*word-break: break-word;/);
     assert.match(css,/\.pol-history-table-wrap \.pol-cell--po \{ min-width: 0 !important;/);
 });
-
-

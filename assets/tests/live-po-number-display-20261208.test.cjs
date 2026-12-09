@@ -64,8 +64,9 @@ function assertScopeSections(sources) {
     }
 }
 function assertPoCacheTokens(html) {
-    for (const file of [listPath, workspacePath, apiPath]) assert.ok(html.includes(file + '?v=' + activeContract.token), 'Missing PO cache token: ' + file);
+    for (const file of [listPath, workspacePath, apiPath]) assert.ok(html.includes(file + '?v=' + poCacheToken(file)), 'Missing PO cache token: ' + file);
 }
+function poCacheToken(file) { return file === apiPath ? activeContract.token : 'po-title-clean-20261209-v1'; }
 function element(value = '') {
     return { value, innerHTML: '', textContent: '', style: {}, attrs: {},
         setAttribute(k, v) { this.attrs[k] = v; }, querySelector() { return null; },
@@ -180,8 +181,8 @@ for (const file of [listPath, workspacePath]) {
             assert.equal(numbers.label, fixture.label);
             assert.equal(numbers.original, fixture.original);
             assert.ok(html.includes(fixture.primary));
-            assert.ok(html.includes(fixture.label));
-            if (numbers.km && numbers.original) assert.ok(html.includes('PO No: ' + fixture.original));
+            assert.doesNotMatch(html, /KM PO No|PO No:|PO ID:/);
+            if (numbers.km && numbers.original) assert.ok(html.includes(fixture.original));
             assert.equal(JSON.stringify(order), before);
             assert.doesNotMatch(html, /KM226/);
         });
@@ -239,8 +240,8 @@ test('Workspace: PO selector retains both numbers and filters by stable ID even 
     const models = rt.hooks.buildModels();
     rt.hooks.renderToolbar(models);
     const selector = rt.elements['po-po-select'];
-    assert.ok(selector.innerHTML.includes('value="id-a">KM PO No: KM-SAME | PO No: Factory-A'));
-    assert.ok(selector.innerHTML.includes('value="id-b">KM PO No: KM-SAME | PO No: Factory-B'));
+    assert.ok(selector.innerHTML.includes('value="id-a">KM-SAME | Factory-A'));
+    assert.ok(selector.innerHTML.includes('value="id-b">KM-SAME | Factory-B'));
     assert.doesNotMatch(selector.innerHTML, /Completed-C/);
     assert.equal(selector.style.maxWidth, '100%');
     rt.hooks.state.po = 'id-b';
@@ -256,13 +257,15 @@ test('Overview list: Gantt and detail modal show escaped KM plus original; links
     rt.hooks.openGantt();
     rt.hooks.renderGantt(rt.hooks.buildModels());
     const html = rt.elements['pol-gantt-body'].innerHTML;
-    assert.ok(html.includes('KM PO No: KM-&lt;A&gt;'));
-    assert.ok(html.includes('PO No: Factory-&amp;A'));
+    assert.ok(html.includes('KM-&lt;A&gt;'));
+    assert.ok(html.includes('Factory-&amp;A'));
+    assert.doesNotMatch(html, /KM PO No:|PO No:/);
     assert.ok(html.includes("polOpenOverview('po-stable')"));
     assert.ok(html.includes('height:auto;min-height:24px;'));
     rt.window.polView('po-stable');
     const modal = rt.elements['pol-view-modal'].innerHTML;
-    assert.ok(modal.includes('KM PO No: KM-&lt;A&gt; | PO No: Factory-&amp;A'));
+    assert.ok(modal.includes('KM-&lt;A&gt; | Factory-&amp;A'));
+    assert.doesNotMatch(modal, /KM PO No:|PO No:/);
     assert.ok(modal.includes('overflow-wrap:anywhere'));
 });
 
@@ -306,6 +309,6 @@ test('scope: unrelated Forecast script cache bumps do not freeze index or shared
         assertScopeSections({ ...sources, 'index.html': changed });
     }
     for (const file of [listPath, workspacePath, apiPath]) {
-        assert.throws(() => assertPoCacheTokens(html.replace(file + '?v=' + activeContract.token, file + '?v=stale')), /Missing PO cache token/);
+        assert.throws(() => assertPoCacheTokens(html.replace(file + '?v=' + poCacheToken(file), file + '?v=stale')), /Missing PO cache token/);
     }
 });

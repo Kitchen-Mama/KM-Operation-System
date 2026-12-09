@@ -163,6 +163,7 @@ async function assertNoWrites(page) {
 
 async function assertRowsContain(locator, expected, absent = []) {
     const text = await locator.innerText();
+    assert(!/(?:KM )?PO No:/.test(text), 'Order titles must show numbers without prefixes');
     for (const value of expected) assert(text.includes(value), 'Expected visible PO/SKU: ' + value + '\n' + text);
     for (const value of absent) assert(!text.includes(value), 'Unexpected visible PO/SKU: ' + value + '\n' + text);
 }

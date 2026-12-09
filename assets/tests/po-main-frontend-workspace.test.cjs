@@ -67,9 +67,9 @@ test('scoped main safety/numbering contracts survive the complete frontend port'
 
 test('actual API adapter renders backend KM226 plus original PO without client numbering',()=>{
     const {h,elements}=page(),models=h.buildModels(),html=h.renderCard(models[0],'in_production');
-    assert.match(html,/KM PO No/);assert.match(html,/KM226-000123/);assert.match(html,/PO No: FACTORY-ORIGINAL-789/);
+    assert.doesNotMatch(html,/KM PO No|PO No:/);assert.match(html,/KM226-000123/);assert.match(html,/FACTORY-ORIGINAL-789/);
     assert.match(html,/overflow-wrap:anywhere/);
-    h.renderToolbar(models);assert.match(elements.get('po-po-select').innerHTML,/KM PO No: KM226-000123 \| PO No: FACTORY-ORIGINAL-789/);
+    h.renderToolbar(models);assert.match(elements.get('po-po-select').innerHTML,/>KM226-000123 \| FACTORY-ORIGINAL-789</);
     h.state.po='P1';assert.equal(h.applyFilters(models).length,1);
     h.state.po='OTHER';assert.equal(h.applyFilters(models).length,0);
 });

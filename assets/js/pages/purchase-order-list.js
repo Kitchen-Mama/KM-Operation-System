@@ -29,11 +29,11 @@
     }
     function poNumberCaption(o) {
         var n = poNumbers(o);
-        return n.label + ': ' + n.primary + (n.km && n.original ? ' | PO No: ' + n.original : '');
+        return n.primary + (n.km && n.original ? ' | ' + n.original : '');
     }
     function poOriginalHtml(o) {
         var n = poNumbers(o);
-        return n.km && n.original ? '<span style="display:block;white-space:normal;overflow-wrap:anywhere;word-break:break-word;">PO No: ' + esc(n.original) + '</span>' : '';
+        return n.km && n.original ? '<span style="display:block;white-space:normal;overflow-wrap:anywhere;word-break:break-word;">' + esc(n.original) + '</span>' : '';
     }
 
     function num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
@@ -760,7 +760,7 @@
         // Inline min-width overrides .pol-cell--po (150px) → 112px, i.e. 25% narrower PO column.
         var poCell = '<td class="pol-cell pol-cell--po" rowspan="' + span + '" style="min-width:112px;">' +
             (history ? '<a href="#" class="pol-po-link" style="display:block;max-width:200px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;" data-po-id="' + esc(id) + '" onclick="polHistoryView(this);return false;">' :
-                '<a href="#" class="pol-po-link" style="display:block;max-width:200px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;" onclick="polOpenOverview(\'' + esc(id) + '\');return false;">') + esc(numbers.label) + ': ' + dash(poNo) + '</a>' +
+                '<a href="#" class="pol-po-link" style="display:block;max-width:200px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;" onclick="polOpenOverview(\'' + esc(id) + '\');return false;">') + dash(poNo) + '</a>' +
             '<span class="pol-secondary" style="max-width:200px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;">' + poOriginalHtml(o) + '</span>' +
             '<span class="pol-po-badge procurement-badge procurement-badge--' + esc(status) + '">' + esc(PO_STATUS_LABEL[status] || status || '--') + '</span>' +
             '<span class="pol-secondary">Ready: ' + dateOnly(o.expectedCompletionDate) + '</span></td>';
@@ -851,7 +851,7 @@
                 return '<span class="pol-gantt-tick ' + cls + '" style="left:' + pct(ms) + '%" title="' + esc(label) + '"></span>';
             }
             return '<div class="pol-gantt-lane" style="height:auto;min-height:24px;" title="' + esc(tip) + '">' +
-                '<div class="pol-gantt-label" style="white-space:normal;overflow-wrap:anywhere;word-break:break-word;"><a href="#" class="pol-po-link" onclick="polOpenOverview(\'' + esc(o.purchaseOrderId) + '\');return false;">' + esc(numbers.label) + ': ' + dash(poNo) + '</a>' + poOriginalHtml(o) + '</div>' +
+                '<div class="pol-gantt-label" style="white-space:normal;overflow-wrap:anywhere;word-break:break-word;"><a href="#" class="pol-po-link" onclick="polOpenOverview(\'' + esc(o.purchaseOrderId) + '\');return false;">' + dash(poNo) + '</a>' + poOriginalHtml(o) + '</div>' +
                 '<div class="pol-gantt-track">' +
                     '<div class="pol-gantt-bar pol-gantt-bar--' + esc(m.status) + '" style="left:' + left + '%;width:' + width + '%"></div>' +
                     tick(ln.ins, 'tick-ins', 'Inspection: ' + dateOnly(o.inspectionDate)) +

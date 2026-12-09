@@ -32,11 +32,11 @@
     }
     function poNumberCaption(o) {
         var n = poNumbers(o);
-        return n.label + ': ' + n.primary + (n.km && n.original ? ' | PO No: ' + n.original : '');
+        return n.primary + (n.km && n.original ? ' | ' + n.original : '');
     }
     function poOriginalHtml(o) {
         var n = poNumbers(o);
-        return n.km && n.original ? '<span style="display:block;white-space:normal;overflow-wrap:anywhere;word-break:break-word;">PO No: ' + esc(n.original) + '</span>' : '';
+        return n.km && n.original ? '<span style="display:block;white-space:normal;overflow-wrap:anywhere;word-break:break-word;">' + esc(n.original) + '</span>' : '';
     }
 
     function num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
@@ -442,7 +442,7 @@
                 '<span class="sp-summary-value">' + m.totalQty.toLocaleString() + '</span>' +
             '</div>';
         var summary =
-            summaryItem(poNumbers(m.o).label, '<span class="po-no" style="white-space:normal;overflow-wrap:anywhere;word-break:break-word;">' + esc(m.poNo) + '</span>' + poOriginalHtml(m.o)) +
+            '<div class="sp-summary-item"><span class="sp-summary-value"><span class="po-no" style="white-space:normal;overflow-wrap:anywhere;word-break:break-word;">' + esc(m.poNo) + '</span>' + poOriginalHtml(m.o) + '</span></div>' +
             summaryItem('Order Date', dateOnly(m.orderDate)) +
             seriesQtyItem +
             summaryItem('Expected Completion', dateOnly(m.o.expectedCompletionDate));
