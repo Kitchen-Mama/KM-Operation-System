@@ -138,6 +138,11 @@ function handleUpsertRequestOrderAllocationDraft_(body) {
   try {
     var ss0 = SpreadsheetApp.getActiveSpreadsheet();
     var id0 = String((body && body.request_allocation_draft_id) || '').trim();
+    if (typeof requestOrderDraftV2FlatCutoverEnabled_ === 'function' && requestOrderDraftV2FlatCutoverEnabled_()) {
+      var flatExisting = id0 ? rpoFlatLoadById_(ss0, id0) : null;
+      if (!flatExisting || flatExisting.status !== 'FOUND') return jsonResponse_({ success: false,
+        error: 'FLAT_CREATION_REQUIRES_CANONICAL_GENERATION', stage: 'creation', zero_write: true });
+    }
     if (id0) {
       var sh0 = procurementEnsureSheet_(ss0, 'request_order_allocation_drafts', raDraftsHeadersAuthority_());
       var f0 = procurementFindRow_(sh0, 'request_allocation_draft_id', id0);
@@ -302,14 +307,7 @@ function handleSubmitRequestOrderAllocationDrafts_(body) {
   if (typeof requestOrderDraftV2FlatCutoverEnabled_ === 'function' && requestOrderDraftV2FlatCutoverEnabled_() && typeof KMRDV2P !== 'undefined' && typeof rpoSubmitMonthlyFlatResult_ === 'function') {
     var vActor = String((body && body.submitted_by) || 'request-order').trim();
     var vBuckets = (body && body.submit_buckets) || null;
-    var vN = 0, vResults = [];
-    for (var vi = 0; vi < ids.length; vi++) {
-      var vid = String(ids[vi] || '').trim(); if (!vid) continue;
-      var vr = rpoSubmitMonthlyFlatResult_(vid, vBuckets, vActor);
-      vResults.push({ draftId: vid, success: vr.success, outcome: vr.outcome, headerStatus: vr.headerStatus });
-      if (vr && vr.wrote) vN++;
-    }
-    return jsonResponse_({ success: true, data: { submitted: vN, model: 'flat_v2', results: vResults } });
+    return jsonResponse_(ra10SubmitBatch_(ids, vBuckets, vActor));
   }
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = procurementEnsureSheet_(ss, 'request_order_allocation_drafts', REQUEST_ORDER_ALLOCATION_DRAFTS_HEADERS_);
@@ -418,7 +416,7 @@ function raSubmitLinesByDraft_(sheet, draftId, bucketSet, actor, now) {
 // it again later without re-creating anything.
 // ============================================================================================================
 
-var RAEE_BUILD_VERSION_ = 'MANUAL-ALLOCATION-20261124';
+var RAEE_BUILD_VERSION_ = 'PO-MAIN-20261209-15-V1';
 var RAEE_TIERS_ = { T1: 1, T2: 1, T3: 1 };   // T4 is visibility-only and is never an order commitment
 
 // Resolve the ACTIVE flat draft for one exact business scope + cycle, using the EXISTING resolver so this
@@ -456,6 +454,12 @@ function raeePersistedTierQty_(dto, tier, month) {
  *           canonical_identity, generation_type }.
  */
 function handleRequestOrderAllocationDraftEnsureAndEdit_(body) {
+  try { return ra10EnsureAndEditResult_(body); }
+  catch (e) { return jsonResponse_({ success: false, code: 'ALLOCATION_DRAFT_OUTCOME_UNKNOWN',
+    error: String(e && e.message || e), stage: 'reconcile', zero_write: false,
+    data: { requires_reconciliation: true } }); }
+}
+function ra10EnsureAndEditResult_(body) {
   var payload = (body && body.payload) || body || {};
   var scopeIn = payload.scope || {};
   var scope = {
@@ -479,7 +483,7 @@ function handleRequestOrderAllocationDraftEnsureAndEdit_(body) {
       message: 'tier must be T1, T2 or T3. T4 is visibility-only and is never an order commitment.' });
   }
   var qty = Number(payload.order_qty);
-  if (!isFinite(qty) || qty < 0) {
+  if (payload.order_qty == null || String(payload.order_qty).trim() === '' || !isFinite(qty) || qty < 0) {
     return jsonResponse_({ success: false, error: 'INVALID_ORDER_QTY', code: 'INVALID_ORDER_QTY', zero_write: true,
       message: 'order_qty must be a finite number >= 0. A blank is not a decision; 0 IS a decision and persists as 0.' });
   }
@@ -502,6 +506,12 @@ function handleRequestOrderAllocationDraftEnsureAndEdit_(body) {
 
   // ---- STEP 1 · does a canonical active draft already exist for this exact scope + cycle? -----------------
   var active = raeeLoadActive_(ss, cycle, scope);
+  var hasBase = Object.prototype.hasOwnProperty.call(payload, 'creation_base_id');
+  var base = String(payload.creation_base_id == null ? '' : payload.creation_base_id).trim();
+  var targetSet = rprBuildSheetSet_(ss, [KMRDV2P.HEADER_TABLE]);
+  var target = ra10Target_(ra10NormalizeSet_(targetSet.set, ss), scope, cycle, base, hasBase);
+  if (target.error) return jsonResponse_({ success: false, error: target.error, code: target.error, zero_write: true, stage: 'generation' });
+  if (target.draft) active = { status: 'REUSE', draft: target.draft };
   if (active && active.status === 'BLOCKED_CONFLICT') {
     return jsonResponse_({ success: false, error: 'BLOCKED_CONFLICT', code: 'BLOCKED_CONFLICT', zero_write: true,
       stage: 'active', message: 'More than one active allocation draft exists for this scope, so which one to edit is a business decision. Nothing was written.',
@@ -525,18 +535,29 @@ function handleRequestOrderAllocationDraftEnsureAndEdit_(body) {
     var gen = rpoGenerateMonthlyFlatResult_({
       recommendationType: 'MONTHLY_ORDER', mode: 'manual', action: 'create',
       planningCycle: cycle, businessScope: scope, generationType: 'user_created', actor: actor,
+      explicit_creation: true, creation_base_id: base,
       facts: { ready: true, formulaVersion: 'USER_MANUAL_ORDER', sourceDataAsOf: '',
         lines: manualLines }
     });
     var gd = (gen && gen.data) || {};
+    // A competing explicit edit may have committed its one active row while we were planning.
+    // Reuse only after the SAME predecessor reservation has been revalidated; never guess an active row.
+    if ((!gen || gen.success !== true) && gd.result && gd.result.reason === 'ACTIVE_DRAFT_APPEARED') {
+      var raced = rprBuildSheetSet_(ss, [KMRDV2P.HEADER_TABLE]);
+      var resolved = ra10Target_(ra10NormalizeSet_(raced.set, ss), scope, cycle, base, true);
+      if (!resolved.error && resolved.draft) {
+        draftId = String(resolved.draft.request_allocation_draft_id); existed = true;
+        gen = { success: true }; gd = { draftId: draftId };
+      }
+    }
     if (!gen || gen.success !== true) {
       return jsonResponse_({ success: false, error: String(gd.error || gen && gen.error || 'ALLOCATION_DRAFT_CREATE_FAILED'),
-        code: 'ALLOCATION_DRAFT_CREATE_FAILED', stage: String(gd.stage || ''), zero_write: true,
+        code: 'ALLOCATION_DRAFT_CREATE_FAILED', stage: String(gd.stage || ''), zero_write: !(gd.result && gd.result.wrote),
         message: 'The canonical allocation draft could not be created, so the quantity was NOT persisted. The value stays UNSAVED on screen.' });
     }
     draftId = String(gd.draftId || gd.committedDraftId || '').trim();
-    created = true;
-    if (gd.writeOutcome === 'WRITE_COMMITTED_READBACK_FAILED') {
+    created = !existed;
+    if (gd.writeOutcome === 'WRITE_COMMITTED_READBACK_FAILED' || (gd.result && gd.result.writeOutcome === 'WRITE_COMMITTED_READBACK_FAILED')) {
       // The row committed but its own roundtrip failed. Report it truthfully rather than continuing to edit a
       // row we cannot prove exists; the deterministic id keeps a re-run idempotent.
       return jsonResponse_({ success: false, error: 'ALLOCATION_DRAFT_CREATE_UNVERIFIED',
@@ -554,19 +575,20 @@ function handleRequestOrderAllocationDraftEnsureAndEdit_(body) {
   // §B.1 — for an existing draft this is the ONLY path taken, so an existing AI-generated draft is UPDATED in
   // place and never replaced. recommended_qty is untouched by the edit writer by contract.
   var tok = rpoFlatTokenForDraft_(ss, draftId);
-  var edit = rpoEditMonthlyFlatResult_({
+  var edit = raeeEditMonthlyWithMonth_({
     draftId: draftId,
     edits: [{ naturalKey: { request_month: month, request_bucket: tier },
       fields: (payload.note == null ? { order_qty: qty } : { order_qty: qty, note: String(payload.note) }) }],
     expectedToken: (tok && tok.expectedToken) || tok || null,
     actor: actor
   });
-  if (!edit || edit.success !== true) {
+  if (!edit || edit.success !== true || (edit.result && edit.result.writeOutcome === 'WRITE_COMMITTED_READBACK_FAILED')) {
     return jsonResponse_({ success: false, error: String((edit && (edit.error || edit.reason)) || 'ALLOCATION_DRAFT_QUANTITY_WRITE_FAILED'),
       code: 'ALLOCATION_DRAFT_QUANTITY_WRITE_FAILED', stage: String((edit && edit.stage) || 'edit'),
-      zero_write: !created,
+      zero_write: !created && !(edit && edit.result && edit.result.wrote),
       message: 'The quantity could not be persisted' + (created ? ' (the draft row itself was created).' : '.') + ' The value stays UNSAVED on screen and Send stays blocked.',
-      data: { request_allocation_draft_id: draftId, draft_created: created } });
+      data: { request_allocation_draft_id: draftId, draft_created: created,
+        requires_reconciliation: !!(edit && edit.result && edit.result.wrote) } });
   }
 
   // ---- STEP 4 · READ IT BACK. A writer's success flag is not persistence proof. --------------------------
@@ -601,4 +623,22 @@ function handleRequestOrderAllocationDraftEnsureAndEdit_(body) {
       ? 'This tier carries a positive quantity and will be included in the next Send.'
       : 'A persisted 0 is a saved decision: the draft stays active and this tier is EXCLUDED from the Send workset until it is positive again.'
   } });
+}
+
+function raeeEditMonthlyWithMonth_(command) {
+  rpoBundle_(); rpoFlatBundle_();
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), deps = rpoFlatDeps_(ss, command);
+  var apply = deps.lockedApply;
+  deps.lockedApply = function (plan, token, opts) {
+    (command.edits || []).forEach(function (edit) {
+      var nk = edit.naturalKey || {}, tier = String(nk.request_bucket || ''), field = tier.toLowerCase() + '_month';
+      if (!/^T[123]$/.test(tier) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(nk.request_month || ''))) throw new Error('INVALID_REQUEST_MONTH');
+      var existing = ra10Month_(plan.row[field], ss);
+      if (existing && existing !== nk.request_month) throw new Error('REQUEST_MONTH_CONFLICT');
+      plan.row[field] = existing || nk.request_month;
+    });
+    return apply(plan, token, opts);
+  };
+  return KMRDV2P.editMonthlyFlat({ draftId: command.draftId, edits: command.edits, expectedToken: command.expectedToken,
+    actor: command.actor, now: procurementTimestamp_() }, deps);
 }

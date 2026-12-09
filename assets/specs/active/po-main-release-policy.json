@@ -1,0 +1,21 @@
+{
+  "release": "PO-MAIN-20261209-V1",
+  "parent_policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb",
+  "policy_sha256": "8aac751653ca700d872af7ca4b9a6292676cef1335882bb36ba3bd5850332b2c",
+  "allowed_unchanged": true,
+  "reads_unchanged": true,
+  "new_po_actions_require_updated_backend": [
+    "requestOrder.allocationDraft.ensureAndEdit",
+    "requestOrder.send.orchestrate",
+    "createRequestOrderDraft",
+    "updateRequestOrderLineQty",
+    "updateRequestOrderStatus",
+    "cancelRequestOrderTier",
+    "createPurchaseOrderFromRequest",
+    "updatePurchaseOrderStatus",
+    "updatePurchaseOrderHeader",
+    "updatePurchaseOrderLine",
+    "receivePurchaseOrderLines",
+    "updateRecommendationDecisionLocked"
+  ]
+}

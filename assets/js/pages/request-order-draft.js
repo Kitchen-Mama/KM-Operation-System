@@ -36,6 +36,7 @@
             window.KM.DB.isScopedReadEligible() && window.KM.DB.getRequestOrders);
     }
 
+    var RO_RECOVERY_LABEL = '已核准、轉PO待完成';   // REV19 4.2: Approved, the Purchase Order is not created yet
     var RO_STATUS_LABEL = {
         draft: 'Draft', pending_approval: 'Pending Approval', approved: 'Approved',
         converted_to_po: 'Converted to PO', cancelled: 'Cancelled'
@@ -60,6 +61,7 @@
     // Workspace-sourced {orders, lines, lineSources, warehouses, skuDetails, supplierPriceList}, or null = Legacy (broad cache).
     var _roReadModel = null;
     var _roReadSeq = 0;
+    var _roLastRead = null;   // REV19 4.2: the newest workspace read (a Promise of true / false)
     var _roRegion = null;
     function _roRegion_() {
         if (_roRegion) return _roRegion;
@@ -85,26 +87,29 @@
             var el = document.getElementById('ro-groups');
             var hasContent = !!(el && el.firstElementChild && !el.querySelector('.procurement-empty') && !el.querySelector('.km-region-loading'));
             if (rg) rg.beginLoad(hasContent);
-            if (!(window.KM.api && typeof window.KM.api.getWorkspace === 'function')) { _roRenderError_({ code: 'WORKSPACE_UNAVAILABLE', message: 'Request Order Workspace API unavailable.' }); return; }
-            Promise.resolve(window.KM.api.getWorkspace('requestOrder', { page: { number: 1, size: 2000 } })).then(function (env) {
-                if (mySeq !== _roReadSeq) return;
+            if (!(window.KM.api && typeof window.KM.api.getWorkspace === 'function')) { _roRenderError_({ code: 'WORKSPACE_UNAVAILABLE', message: 'Request Order Workspace API unavailable.' }); return Promise.resolve(false); }
+            // REV19 4.2: the read is AWAITABLE (true = rendered from the server, false = read failed) so a command holds its
+            // card until the authoritative readback has rendered. A superseded read settles with the newest read.
+            _roLastRead = Promise.resolve(window.KM.api.getWorkspace('requestOrder', { page: { number: 1, size: 2000 } })).then(function (env) {
+                if (mySeq !== _roReadSeq) return _roLastRead;
                 if (env && env.success) {
                     _roReadModel = window.KM.DB.adaptRequestOrderWorkspace(env.data);
                     if (rg) rg.set(_roReadModel.orders.length ? window.KM.loadState.STATES.READY : window.KM.loadState.STATES.EMPTY);
                     renderFromDb();
-                } else {
-                    _roRenderError_((env && env.errors && env.errors[0]) || { code: 'WORKSPACE_ERROR', message: 'Request Order workspace request failed.' });
+                    return true;
                 }
-            }).catch(function (e) { if (mySeq !== _roReadSeq) return; _roRenderError_({ code: 'RO_READ_FAILED', message: String(e && e.message || e) }); });
-            return;
+                _roRenderError_((env && env.errors && env.errors[0]) || { code: 'WORKSPACE_ERROR', message: 'Request Order workspace request failed.' });
+                return false;
+            }).catch(function (e) { if (mySeq !== _roReadSeq) return _roLastRead; _roRenderError_({ code: 'RO_READ_FAILED', message: String(e && e.message || e) }); return false; });
+            return _roLastRead;
         }
         // Legacy broad-DB path (unchanged behavior) — the broad load lives ONLY here.
         _roReadModel = null;
         if (!window._opDbCache && window.KM.DB.loadOperationDb) {
-            window.KM.DB.loadOperationDb({ force: true }).then(renderFromDb).catch(renderFromDb);
-        } else {
-            renderFromDb();
+            return window.KM.DB.loadOperationDb({ force: true }).then(function () { renderFromDb(); return true; }).catch(function () { renderFromDb(); return false; });
         }
+        renderFromDb();
+        return Promise.resolve(true);
     }
     // S4-R7 §8 — the refusal was truthful and offered no way back. The Retry calls loadAndRender,
     // which is this page's one canonical read; there is deliberately no second read implementation.
@@ -126,16 +131,16 @@
     function loadAndRender() {
         var groups = document.getElementById('ro-groups');
         var note = document.getElementById('ro-mode-note');
-        if (!groups) return;
+        if (!groups) return Promise.resolve(false);
 
         if (!useDb()) {
             if (note) note.innerHTML = '<span class="procurement-page__note--demo">Demo mode — connect the Operation DB (Google Sheet) to create and manage Request Orders. No live data is shown.</span>';
             groups.innerHTML = '<div class="procurement-empty">Request Orders are stored in the Operation DB. Enable the cloud DB to use this page.</div>';
-            return;
+            return Promise.resolve(false);
         }
         if (note) note.innerHTML = '';
 
-        _roRefresh_();   // Workspace (canonical) or Legacy — the broad-DB load lives only in the Legacy branch.
+        return _roRefresh_();   // Workspace (canonical) or Legacy — the broad-DB load lives only in the Legacy branch. REV19: awaitable.
     }
 
     function renderFromDb() {
@@ -147,23 +152,24 @@
         var linesByRo = {};
         lines.forEach(function (l) { (linesByRo[l.requestOrderId] = linesByRo[l.requestOrderId] || []).push(l); });
 
-        // Default view: Draft / Pending Approval / Approved. Cancelled hidden; Approved rows
-        // with completed_at (Done) hidden. Converted-to-PO shown under Approved (informational).
+        // REV19 4.2 (Owner): the Request Order view shows ONLY Draft and Pending Approval. Approval now runs the existing
+        // idempotent Create PO at once, so a converted request lives in the Purchase Order Workspace. An Approved request
+        // whose PO is NOT yet created (conversion failed, the page closed, a reload) is NOT hidden: it stays under
+        // Pending Approval as the recovery item 已核准、轉PO待完成, which retries the conversion only. Cancelled and Done are hidden.
         function visible(o) {
-            if (o.status === 'cancelled') return false;
-            if ((o.status === 'approved' || o.status === 'converted_to_po') && String(o.completedAt || '').trim()) return false;
+            if (o.status === 'cancelled' || o.status === 'converted_to_po') return false;
+            if (o.status === 'approved' && String(o.completedAt || '').trim()) return false;
             return true;
         }
         var pool = orders.filter(visible);
 
         var sections = [
             ['draft', 'Draft'],
-            ['pending_approval', 'Pending Approval'],
-            ['approved', 'Approved']
+            ['pending_approval', 'Pending Approval']
         ];
         var html = sections.map(function (s) {
             var items = pool.filter(function (o) {
-                if (s[0] === 'approved') return o.status === 'approved' || o.status === 'converted_to_po';
+                if (s[0] === 'pending_approval') return o.status === 'pending_approval' || o.status === 'approved';
                 return o.status === s[0];
             });
             var body = items.length
@@ -178,6 +184,8 @@
             html = '<div class="procurement-empty">No request orders yet. Click <strong>+ New Manual Draft</strong> to create one.</div>' + html;
         }
         groupsEl.innerHTML = html;
+        _roDirtyRestore_();   // REV19: put back unsaved edits after every re-render
+        _roApplyLocks_();   // REV19: a command still in flight keeps its card busy on the re-rendered buttons
     }
 
     // Default Tier 1 factory/warehouse (used when the request carries no warehouse/factory id).
@@ -196,7 +204,32 @@
         var fid = String(o.factoryId || '').trim();
         if (wid) return whMap[wid.toUpperCase()] || wid;
         if (fid) return fid;
-        return DEFAULT_TIER1_WH;   // default Tier 1 factory/warehouse
+        return whMap[DEFAULT_TIER1_WH] || DEFAULT_TIER1_WH;
+    }
+    function roFactoryControl(o) {
+        if (o.status !== 'draft' && o.status !== 'pending_approval') return esc(roFactoryDisplay(o, roWhNameMap()));
+        var current = String(o.warehouseId || o.factoryId || DEFAULT_TIER1_WH), options = getFactoryOptions(o.company);
+        var known = options.some(function (w) { return w.id === current; });
+        return '<span class="ro-factory-control"><select class="pc-input ro-factory-select" aria-label="Factory for ' + esc(o.requestOrderNo || o.requestOrderId) + '" data-card="' + esc(o.requestOrderId) + '">' +
+            (!known ? '<option value="' + esc(current) + '">' + esc(roFactoryDisplay(o, roWhNameMap())) + '</option>' : '') +
+            options.map(function (w) { return '<option value="' + esc(w.id) + '"' + (w.id === current ? ' selected' : '') + '>' + esc(w.name || w.code || w.id) + '</option>'; }).join('') +
+            '</select><button type="button" class="sp-btn" data-km-entity="ro:' + esc(o.requestOrderId) + '" data-km-cmd="factory" title="Save factory" aria-label="Save factory" onclick="roSaveFactory(\'' + esc(o.requestOrderId) + '\')">Save</button></span>';
+    }
+    function saveFactory(id) {
+        if (_roHold_(id)) return;
+        var order = _roGetOrders().find(function (o) { return o.requestOrderId === id; });
+        var card = document.getElementById('ro-card-' + id), select = card && card.querySelector('.ro-factory-select');
+        if (!order || !select || !select.value) return;
+        var value = select.value;
+        var sent = _roDirtySnapshot_(id, 'factory|');
+        return _roCmd_(id, 'factory', 'Saving...', function () {
+            return transition(id, 'set_factory', { warehouse_id: value, expected_warehouse_id: order.warehouseId || '', expected_factory_id: order.factoryId || '' })
+                .then(function () { _roDirtyClear_(sent); return loadAndRender(); })
+                .then(function (ok) {
+                    var fresh = _roGetOrders().find(function (o) { return o.requestOrderId === id; });
+                    if (!ok || !fresh || fresh.warehouseId !== value) throw new Error('Factory readback failed. Reload before retrying.');
+                }).catch(function (e) { return _roFail_('ro:' + id, 'Save factory', e); });
+        });
     }
     // Distinct non-empty values helper (Company summary / Series summary from lines).
     function roDistinct(arr) {
@@ -228,6 +261,10 @@
             var co = companyOf(l);
             coSet[co] = 1;
             var k = bucket + '||' + sku;
+            // REV22: one company can hold TWO lines of the same SKU + tier on one RO (a Send RO, one line per site). Each cell is ONE
+            // line (its id is what Save writes), so a second line of that company gets its own row instead of being summed into the
+            // first line's cell - summing put the total on the first line and never sent the second.
+            for (var _n = 2; byKey[k] && byKey[k].cells[co] && byKey[k].cells[co].lineId && l.requestOrderLineId && byKey[k].cells[co].lineId !== l.requestOrderLineId; _n++) k = bucket + '||' + sku + '||#' + _n;
             if (!byKey[k]) { byKey[k] = { bucket: bucket, sku: sku, upc: num(l.unitsPerCarton), series: l.series || '', requested: 0, cells: {} }; order.push(k); }
             var row = byKey[k];
             if (!row.upc) row.upc = num(l.unitsPerCarton);
@@ -249,6 +286,7 @@
         var id = o.requestOrderId;
         roLinesCache[id] = roLines || [];   // cache for the Company Allocation popup fallback
         var statusLabel = RO_STATUS_LABEL[o.status] || o.status || '—';
+        if (o.status === 'approved') statusLabel = RO_RECOVERY_LABEL;   // REV19: Approved, Create PO not finished
         var isDraft = o.status === 'draft';
         var whMap = roWhNameMap();
 
@@ -278,7 +316,7 @@
             roSummary('Status', '<span class="plan-status-badge plan-status-badge--' + esc(o.status) + '">' + esc(statusLabel) + (num(o.requestOrderVersion) > 1 ? ' (v' + num(o.requestOrderVersion) + ')' : '') + '</span>') +
             roSummary('Request No', esc(o.requestOrderNo || id)) +   // no bold — same value typography as its siblings (2026-07-28)
             roSummary('Company', companyDisp) +
-            roSummary('Factory', esc(roFactoryDisplay(o, whMap))) +      // renamed Factory/WH → Factory (warehouse_name)
+            roSummary('Factory', roFactoryControl(o)) +
             roSummary('Series', seriesHtml) +
             roSummary('Total Qty', '<span id="ro-total-qty-' + esc(id) + '">' + totalQty.toLocaleString() + '</span>') +
             roSummary('Total Ctn', '<span id="ro-total-ctn-' + esc(id) + '">' + totalCartons.toLocaleString() + '</span>') +
@@ -308,6 +346,43 @@
                 '</div>' +
             '</div>' +
         '</div>';
+    }
+
+    // Presentation grouping only: commands and concurrency tokens remain on the original RO / line IDs.
+    function renderSeriesCards(orders, linesByRo) {
+        var groups = {}, keys = [];
+        orders.forEach(function (o) {
+            var lines = (linesByRo[o.requestOrderId] || []).filter(function (l) { return l.lineStatus !== 'cancelled'; });
+            var series = roDistinct(lines.map(function (l) { return l.series; })).sort();
+            var key = JSON.stringify(series.length ? series : ['(No series)']);
+            if (!groups[key]) { groups[key] = { series: series, orders: [], lines: [] }; keys.push(key); }
+            groups[key].orders.push(o); groups[key].lines = groups[key].lines.concat(lines);
+        });
+        return keys.map(function (key) {
+            var group = groups[key];
+            if (group.orders.length === 1) return renderCard(group.orders[0], group.lines);
+            var rows = {}, skuKeys = [];
+            group.lines.forEach(function (l) {
+                var sku = String(l.sku || ''), co = companyOf(l);
+                if (!rows[sku]) { rows[sku] = {}; skuKeys.push(sku); }
+                rows[sku][co] = (rows[sku][co] || 0) + num(l.requestedQty);
+            });
+            var companies = roDistinct(RO_CANON_COMPANIES.concat(group.lines.map(companyOf)));
+            var totals = companies.map(function () { return 0; });
+            var body = skuKeys.map(function (sku) {
+                var sum = 0;
+                var cells = companies.map(function (co, i) { var q = rows[sku][co] || 0; totals[i] += q; sum += q; return '<td class="pc-num">' + q.toLocaleString() + '</td>'; }).join('');
+                return '<tr><td>' + esc(sku) + '</td>' + cells + '<td class="pc-num">' + sum.toLocaleString() + '</td></tr>';
+            }).join('');
+            var members = group.orders.map(function (o) {
+                return renderCard(o, linesByRo[o.requestOrderId] || []).replace('class="sp-card ro-decision-card"', 'class="ro-decision-card ro-series-member"');
+            }).join('');
+            return '<div class="sp-card ro-series-card"><h4 class="sp-section-title">' + esc(group.series.join(', ') || 'No series') + '</h4>' +
+                '<div class="procurement-table-wrap"><table class="sp-sku-table procurement-table"><thead><tr><th>SKU</th>' + companyHeaders(companies) +
+                '<th class="pc-num">Requested total</th></tr></thead><tbody>' + body + '</tbody><tfoot><tr><td>Total</td>' +
+                totals.map(function (q) { return '<td class="pc-num">' + q.toLocaleString() + '</td>'; }).join('') +
+                '<td class="pc-num">' + totals.reduce(function (a, b) { return a + b; }, 0).toLocaleString() + '</td></tr></tfoot></table></div>' + members + '</div>';
+        }).join('');
     }
 
     // Company column headers (KM / ResUS / ResTW …). '—' shown as "Unassigned".
@@ -386,11 +461,24 @@
                     'value="' + rowApproved + '" oninput="roOnApprovedInput(this)" style="text-align:right;width:90px;">'
                 : rowApproved.toLocaleString();
             var bucketTag = ' <span class="ro-bucket-tag">' + esc(r.bucket) + '</span>';
+            // REV22: a company with two lines of this SKU + tier (one per site) has two rows; name each row's site(s). Such a row is
+            // identified by its OWN line ids (data-row-lines), never by which line the read happened to return first.
+            var rowLines = '';
+            if (rows.filter(function (x) { return x.bucket === r.bucket && x.sku === r.sku; }).length > 1) {
+                var ids = {}, srcSites = [];
+                Object.keys(r.cells).forEach(function (co) { if (r.cells[co].lineId) ids[r.cells[co].lineId] = 1; });
+                rowLines = Object.keys(ids).sort().join(',');
+                _roGetLineSources().forEach(function (s) {
+                    var site = [s.country, s.marketplace].filter(Boolean).join(' / ');
+                    if (s.requestOrderLineId && ids[s.requestOrderLineId] && site && srcSites.indexOf(site) < 0) srcSites.push(site);
+                });
+                if (srcSites.length) bucketTag += ' <span class="ro-site-tag">' + esc(srcSites.join(', ')) + '</span>';
+            }
             // Inline validation message (draft only) — appended under the Approved input; no column added.
             var apprCell = isDraft
                 ? apprInput + '<div class="ro-row-msg" id="ro-msg-' + rk + '" style="display:none;color:#DC2626;font-size:11px;line-height:1.3;margin-top:2px;text-align:right;"></div>'
                 : apprInput;
-            return '<tr data-rk="' + rk + '" data-sku="' + esc(r.sku) + '">' +
+            return '<tr data-rk="' + rk + '" data-sku="' + esc(r.sku) + '" data-bucket="' + esc(r.bucket) + '" data-upc="' + upc + '" data-req="' + rowReq + '"' + (rowLines ? ' data-row-lines="' + esc(rowLines) + '"' : '') + '>' +
                 '<td>' + dash(r.sku) + bucketTag + '</td>' + coCells +
                 '<td class="pc-num">' + rowReq.toLocaleString() + '</td>' +
                 '<td class="pc-num">' + apprCell + '</td>' +
@@ -402,11 +490,16 @@
         var tierLines = activeLines.filter(function (l) { return tierOf(l.requestBucket) === tier; });
         var s0 = tierLines[0] || {};
         function sched(field, label, val) {
+            // REV19: a type=date input only holds 'yyyy-MM-dd'; anything else is silently emptied by the browser (and the next
+            // Save/Submit then sent a blank). Normalise to the Taipei calendar date; flag a stored value that is not a date.
+            var d = _roDateInputValue_(val);
             return '<label class="ro-sched-field"><span>' + label + '</span>' +
-                '<input type="date" class="ro-sched" data-card="' + esc(id) + '" data-tier="' + tier + '" data-field="' + field + '" value="' + esc(val || '') + '"' + (isDraft ? '' : ' readonly') + '></label>';
+                '<input type="date" class="ro-sched" data-card="' + esc(id) + '" data-tier="' + tier + '" data-field="' + field + '" data-label="' + esc(label) + '" value="' + esc(d.value) + '"' +
+                (d.invalid ? ' data-stored-invalid="' + esc(d.raw) + '"' : '') + (isDraft || o.status === 'pending_approval' ? ' onclick="if(this.showPicker){try{this.showPicker()}catch(e){}}"' : ' readonly') + '>' +
+                (d.invalid ? '<span class="ro-sched-invalid" style="color:#B91C1C;font-size:11px;">Stored value "' + esc(d.raw) + '" is not a valid date</span>' : '') + '</label>';
         }
         var actionBtns = isDraft
-            ? '<button class="ro-tier-x" title="Cancel this request tier (soft — kept in DB)" onclick="roCancelTier(\'' + esc(id) + '\',\'' + tier + '\')">✕</button>' +
+            ? '<button class="ro-tier-x" title="Cancel this request tier (soft — kept in DB)" data-km-entity="ro:' + esc(id) + '" data-km-cmd="cancel-tier:' + tier + '" onclick="roCancelTier(\'' + esc(id) + '\',\'' + tier + '\')">✕</button>' +
               '<button class="sp-btn ro-tier-note-btn" onclick="roAddNote(\'' + esc(id) + '\',\'' + tier + '\')">+ Add Note</button>'
             : '';
 
@@ -419,12 +512,13 @@
                 '<tbody>' + body + '</tbody></table></div>' +
             '<div class="ro-sched-row">' +
                 sched('inspection_date', 'Inspection Date', s0.inspectionDate) +
-                sched('expected_ready_date', 'Expected Ready Date', s0.expectedReadyDate) +
+                sched('expected_ready_date', 'Expected Completion', s0.expectedReadyDate) +
                 sched('expected_ship_date', 'Expected Ship Date', s0.expectedShipDate) +
+                sched('supplier_expected_ready_date', 'Supplier Expected Ready', s0.supplierExpectedReadyDate) +
             '</div>' +
             '<div class="ro-note-box" id="ro-note-box-' + esc(id) + '-' + tier + '" style="display:none;">' +
                 '<textarea class="ro-note-text" placeholder="Add a note for this tier…"></textarea>' +
-                '<button class="sp-btn sp-btn-submit" onclick="roSaveTierNote(\'' + esc(id) + '\',\'' + tier + '\')">Save Note</button>' +
+                '<button class="sp-btn sp-btn-submit" data-km-entity="ro:' + esc(id) + '" data-km-cmd="note:' + tier + '" onclick="roSaveTierNote(\'' + esc(id) + '\',\'' + tier + '\')">Save Note</button>' +
             '</div>' +
         '</div>';
     }
@@ -437,23 +531,32 @@
 
     function renderActions(o) {
         var id = "'" + o.requestOrderId + "'";
+        // REV19 4.2: every write button names its entity and command, so the card lock finds it again after any re-render.
+        function tag(cmd) { return ' data-km-entity="ro:' + esc(o.requestOrderId) + '" data-km-cmd="' + cmd + '"'; }
+        function act(cmd, fn, label, kind) {
+            var cls = (kind === 'danger') ? 'sp-btn sp-btn-cancel' : (kind === 'ghost' ? 'sp-btn' : 'sp-btn sp-btn-submit');
+            return '<button class="' + cls + '"' + tag(cmd) + ' onclick="' + fn + '(' + id + ')">' + label + '</button>';
+        }
         if (o.status === 'draft') {
             // Save / Submit carry marker classes so live validation can disable them while invalid.
-            return '<button class="sp-btn sp-btn-submit ro-save-btn" onclick="roSaveDraft(' + id + ')">Save</button>' +
-                   '<button class="sp-btn sp-btn-submit ro-submit-btn" onclick="roSubmit(' + id + ')">Submit</button>' +
-                   btn('roCancel(' + id + ')', 'Cancel', 'danger');
+            // "Cancel Request" is the real data cancel; a dialog's Cancel only closes the dialog.
+            return '<button class="sp-btn sp-btn-submit ro-save-btn"' + tag('save') + ' onclick="roSaveDraft(' + id + ')">Save</button>' +
+                   '<button class="sp-btn sp-btn-submit ro-submit-btn"' + tag('submit') + ' onclick="roSubmit(' + id + ')">Submit</button>' +
+                   act('cancel', 'roCancel', 'Cancel Request', 'danger');
         }
         if (o.status === 'pending_approval') {
-            return btn('roApprove(' + id + ')', 'Approve', 'primary') +
-                   btn('roReject(' + id + ')', 'Reject', 'danger');
+            return act('save-dates', 'roSavePendingDates', 'Save Dates', 'primary') +
+                   act('approve', 'roApprove', 'Approve', 'primary') +
+                   act('reject', 'roReject', 'Reject', 'danger');
         }
         if (o.status === 'approved') {
-            return btn('roConvertToPo(' + id + ')', 'Convert to PO', 'primary') +
-                   btn('roDone(' + id + ')', 'Done', 'ghost');
+            // The recovery item: retries the existing idempotent conversion ONLY (no second approval, no extra PO).
+            return '<span class="procurement-card__hint">' + RO_RECOVERY_LABEL + ' — Create PO retries the conversion only (no new approval; an existing PO is reused).</span>' +
+                   act('convert', 'roConvertToPo', 'Create PO', 'primary');
         }
         if (o.status === 'converted_to_po') {
             return '<span class="procurement-card__hint">Converted to Purchase Order.</span>' +
-                   btn('roDone(' + id + ')', 'Done', 'ghost');
+                   act('done', 'roDone', 'Done', 'ghost');
         }
         return '';
     }
@@ -464,6 +567,10 @@
         if (!card) return;
         var b = card.querySelector('.sp-btn-expand');
         card.classList.toggle('is-expanded');
+        if (card.classList.contains('ro-series-member')) {
+            var details = card.querySelector('.sp-card-details');
+            if (details) details.style.display = card.classList.contains('is-expanded') ? 'block' : 'none';
+        }
         if (b) b.textContent = card.classList.contains('is-expanded') ? 'Collapse' : 'Expand';
         if (card.classList.contains('is-expanded')) recomputeCard(id);   // build the read-only SKU In Total
     }
@@ -518,8 +625,9 @@
         card.querySelectorAll('.ro-tier tr[data-rk]').forEach(function (tr) {
             var rk = tr.getAttribute('data-rk'), sku = tr.getAttribute('data-sku');
             var appr = card.querySelector('.ro-appr-input[data-rk="' + rk + '"]');
-            var upc = appr ? (parseFloat(appr.getAttribute('data-upc')) || 0) : 0;
-            var req = appr ? num(appr.getAttribute('data-req')) : 0;
+            // Read-only rows have no Approved input; retain the persisted row metadata on expand.
+            var upc = parseFloat((appr || tr).getAttribute('data-upc')) || 0;
+            var req = num((appr || tr).getAttribute('data-req'));
             var coInputs = rowCompanyInputs(card, rk);
             var coSum = 0, coMap = {};
             coInputs.forEach(function (ci) { var v = parseInt(ci.value, 10) || 0; coSum += v; coMap[ci.getAttribute('data-company')] = v; });
@@ -597,7 +705,10 @@
     // Toggle the Save / Submit buttons of a card.
     function setSaveBlocked_(card, blocked) {
         card.querySelectorAll('.ro-save-btn, .ro-submit-btn').forEach(function (b) {
-            b.disabled = blocked;
+            // REV19 4.2: while a command holds this card the button stays disabled; the validation verdict is recorded and
+            // becomes the button state when the command releases (never a blanket enable).
+            if (b.dataset && b.dataset.kmBusy === '1') b.dataset.kmPrevDisabled = blocked ? '1' : '0';
+            else b.disabled = blocked;
             b.classList.toggle('is-disabled', blocked);
             b.style.opacity = blocked ? '0.5' : '';
             b.style.cursor = blocked ? 'not-allowed' : '';
@@ -617,12 +728,240 @@
         return bad;
     }
 
+    // ---- REV19 4.2 · ONE command lock per Request Order card (and one for the Create dialog) ----
+    // A write command holds its entity from the click until the write AND the authoritative readback have settled.
+    // Any other command on the same entity is refused in the handler itself (not only by a disabled button); other
+    // cards stay usable. The lock lives in this module, not in the DOM: a re-render or a page change re-applies it to
+    // the new buttons and never releases it. finally-style release runs on success, on a rejection, on a synchronous
+    // throw and with the DOM unmounted, and the validation state is re-applied afterwards. An answer that never
+    // arrived is never shown as "not written": the entity is read back before anything on it may be sent again.
+    // The server lock and its idempotency stay the final authority.
+    var NL = String.fromCharCode(10);
+    var _roLocks = {};           // entity -> { cmd, label }
+    var _roNeedsReadback = {};   // entity -> true after an unknown outcome, until a readback has rendered
+    function _roBtnsOf_(entity) {
+        if (typeof document === 'undefined' || !document.querySelectorAll) return [];
+        return Array.prototype.filter.call(document.querySelectorAll('[data-km-entity]'), function (b) { return b.getAttribute('data-km-entity') === entity; });
+    }
+    function _roMarkBtn_(b, L) {
+        try {
+            var d = b.dataset, pressed = b.getAttribute('data-km-cmd') === L.cmd;
+            if (d.kmBusy !== '1') {
+                d.kmBusy = '1'; d.kmPrevDisabled = b.disabled ? '1' : '0'; d.kmPrevLabel = b.textContent; d.kmPrevWidth = b.style.width || '';
+                var w = b.offsetWidth || 0;   // keep the width stable while the label changes
+                if (w > 0) { b.style.width = w + 'px'; b.style.whiteSpace = 'nowrap'; b.style.overflow = 'hidden'; b.style.textOverflow = 'ellipsis'; }
+            }
+            b.disabled = true;
+            if (pressed) { b.textContent = L.label; b.setAttribute('aria-busy', 'true'); } else b.removeAttribute('aria-busy');
+        } catch (e) { /* a detached button is harmless */ }
+    }
+    function _roUnmarkBtn_(b) {
+        try {
+            var d = b.dataset; if (!d || d.kmBusy !== '1') return;
+            b.textContent = d.kmPrevLabel; b.disabled = d.kmPrevDisabled === '1';
+            b.style.width = d.kmPrevWidth || ''; b.style.whiteSpace = ''; b.style.overflow = ''; b.style.textOverflow = '';
+            delete d.kmBusy; delete d.kmPrevDisabled; delete d.kmPrevLabel; delete d.kmPrevWidth;
+            b.removeAttribute('aria-busy');
+        } catch (e) { /* a detached button is harmless */ }
+    }
+    function _roApplyLocks_() {
+        Object.keys(_roLocks).forEach(function (e) { var L = _roLocks[e]; _roBtnsOf_(e).forEach(function (b) { _roMarkBtn_(b, L); }); });
+    }
+    // A thrown value that proves the request never left (a synchronous throw before dispatch).
+    function _roSend_(fn, payload) {
+        var p;
+        try { p = fn(payload); } catch (e) { e = (e instanceof Error) ? e : new Error(String(e)); e.kmNotSent = true; return Promise.reject(e); }
+        return Promise.resolve(p);
+    }
+    // No answer, a transport failure, a timeout or an unreadable answer: the write MAY have been applied.
+    function _roIsUnknown_(e) {
+        if (!e) return true;
+        if (e.kmNotSent || e.kmServerAnswered || e.zero_write === true) return false;
+        var n = String(e.name || ''), m = String(e.message || e);
+        if (e.kmTimeout || n === 'TypeError' || n === 'AbortError' || n === 'SyntaxError') return true;
+        if (!(e instanceof Error)) return true;
+        return /^API returned [0-9]+|REQUEST_TIMEOUT|INDETERMINATE|Failed to fetch|NetworkError|Load failed/i.test(m);
+    }
+    function _roReadback_(entity) {
+        return Promise.resolve(loadAndRender()).then(function (ok) { if (ok) delete _roNeedsReadback[entity]; return !!ok; }, function () { return false; });
+    }
+    function _roReadbackFirst_(entity) {
+        return _roReadback_(entity).then(function (ok) {
+            alert(ok ? 'The last action here got no confirmed answer. The page now shows what the server holds: check it, then press again. Nothing was sent.'
+                     : 'The server state still cannot be read. Nothing was sent. Reload the page and check before trying again.');
+            return false;
+        });
+    }
+    function _roFail_(entity, what, e) {
+        var msg = (e && e.message) ? e.message : String(e);
+        if (_roIsUnknown_(e)) {
+            _roNeedsReadback[entity] = true;
+            alert(what + ': no confirmed answer from the server (' + msg + '). It MAY have been written. The page now reads back the server state; check it before trying again.');
+            // the gate stays until the NEXT press has read back: a late landing after this readback is still caught
+            return Promise.resolve(loadAndRender()).then(function (ok) { return !!ok; }, function () { return false; });
+        }
+        alert(what + ' failed: ' + msg + (e && e.kmNotSent ? NL + 'Nothing was sent.' : ''));
+        return e && e.kmNotSent ? Promise.resolve(true) : Promise.resolve(loadAndRender());
+    }
+    function _roRun_(entity, cmd, label, work, after) {
+        if (_roLocks[entity]) return Promise.resolve({ busy: true });
+        var L = _roLocks[entity] = { cmd: cmd, label: label };
+        _roApplyLocks_();
+        var ctx = { setLabel: function (t) { L.label = t; _roApplyLocks_(); } };
+        return Promise.resolve(_roNeedsReadback[entity] ? _roReadbackFirst_(entity) : true)
+            .then(function (go) { return go ? work(ctx) : null; })
+            .then(null, function (e) { try { console.warn('[RequestOrderDraft] ' + cmd + ' ended with an unexpected error', e); } catch (e2) { /* ignore */ } })
+            .then(function () {
+                if (_roLocks[entity] === L) delete _roLocks[entity];
+                _roBtnsOf_(entity).forEach(_roUnmarkBtn_);
+                try { if (after) after(); } catch (e3) { /* the DOM may be gone */ }
+                return { busy: false };
+            });
+    }
+    function _roCmd_(id, cmd, label, work) {
+        return _roRun_('ro:' + id, cmd, label, work, function () { validateCard(id); });
+    }
+    function _roBusy_(id) { return !!_roLocks['ro:' + id]; }
+    // Busy, or an earlier answer never arrived: then the press only reads the server back (nothing is sent, no validation
+    // against a stale card) and the caller stops.
+    function _roHold_(id) {
+        if (_roBusy_(id)) return true;
+        if (!_roNeedsReadback['ro:' + id]) return false;
+        _roCmd_(id, 'readback', 'Checking…', function () { return null; });
+        return true;
+    }
     // ---- actions (all API-ready via KM.DB.*) ----
     // Collect per-line edits: each company cell = one request_order_line's approved_qty; schedule fields
     // (per tier) are applied to every line in that tier; optional tier note likewise.
     // Stable payload key per company cell: existing line → its line id; A2 phantom cell (no line, qty > 0)
     // → a NEW:: key that the backend turns into a new request_order_line (line-per-company). Phantom cells
     // with qty 0 are ignored (no empty line created). Returns null when the cell should be skipped.
+    // ---- REV19 · calendar dates for <input type=date> ----
+    // A stored schedule date reaches the page as 'yyyy-MM-dd' (13_ writes it; 51_ now sends Sheets Dates that way) or, from an
+    // older backend, as a JSON instant ('2026-12-29T16:00:00.000Z' = 2026-12-30 in Taipei). Returns { value, invalid, raw }:
+    // value is what the date input can hold; a non-empty value that is not a real date is reported (invalid), never dropped.
+    function _roDateInputValue_(v) {
+        var raw = String(v == null ? '' : v).trim();
+        if (!raw) return { value: '', invalid: false, raw: '' };
+        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+        if (m) {
+            var u = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+            var ok = u.getUTCFullYear() === +m[1] && u.getUTCMonth() === +m[2] - 1 && u.getUTCDate() === +m[3];
+            return { value: ok ? raw : '', invalid: !ok, raw: raw };
+        }
+        if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/.test(raw)) {
+            var t = new Date(raw);
+            if (!isNaN(t.getTime())) {
+                var p = {};
+                new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' })
+                    .formatToParts(t).forEach(function (x) { p[x.type] = x.value; });
+                return { value: p.year + '-' + p.month + '-' + p.day, invalid: false, raw: raw };
+            }
+        }
+        return { value: '', invalid: true, raw: raw };
+    }
+    // Save/Submit refuse (explicitly) instead of clearing: a stored non-date still untouched, or a half-typed date (badInput).
+    function _roDateProblems_(id) {
+        var card = document.getElementById('ro-card-' + id), out = [];
+        if (!card) return out;
+        card.querySelectorAll('.ro-sched').forEach(function (s) {
+            var label = s.getAttribute('data-label') || s.getAttribute('data-field');
+            var tier = s.getAttribute('data-tier') === 'T2T3' ? 'T2 + T3' : 'T1';
+            if (s.validity && s.validity.badInput) out.push(tier + ' ' + label + ': the date is incomplete or not a real date.');
+            else if (s.hasAttribute('data-stored-invalid') && !String(s.value || '').trim()) {
+                out.push(tier + ' ' + label + ': stored value "' + s.getAttribute('data-stored-invalid') + '" is not a valid date. Enter the correct date (it is not cleared automatically).');
+            }
+        });
+        return out;
+    }
+
+    // ---- REV19 · unsaved edits survive re-renders ----
+    // Every write (this card or another), Save Note and any late read re-render the whole list from the database. Edits the
+    // Owner has typed but not saved are kept here and put back after each render; they are only sent by this card's own
+    // Save/Submit, and dropped once that succeeds (or when the card is no longer an editable Draft).
+    var _roDirty = {};
+    function _roDirtyKey_(el) {
+        var card = el.getAttribute('data-card') || ((el.closest && el.closest('.ro-decision-card')) || { id: '' }).id.replace(/^ro-card-/, '');
+        if (!card || !el.classList) return null;
+        if (el.classList.contains('ro-factory-select')) return { card: card, key: 'factory|' + card };
+        if (el.classList.contains('ro-sched')) return { card: card, key: 'sched|' + card + '|' + el.getAttribute('data-tier') + '|' + el.getAttribute('data-field') };
+        // A row is identified by its bucket + SKU (the row model's own key), never by its position: a T2 and a T3 row of one SKU
+        // stay distinct, and a row that disappears takes its unsaved value with it instead of handing it to the next row.
+        var tr = el.closest ? el.closest('tr[data-rk]') : null;
+        // REV22: every row of a SKU + tier that has two rows (one company, two sites) adds its own line ids, and an input that holds a line is
+        // keyed by that line, so an unsaved value never moves to the other site's line on a re-render.
+        var row = tr ? JSON.stringify([tr.getAttribute('data-bucket') || '', tr.getAttribute('data-sku') || '']) + (tr.getAttribute('data-row-lines') ? '|lines:' + tr.getAttribute('data-row-lines') : '') : '';
+        if (el.classList.contains('ro-co-input') && el.getAttribute('data-line-id')) return { card: card, key: 'co|' + card + '|line:' + el.getAttribute('data-line-id') };
+        if (el.classList.contains('ro-co-input')) return row ? { card: card, key: 'co|' + card + '|' + row + '|' + el.getAttribute('data-company') } : null;
+        if (el.classList.contains('ro-appr-input')) return row ? { card: card, key: 'appr|' + card + '|' + row } : null;
+        if (el.classList.contains('ro-note-text')) {
+            var box = el.closest ? el.closest('.ro-tier') : null;
+            return { card: card, key: 'note|' + card + '|' + (box ? box.getAttribute('data-tier') : '') };
+        }
+        return null;
+    }
+    function _roDirtyTrack_(ev) {
+        var el = ev && ev.target;
+        if (!el || !el.closest || !el.closest('#ro-groups')) return;
+        var k = _roDirtyKey_(el);
+        if (!k) return;
+        var tr = el.closest('tr[data-rk]');
+        _roDirty[k.key] = { card: k.card, value: el.value, sku: tr ? (tr.getAttribute('data-sku') || '') : '',
+            what: el.classList.contains('ro-appr-input') ? 'Approved value' : (el.classList.contains('ro-co-input') ? 'allocation' : '') };
+    }
+    if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('input', _roDirtyTrack_, true);
+    function _roDirtyFind_(key, ent) {
+        var card = document.getElementById('ro-card-' + ent.card);
+        if (!card) return null;
+        var list = card.querySelectorAll('.ro-sched, .ro-co-input, .ro-appr-input, .ro-note-text, .ro-factory-select');
+        for (var i = 0; i < list.length; i++) {
+            var k = _roDirtyKey_(list[i]);
+            if (k && k.key === key) return list[i];
+        }
+        return null;
+    }
+    function _roDirtyRestore_() {
+        var touched = {}, dropped = {};
+        Object.keys(_roDirty).forEach(function (key) {
+            var ent = _roDirty[key], card = document.getElementById('ro-card-' + ent.card);
+            if (!card || !(card.getAttribute('data-status') === 'draft' || card.getAttribute('data-status') === 'pending_approval' && /^(sched|factory)\|/.test(key))) { delete _roDirty[key]; return; }
+            var el = _roDirtyFind_(key, ent);
+            if (!el) {   // the row it belonged to no longer exists (e.g. another user cancelled a line): say so, never drop it silently
+                delete _roDirty[key];
+                if (ent.what && ent.sku) { var dl = dropped[ent.card] || (dropped[ent.card] = []), dm = ent.what + ' for ' + ent.sku; if (dl.indexOf(dm) < 0) dl.push(dm); }
+                return;
+            }
+            el.value = ent.value;
+            if (el.classList.contains('ro-co-input') || el.classList.contains('ro-appr-input')) {
+                var rk = el.getAttribute('data-rk'), appr = card.querySelector('.ro-appr-input[data-rk="' + rk + '"]');
+                if (appr) appr.setAttribute('data-manual', '1');
+                setRowCompaniesEditable_(card, rk, true);
+            }
+            if (el.classList.contains('ro-note-text')) { var box = el.closest('.ro-note-box'); if (box) box.style.display = 'block'; }
+            if (card.getAttribute('data-status') === 'draft') touched[ent.card] = true;
+        });
+        Object.keys(touched).forEach(function (id) { recomputeCard(id); });
+        Object.keys(dropped).forEach(function (id) {   // REV22 R3: shown until the next render of this card
+            var card = document.getElementById('ro-card-' + id);
+            if (!card) return;
+            var div = document.createElement('div');
+            div.className = 'ro-dirty-dropped'; div.setAttribute('role', 'status');
+            div.style.cssText = 'color:#B45309;font-size:12px;margin:4px 0;';
+            div.textContent = 'Your unsaved ' + dropped[id].join(', ') + ' was cleared because the lines changed.';
+            var tier = card.querySelector('.ro-tier');
+            if (tier && tier.parentNode) tier.parentNode.insertBefore(div, tier); else card.appendChild(div);
+        });
+    }
+    function _roDirtySnapshot_(id, prefix) {
+        var snap = {};
+        // Without a prefix = what Save/Submit send (dates, allocation); an unsaved tier note is NOT sent by them, so it stays dirty.
+        Object.keys(_roDirty).forEach(function (k) { if (_roDirty[k].card === id && (prefix ? k.indexOf(prefix) === 0 : !/^(note|factory)\|/.test(k))) snap[k] = _roDirty[k].value; });
+        return snap;
+    }
+    function _roDirtyClear_(snap) {   // drop what was sent; an edit typed while the write was in flight stays
+        Object.keys(snap).forEach(function (k) { if (_roDirty[k] && _roDirty[k].value === snap[k]) delete _roDirty[k]; });
+    }
+
     function cellPayloadKey(ci) {
         var lid = ci.getAttribute('data-line-id');
         if (lid) return { key: lid, isNew: false };
@@ -664,40 +1003,86 @@
                 if (sched.inspection_date !== undefined) byLine[k.key].inspection_date = sched.inspection_date;
                 if (sched.expected_ready_date !== undefined) byLine[k.key].expected_ready_date = sched.expected_ready_date;
                 if (sched.expected_ship_date !== undefined) byLine[k.key].expected_ship_date = sched.expected_ship_date;
+                if (sched.supplier_expected_ready_date !== undefined) byLine[k.key].supplier_expected_ready_date = sched.supplier_expected_ready_date;
             });
         });
         return Object.keys(byLine).map(function (k) { return byLine[k]; });
     }
 
     function saveDraft(id) {
+        if (_roHold_(id)) return;   // REV19: one command per card at a time
         var bad = validateCard(id);
-        if (bad.length) { alert('Cannot save — fix these first:\n\n' + bad.join('\n')); return; }
+        bad = bad.concat(_roDateProblems_(id));   // REV19
+        if (bad.length) { alert('Cannot save — fix these first:' + NL + NL + bad.join(NL)); return; }
         var lines = collectDraftLineEdits(id);
         if (!lines.length) { alert('Nothing to save.'); return; }
-        window.KM.DB.updateRequestOrderLineQty({ lines: lines }).then(function (data) {
-            // Surface any source-sync warnings (e.g. missing request_order_line_sources row) — non-blocking.
-            var warns = (data && data.warnings) || [];
-            alert(warns.length ? ('Draft saved with warnings:\n\n' + warns.join('\n')) : 'Draft saved.');
-            loadAndRender();
-        }).catch(function (e) { alert('Save failed: ' + (e && e.message ? e.message : e)); });
+        var sent = _roDirtySnapshot_(id);   // REV19
+        return _roCmd_(id, 'save', 'Saving…', function () {
+            return _roSend_(window.KM.DB.updateRequestOrderLineQty, { lines: lines }).then(function (data) {
+                _roDirtyClear_(sent);
+                // Surface any source-sync warnings (e.g. missing request_order_line_sources row) — non-blocking.
+                var warns = (data && data.warnings) || [];
+                alert(warns.length ? ('Draft saved with warnings:' + NL + NL + warns.join(NL)) : 'Draft saved.');
+                return loadAndRender();
+            }, function (e) { return _roFail_('ro:' + id, 'Save', e); });
+        });
+    }
+
+    function savePendingDates(id) {
+        if (_roHold_(id)) return;
+        var bad = _roDateProblems_(id);
+        if (bad.length) { alert('Cannot save dates: ' + bad.join(NL)); return; }
+        var card = document.getElementById('ro-card-' + id), edits = [];
+        if (!card || card.getAttribute('data-status') !== 'pending_approval') return;
+        card.querySelectorAll('.ro-tier').forEach(function (tierEl) {
+            var dates = {};
+            tierEl.querySelectorAll('.ro-sched').forEach(function (el) { dates[el.getAttribute('data-field')] = el.value; });
+            var tierLines = (roLinesCache[id] || []).filter(function (l) { return l.lineStatus !== 'cancelled' && tierOf(l.requestBucket) === tierEl.getAttribute('data-tier'); });
+            var first = tierLines[0] || {}, fields = { inspection_date: 'inspectionDate', expected_ready_date: 'expectedReadyDate', expected_ship_date: 'expectedShipDate', supplier_expected_ready_date: 'supplierExpectedReadyDate' };
+            Object.keys(dates).forEach(function (k) { if (dates[k] === _roDateInputValue_(first[fields[k]]).value) delete dates[k]; });
+            if (!Object.keys(dates).length) return;
+            tierLines.forEach(function (l) {
+                var expected = { inspection_date: _roDateInputValue_(l.inspectionDate).value,
+                    expected_ready_date: _roDateInputValue_(l.expectedReadyDate).value,
+                    expected_ship_date: _roDateInputValue_(l.expectedShipDate).value,
+                    supplier_expected_ready_date: _roDateInputValue_(l.supplierExpectedReadyDate).value };
+                if (Object.keys(dates).some(function (k) { return dates[k] !== expected[k]; })) {
+                    edits.push(Object.assign({ request_order_line_id: l.requestOrderLineId, expected_schedule: expected }, dates));
+                }
+            });
+        });
+        if (!edits.length) { alert('No date changes to save.'); return; }
+        var sent = _roDirtySnapshot_(id);
+        return _roCmd_(id, 'save-dates', 'Saving...', function () {
+            return _roSend_(window.KM.DB.updateRequestOrderLineQty, { lines: edits }).then(function () {
+                _roDirtyClear_(sent); return loadAndRender();
+            }, function (e) { return _roFail_('ro:' + id, 'Save dates', e); });
+        });
     }
 
     function transition(id, t, extra) {
         var payload = Object.assign({ request_order_id: id, transition: t, actor: 'operation-system' }, extra || {});
-        return window.KM.DB.updateRequestOrderStatus(payload).then(function () { loadAndRender(); });
+        return _roSend_(window.KM.DB.updateRequestOrderStatus, payload);   // REV19: the caller holds the card lock and reads back
     }
 
     function submit(id) {
+        if (_roHold_(id)) return;
         var bad = validateCard(id);
-        if (bad.length) { alert('Full-carton + company-split required before Submit:\n\n' + bad.join('\n')); return; }
+        bad = bad.concat(_roDateProblems_(id));   // REV19
+        if (bad.length) { alert('Full-carton + company-split required before Submit:' + NL + NL + bad.join(NL)); return; }
         var lines = collectDraftLineEdits(id);
-        var chain = lines.length ? window.KM.DB.updateRequestOrderLineQty({ lines: lines }) : Promise.resolve();
-        chain.then(function () { return transition(id, 'submit'); })
-            .catch(function (e) { alert('Submit failed: ' + (e && e.message ? e.message : e)); });
+        var sent = _roDirtySnapshot_(id);   // REV19
+        // REV19: ONE command covers save-before-submit, the submit and the readback.
+        return _roCmd_(id, 'submit', lines.length ? 'Saving…' : 'Submitting…', function (ctx) {
+            var saved = lines.length ? _roSend_(window.KM.DB.updateRequestOrderLineQty, { lines: lines }) : Promise.resolve();
+            return saved.then(function () { _roDirtyClear_(sent); ctx.setLabel('Submitting…'); return transition(id, 'submit'); })
+                .then(function () { return loadAndRender(); }, function (e) { return _roFail_('ro:' + id, 'Submit', e); });
+        });
     }
 
     // ---- X (cancel tier) + Add Note ----
     function cancelTier(id, tier) {
+        if (_roHold_(id)) return;
         var card = document.getElementById('ro-card-' + id);
         if (!card) return;
         var tierEl = card.querySelector('.ro-tier[data-tier="' + tier + '"]');
@@ -706,16 +1091,19 @@
         tierEl.querySelectorAll('.ro-co-input').forEach(function (ci) { var lid = ci.getAttribute('data-line-id'); if (lid && ids.indexOf(lid) === -1) ids.push(lid); });
         if (!ids.length) { alert('Nothing to cancel in this tier.'); return; }
         if (!confirm('Cancel ' + (tier === 'T2T3' ? 'T2 + T3' : tier) + ' request tier? Lines are marked cancelled (kept in the DB), not deleted.')) return;
-        window.KM.DB.cancelRequestOrderTier({ request_order_line_ids: ids, actor: 'operation-system' }).then(function (data) {
-            if (data && data.cancelled_requests && data.cancelled_requests.length) alert('Tier cancelled. The whole request had no active lines left and was cancelled.');
-            loadAndRender();
-        }).catch(function (e) { alert('Cancel tier failed: ' + (e && e.message ? e.message : e)); });
+        return _roCmd_(id, 'cancel-tier:' + tier, '…', function () {
+            return _roSend_(window.KM.DB.cancelRequestOrderTier, { request_order_line_ids: ids, actor: 'operation-system' }).then(function (data) {
+                if (data && data.cancelled_requests && data.cancelled_requests.length) alert('Tier cancelled. The whole request had no active lines left and was cancelled.');
+                return loadAndRender();
+            }, function (e) { return _roFail_('ro:' + id, 'Cancel tier', e); });
+        });
     }
     function addNote(id, tier) {
         var box = document.getElementById('ro-note-box-' + id + '-' + tier);
         if (box) box.style.display = (box.style.display === 'none' ? 'block' : 'none');
     }
     function saveTierNote(id, tier) {
+        if (_roHold_(id)) return;
         var box = document.getElementById('ro-note-box-' + id + '-' + tier);
         var card = document.getElementById('ro-card-' + id);
         if (!box || !card) return;
@@ -727,9 +1115,13 @@
         tierEl.querySelectorAll('.ro-co-input').forEach(function (ci) { var lid = ci.getAttribute('data-line-id'); if (lid && ids.indexOf(lid) === -1) ids.push(lid); });
         if (!ids.length) { alert('No lines to attach the note to.'); return; }
         var lines = ids.map(function (lid) { return { request_order_line_id: lid, note: note }; });
-        window.KM.DB.updateRequestOrderLineQty({ lines: lines }).then(function () {
-            alert('Note saved to the tier lines (request_order_lines.note).'); loadAndRender();
-        }).catch(function (e) { alert('Save note failed: ' + (e && e.message ? e.message : e)); });
+        var sentNote = _roDirtySnapshot_(id, 'note|' + id + '|' + tier);   // REV19: only the note is sent; unsaved dates/allocation stay dirty
+        return _roCmd_(id, 'note:' + tier, 'Saving…', function () {
+            return _roSend_(window.KM.DB.updateRequestOrderLineQty, { lines: lines }).then(function () {
+                _roDirtyClear_(sentNote);
+                alert('Note saved to the tier lines (request_order_lines.note).'); return loadAndRender();
+            }, function (e) { return _roFail_('ro:' + id, 'Save note', e); });
+        });
     }
 
     // ---- Company Allocation popup (read-only) ----
@@ -826,22 +1218,62 @@
     }
 
     function cancel(id) {
+        if (_roHold_(id)) return;
         if (!confirm('Cancel this request order? It will be hidden but kept in the database.')) return;
-        transition(id, 'cancel').catch(function (e) { alert('Cancel failed: ' + (e && e.message ? e.message : e)); });
+        return _roCmd_(id, 'cancel', 'Cancelling…', function () {
+            return transition(id, 'cancel').then(function () { return loadAndRender(); }, function (e) { return _roFail_('ro:' + id, 'Cancel', e); });
+        });
     }
 
     function approve(id) {
-        if (!confirm('Approve this request order?')) return;
-        transition(id, 'approve').catch(function (e) { alert('Approve failed: ' + (e && e.message ? e.message : e)); });
+        if (_roDirty['factory|' + id]) { alert('Save the selected factory before approving.'); return; }
+        if (Object.keys(_roDirty).some(function (k) { return _roDirty[k].card === id && k.indexOf('sched|') === 0; })) {
+            alert('Save Dates before approving this request.'); return;
+        }
+        if (_roHold_(id)) return;
+        if (!confirm('Approve this request order?' + NL + NL + 'The Purchase Order(s) are then created with the existing conversion: active T1 → one PO; active T2 + T3 → one combined PO.')) return;
+        // R12: confirmed approval proceeds directly to Create PO under the same card lock and consent. If conversion does not
+        // finish, the request stays visible as the recovery item (已核准、轉PO待完成); its retry converts only.
+        return _roCmd_(id, 'approve', 'Approving…', function (ctx) {
+            return transition(id, 'approve').then(function () {
+                ctx.setLabel('Creating PO…');
+                return _roConvertChain_(id, true);
+            }).catch(function (e) { return _roFail_('ro:' + id, 'Approve / Create PO', e); });
+        });
+    }
+    // The recovery item's Create PO: the existing idempotent conversion only (no approval is sent).
+    function convertCommand(id) {
+        if (_roHold_(id)) return;
+        return _roCmd_(id, 'convert', 'Creating PO…', function () {
+            return Promise.resolve().then(function () { return _roConvertChain_(id); })
+                .catch(function (e) { return _roFail_('ro:' + id, 'Create PO', e); });
+        });
+    }
+    // Only an acknowledged Approve carries consent. Recovery keeps its own conversion confirmation.
+    // The backend still validates approved status and owns conversion idempotency. Read back after conversion.
+    var _roChain = {};
+    function _roConvertChain_(id, approvalConfirmed) {
+        var ch = _roChain[id] = { run: null, wake: null };
+        function modalOpen() { var m = document.getElementById('ro-po-setup'); return !!(m && m.dataset.requestId === id); }
+        function loop() {
+            if (ch.run) { var r = ch.run; ch.run = null; return r.then(loop); }
+            if (modalOpen()) return new Promise(function (res) { ch.wake = res; }).then(loop);
+            return null;
+        }
+        function done() { if (_roChain[id] === ch) delete _roChain[id]; }
+        try { if (approvalConfirmed === true) runConvert(id); else convertToPo(id); } catch (e) { done(); return Promise.reject(e); }
+        return Promise.resolve(loop()).then(function () { done(); return loadAndRender(); }, function (e) { done(); throw e; });
     }
 
     function reject(id) {
-        var reason = prompt('Reject this request order.\n\nEnter a reason (required):');
+        if (_roHold_(id)) return;
+        var reason = prompt('Reject this request order.' + NL + NL + 'Enter a reason (required):');
         if (reason == null) return;
         reason = String(reason).trim();
         if (!reason) { alert('A reason is required to reject.'); return; }
-        transition(id, 'reject', { rejected_reason: reason })
-            .catch(function (e) { alert('Reject failed: ' + (e && e.message ? e.message : e)); });
+        return _roCmd_(id, 'reject', 'Rejecting…', function () {
+            return transition(id, 'reject', { rejected_reason: reason }).then(function () { return loadAndRender(); }, function (e) { return _roFail_('ro:' + id, 'Reject', e); });
+        });
     }
 
     // F1-5A-PO-R2 — in-flight guard is UX ONLY (prevents the second network call on a fast double-click). The
@@ -850,23 +1282,28 @@
     var _convertInFlight = {};
     function convertToPo(id) {
         if (_convertInFlight[id]) return;
-        var order = _roGetOrders().filter(function (r) { return r.requestOrderId === id; })[0] || {};
-        var lines = (roLinesCache[id] || []).filter(function (l) { return l.lineStatus !== 'cancelled' && num(l.approvedQty) > 0; });
-        if (lines.some(function (l) { return l.unitCost === '' || l.unitCost == null || !l.currency || !(l.supplierId || l.supplierName || order.supplierName); })) {
-            if (!_roReadModel || _roReadModel.purchaseSetupVersion !== 1) {
-                alert('Purchase setup requires the updated Apps Script backend (13 + 51). Deploy it, then refresh this Request. Nothing was sent.');
-                return;
-            }
-            openPurchaseSetup(id, order);
-            return;
-        }
+        // Phase 1: supplier/price setup is not a conversion prerequisite. Unknown money stays blank.
         if (!confirm('Convert this approved request into Purchase Order(s)?\n\nActive T1 → one PO; active T2+T3 → one combined PO. Cancelled lines are excluded.')) return;
         runConvert(id);
     }
 
+    // The same 'maintained supplier' filter as the Purchase Setup supplier list (active + named).
+    function _roHasMaintainedSupplier() {
+        return _roGetSupplierPriceListArr().some(function (r) {
+            var active = String(r.isActive == null ? '' : r.isActive).trim().toLowerCase();
+            if (active && active !== 'true' && active !== '1' && active !== 'active' && active !== 'yes') return false;
+            return !!r.supplierName;
+        });
+    }
+
     function closePurchaseSetup() {
         var modal = document.getElementById('ro-po-setup');
-        if (modal && !_convertInFlight[modal.dataset.requestId]) modal.remove();
+        if (modal && !_convertInFlight[modal.dataset.requestId]) {
+            // A dialog Cancel only closes the dialog: nothing is cancelled. The request stays Approved (recovery item).
+            var rid = modal.dataset.requestId;
+            modal.remove();
+            var ch = _roChain[rid]; if (ch && ch.wake) { var w = ch.wake; ch.wake = null; w(); }
+        }
     }
 
     function openPurchaseSetup(id, order) {
@@ -954,6 +1391,16 @@
     }
 
     function runConvert(id, setup, checksum) {
+        var ch = _roChain[id];
+        if (!ch) {   // never a lock-free conversion
+            if (_roHold_(id)) return;
+            return _roCmd_(id, 'convert', 'Creating PO…', function () { return _roDoConvert_(id, setup, checksum).then(function () { return loadAndRender(); }); });
+        }
+        ch.run = _roDoConvert_(id, setup, checksum);
+        if (ch.wake) { var w = ch.wake; ch.wake = null; w(); }
+        return ch.run;
+    }
+    function _roDoConvert_(id, setup, checksum) {
         _convertInFlight[id] = true;
         var btn = document.getElementById('ro-po-confirm');
         if (btn) btn.disabled = true;
@@ -961,7 +1408,7 @@
         controls.forEach(function (el) { el.disabled = true; });
         var payload = { request_order_id: id, actor: 'operation-system' };
         if (setup) { payload.purchase_setup = setup; payload.purchase_setup_checksum = checksum; }
-        window.KM.DB.createPurchaseOrderFromRequest(payload)
+        return _roSend_(window.KM.DB.createPurchaseOrderFromRequest, payload)
             .then(function (data) {
                 var modal = document.getElementById('ro-po-setup'); if (modal) modal.remove();
                 // PO v2 may create up to two POs (T1 and T2_T3). Support the array; fall back to the single-PO shape.
@@ -970,30 +1417,35 @@
                 var msg;
                 if (pos.length) {
                     msg = (reused ? 'Already converted — showing the existing ' : '') +
-                        pos.length + ' Purchase Order' + (pos.length > 1 ? 's' : '') + (reused ? ':' : ' created:') + '\n\n' +
-                        pos.map(function (p) { return '• ' + (p.request_bucket || '') + ': ' + (p.po_no || p.purchase_order_no || p.purchase_order_id); }).join('\n');
+                        pos.length + ' Purchase Order' + (pos.length > 1 ? 's' : '') + (reused ? ':' : ' created:') + NL + NL +
+                        pos.map(function (p) { return '• ' + (p.request_bucket || '') + ': ' + (p.po_no || p.purchase_order_no || p.purchase_order_id); }).join(NL);
                 } else {
                     msg = 'Purchase Order created: ' + ((data && data.purchase_order_no) || 'OK');
                 }
-                alert(msg + '\n\nOpen Purchase Order Workspace to continue.');
-                loadAndRender();
-            })
-            .catch(function (e) {
+                alert(msg + NL + NL + 'Open Purchase Order Workspace to continue.');
+            }, function (e) {
+                if (_roIsUnknown_(e)) {   // the conversion MAY have landed: read back; a later retry is reused by the server
+                    var m0 = document.getElementById('ro-po-setup'); if (m0) m0.remove();
+                    return _roFail_('ro:' + id, 'Create PO', e);
+                }
                 var error = 'Convert failed: ' + (e && e.message ? e.message : e);
-                var msg = document.getElementById('ro-po-error');
+                var msgEl = document.getElementById('ro-po-error');
                 if (setup) resetPurchaseQuote();
-                if (msg) msg.textContent = error; else alert(error);
+                if (msgEl) msgEl.textContent = error; else alert(error + NL + 'The request stays Approved as ' + RO_RECOVERY_LABEL + '; Create PO retries the conversion only.');
             })
             .then(function () {
                 controls.forEach(function (el) { el.disabled = false; });
                 if (btn) { var modal = document.getElementById('ro-po-setup'); btn.disabled = !modal || !modal.dataset.checksum; }
-            })
-            .then(function () { _convertInFlight[id] = false; });   // release the UX guard (runs after success or failure)
+                _convertInFlight[id] = false;   // release the UX guard (runs after success or failure)
+            });
     }
 
     function done(id) {
+        if (_roHold_(id)) return;
         if (!confirm('Mark this request as Done? It will be hidden from the default view (kept in the database).')) return;
-        transition(id, 'done').catch(function (e) { alert('Done failed: ' + (e && e.message ? e.message : e)); });
+        return _roCmd_(id, 'done', 'Saving…', function () {
+            return transition(id, 'done').then(function () { return loadAndRender(); }, function (e) { return _roFail_('ro:' + id, 'Done', e); });
+        });
     }
 
     // ---- manual create modal ----
@@ -1038,16 +1490,24 @@
     }
 
     // Factory options — canonical source is `warehouses` (is_factory_warehouse=true, is_active). Option
-    // VALUE = real warehouse_id; label shows factory code / warehouse name. Filtered by the selected company
-    // (a factory may sit in CN/TW but belongs to a company). No supplier→factory link exists in the data, so
+    // VALUE = real warehouse_id; label shows factory code / warehouse name. NOT filtered by company (REV20 E5,
+    // below). No supplier→factory link exists in the data, so
     // supplier cannot narrow factories (Spec Gap — reported).
+    // REV20 E5 authority: REQUEST_ORDER_AND_PURCHASE_ORDER_SPEC.md §1001 - company is recorded at LINE level and does
+    // not split the header; "a shared factory may consolidate multiple companies' demand under one header"; and :90 -
+    // request_orders.warehouse_id defaults to WH-TW-CN-FACTORY-YOUXIN. So the list is every ACTIVE factory warehouse
+    // for any legal company - the same rule 13_ validateManualRequestOrderDraft_ applies (exists, unique,
+    // is_factory_warehouse, is_active; no master-company test). Supporting context only: SC-11.1 D-1
+    // (RECOMMENDATION_SOURCE_CONTRACT_SPEC.md) and inventory-compat.js Decision C (factory = company-agnostic source;
+    // warehouses.company is administrative). `company` is kept for callers (the select still needs a company first);
+    // it no longer hides a factory owned by another company. Non-factory warehouses (3PL / FBA / others) and inactive
+    // factories are never listed; overseas 3PL company isolation is untouched (it is not a factory).
     function getFactoryOptions(company) {
         var out = [];
         _roActiveWarehouses().forEach(function (w) {
             if (!w || !w.warehouseId) return;
             if (w.isFactoryWarehouse !== true) return;
             if (!_roActiveFlag(w.isActive)) return;
-            if (company && w.company && !_roEq(w.company, company)) return;
             out.push({ id: String(w.warehouseId), code: w.warehouseCode || '', name: w.warehouseName || '' });
         });
         out.sort(function (a, b) { return String(a.code || a.name || a.id).localeCompare(String(b.code || b.name || b.id)); });
@@ -1221,7 +1681,40 @@
         btn.disabled = !ok;
     }
 
+    // REV19 4.2 · Create dedupe in the handler. ONE attempt per dialog session: a double click or a resend of the same
+    // attempt never sends twice; a 2nd / 3rd distinct Request Order is a NEW attempt (a new dialog after success).
+    // Each attempt carries ONE client_request_id, sent with every send of that attempt (a retry after a lost answer, a
+    // resend) and replaced only for a genuinely new Create. The MPO5 Sandbox window deduplicates on it; the plain 13_
+    // manual path (Main / Production, window closed) ignores the field, so there the page's own guard stands alone.
+    // An attempt whose answer never arrived is read back before anything is sent again (the readback looks for the new
+    // request by company, factory and lines), and a later resend still carries the SAME client_request_id.
+    var _roCreateAttempt = null;   // { id, state: 'idle' | 'inflight' | 'unknown', before: [request_order_id] }
+    function _roNewCreateAttempt_() {
+        // client_request_id: [A-Za-z0-9_-], 16..64 characters (the MPO5 router's format); 128 random bits when available
+        var hex = '';
+        try {
+            var u = new Uint8Array(16); window.crypto.getRandomValues(u);
+            hex = Array.prototype.map.call(u, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        } catch (e) {
+            for (var i = 0; i < 4; i++) hex += ('0000000' + Math.floor(Math.random() * 4294967296).toString(16)).slice(-8);
+        }
+        return { id: 'ROC-' + Date.now().toString(36) + '-' + hex, state: 'idle', before: null };
+    }
+    function _roFindCreated_(A, payload) {
+        var before = {}; (A.before || []).forEach(function (x) { before[x] = 1; });
+        var want = (payload.lines || []).map(function (l) { return String(l.sku).toUpperCase() + '|' + Number(l.requested_qty); }).sort().join(',');
+        var lines = _roGetLines();
+        return _roGetOrders().filter(function (o) {
+            if (before[o.requestOrderId]) return false;
+            if (String(o.company || '') !== String(payload.company || '')) return false;
+            if (String(o.warehouseId || '') !== String(payload.warehouse_id || '')) return false;
+            var got = lines.filter(function (l) { return l.requestOrderId === o.requestOrderId; })
+                .map(function (l) { return String(l.sku).toUpperCase() + '|' + num(l.requestedQty); }).sort().join(',');
+            return got === want;
+        })[0] || null;
+    }
     function openCreateModal() {
+        if (!_roCreateAttempt || _roCreateAttempt.state === 'idle') _roCreateAttempt = _roNewCreateAttempt_();
         var existing = document.getElementById('ro-create-modal');
         if (existing) existing.remove();
         var overlay = document.createElement('div');
@@ -1248,7 +1741,7 @@
                 '</div>' +
                 '<div class="pc-modal__foot">' +
                     '<button class="pc-btn pc-btn--default" onclick="roCloseCreateModal()">Cancel</button>' +
-                    '<button class="pc-btn pc-btn--primary" id="ro-c-create-btn" onclick="roSubmitCreateModal()" disabled>Create Draft</button>' +
+                    '<button class="pc-btn pc-btn--primary" id="ro-c-create-btn" data-km-entity="ro-create" data-km-cmd="create" onclick="roSubmitCreateModal()" disabled>Create Draft</button>' +
                 '</div>' +
             '</div>';
         document.body.appendChild(overlay);
@@ -1257,6 +1750,11 @@
         _roFillFactorySelect('');                 // enabled once a Company is chosen (no supplier gate)
         addCreateLine();
         _roUpdateCreateGate();
+        _roApplyLocks_();   // a Create still in flight keeps the new dialog's button busy
+        if (_roCreateAttempt && _roCreateAttempt.state === 'unknown') {
+            var m = document.getElementById('ro-c-msg');
+            if (m) { m.textContent = 'The previous Create got no confirmed answer. Create Draft first reads the server; nothing is resent before that.'; m.className = 'pc-modal__msg pc-modal__msg--error'; }
+        }
     }
 
     function addCreateLine() {
@@ -1342,28 +1840,66 @@
         var currency = curKeys[0] || '';   // may be blank in Phase 1 (no supplier → no unit cost/currency)
 
         // Warehouse Name is display-only; warehouse_id (canonical) is auto-carried from the Factory choice.
-        // factory_id keeps the factory's own readable code (not merged with warehouse_id). supplier_name is
+        // factory_id is the CANONICAL warehouse_id: 13_ resolves factory_id by warehouse_id only, so sending the
+        // readable warehouse_code (option data-code) was refused WAREHOUSE_FACTORY_ID_CONFLICT for every coded
+        // factory. The code stays the option label (display only) and is not sent. supplier_name is
         // transported for compatibility while supplier_id (when known) carries the canonical identity.
         var payload = {
             company: company,
             supplier_id: supplierId || '',
             supplier_name: supplierName,
-            factory_id: factoryCode || warehouseId,
+            factory_id: warehouseId,
             warehouse_id: warehouseId,
             currency: currency,
             source: 'manual',
             created_by: 'operation-system',
             lines: lines
         };
-        var btn = document.getElementById('ro-c-create-btn');
-        if (btn) { btn.disabled = true; btn.textContent = 'Creating…'; }
-        window.KM.DB.createRequestOrderDraft(payload).then(function (data) {
-            closeCreateModal();
-            alert('Request Order Draft created: ' + ((data && data.request_order_no) || 'OK'));
-            loadAndRender();
-        }).catch(function (e) {
-            if (btn) { btn.disabled = false; btn.textContent = 'Create Draft'; }
-            fail('Create failed: ' + (e && e.message ? e.message : e));
+        var A = _roCreateAttempt || (_roCreateAttempt = _roNewCreateAttempt_());
+        if (A.state === 'inflight' || _roLocks['ro-create']) return;   // the same attempt is never sent twice
+        // REV19 (review F1): an attempt id belongs to the EXACT payload it sent. The unknown check matches what was SENT
+        // (A.sent), never what the dialog holds now; a different payload is never sent under A's id.
+        var sig = JSON.stringify(payload);
+        if (A.state === 'idle' && A.sent && A.sig !== sig) A = _roCreateAttempt = _roNewCreateAttempt_();   // edited after a settled refusal: a new Create
+        return _roRun_('ro-create', 'create', A.state === 'unknown' ? 'Checking…' : 'Creating…', function () {
+            if (A.state === 'unknown') {
+                return loadAndRender().then(function (ok) {
+                    if (!ok) { fail('The server state could not be read. Nothing was sent. Try again.'); return; }
+                    var found = _roFindCreated_(A, A.sent);
+                    var same = A.sig === sig;
+                    if (_roCreateAttempt === A) _roCreateAttempt = same ? A : _roNewCreateAttempt_();   // edited lines = a NEW Create with a NEW id
+                    if (found) {
+                        if (_roCreateAttempt === A) _roCreateAttempt = null;
+                        if (same) closeCreateModal();
+                        var rec = 'The earlier Create is recorded on the server: ' + (found.requestOrderNo || found.requestOrderId) + '. Nothing new was sent.';
+                        if (same) alert(rec);
+                        else fail(rec + ' The lines in this dialog differ from it: press Create Draft to create them as a NEW request.');
+                        return;
+                    }
+                    A.state = 'idle';
+                    fail(same ? 'The earlier Create is not on the server. Nothing was sent now: press Create Draft again to send it.'
+                              : 'The earlier Create (different lines) is not on the server. Nothing was sent now: press Create Draft to create the lines in this dialog as a NEW request.');
+                });
+            }
+            payload.client_request_id = A.id;   // the SAME id on every send of this attempt (and only for this exact payload)
+            A.sent = JSON.parse(sig); A.sig = sig;
+            A.before = _roGetOrders().map(function (o) { return o.requestOrderId; });
+            A.state = 'inflight';
+            return _roSend_(window.KM.DB.createRequestOrderDraft, payload).then(function (data) {
+                A.state = 'done';
+                if (_roCreateAttempt === A) _roCreateAttempt = null;
+                closeCreateModal();
+                alert('Request Order Draft created: ' + ((data && data.request_order_no) || 'OK'));
+                return loadAndRender();
+            }, function (e) {
+                if (_roIsUnknown_(e)) {
+                    A.state = 'unknown';
+                    fail('Create: no confirmed answer from the server (' + ((e && e.message) || e) + '). It MAY have been created. Press Create Draft again: the server is read first and nothing is resent before that.');
+                    return;
+                }
+                A.state = 'idle';
+                fail('Create failed: ' + (e && e.message ? e.message : e));
+            });
         });
     }
 
@@ -1372,7 +1908,7 @@
         if (document.getElementById('request-order-draft-section')) return Promise.resolve(true);
         if (window.KM && window.KM.partialLoader && window.KM.partialLoader.loadPartial) {
             return window.KM.partialLoader
-                .loadPartial('request-order-draft', 'assets/html/pages/request-order-draft.html', '#request-order-draft-mount')
+                .loadPartial('request-order-draft', 'assets/html/pages/request-order-draft.html?v=po-main-release-20261209-v1', '#request-order-draft-mount')
                 .then(function () { return true; })
                 .catch(function (err) { console.warn('[RequestOrderDraft] partial load failed:', err); return false; });
         }
@@ -1389,11 +1925,12 @@
     window.roShowAllocation = showAllocation;
     window.roCloseAllocation = closeAllocation;
     window.roSaveDraft = saveDraft;
+    window.roSavePendingDates = savePendingDates;
     window.roSubmit = submit;
     window.roCancel = cancel;
     window.roApprove = approve;
     window.roReject = reject;
-    window.roConvertToPo = convertToPo;
+    window.roConvertToPo = convertCommand;   // REV19: the recovery item's Create PO (the decision is still convertToPo)
     window.roClosePurchaseSetup = closePurchaseSetup;
     window.roConfirmPurchaseSetup = confirmPurchaseSetup;
     window.roCheckPurchaseQuote = checkPurchaseQuote;
@@ -1407,6 +1944,7 @@
     window.roOnCreateCompanyChange = onCreateCompanyChange;
     window.roOnCreateSupplierChange = onCreateSupplierChange;
     window.roOnCreateFactoryChange = onCreateFactoryChange;
+    window.roSaveFactory = saveFactory;
     window.roOnCreateLineSku = onCreateLineSku;
     window.roUpdateCreateGate = _roUpdateCreateGate;
     window.initRequestOrderDraftPage = loadAndRender;

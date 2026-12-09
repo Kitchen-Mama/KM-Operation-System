@@ -57,12 +57,54 @@ function recGenUpcBySku_(ss) {
 // durable) DEFERS generation. This is the precondition the FUTURE automation round (GAP_DONE → recommendation) relies
 // on; NO scheduler is wired here. Manual AI Plan is unaffected (it renders already-loaded rows client-side).
 function recGenGapReadyFromState_(state) {
-  var status = (state && state.status) ? String(state.status) : 'NONE';
-  return { ready: (status === 'NONE' || status === 'DONE'), status: status };
+  var r = { contract: 'GAP_READINESS_V1', product: null, state: 'UNREADABLE', ready: false, code: 'GAP_JOB_STATE_UNREADABLE', run_id: null, cycle_key: null,
+    job_status: null, finished_at: null, lineage: null, status: 'UNREADABLE', window: null };
+  function S(v) { return String(v === undefined || v === null ? '' : v).trim(); }
+  function set(st, code) {
+    r.state = st; r.code = code; r.ready = (st === 'PROVEN_ABSENT' || st === 'DONE');
+    r.status = st === 'PROVEN_ABSENT' ? 'NONE' : (st === 'DONE' ? 'DONE' : ((st === 'IN_FLIGHT' || st === 'FAILED' || st === 'CANCELLED_PARTIAL') ? r.job_status : st));
+    return r;
+  }
+  if (state === null || state === undefined || typeof state !== 'object') return r;   // the old "read failed" null is never NONE
+  var s = state, product = null;
+  if (state.contract === 'GAP_JOB_STATE_READ_V1') {
+    product = S(state.product).toUpperCase() || null; r.product = product;
+    if (state.read === 'ABSENT') return set('PROVEN_ABSENT', 'GAP_JOB_PROVEN_ABSENT');
+    if (state.read === 'CORRUPT') return set('CORRUPT', S(state.code) || 'GAP_JOB_STATE_CORRUPT');
+    if (state.read !== 'OK' || !state.state || typeof state.state !== 'object') return set('UNREADABLE', S(state.code) || 'GAP_JOB_STATE_UNREADABLE');
+    s = state.state;
+  }
+  var status = S(s.status).toUpperCase();
+  r.job_status = status || null; r.run_id = S(s.runId) || null;
+  var cm = S(s.calculationMonth); if (!cm) { var pcm = /^RECO-(\d{4}-\d{2})$/.exec(S(s.planningCycle)); cm = pcm ? pcm[1] : ''; }
+  r.cycle_key = cm || null; r.finished_at = S(s.finishedAt) || null;
+  var num = function (v) { return (typeof v === 'number' && isFinite(v)) ? v : null; };
+  r.window = { started_at: S(s.startedAt) || null, finished_at: S(s.finishedAt) || null, started_at_ms: num(s.startedAtMs),
+    finished_at_ms: status === 'DONE' ? num(s.updatedAtMs) : null, tz: 'Asia/Taipei' };   // 46_ stamps startedAt/finishedAt in GAP_JOB_TZ_
+  if (s.stateVersion !== undefined && s.stateVersion !== null && Number(s.stateVersion) !== 1) return set('VERSION_UNSUPPORTED', 'GAP_JOB_STATE_VERSION_UNSUPPORTED');
+  if (product && S(s.product) && S(s.product).toUpperCase() !== product) return set('CORRUPT', 'GAP_JOB_STATE_PRODUCT_MISMATCH');
+  if (!status) return set('CORRUPT', 'GAP_JOB_STATE_FIELDS_MISSING');
+  if (status === 'PENDING' || status === 'RUNNING') return set('IN_FLIGHT', 'GAP_JOB_' + status);
+  if (status === 'FAILED' || status === 'ERROR' || status === 'BLOCKED' || status === 'STALLED') return set('FAILED', 'GAP_JOB_' + status);
+  if (status === 'CANCELLED') return set('CANCELLED_PARTIAL', 'GAP_JOB_CANCELLED');
+  if (status === 'DONE') {
+    if (!r.run_id || !/^\d{4}-\d{2}$/.test(cm)) return set('CORRUPT', 'GAP_JOB_STATE_FIELDS_MISSING');   // a DONE that cannot name its run/cycle vouches for nothing
+    return set('DONE', 'GAP_JOB_DONE');
+  }
+  return set('UNKNOWN_STATUS', 'GAP_JOB_STATUS_UNKNOWN');
 }
 // Read the durable gap-job state via the canonical 46.gs owner (Script Properties); null when unavailable/absent.
 function recGenReadGapJobState_(product) {
-  try { return gapJobReadState_(gapJobDefaultEnv_(product), product); } catch (e) { return null; }
+  var p = String(product == null ? '' : product).trim().toUpperCase();
+  var fail = function (code) { return { contract: 'GAP_JOB_STATE_READ_V1', read: 'UNREADABLE', code: code, state: null, product: p || null }; };
+  if (typeof gapJobReadStateChecked_ !== 'function' || typeof gapJobDefaultEnv_ !== 'function') return fail('GAP_JOB_STATE_MODULE_UNAVAILABLE');
+  var env;
+  try { env = gapJobDefaultEnv_(p); } catch (e) { return fail('GAP_JOB_STATE_ENV_UNAVAILABLE'); }
+  var res;
+  try { res = gapJobReadStateChecked_(env, p); } catch (e2) { return fail('GAP_JOB_STATE_READ_FAILED'); }
+  if (!res || res.contract !== 'GAP_JOB_STATE_READ_V1') return fail('GAP_JOB_STATE_UNREADABLE');
+  res.product = p;
+  return res;
 }
 
 // Shared canonical owner (§8): manual AI Plan (client-side KMREC over the loaded gap rows) and this automatic path
@@ -73,15 +115,24 @@ function runRecommendationGeneration(product) {
   if (p === 'OP' || p === 'ORDERPLANNING') p = 'ORDER_PLANNING';
   if (p !== 'INVENTORY' && p !== 'ORDER_PLANNING') return { ok: false, code: 'INVALID_PRODUCT', message: 'product required (INVENTORY|ORDER_PLANNING)' };
   if (typeof KMREC === 'undefined' || !KMREC || typeof KMREC.generateBatch !== 'function') return { ok: false, code: 'KMREC_NOT_BUNDLED', message: 'recommendation generator not bundled' };
-  // §11 fail-closed: never generate a recommendation from an incomplete/failed gap cycle (partial rows).
-  var ready = recGenGapReadyFromState_(recGenReadGapJobState_(p));
-  if (!ready.ready) return { ok: false, code: 'GAP_JOB_NOT_DONE', message: 'gap materialization job is ' + ready.status + '; recommendation deferred until DONE', product: p, jobStatus: ready.status };
+  // §11 fail-closed: never generate a recommendation from an incomplete/failed/unreadable gap cycle (partial rows).
+  var ready = recGenReadGapReadiness_(p);
+  if (!ready.ready) return { ok: false, code: 'GAP_JOB_NOT_DONE', message: 'gap materialization job is ' + ready.state + ' (' + ready.code + '); recommendation deferred until DONE', product: p, jobStatus: ready.status, gap_readiness: recGenGapReadinessPublic_(ready) };
   try {
     var rows = recGenReadGapRows_(p);
+    var tz = recGenProjectTz_();
+    var rr = recGenGapReadinessForRows_(ready, rows, tz);
+    if (rr.lineage && rr.lineage.mismatched) {
+      rows = rows.map(function (r) {
+        if (!r || r4e2Str_(r.calculation_status).toUpperCase() !== 'READY' || recGenGapRowLineage_(ready, r, tz).ok) return r;
+        var c = {}; for (var k in r) if (Object.prototype.hasOwnProperty.call(r, k)) c[k] = r[k];
+        c.calculation_status = 'BLOCKED'; return c;   // in memory only - nothing is written back
+      });
+    }
     var res = KMREC.generateBatch(p, rows, {});   // SAME owner + rules as the manual button (earliest-window / per-tier / no-total)
     var summary = res.summary || {};
     try { Logger.log('[recGen] ' + JSON.stringify(summary)); } catch (_l) {}
-    return { ok: true, product: p, sourceType: (p === 'ORDER_PLANNING' ? KMREC.SOURCE_TYPE.ORDER_PLANNING : KMREC.SOURCE_TYPE.INVENTORY), summary: summary };
+    return { ok: true, product: p, sourceType: (p === 'ORDER_PLANNING' ? KMREC.SOURCE_TYPE.ORDER_PLANNING : KMREC.SOURCE_TYPE.INVENTORY), summary: summary, gap_readiness: recGenGapReadinessPublic_(rr) };
   } catch (e) {
     return { ok: false, code: 'RECOMMENDATION_GENERATION_ERROR', message: (e && e.message ? String(e.message) : String(e)) };
   }
@@ -114,7 +165,8 @@ function runWeeklyInventoryRecommendation() {
   if (!recGenAutomationEnabled_('weeklyInventoryRecommendation')) return { ok: true, skipped: true, product: 'INVENTORY', reason: 'WEEKLY_INVENTORY_RECOMMENDATION_DISABLED' };
   var cycle = '';
   try { var ctx = gapCalcResolveContext_('INVENTORY'); if (ctx && ctx.ok) cycle = ctx.planningCycle; } catch (e) {}
-  var res = runRecommendationGeneration('INVENTORY');   // ONE canonical owner (KMREC); gap-DONE gated; BLOCKED if not ready
+  // R14 release gate (R57 47_ contract, dc2-r2/r3): the scheduled writer marks the source revision before it runs and bumps it after (finally).
+  var res, _m = kmSrcRevMark_(); try { res = runRecommendationGeneration('INVENTORY'); } finally { kmSrcRevBump_(_m); }   // ONE canonical owner (KMREC); gap-DONE gated; BLOCKED if not ready
   var blocked = !(res && res.ok);
   var out = { ok: !!(res && res.ok), product: 'INVENTORY', mode: 'SUMMARY', planningCycle: cycle,
     status: blocked ? 'BLOCKED' : 'OK', reason: blocked ? ((res && (res.code || res.jobStatus)) || 'INVENTORY_GAP_NOT_READY') : null, result: res };
@@ -132,7 +184,7 @@ function runMonthlyOrderRecommendation() {
   if (!recGenAutomationEnabled_('monthlyOrderRecommendation')) return { ok: true, skipped: true, product: 'ORDER_PLANNING', reason: 'MONTHLY_ORDER_RECOMMENDATION_DISABLED' };
   var out = { ok: false, product: 'ORDER_PLANNING', mode: 'PERSISTENCE_RUN' };
   try {
-    var started = weeklyRecoStart_(weeklyRecoDefaultEnv_());   // 49_ OP scheduled-persistence run (arms the browserless chain)
+    var started, _m = kmSrcRevMark_(); try { started = weeklyRecoStart_(weeklyRecoDefaultEnv_()); } finally { kmSrcRevBump_(_m); }   // 49_ OP scheduled-persistence run (arms the browserless chain); R57 contract: mark before, bump after
     out.result = started; out.ok = !!(started && started.success);
     var d = (started && started.data) || {};
     if (d.status === 'SKIPPED') { out.status = 'BLOCKED'; out.reason = d.reason || 'ORDER_PLANNING_GAP_NOT_READY'; }
@@ -174,6 +226,7 @@ function r4e2Num_(v) { if (v === null || v === undefined || v === '') return nul
 function r4e2Str_(v) { return String(v === undefined || v === null ? '' : v).trim(); }
 function recGenMapGapRowToFacts_(gapRow, upc) {
   if (!gapRow) return { ready: false, reason: 'ORDER_PLANNING_GAP_NOT_READY' };
+  if (gapRow.__gapIdentityAmbiguous === true) return { ready: false, reason: 'ORDER_PLANNING_GAP_IDENTITY_AMBIGUOUS' };   // R12 P1-C: >1 row for one identity, never pick one
   if (r4e2Str_(gapRow.calculation_status).toUpperCase() !== 'READY') return { ready: false, reason: 'ORDER_PLANNING_GAP_NOT_READY' };
   if (!r4e2Str_(gapRow.calculated_at)) return { ready: false, reason: 'ORDER_PLANNING_GAP_NOT_READY' };   // §6: a valid row carries its calc timestamp
   var u = Number(upc);
@@ -209,6 +262,10 @@ function recGenMapGapRowToFacts_(gapRow, upc) {
       snapshotRow: snap
     });
   }
+  if (typeof KMREC === 'undefined' || !KMREC || typeof KMREC.readProductionLedger !== 'function') return { ready: false, reason: 'RECOMMENDATION_OWNER_UNAVAILABLE' };
+  var ledger = KMREC.readProductionLedger(gapRow);
+  if (!ledger.ok) return { ready: false, reason: ledger.reason || 'PRODUCTION_BATCH_BASIS_UNAVAILABLE' };
+  if (ledger.unitsPerCarton !== u) return { ready: false, reason: 'UNITS_PER_CARTON_CHANGED_SINCE_CALCULATION' };
   return { ready: true, lines: lines, sku: sku };
 }
 
@@ -347,13 +404,18 @@ function recGenSummarizeDraftResult_(sku, res) {
 function recGenEnumerateEligibleGapRows_(allGapRows, scope) {
   var lc = function (v) { return r4e2Str_(v).toLowerCase(); };
   var company = lc(scope.company), country = lc(scope.country), marketplace = lc(scope.marketplace);
-  var out = [];
-  for (var i = 0; i < (allGapRows || []).length; i++) {
-    var r = allGapRows[i];
-    if (lc(r.company) !== company || lc(r.country) !== country || lc(r.marketplace) !== marketplace) continue;
-    if (r4e2Str_(r.calculation_status).toUpperCase() !== 'READY') continue;
-    var sku = r4e2Str_(r.sku); if (!sku) continue;
-    out.push({ sku: sku, row: r });
+  var out = [], countByKey = {}, readyByKey = {}, i, r, sku;
+  for (i = 0; i < (allGapRows || []).length; i++) {
+    r = allGapRows[i];
+    if (!r || lc(r.company) !== company || lc(r.country) !== country || lc(r.marketplace) !== marketplace) continue;
+    sku = r4e2Str_(r.sku); if (!sku) continue;
+    countByKey[sku.toLowerCase()] = (countByKey[sku.toLowerCase()] || 0) + 1;
+    if (r4e2Str_(r.calculation_status).toUpperCase() === 'READY' && !readyByKey[sku.toLowerCase()]) readyByKey[sku.toLowerCase()] = { sku: sku, row: r };
+  }
+  for (var k in readyByKey) {
+    if (!Object.prototype.hasOwnProperty.call(readyByKey, k)) continue;
+    if (countByKey[k] > 1) out.push({ sku: readyByKey[k].sku, row: { __gapIdentityAmbiguous: true, matchCount: countByKey[k], sku: readyByKey[k].sku }, ambiguous: true });
+    else out.push(readyByKey[k]);
   }
   out.sort(function (a, b) { return a.sku < b.sku ? -1 : (a.sku > b.sku ? 1 : 0); });
   return out;
@@ -438,6 +500,14 @@ function recGenBuildScopeReadback_(headerRows, lineRows, eligibleSkus, scope, pl
 // persists via the locked plain-result core, returning a COMPACT outcome. opts.skipSchemaValidation lets the job
 // validate the authorized schemas ONCE per continuation. NO KMSF, NO gap recompute, NO factory reallocation.
 function recGenGenerateOneSkuCompact_(scope1, gapRow, upc, opts) {
+  // R13 §3 - FINAL pre-write guard, on the same evidence the caller read (48_ passes the readiness its CONTINUE claim read;
+  // without it the state is read here). Not ready, or a row the DONE run did not write -> NOT_READY, nothing persisted.
+  // R17 ORDER-E2E: the enumerator's duplicate-identity marker carries no row fields; name the duplicate (R12 P1-C) before the
+  // lineage guard would misreport it as GAP_ROW_CYCLE_UNREADABLE (recalculation cannot fix a duplicate row). Nothing persisted.
+  if (gapRow && gapRow.__gapIdentityAmbiguous === true) return { sku: scope1.sku, status: 'NOT_READY', code: 'ORDER_PLANNING_GAP_IDENTITY_AMBIGUOUS' };
+  var rd = (opts && opts.gapReadiness && opts.gapReadiness.contract === 'GAP_READINESS_V1') ? opts.gapReadiness : recGenReadGapReadiness_('ORDER_PLANNING');
+  if (gapRow) { var lin = recGenGapRowLineage_(rd, gapRow, recGenProjectTz_()); if (!lin.ok) return { sku: scope1.sku, status: 'NOT_READY', code: lin.code }; }
+  else if (rd.ready !== true) return { sku: scope1.sku, status: 'NOT_READY', code: rd.code };
   var b = recGenBuildGapDraftBody_(scope1, gapRow, upc, opts);
   if (!b.ok) return { sku: scope1.sku, status: 'NOT_READY', code: b.reason };
   var res = rpoGenerateRecommendationDraftLockedResult_(b.body, { skipSchemaValidation: !!(opts && opts.skipSchemaValidation === true) });
@@ -461,18 +531,24 @@ function handleGenerateRequestOrderDraftFromGap_(body) {
   }
   // §6 gate #1 — the durable gap-materialization job must be terminal-DONE (or absent = a complete cycle); never
   // consume a partially-refreshed gap table from an in-flight / failed job (parity with runRecommendationGeneration).
-  var jobReady = recGenGapReadyFromState_(recGenReadGapJobState_('ORDER_PLANNING'));
+  // R13 §3: GAP_READINESS_V1 - an unreadable / corrupt / unknown / in-flight state never proves the rows current.
+  var jobReady = recGenReadGapReadiness_('ORDER_PLANNING');
   if (!jobReady.ready) {
-    return jsonResponse_({ success: false, error: 'ORDER_PLANNING_GAP_NOT_READY', reason: 'GAP_JOB_' + jobReady.status });
+    return jsonResponse_({ success: false, error: 'ORDER_PLANNING_GAP_NOT_READY', reason: jobReady.code, gap_readiness: recGenGapReadinessPublic_(jobReady) });
   }
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var read = gapReadScopeRows_({ scope: { company: company, country: country, marketplace: marketplace, sku: sku } },
-    null, { product: 'ORDER_PLANNING', table: OP_GAP_TABLE_, headers: OP_GAP_HEADERS_ });   // stored row, verbatim
+    null, { product: 'ORDER_PLANNING', table: OP_GAP_TABLE_, headers: OP_GAP_HEADERS_, optionalHeaders: OP_GAP_MERGED_PRODUCTION_COLS_ });   // stored row, verbatim (+ R11 optional ledger columns when present)
   if (!read || read.success !== true) {
     return jsonResponse_({ success: false, error: 'ORDER_PLANNING_GAP_NOT_READY', reason: (read && read.errors && read.errors[0] && read.errors[0].code) || 'GAP_READ_FAILED' });
   }
   var rows = (read.data && read.data.rows) || [];
+  if (rows.length > 1) return jsonResponse_({ success: false, error: 'ORDER_PLANNING_GAP_IDENTITY_AMBIGUOUS', matchCount: rows.length });   // R12 P1-C: never rows[0]
   var gapRow = rows.length ? rows[0] : null;
+  if (gapRow) {   // R13 §3: the DONE run must have written THIS row (run id + cycle; R14: no time-window path); an old DONE vouches for nothing else
+    var lin = recGenGapRowLineage_(jobReady, gapRow, recGenProjectTz_());
+    if (!lin.ok) return jsonResponse_({ success: false, error: 'ORDER_PLANNING_GAP_NOT_CURRENT', reason: lin.code, gap_readiness: recGenGapReadinessPublic_(recGenGapReadinessForRows_(jobReady, [gapRow], recGenProjectTz_())) });
+  }
   var upc = recGenUpcBySku_(ss)[sku];                                                        // single canonical UPC authority (sku_details)
   // §6 durable binding (strongest available): bind the draft to the gap generation via the row's calculated_at —
   // no per-row gap runId exists (documented limitation; not solved with a schema change this round). formula_version
@@ -502,7 +578,9 @@ var REQUEST_ORDER_DRAFT_READBACK_MAX_SCOPES_ = 25;
 // verdict and attaches it to the draft body, and recGenSummarizeDraftResult_ classifies the two refusals
 // the eligibility guard can now return. Both are on the live generate path, so a project holding the older
 // copy would persist drafts with no verdict at all and report a truthful refusal as a failure.
-var RECGEN_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R29';
+var RECGEN_BUILD_VERSION_ = 'PO-MAIN-20261209-47-V1';
+var RECGEN_SNAPSHOT_CONTRACT_ = 'RECOMMENDED_SNAPSHOT_V2';
+var RECGEN_GAP_FORMULA_VERSION_ = 'ORDER_PLANNING_GAP';
 
 function recGenNormalizeScopeList_(list) {
   if (!list || Object.prototype.toString.call(list) !== '[object Array]') {
@@ -541,9 +619,14 @@ function handleGetActiveRequestOrderDraftReadback_(body) {
       if (!norm.ok) return jsonResponse_({ success: false, error: norm.error, message: norm.message });
       var ssM = SpreadsheetApp.getActiveSpreadsheet();
       var cycleM = r4e2Str_(b0.planningCycle);
+      if (cycleM) {
+        try { KMRDV2.normalizePlanningCycleMonthly(cycleM); }
+        catch (eC) { return jsonResponse_({ success: false, error: 'INVALID_PLANNING_CYCLE' }); }
+      }
+      var readContext = ra10ReadbackContext_(ssM, { scopes: norm.scopes, planningCycle: cycleM });
       var results = [];
       for (var si = 0; si < norm.scopes.length; si++) {
-        var one = recGenFlatReadback_(ssM, norm.scopes[si], '', cycleM);
+        var one = recGenFlatReadback_(ssM, norm.scopes[si], '', cycleM, readContext);
         if (!one.success) return jsonResponse_(one);       // fail the WHOLE request; never a partial answer
         results.push(one.data);
       }
@@ -589,7 +672,7 @@ function handleGetActiveRequestOrderDraftReadback_(body) {
 
 // F1-7N-FA-3C-R2b-2 — flat V2 readback body (cutover only). Reads request_order_allocation_drafts ONLY via the
 // KMRDV2P shape adapter; NEVER joins request_order_allocation_draft_lines. draft_purpose defaults to 'regular'.
-function recGenFlatReadback_(ss, scope3, sku, planningCycle) {
+function recGenFlatReadback_(ss, scope3, sku, planningCycle, readContext) {
   // R5A-P0: the frontend readback (getActive) sends scope only — NO planning cycle (the legacy line-join readback
   // filtered by cycle only when present). So a BLANK cycle here means scope-level readback (no cycle filter), NOT an
   // error; only a NON-BLANK malformed cycle is rejected. This never loosens persistence (loadActiveFlat stays strict).
@@ -598,13 +681,25 @@ function recGenFlatReadback_(ss, scope3, sku, planningCycle) {
     try { cycle = KMRDV2.normalizePlanningCycleMonthly(raw); }
     catch (e) { return { success: false, error: 'INVALID_PLANNING_CYCLE', message: 'flat V2 readback requires planningCycle=YYYY-MM' }; }
   }
-  var built = rprBuildSheetSet_(ss, [KMRDV2P.HEADER_TABLE]);
+  var context = readContext || ra10ReadbackContext_(ss, { planningCycle: cycle,
+    businessScope: { company: scope3.company, country: scope3.country, marketplace: scope3.marketplace, sku: sku, draft_purpose: 'regular' } }), built = context.built;
+  var bases = ra10CreationBases_(built.set, scope3, sku, cycle);
+  var submittedHistory = KMRDV2P.readSubmittedFlatForScope(built.set, { planningCycle: cycle,
+    businessScope: { company: scope3.company, country: scope3.country, marketplace: scope3.marketplace, sku: sku, draft_purpose: 'regular' } });
   if (sku) {
     var one = KMRDV2P.readActiveFlatForScope(built.set, { planningCycle: cycle,
       businessScope: { company: scope3.company, country: scope3.country, marketplace: scope3.marketplace, sku: sku, draft_purpose: 'regular' } });
-    if (one.length === 0) return { success: true, data: { status: 'NO_ACTIVE_DRAFT', draft: null } };
+    if (one.length === 0) return { success: true, data: { status: 'NO_ACTIVE_DRAFT', draft: null,
+      historicalSubmitted: submittedHistory.length > 0, creationBases: bases,
+      creation_base_id: bases.length === 1 ? bases[0].creation_base_id : '', editable: true } };
     if (one.length > 1) return { success: true, data: { status: 'BLOCKED_CONFLICT', draft: null, conflictIds: one.map(function (d) { return d.draftId; }) } };
-    return { success: true, data: { status: 'ACTIVE_DRAFT_FOUND', draft: one[0] } };
+    var gapOne = null; try { gapOne = recGenFindGapRowForScope_(context.gapAll || [], scope3, sku); } catch (eG) { gapOne = null; }
+    var so1 = context.snapshotOpts;
+    one[0].recommendedSnapshot = recGenRecommendedSnapshotStatus_(one[0], gapOne, { timezone: so1.timezone, gapJobStatus: so1.gapJobStatus, gapReadiness: so1.gapReadiness,
+      currentUnitsPerCarton: (so1.upcBySku && so1.upcBySku[String(one[0].scope.sku)] !== undefined) ? so1.upcBySku[String(one[0].scope.sku)] : null });   // R11/R12: visible, never auto-refreshed
+    return { success: true, data: { status: 'ACTIVE_DRAFT_FOUND', draft: one[0],
+      historicalSubmitted: submittedHistory.length > 0, creationBases: bases,
+      gap_readiness: recGenGapReadinessPublic_(recGenGapReadinessForRows_(so1.gapReadiness, (gapOne && gapOne.row) ? [gapOne.row] : [], so1.timezone)) } };   // R13 §3
   }
   var bScope = { company: scope3.company, country: scope3.country, marketplace: scope3.marketplace, draft_purpose: 'regular' };
   var all = KMRDV2P.readActiveFlatForScope(built.set, { planningCycle: cycle, businessScope: bScope });
@@ -616,7 +711,7 @@ function recGenFlatReadback_(ss, scope3, sku, planningCycle) {
   var submittedDtos = (typeof KMRDV2P.readSubmittedFlatForScope === 'function')
     ? KMRDV2P.readSubmittedFlatForScope(built.set, { planningCycle: cycle, businessScope: bScope })
     : [];
-  var submitted = submittedDtos.map(function (d) { return d.scope.sku; });
+  var submitted = submittedDtos.map(function (d) { return d.scope.sku; }).filter(function (s, i, a) { return a.indexOf(s) === i; });
   // noDraftSkus WAS HARDCODED []. The legacy readback derived it from the READY order_planning_gap rows for the
   // scope, which is what §12 means by "this SKU was explicitly reported NO_DRAFT" - and the frontend's honest
   // "execution row unavailable" state was unreachable under the cutover because the list was always empty. It is
@@ -624,13 +719,203 @@ function recGenFlatReadback_(ss, scope3, sku, planningCycle) {
   // introduced. A SKU is NO_DRAFT when it is eligible and carries neither an active nor a submitted flat row.
   var haveDraft = {};
   all.forEach(function (d) { haveDraft[String(d.scope.sku).trim().toUpperCase()] = 1; });
-  submittedDtos.forEach(function (d) { haveDraft[String(d.scope.sku).trim().toUpperCase()] = 1; });
-  var noDraftSkus = [];
+  var noDraftSkus = [], gapAll = null;
   try {
-    recGenEnumerateEligibleGapRows_(gapReadObjects_(ss, OP_GAP_TABLE_), scope3).forEach(function (e) {
+    gapAll = context.gapAll;
+    if (gapAll === null) throw new Error('GAP_READBACK_UNAVAILABLE');
+    recGenEnumerateEligibleGapRows_(gapAll, scope3).forEach(function (e) {
       var k = String(e.sku).trim().toUpperCase();
       if (k && !haveDraft[k]) noDraftSkus.push(e.sku);
     });
   } catch (e) { noDraftSkus = []; }   // gap table absent -> report nothing rather than a wrong NO_DRAFT
-  return { success: true, data: { status: 'SCOPE_READBACK', scope: scope3, total: all.length, drafts: all, conflicts: [], noDraftSkus: noDraftSkus, submittedSkus: submitted } };
+  var snapOpts = all.length ? context.snapshotOpts : null;
+  all.forEach(function (d) {   // R11/R12 P1-C: unique identity + cycle + basis + today's UPC + gap job state; read only
+    var o = { timezone: snapOpts.timezone, gapJobStatus: snapOpts.gapJobStatus, gapReadiness: snapOpts.gapReadiness, currentUnitsPerCarton: snapOpts.upcBySku ? (snapOpts.upcBySku[String(d.scope.sku)] === undefined ? null : snapOpts.upcBySku[String(d.scope.sku)]) : null };
+    d.recommendedSnapshot = recGenRecommendedSnapshotStatus_(d, gapAll ? recGenFindGapRowForScope_(gapAll, scope3, d.scope.sku) : null, o);
+  });
+  // R13 §3 - gap_readiness for the page: job state + lineage of this scope's READY rows (read only; the same readiness object)
+  var rdS = context.snapshotOpts.gapReadiness;
+  var lcS = function (v) { return r4e2Str_(v).toLowerCase(); }, scopeRows = [];
+  (gapAll || []).forEach(function (r) { if (r && lcS(r.company) === lcS(scope3.company) && lcS(r.country) === lcS(scope3.country) && lcS(r.marketplace) === lcS(scope3.marketplace)) scopeRows.push(r); });
+  var gapReadiness = recGenGapReadinessPublic_(gapAll ? recGenGapReadinessForRows_(rdS, scopeRows, context.snapshotOpts.timezone)
+    : { contract: 'GAP_READINESS_V1', product: 'ORDER_PLANNING', state: 'UNREADABLE', ready: false, code: 'ORDER_PLANNING_GAP_ROWS_UNREADABLE' });
+  submitted.forEach(function (s) { if (!haveDraft[s.toUpperCase()] && noDraftSkus.indexOf(s) === -1) noDraftSkus.push(s); });
+  var byNatural = {}, conflicts = [];
+  all.forEach(function (d) { var k = d.planningCycle + '|' + d.scope.sku.toUpperCase(); (byNatural[k] = byNatural[k] || []).push(d); });
+  Object.keys(byNatural).forEach(function (k) {
+    if (byNatural[k].length > 1) conflicts.push({ sku: byNatural[k][0].scope.sku,
+      planning_cycle: byNatural[k][0].planningCycle, conflictIds: byNatural[k].map(function (d) { return d.draftId; }) });
+  });
+  all = all.filter(function (d) { return byNatural[d.planningCycle + '|' + d.scope.sku.toUpperCase()].length === 1; });
+  return { success: true, data: { status: 'SCOPE_READBACK', scope: scope3, total: all.length, drafts: all, conflicts: conflicts, noDraftSkus: noDraftSkus, submittedSkus: submitted,
+    historicalSubmittedSkus: submitted, creationBases: bases, gap_readiness: gapReadiness } };
+}
+function recGenReadGapReadiness_(product) { return recGenGapReadyFromState_(recGenReadGapJobState_(product)); }
+
+function recGenInstantMs_(v) {
+  if (v && typeof v.getTime === 'function') { var g = v.getTime(); return isFinite(g) ? g : null; }
+  var s = r4e2Str_(v); if (!s) return null;
+  var t = Date.parse(s); return isFinite(t) ? t : null;
+}
+
+function recGenSameInstant_(a, b) {
+  var sa = r4e2Str_(a), sb = r4e2Str_(b);
+  if (sa === sb) return true;
+  var ta = recGenInstantMs_(a), tb = recGenInstantMs_(b);
+  return ta !== null && tb !== null && ta === tb;
+}
+
+function recGenRecommendedSnapshotStatus_(draftDto, gapLookup, opts) {
+  opts = opts || {};
+  var lookup = (gapLookup && gapLookup.lookup === 'ORDER_PLANNING_GAP_ROW') ? gapLookup
+    : (gapLookup ? { state: 'FOUND', row: gapLookup, matchCount: 1 } : { state: 'UNREADABLE', row: null, matchCount: null });
+  var drafted = (draftDto && Array.isArray(draftDto.tiers)) ? draftDto.tiers.map(function (t) { return r4e2Num_(t.recommendedQty); }) : null;
+  var prov = (draftDto && draftDto.provenance) || {};
+  var asOf = prov.sourceDataAsOf;
+  var hasCurUpc = Object.prototype.hasOwnProperty.call(opts, 'currentUnitsPerCarton');
+  var curUpc = hasCurUpc ? r4e2Num_(opts.currentUnitsPerCarton) : null;
+  var out = { contract: RECGEN_SNAPSHOT_CONTRACT_, status: 'LATEST_CALCULATION_UNAVAILABLE', isCurrent: false, reason: null,
+    gapRowMatchCount: lookup.matchCount,
+    draftPlanningCycle: r4e2Str_(draftDto && draftDto.planningCycle) || null, latestPlanningCycle: null,
+    draftSourceDataAsOf: r4e2Str_(asOf) || null, latestCalculatedAt: null,
+    draftUnitsPerCarton: draftDto ? r4e2Num_(draftDto.unitsPerCarton) : null, latestUnitsPerCarton: null, currentUnitsPerCarton: curUpc,
+    draftFormulaVersion: r4e2Str_(prov.formulaVersion) || null, latestProductionBasis: null,
+    draftRecommendedByTier: drafted, latestRecommendedByTier: null, recommendedDiffers: null,
+    checks: { identity: 'NOT_REACHED', readiness: 'NOT_REACHED', gapJob: 'NOT_REACHED', planningCycle: 'NOT_REACHED', productionBasis: 'NOT_REACHED',
+      unitsPerCarton: 'NOT_REACHED', source: 'NOT_REACHED', calculatedAt: 'NOT_REACHED', recommended: 'NOT_REACHED' } };
+  function stop(status, reason, check, checkValue) { out.status = status; out.reason = reason || null; if (check) out.checks[check] = checkValue || 'FAIL'; return out; }
+  // 1. identity: exactly one row for company+country+marketplace+sku (GAP_KEY_COLS_ is the upsert key: >1 row is a conflict)
+  if (lookup.state === 'AMBIGUOUS') return stop('LATEST_CALCULATION_CONFLICT', 'ORDER_PLANNING_GAP_IDENTITY_AMBIGUOUS', 'identity');
+  if (lookup.state === 'MISSING') return stop('LATEST_CALCULATION_UNAVAILABLE', 'ORDER_PLANNING_GAP_ROW_MISSING', 'identity');
+  if (lookup.state !== 'FOUND' || !lookup.row) return stop('LATEST_CALCULATION_UNAVAILABLE', 'ORDER_PLANNING_GAP_UNREADABLE', 'identity', 'UNAVAILABLE');
+  out.checks.identity = 'PASS';
+  var gapRow = lookup.row;
+  // 2. readiness of the row and of the table (a gap job in flight may have refreshed only part of it)
+  if (r4e2Str_(gapRow.calculation_status).toUpperCase() !== 'READY') return stop('LATEST_CALCULATION_UNAVAILABLE', 'ORDER_PLANNING_GAP_NOT_READY', 'readiness');
+  out.checks.readiness = 'PASS';
+  out.latestCalculatedAt = r4e2Str_(gapRow.calculated_at) || null;
+  // R13 §3: opts.gapReadiness (GAP_READINESS_V1, what recGenSnapshotOpts_ supplies) is authoritative: not ready -> its code;
+  // a DONE job must also have written THIS row (recGenGapRowLineage_). opts.gapJobStatus is the pre-R13 string form, kept for
+  // pure callers that already resolved the state (an unreadable state never reaches it as 'NONE' any more; R14 §2: 'NONE' = no run record, never CURRENT).
+  var rdy = opts.gapReadiness;
+  if (rdy && rdy.contract === 'GAP_READINESS_V1') {
+    if (rdy.ready !== true) return stop('LATEST_CALCULATION_UNAVAILABLE', rdy.code || 'GAP_JOB_STATE_UNREADABLE', 'gapJob', rdy.state || 'UNAVAILABLE');
+    var lin = recGenGapRowLineage_(rdy, gapRow, r4e2Str_(opts.timezone));
+    if (!lin.ok) return stop('LATEST_CALCULATION_UNAVAILABLE', lin.code, 'gapJob', 'STALE_RUN');
+  } else {
+    var job = r4e2Str_(opts.gapJobStatus).toUpperCase();
+    if (!job) return stop('LATEST_CALCULATION_UNAVAILABLE', 'GAP_JOB_STATE_UNAVAILABLE', 'gapJob', 'UNAVAILABLE');
+    if (job === 'NONE') return stop('LATEST_CALCULATION_UNAVAILABLE', 'GAP_ROW_NO_RUN_RECORD', 'gapJob', 'STALE_RUN');   // R14 §2: no job = no run record
+    if (job !== 'DONE') return stop('LATEST_CALCULATION_UNAVAILABLE', 'GAP_JOB_' + job, 'gapJob');
+  }
+  out.checks.gapJob = 'PASS';
+  // 3. planning cycle (calculation_month may be a sheet Date: normalized in the project time zone, never UTC-sliced)
+  var pc = recGenProjectCalendarMonth_(gapRow.calculation_month, r4e2Str_(opts.timezone));
+  out.latestPlanningCycle = pc.ok ? pc.cycle : null;
+  if (!pc.ok) return stop('PLANNING_CYCLE_MISMATCH', pc.error, 'planningCycle', 'UNAVAILABLE');
+  if (!out.draftPlanningCycle || out.draftPlanningCycle !== pc.cycle) return stop('PLANNING_CYCLE_MISMATCH', 'PLANNING_CYCLE_DIFFERS', 'planningCycle');
+  out.checks.planningCycle = 'PASS';
+  // 4. production basis: the same single ledger reader the AI Plan summary and the draft writer use
+  var ledger = (typeof KMREC !== 'undefined' && KMREC && typeof KMREC.readProductionLedger === 'function') ? KMREC.readProductionLedger(gapRow) : { ok: false, reason: 'RECOMMENDATION_OWNER_UNAVAILABLE' };
+  out.latestProductionBasis = ledger.basis || null;
+  if (!ledger.ok) return stop('PRODUCTION_BASIS_UNAVAILABLE', ledger.reason || 'PRODUCTION_BATCH_BASIS_UNAVAILABLE', 'productionBasis');
+  out.checks.productionBasis = 'PASS';
+  out.latestUnitsPerCarton = ledger.unitsPerCarton;
+  out.latestRecommendedByTier = ledger.tiers.slice(0, R4E2_ACTIONABLE_TIERS_.length).map(function (t) { return t.batchQty; });
+  // 5. units per carton: draft = calculation = today's sku_details (today's value must be supplied and readable)
+  if (!hasCurUpc || curUpc === null || !(curUpc > 0)) return stop('LATEST_CALCULATION_UNAVAILABLE', 'CURRENT_UNITS_PER_CARTON_UNAVAILABLE', 'unitsPerCarton', 'UNAVAILABLE');
+  if (out.draftUnitsPerCarton !== ledger.unitsPerCarton || curUpc !== ledger.unitsPerCarton) return stop('UNITS_PER_CARTON_CHANGED', 'UNITS_PER_CARTON_CHANGED_SINCE_CALCULATION', 'unitsPerCarton');
+  out.checks.unitsPerCarton = 'PASS';
+  // 6. source: only a gap-backed draft is comparable with a gap row
+  if (out.draftFormulaVersion !== RECGEN_GAP_FORMULA_VERSION_) return stop('SOURCE_NOT_COMPARABLE', 'DRAFT_NOT_FROM_ORDER_PLANNING_GAP', 'source');
+  out.checks.source = 'PASS';
+  // 7. comparable from here on: values and lineage time
+  out.recommendedDiffers = !drafted || JSON.stringify(drafted) !== JSON.stringify(out.latestRecommendedByTier);
+  if (recGenSameInstant_(asOf, gapRow.calculated_at)) {
+    out.checks.calculatedAt = 'PASS';
+    if (out.recommendedDiffers) return stop('RECOMMENDATION_CONFLICT', 'SAME_CALCULATION_DIFFERENT_RECOMMENDATION', 'recommended');
+    out.checks.recommended = 'PASS';
+    out.status = 'CURRENT'; out.isCurrent = true; return out;
+  }
+  out.checks.recommended = out.recommendedDiffers ? 'FAIL' : 'PASS';
+  var tDraft = recGenInstantMs_(asOf), tGap = recGenInstantMs_(gapRow.calculated_at);
+  if (tDraft !== null && tGap !== null && tGap > tDraft) return stop('NEWER_CALCULATION_AVAILABLE', 'GAP_CALCULATED_AFTER_DRAFT', 'calculatedAt');
+  return stop('CALCULATION_MISMATCH', (tDraft === null || tGap === null) ? 'CALCULATED_AT_UNREADABLE' : 'GAP_CALCULATED_BEFORE_DRAFT', 'calculatedAt');
+}
+
+function recGenFindGapRowForScope_(allGapRows, scope3, sku) {
+  if (!Array.isArray(allGapRows)) return { lookup: 'ORDER_PLANNING_GAP_ROW', state: 'UNREADABLE', row: null, matchCount: null };
+  var lc = function (v) { return r4e2Str_(v).toLowerCase(); };
+  var hits = [];
+  for (var i = 0; i < allGapRows.length; i++) { var r = allGapRows[i];
+    if (r && lc(r.company) === lc(scope3.company) && lc(r.country) === lc(scope3.country) && lc(r.marketplace) === lc(scope3.marketplace) && lc(r.sku) === lc(sku)) hits.push(r); }
+  return { lookup: 'ORDER_PLANNING_GAP_ROW', state: hits.length === 1 ? 'FOUND' : (hits.length === 0 ? 'MISSING' : 'AMBIGUOUS'),
+    row: hits.length === 1 ? hits[0] : null, matchCount: hits.length };
+}
+
+function recGenGapReadinessPublic_(r) {
+  r = r || {};
+  return { contract: r.contract || 'GAP_READINESS_V1', product: r.product || null, state: r.state || 'UNREADABLE', ready: r.ready === true,
+    code: r.code || null, run_id: r.run_id || null, cycle_key: r.cycle_key || null, job_status: r.job_status || null,
+    finished_at: r.finished_at || null, lineage: r.lineage || null };
+}
+
+function recGenGapRowRunToken_(row) {
+  var segs = r4e2Str_(row && row.note).split('|'), id = '';
+  for (var i = segs.length - 1; i >= 0; i--) { var sg = segs[i].trim(); if (sg.indexOf('CALC D=') === 0) { id = sg; break; } }
+  var m = /(?:^|\s)RUN=([A-Za-z0-9_.#-]+)/.exec(id);
+  return m ? m[1] : '';
+}
+
+function recGenGapRowTimeWindow_(w, row) {
+  w = w || {}; var ca = row ? row.calculated_at : null;
+  if (recGenIsDate_(ca)) {
+    var t = ca.getTime();
+    if (!isFinite(t) || typeof w.started_at_ms !== 'number' || typeof w.finished_at_ms !== 'number') return 'UNKNOWN';
+    return (t >= Math.floor(w.started_at_ms / 1000) * 1000 && t <= w.finished_at_ms + 999) ? 'INSIDE' : 'OUTSIDE';
+  }
+  var s = r4e2Str_(ca).replace('T', ' '), noteTz = (/(?:^|\s)TZ=([^\s|]+)/.exec(r4e2Str_(row && row.note)) || [])[1] || '';
+  if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s) || !w.started_at || !w.finished_at || noteTz !== w.tz) return 'UNKNOWN';
+  return (s >= w.started_at && s <= w.finished_at) ? 'INSIDE' : 'OUTSIDE';
+}
+
+function recGenGapRowLineage_(readiness, row, tz) {
+  if (!readiness || readiness.ready !== true) return { ok: false, code: (readiness && readiness.code) || 'GAP_JOB_STATE_UNREADABLE' };
+  if (readiness.state === 'PROVEN_ABSENT') return { ok: false, code: 'GAP_ROW_NO_RUN_RECORD', basis: null, recalculation_required: true };
+  if (readiness.state !== 'DONE') return { ok: false, code: readiness.code || 'GAP_JOB_STATE_UNREADABLE' };
+  var cv = row ? row.calculation_month : null;
+  if (cv === undefined || cv === null || r4e2Str_(cv) === '') cv = row ? row.calculation_date : null;
+  if (!recGenIsDate_(cv) && /^\d{4}-\d{2}-\d{2}$/.test(r4e2Str_(cv))) cv = r4e2Str_(cv).slice(0, 7);
+  var pc = recGenProjectCalendarMonth_(cv, tz);
+  if (!pc.ok) return { ok: false, code: 'GAP_ROW_CYCLE_UNREADABLE', basis: null, recalculation_required: true };
+  if (pc.cycle !== readiness.cycle_key) return { ok: false, code: 'GAP_ROW_CYCLE_MISMATCH', basis: null, recalculation_required: true };
+  var tok = recGenGapRowRunToken_(row);
+  if (tok) return tok === r4e2Str_(readiness.run_id).replace(/[^A-Za-z0-9_.#-]/g, '_') ? { ok: true, code: null, basis: 'RUN_ID' }
+    : { ok: false, code: 'GAP_ROW_RUN_MISMATCH', basis: null, recalculation_required: true };
+  return { ok: false, code: 'GAP_ROW_LINEAGE_UNPROVABLE', basis: null, recalculation_required: true, time_window: recGenGapRowTimeWindow_(readiness.window, row) };
+}
+
+function recGenGapReadinessForRows_(readiness, rows, tz) {
+  var out = {}; readiness = readiness || { contract: 'GAP_READINESS_V1', state: 'UNREADABLE', ready: false, code: 'GAP_JOB_STATE_UNREADABLE' };
+  for (var k in readiness) if (Object.prototype.hasOwnProperty.call(readiness, k)) out[k] = readiness[k];
+  if (readiness.ready !== true) { out.lineage = null; return out; }
+  var lin = { checked: 0, matching: 0, mismatched: 0, codes: {}, sample_skus: [] }, first = null;
+  for (var i = 0; i < (rows || []).length; i++) {
+    var r = rows[i];
+    if (!r || r4e2Str_(r.calculation_status).toUpperCase() !== 'READY') continue;
+    lin.checked++;
+    var l = recGenGapRowLineage_(readiness, r, tz);
+    if (l.ok) { lin.matching++; continue; }
+    lin.mismatched++; lin.codes[l.code] = (lin.codes[l.code] || 0) + 1; if (!first) first = l.code;
+    if (lin.sample_skus.length < 20) lin.sample_skus.push(r4e2Str_(r.sku));
+  }
+  out.lineage = lin;
+  if (lin.mismatched) { out.state = 'STALE_RUN'; out.ready = false; out.code = first; out.status = 'STALE_RUN'; }
+  return out;
+}
+
+function recGenSnapshotOpts_(ss) {
+  var upcBySku = null; try { upcBySku = recGenUpcBySku_(ss); } catch (eU) { upcBySku = null; }
+  var rd = recGenReadGapReadiness_('ORDER_PLANNING');   // R13 §3: the structured readiness (pure Properties read; never the status poll)
+  return { timezone: recGenProjectTz_(), upcBySku: upcBySku, gapJobStatus: rd.status, gapReadiness: rd };
 }

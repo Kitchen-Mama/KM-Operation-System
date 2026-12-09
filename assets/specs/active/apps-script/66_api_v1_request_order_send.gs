@@ -60,7 +60,8 @@
 // instead of hardcoding DUPLICATE_BUSINESS_IDENTITY. Both are Send ORCHESTRATION, which is what this
 // stamp owns. ROSEND_DIAG_BUILD_VERSION_ below is deliberately NOT moved: the send DIAGNOSTIC did not
 // change, and marching a second stamp to look current is the churn the manifest warns against.
-var ROS_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R49';
+var ROS_BUILD_VERSION_ = 'PO-MAIN-20261209-66-V1';
+var ROS_MAX_NEW_SERIES_PER_SLICE_ = 1;
 
 // The flat V2 canonical tables. The child line table is RETIRED under the cutover and is never read here.
 var ROS_DRAFTS_TABLE_ = 'request_order_allocation_drafts';
@@ -191,174 +192,206 @@ function rosIsCanonicalDraftId_(id) { return /^RD::MONTHLY_ORDER::\d{4}-\d{2}::/
 // one would send a quantity the operator may never have seen.
 // ------------------------------------------------------------------------------------------------------------
 function rosBuildWorkset_(draftRows, opts) {
-  opts = opts || {};
-  var cycle = rosStr_(opts.planning_cycle);
-  var scope = rosNormalizeTierScope_(opts.tier_scope);
-  var tiers = rosTiersForScope_(scope);
-  var seriesBySku = opts.series_by_sku || {};
-  var upcBySku = opts.units_per_carton_by_sku || {};
+opts = opts || {};
+var cycle = rosStr_(opts.planning_cycle);
+var scope = rosNormalizeTierScope_(opts.tier_scope);
+var tiers = rosTiersForScope_(scope);
+var seriesBySku = opts.series_by_sku || {};
+var upcBySku = opts.units_per_carton_by_sku || {};
 
-  var out = {
-    planning_cycle: cycle,
-    tier_scope: scope,
-    tiers_in_scope: tiers.slice(),
-    // ---- units (each name says what it counts) --------------------------------------------------------
-    persisted_drafts_in_cycle: 0,           // rows for this planning_cycle, any status
-    active_persisted_drafts: 0,             // ... whose header status is ACTIVE
-    drafts_with_positive_selected_tier: 0,  // ... carrying >=1 positive, non-terminal tier IN SCOPE
-    selected_tier_allocations: 0,           // tier cells in scope that exist on an active draft (any qty)
-    positive_selected_tier_allocations: 0,  // ... whose order_qty > 0  (the Request Order LINE count)
-    distinct_skus: 0,
-    distinct_series: 0,
-    expected_request_order_headers: 0,      // = distinct Series groups
-    expected_request_order_lines: 0,        // = positive_selected_tier_allocations
-    total_units: 0,
-    // ---- typed exclusions (never a silent drop) ------------------------------------------------------
-    excluded: {
-      wrong_planning_cycle: 0,
-      status_submitted: 0,
-      status_cancelled: 0,
-      status_unknown: 0,
-      tier_out_of_scope: 0,
-      tier_terminal_already_sent: 0,
-      tier_absent: 0,
-      tier_zero_or_blank_qty: 0,
-      draft_id_missing: 0,
-      duplicate_draft_id: 0,
-      duplicate_business_identity: 0,
-      non_canonical_draft_id: 0
-    },
-    rows: [],                // one entry per sendable tier cell (the true unit of a Request Order line)
-    drafts: [],              // one entry per sendable draft header
-    blocking_conflicts: [],  // §H — must be empty for a Send to run
-    diagnostics: []
-  };
-  if (!scope) { out.error = 'INVALID_TIER_SCOPE'; return out; }
-  if (!cycle) { out.error = 'PLANNING_CYCLE_REQUIRED'; return out; }
+var out = {
+planning_cycle: cycle,
+tier_scope: scope,
+tiers_in_scope: tiers.slice(),
 
-  var tierSet = {}; tiers.forEach(function (t) { tierSet[t] = 1; });
+persisted_drafts_in_cycle: 0,
+active_persisted_drafts: 0,
+drafts_with_positive_selected_tier: 0,
+selected_tier_allocations: 0,
+positive_selected_tier_allocations: 0,
+distinct_skus: 0,
+distinct_series: 0,
+expected_request_order_headers: 0,
+expected_request_order_lines: 0,
+total_units: 0,
 
-  // PASS 1 — cycle + status admission, and the natural-key census §H needs. Nothing is emitted yet, because a
-  // duplicate identity found later must be able to withhold a row that pass 1 already accepted.
-  var admitted = [], seenId = {}, byNatural = {};
-  (draftRows || []).forEach(function (row) {
-    if (rosStr_(row && row.planning_cycle) !== cycle) { out.excluded.wrong_planning_cycle++; return; }
-    out.persisted_drafts_in_cycle++;
-    var st = rosDraftStatus_(row);
-    if (st === 'submitted') { out.excluded.status_submitted++; return; }
-    if (st === 'cancelled') { out.excluded.status_cancelled++; return; }
-    if (!rosDraftIsActive_(row)) { out.excluded.status_unknown++; return; }
-    out.active_persisted_drafts++;
-    var draftId = rosStr_(row.request_allocation_draft_id);
-    if (!draftId) { out.excluded.draft_id_missing++; return; }
-    if (seenId[draftId]) {
-      out.excluded.duplicate_draft_id++;
-      out.diagnostics.push({ code: 'DUPLICATE_DRAFT_ID', request_allocation_draft_id: draftId });
-      return;
-    }
-    seenId[draftId] = 1;
-    var nk = rosRowNaturalKey_(row);
-    (byNatural[nk] = byNatural[nk] || []).push({ id: draftId, row: row, canonical: rosIsCanonicalDraftId_(draftId) });
-    admitted.push({ id: draftId, row: row, natural_key: nk });
-  });
+excluded: {
+wrong_planning_cycle: 0,
+status_submitted: 0,
+status_cancelled: 0,
+status_unknown: 0,
+tier_out_of_scope: 0,
+tier_terminal_already_sent: 0,
+tier_absent: 0,
+tier_zero_or_blank_qty: 0,
+draft_id_missing: 0,
+duplicate_draft_id: 0,
+duplicate_business_identity: 0,
+non_canonical_draft_id: 0
+},
+rows: [],
+drafts: [],
+blocking_conflicts: [],
+diagnostics: [],
 
-  // PASS 2 — §H fail-closed duplicate-business-identity gate. This is the case the retired RAD-M path created:
-  // one canonical 'RD::MONTHLY_ORDER::…' row and one legacy 'RAD-M-…' row for the SAME company/country/
-  // marketplace/sku. Which quantity is authoritative is a BUSINESS question, so neither is sent.
-  var blockedNatural = {};
-  Object.keys(byNatural).forEach(function (nk) {
-    var group = byNatural[nk];
-    if (group.length < 2) return;
-    blockedNatural[nk] = 1;
-    out.blocking_conflicts.push({
-      code: 'DUPLICATE_BUSINESS_IDENTITY', natural_key: nk,
-      draft_ids: group.map(function (g) { return g.id; }).sort(),
-      canonical_count: group.filter(function (g) { return g.canonical; }).length,
-      non_canonical_count: group.filter(function (g) { return !g.canonical; }).length,
-      resolution: 'Reconcile the duplicate allocation drafts for this scope before sending. Run the allocation-draft identity diagnostic; neither row is sent while both exist.'
-    });
-  });
+ongoing_supply: opts.ongoing_check ? { checked: true, ok: opts.ongoing_check.ok === true, code: opts.ongoing_check.code || null,
+withheld: [], operator_qty: [] } : null
+};
+if (!scope) { out.error = 'INVALID_TIER_SCOPE'; return out; }
+if (!cycle) { out.error = 'PLANNING_CYCLE_REQUIRED'; return out; }
 
-  // PASS 3 — emit the sendable tier cells.
-  var skuSeen = {}, seriesSeen = {};
-  admitted.forEach(function (a) {
-    if (blockedNatural[a.natural_key]) { out.excluded.duplicate_business_identity++; return; }
-    var row = a.row, draftId = a.id;
-    if (!rosIsCanonicalDraftId_(draftId)) out.excluded.non_canonical_draft_id++;   // counted, not refused alone
-    var sku = rosStr_(row.sku);
-    var series = rosStr_(seriesBySku[rosUc_(sku)] || '');
-    var upc = rosQty_(row.units_per_carton);
-    if (upc == null) upc = rosQty_(upcBySku[rosUc_(sku)]);
-    // §14/§17/§37 CARTON CONFIGURATION GATE (S8-R49-D). rosQty_ already maps blank AND non-numeric to null, so
-    // this single test covers missing, blank, non-numeric, zero and negative. Nothing is defaulted: §14 is
-    // explicit that there is no silent default, "never 1, 12, or any other number".
-    //
-    // A PARTIAL CARTON IS NOT THIS GATE. §37 allows a user partial-carton order_qty all the way through Send,
-    // and §12.13 says Send is "not blocked merely because order_qty is not a full-carton multiple". What blocks
-    // Send is an unusable CARTON SIZE, which is a different fact about a different field.
-    var upcUsable = (upc != null && upc > 0);
+var tierSet = {}; tiers.forEach(function (t) { tierSet[t] = 1; });
 
-    var sendable = [];
-    ['T1', 'T2', 'T3'].forEach(function (tier) {
-      if (!tierSet[tier]) { out.excluded.tier_out_of_scope++; return; }
-      var month = rosStr_(rosTierField_(row, tier, 'month'));
-      var qty = rosQty_(rosTierField_(row, tier, 'order_qty'));
-      var tierStatus = rosLc_(rosTierField_(row, tier, 'status'));
-      if (month === '' && qty == null) { out.excluded.tier_absent++; return; }
-      out.selected_tier_allocations++;
-      if (ROS_TERMINAL_TIER_STATUSES_[tierStatus] === 1) { out.excluded.tier_terminal_already_sent++; return; }
-      // FB-3C §B.7 — the canonical zero-quantity rule. A persisted 0 is a REAL, saved decision, and it produces
-      // NO Request Order line. It is counted so the dialog can show that the tier was considered and excluded.
-      if (qty == null || qty <= 0) { out.excluded.tier_zero_or_blank_qty++; return; }
-      // §14 — a POSITIVE quantity with no usable carton size REFUSES THE SEND. Deliberately a blocking_conflict
-      // (the §H fail-closed seam) and deliberately NOT an `excluded` counter: §14 says "Send Request is blocked",
-      // and a silent exclusion would quietly ship a PARTIAL Send that the operator approved the full version of.
-      // A row with no positive in-scope tier never reaches here, so a dormant draft with a blank carton size
-      // cannot block an unrelated Send.
-      if (!upcUsable) {
-        out.blocking_conflicts.push({
-          code: 'MISSING_UNITS_PER_CARTON',
-          natural_key: a.natural_key,
-          request_allocation_draft_id: draftId,
-          company: rosStr_(row.company), country: rosStr_(row.country),
-          marketplace: rosStr_(row.marketplace), sku: sku, series: series,
-          request_bucket: tier, request_month: month, order_qty: qty,
-          units_per_carton_raw: rosStr_(row.units_per_carton),
-          units_per_carton_effective: (upc == null ? null : upc),
-          resolution: 'Set a positive units_per_carton on the SKU master (sku_details) for this SKU, then Send '
-            + 'again. No carton size is assumed and nothing was written.'
-        });
+
+
+var admitted = [], seenId = {}, byNatural = {};
+(draftRows || []).forEach(function (row) {
+if (rosStr_(row && row.planning_cycle) !== cycle) { out.excluded.wrong_planning_cycle++; return; }
+out.persisted_drafts_in_cycle++;
+var st = rosDraftStatus_(row);
+if (st === 'submitted') { out.excluded.status_submitted++; return; }
+if (st === 'cancelled') { out.excluded.status_cancelled++; return; }
+if (!rosDraftIsActive_(row)) { out.excluded.status_unknown++; return; }
+out.active_persisted_drafts++;
+var draftId = rosStr_(row.request_allocation_draft_id);
+if (!draftId) { out.excluded.draft_id_missing++; return; }
+if (seenId[draftId]) {
+out.excluded.duplicate_draft_id++;
+out.diagnostics.push({ code: 'DUPLICATE_DRAFT_ID', request_allocation_draft_id: draftId });
+return;
+}
+seenId[draftId] = 1;
+var nk = rosRowNaturalKey_(row);
+(byNatural[nk] = byNatural[nk] || []).push({ id: draftId, row: row, canonical: rosIsCanonicalDraftId_(draftId) });
+admitted.push({ id: draftId, row: row, natural_key: nk });
+});
+
+
+
+
+var blockedNatural = {};
+Object.keys(byNatural).forEach(function (nk) {
+var group = byNatural[nk];
+if (group.length < 2) return;
+blockedNatural[nk] = 1;
+out.blocking_conflicts.push({
+code: 'DUPLICATE_BUSINESS_IDENTITY', natural_key: nk,
+draft_ids: group.map(function (g) { return g.id; }).sort(),
+canonical_count: group.filter(function (g) { return g.canonical; }).length,
+non_canonical_count: group.filter(function (g) { return !g.canonical; }).length,
+resolution: 'Reconcile the duplicate allocation drafts for this scope before sending. Run the allocation-draft identity diagnostic; neither row is sent while both exist.'
+});
+});
+
+
+var skuSeen = {}, seriesSeen = {};
+admitted.forEach(function (a) {
+if (blockedNatural[a.natural_key]) { out.excluded.duplicate_business_identity++; return; }
+var row = a.row, draftId = a.id;
+if (!rosIsCanonicalDraftId_(draftId)) out.excluded.non_canonical_draft_id++;
+var sku = rosStr_(row.sku);
+var series = rosStr_(seriesBySku[rosUc_(sku)] || '');
+var upc = rosQty_(row.units_per_carton);
+if (upc == null) upc = rosQty_(upcBySku[rosUc_(sku)]);
+
+
+
+
+
+
+
+var upcUsable = (upc != null && upc > 0);
+
+var sendable = [];
+['T1', 'T2', 'T3'].forEach(function (tier) {
+if (!tierSet[tier]) { out.excluded.tier_out_of_scope++; return; }
+var month = rosStr_(rosTierField_(row, tier, 'month'));
+var qty = rosQty_(rosTierField_(row, tier, 'order_qty'));
+var tierStatus = rosLc_(rosTierField_(row, tier, 'status'));
+if (month === '' && qty == null) { out.excluded.tier_absent++; return; }
+out.selected_tier_allocations++;
+if (ROS_TERMINAL_TIER_STATUSES_[tierStatus] === 1) { out.excluded.tier_terminal_already_sent++; return; }
+
+
+if (qty == null || qty <= 0) { out.excluded.tier_zero_or_blank_qty++; return; }
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+        out.blocking_conflicts.push({ code: 'INVALID_REQUEST_MONTH', natural_key: a.natural_key,
+          request_allocation_draft_id: draftId, sku: sku, request_bucket: tier,
+          request_month: month, order_qty: qty,
+          resolution: 'Persist a valid YYYY-MM month for every positive tier before Send. Nothing was written.' });
         return;
       }
-      out.positive_selected_tier_allocations++;
-      out.total_units += qty;
-      sendable.push({
-        request_allocation_draft_id: draftId,
-        natural_key: a.natural_key,
-        company: rosStr_(row.company), country: rosStr_(row.country), marketplace: rosStr_(row.marketplace),
-        sku: sku, series: series, request_bucket: tier, request_month: month,
-        order_qty: qty, units_per_carton: (upc == null ? '' : upc),
-        recommended_qty: rosQty_(rosTierField_(row, tier, 'recommended_qty')),
-        user_edited: rosLc_(rosTierField_(row, tier, 'user_edited')) === 'true',
-        tier_status: tierStatus
-      });
-    });
-    if (!sendable.length) return;
 
-    out.drafts_with_positive_selected_tier++;
-    if (!skuSeen[rosUc_(sku)]) { skuSeen[rosUc_(sku)] = 1; out.distinct_skus++; }
-    var seriesKey = series || '(no series)';
-    if (!seriesSeen[seriesKey]) { seriesSeen[seriesKey] = 1; out.distinct_series++; }
-    out.drafts.push({ request_allocation_draft_id: draftId, natural_key: a.natural_key,
-      company: rosStr_(row.company), country: rosStr_(row.country), marketplace: rosStr_(row.marketplace),
-      sku: sku, series: series, status: rosDraftStatus_(row), draft_version: rosStr_(row.draft_version),
-      canonical_identity: rosIsCanonicalDraftId_(draftId), tier_count: sendable.length });
-    sendable.forEach(function (r) { out.rows.push(r); });
-  });
 
-  out.expected_request_order_lines = out.positive_selected_tier_allocations;
-  out.expected_request_order_headers = out.distinct_series;
-  return out;
+
+
+
+
+if (!upcUsable) {
+out.blocking_conflicts.push({
+code: 'MISSING_UNITS_PER_CARTON',
+natural_key: a.natural_key,
+request_allocation_draft_id: draftId,
+company: rosStr_(row.company), country: rosStr_(row.country),
+marketplace: rosStr_(row.marketplace), sku: sku, series: series,
+request_bucket: tier, request_month: month, order_qty: qty,
+units_per_carton_raw: rosStr_(row.units_per_carton),
+units_per_carton_effective: (upc == null ? null : upc),
+resolution: 'Set a positive units_per_carton on the SKU master (sku_details) for this SKU, then Send '
++ 'again. No carton size is assumed and nothing was written.'
+});
+return;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+var ogv = rosOngoingVerdict_(opts.ongoing_check, row);
+if (ogv) {
+var ogItem = { natural_key: a.natural_key, request_allocation_draft_id: draftId, request_bucket: tier, request_month: month,
+order_qty: qty, code: ogv.code, unaccounted: ogv.unaccounted };
+var ogRec = rosQty_(rosTierField_(row, tier, 'recommended_qty'));
+if (rosLc_(rosTierField_(row, tier, 'user_edited')) !== 'true') { out.ongoing_supply.withheld.push(ogItem); return; }
+if (ogRec != null && ogRec === qty) { ogItem.operator_edit = 'SAME_AS_SUGGESTION'; out.ongoing_supply.withheld.push(ogItem); return; }
+out.ongoing_supply.operator_qty.push(ogItem);
+}
+out.positive_selected_tier_allocations++;
+out.total_units += qty;
+sendable.push({
+request_allocation_draft_id: draftId,
+natural_key: a.natural_key,
+company: rosStr_(row.company), country: rosStr_(row.country), marketplace: rosStr_(row.marketplace),
+sku: sku, series: series, request_bucket: tier, request_month: month,
+order_qty: qty, units_per_carton: (upc == null ? '' : upc),
+recommended_qty: rosQty_(rosTierField_(row, tier, 'recommended_qty')),
+user_edited: rosLc_(rosTierField_(row, tier, 'user_edited')) === 'true',
+tier_status: tierStatus
+});
+});
+if (!sendable.length) return;
+
+out.drafts_with_positive_selected_tier++;
+if (!skuSeen[rosUc_(sku)]) { skuSeen[rosUc_(sku)] = 1; out.distinct_skus++; }
+var seriesKey = series || '(no series)';
+if (!seriesSeen[seriesKey]) { seriesSeen[seriesKey] = 1; out.distinct_series++; }
+out.drafts.push({ request_allocation_draft_id: draftId, natural_key: a.natural_key,
+company: rosStr_(row.company), country: rosStr_(row.country), marketplace: rosStr_(row.marketplace),
+sku: sku, series: series, status: rosDraftStatus_(row), draft_version: rosStr_(row.draft_version),
+canonical_identity: rosIsCanonicalDraftId_(draftId), tier_count: sendable.length });
+sendable.forEach(function (r) { out.rows.push(r); });
+});
+
+out.expected_request_order_lines = out.positive_selected_tier_allocations;
+out.expected_request_order_headers = out.distinct_series;
+return out;
 }
 
 // ------------------------------------------------------------------------------------------------------------
@@ -377,55 +410,60 @@ function rosBuildWorkset_(draftRows, opts) {
 // every Send that contained one.
 // ------------------------------------------------------------------------------------------------------------
 function rosVerifyQuantities_(workset, intents, zeroIndex) {
-  var out = { verified: 0, blocked: false, failures: [], verified_keys: {},
-    intents_total: 0, intents_matched: 0, zero_intents_matched: 0, workset_rows_without_intent: 0 };
-  var byKey = {};
-  (workset && workset.rows ? workset.rows : []).forEach(function (r) {
-    byKey[r.natural_key + '::' + r.request_bucket] = r;
-  });
-  var zeros = zeroIndex || {};
-  var intentKeys = {};
+var out = { verified: 0, blocked: false, failures: [], verified_keys: {},
+intents_total: 0, intents_matched: 0, zero_intents_matched: 0, workset_rows_without_intent: 0 };
+var byKey = {};
+(workset && workset.rows ? workset.rows : []).forEach(function (r) {
+byKey[r.natural_key + '::' + r.request_bucket] = r;
+});
+var zeros = zeroIndex || {};
+var intentKeys = {};
 
-  (intents || []).forEach(function (it) {
-    var nk = rosNaturalKey_(it && it.company, it && it.country, it && it.marketplace, it && it.sku);
-    var tiers = (it && it.tiers) || {};
-    Object.keys(tiers).forEach(function (tier) {
-      var t = rosUc_(tier);
-      if (t !== 'T1' && t !== 'T2' && t !== 'T3') return;   // T4 is visibility-only, never an order commitment
-      var want = rosQty_(tiers[tier] && tiers[tier].order_qty !== undefined ? tiers[tier].order_qty : tiers[tier]);
-      if (want == null) return;                             // no asserted intent -> the persisted value stands
-      out.intents_total++;
-      var key = nk + '::' + t;
-      intentKeys[key] = 1;
-      var row = byKey[key];
-      if (!row) {
-        // A 0 intent matching a persisted 0 is a SUCCESSFUL verification of a deliberate positive->0 edit.
-        if (Number(want) === 0 && zeros[key] === true) { out.intents_matched++; out.zero_intents_matched++; out.verified++; out.verified_keys[key] = 1; return; }
-        var anyTier = false;
-        ['T1', 'T2', 'T3'].forEach(function (x) { if (byKey[nk + '::' + x] || zeros[nk + '::' + x] === true) anyTier = true; });
-        out.failures.push({ code: anyTier ? 'UNSAVED_TIER_ABSENT' : 'UNSAVED_NO_PERSISTED_DRAFT',
-          sku: rosStr_(it.sku), country: rosStr_(it.country), marketplace: rosStr_(it.marketplace),
-          request_bucket: t, intended_qty: want, persisted_qty: null });
-        return;
-      }
-      if (Number(row.order_qty) !== Number(want)) {
-        out.failures.push({ code: 'QUANTITY_DRIFT', sku: rosStr_(it.sku), country: rosStr_(it.country),
-          marketplace: rosStr_(it.marketplace), request_bucket: t,
-          intended_qty: want, persisted_qty: Number(row.order_qty),
-          request_allocation_draft_id: row.request_allocation_draft_id });
-        return;
-      }
-      out.intents_matched++;
-      out.verified++;
-      out.verified_keys[key] = 1;
-    });
-  });
 
-  (workset && workset.rows ? workset.rows : []).forEach(function (r) {
-    if (!intentKeys[r.natural_key + '::' + r.request_bucket]) out.workset_rows_without_intent++;
-  });
-  out.blocked = out.failures.length > 0;
-  return out;
+var withheld = {};
+((workset && workset.ongoing_supply && workset.ongoing_supply.withheld) || []).forEach(function (x) { withheld[x.natural_key + '::' + x.request_bucket] = 1; });
+
+(intents || []).forEach(function (it) {
+var nk = rosNaturalKey_(it && it.company, it && it.country, it && it.marketplace, it && it.sku);
+var tiers = (it && it.tiers) || {};
+Object.keys(tiers).forEach(function (tier) {
+var t = rosUc_(tier);
+if (t !== 'T1' && t !== 'T2' && t !== 'T3') return;
+var want = rosQty_(tiers[tier] && tiers[tier].order_qty !== undefined ? tiers[tier].order_qty : tiers[tier]);
+if (want == null) return;
+out.intents_total++;
+var key = nk + '::' + t;
+intentKeys[key] = 1;
+var row = byKey[key];
+if (!row && withheld[key] === 1) { out.ongoing_withheld = (out.ongoing_withheld || 0) + 1; return; }
+if (!row) {
+
+if (Number(want) === 0 && zeros[key] === true) { out.intents_matched++; out.zero_intents_matched++; out.verified++; out.verified_keys[key] = 1; return; }
+var anyTier = false;
+['T1', 'T2', 'T3'].forEach(function (x) { if (byKey[nk + '::' + x] || zeros[nk + '::' + x] === true) anyTier = true; });
+out.failures.push({ code: anyTier ? 'UNSAVED_TIER_ABSENT' : 'UNSAVED_NO_PERSISTED_DRAFT',
+sku: rosStr_(it.sku), country: rosStr_(it.country), marketplace: rosStr_(it.marketplace),
+request_bucket: t, intended_qty: want, persisted_qty: null });
+return;
+}
+if (Number(row.order_qty) !== Number(want)) {
+out.failures.push({ code: 'QUANTITY_DRIFT', sku: rosStr_(it.sku), country: rosStr_(it.country),
+marketplace: rosStr_(it.marketplace), request_bucket: t,
+intended_qty: want, persisted_qty: Number(row.order_qty),
+request_allocation_draft_id: row.request_allocation_draft_id });
+return;
+}
+out.intents_matched++;
+out.verified++;
+out.verified_keys[key] = 1;
+});
+});
+
+(workset && workset.rows ? workset.rows : []).forEach(function (r) {
+if (!intentKeys[r.natural_key + '::' + r.request_bucket]) out.workset_rows_without_intent++;
+});
+out.blocked = out.failures.length > 0;
+return out;
 }
 
 // The index of tier cells that are PERSISTED WITH A NON-POSITIVE quantity — the §B.7 positive->0 case. Built
@@ -488,19 +526,23 @@ function rosWorksetChecksum_(workset) {
 // The orchestration/idempotency key. PURE FUNCTION OF THE REQUEST BODY, so an identical re-invocation (a
 // continuation, a double-click, a second tab, a reload) computes the same key and lands on the same journal.
 function rosOrchestrationKey_(payload) {
-  payload = payload || {};
-  var intents = (payload.intents || []).map(function (it) {
-    var tiers = (it && it.tiers) || {};
-    var tp = Object.keys(tiers).sort().map(function (t) {
-      var v = tiers[t] && tiers[t].order_qty !== undefined ? tiers[t].order_qty : tiers[t];
-      var q = rosQty_(v);
-      return rosUc_(t) + '=' + (q == null ? '' : String(q));
-    }).join(',');
-    return rosNaturalKey_(it && it.company, it && it.country, it && it.marketplace, it && it.sku) + '{' + tp + '}';
-  }).sort();
-  var canon = [rosStr_(payload.planning_cycle), rosNormalizeTierScope_(payload.tier_scope) || '',
-    rosStr_(payload.execution_planning_cycle), String(intents.length), intents.join(';')].join('|');
-  return 'ROSEXEC-' + rosFnv1a_(canon).toUpperCase() + rosFnv1a_('salt:' + canon).toUpperCase();
+payload = payload || {};
+var intents = (payload.intents || []).map(function (it) {
+var tiers = (it && it.tiers) || {};
+var tp = Object.keys(tiers).sort().map(function (t) {
+var v = tiers[t] && tiers[t].order_qty !== undefined ? tiers[t].order_qty : tiers[t];
+var q = rosQty_(v);
+return rosUc_(t) + '=' + (q == null ? '' : String(q));
+}).join(',');
+return rosNaturalKey_(it && it.company, it && it.country, it && it.marketplace, it && it.sku) + '{' + tp + '}';
+}).sort();
+var canon = [rosStr_(payload.planning_cycle), rosNormalizeTierScope_(payload.tier_scope) || '',
+rosStr_(payload.execution_planning_cycle), String(intents.length), intents.join(';')].join('|');
+  // Absent field preserves old journal identity byte-for-byte (including unknown outcomes).
+  if (Array.isArray(payload.allocation_draft_ids)) {
+    canon += '|allocation_draft_ids=' + JSON.stringify(payload.allocation_draft_ids.map(rosStr_).filter(function (id, i, a) { return a.indexOf(id) === i; }).sort());
+  }
+return 'ROSEXEC-' + rosFnv1a_(canon).toUpperCase() + rosFnv1a_('salt:' + canon).toUpperCase();
 }
 
 // A journal is resumable only when it belongs to the same frozen source. A changed checksum means the underlying
@@ -572,99 +614,100 @@ function rosChunk_(s, size) {
 // PURE over the read rows, so the suite executes this rather than trusting it.
 // ------------------------------------------------------------------------------------------------------------
 function rosVerifyRequestOrderOutput_(expected, orderRow, lineRows, sourceRows) {
-  var out = { ok: true, failures: [], verified_lines: 0, verified_qty: 0, matched_line_ids: [] };
-  var roId = rosStr_(expected && expected.request_order_id);
-  if (!roId) { out.ok = false; out.failures.push({ code: 'REQUEST_ORDER_ID_MISSING' }); return out; }
-  if (!orderRow) { out.ok = false; out.failures.push({ code: 'REQUEST_ORDER_HEADER_NOT_FOUND', request_order_id: roId }); return out; }
+var out = { ok: true, failures: [], verified_lines: 0, verified_qty: 0, matched_line_ids: [] };
+var roId = rosStr_(expected && expected.request_order_id);
+if (!roId) { out.ok = false; out.failures.push({ code: 'REQUEST_ORDER_ID_MISSING' }); return out; }
+if (!orderRow) { out.ok = false; out.failures.push({ code: 'REQUEST_ORDER_HEADER_NOT_FOUND', request_order_id: roId }); return out; }
 
-  var mine = (lineRows || []).filter(function (l) { return rosStr_(l && l.request_order_id) === roId; });
-  var byKey = {};
-  mine.forEach(function (l) {
-    var k = [rosUc_(l.sku), rosUc_(l.request_bucket), rosStr_(l.request_month)].join('|');
-    (byKey[k] = byKey[k] || []).push(l);
-  });
-  var srcByLine = {};
-  (sourceRows || []).forEach(function (s) {
-    var k = rosStr_(s && s.request_order_line_id); if (!k) return;
-    (srcByLine[k] = srcByLine[k] || []).push(s);
-  });
+var mine = (lineRows || []).filter(function (l) { return rosStr_(l && l.request_order_id) === roId; });
+var byKey = {};
+mine.forEach(function (l) {
+var k = [rosUc_(l.sku), rosUc_(l.request_bucket), rosStr_(l.request_month), rosUc_(l.company)].join('|');
+(byKey[k] = byKey[k] || []).push(l);
+});
+var srcByLine = {};
+(sourceRows || []).forEach(function (s) {
+var k = rosStr_(s && s.request_order_line_id); if (!k) return;
+(srcByLine[k] = srcByLine[k] || []).push(s);
+});
 
-  var expectedKeys = {};
-  (expected.lines || []).forEach(function (e) {
-    var k = [rosUc_(e.sku), rosUc_(e.request_bucket), rosStr_(e.request_month)].join('|');
-    expectedKeys[k] = true;
-    var found = byKey[k] || [];
-    if (found.length === 0) { out.failures.push({ code: 'LINE_MISSING', sku: e.sku, request_bucket: e.request_bucket, request_month: e.request_month, expected_qty: e.order_qty }); return; }
-    if (found.length > 1) { out.failures.push({ code: 'LINE_DUPLICATED', sku: e.sku, request_bucket: e.request_bucket, request_month: e.request_month, count: found.length }); return; }
-    var l = found[0];
-    var lineId = rosStr_(l.request_order_line_id);
-    if (!lineId) { out.failures.push({ code: 'LINE_ID_MISSING', sku: e.sku, request_bucket: e.request_bucket }); return; }
-    var got = rosQty_(l.requested_qty);
-    if (got == null || Number(got) !== Number(e.order_qty)) {
-      out.failures.push({ code: 'LINE_QUANTITY_MISMATCH', sku: e.sku, request_bucket: e.request_bucket,
-        request_month: e.request_month, expected_qty: Number(e.order_qty), found_qty: (got == null ? null : Number(got)),
-        request_allocation_draft_id: e.request_allocation_draft_id });
-      return;
-    }
-    if (rosUc_(l.series) !== rosUc_(e.series)) {
-      out.failures.push({ code: 'LINE_SERIES_MISMATCH', sku: e.sku, expected_series: rosStr_(e.series), found_series: rosStr_(l.series) });
-      return;
-    }
-    if (rosUc_(l.company) !== rosUc_(e.company)) {
-      out.failures.push({ code: 'LINE_COMPANY_MISMATCH', sku: e.sku, expected_company: rosStr_(e.company), found_company: rosStr_(l.company) });
-      return;
-    }
-    var srcs = srcByLine[lineId] || [];
-    if (srcs.length === 0) { out.failures.push({ code: 'LINE_SOURCE_MISSING', sku: e.sku, request_order_line_id: lineId }); return; }
-    var lineageOk = false;
-    for (var si = 0; si < srcs.length; si++) {
-      var s = srcs[si];
-      if (rosStr_(s.request_allocation_draft_id) !== rosStr_(e.request_allocation_draft_id)) continue;
-      if (rosUc_(s.country) !== rosUc_(e.country)) continue;
-      if (rosLc_(s.marketplace) !== rosLc_(e.marketplace)) continue;
-      if (rosUc_(s.tier_type) !== rosUc_(e.request_bucket)) continue;
-      if (rosStr_(s.source_month) !== rosStr_(e.request_month)) continue;
-      lineageOk = true; break;
-    }
-    if (!lineageOk) {
-      out.failures.push({ code: 'LINE_LINEAGE_MISMATCH', sku: e.sku, request_bucket: e.request_bucket,
-        request_order_line_id: lineId, expected_allocation_draft_id: rosStr_(e.request_allocation_draft_id),
-        expected_station: rosStr_(e.country) + ' / ' + rosStr_(e.marketplace) });
-      return;
-    }
-    out.verified_lines++;
-    out.verified_qty += Number(e.order_qty);
-    out.matched_line_ids.push(lineId);
-  });
+var expectedKeys = {}, used = [];
+(expected.lines || []).forEach(function (e) {
+var k = [rosUc_(e.sku), rosUc_(e.request_bucket), rosStr_(e.request_month), rosUc_(e.company)].join('|');
+expectedKeys[k] = true;
+var found = (byKey[k] || []).filter(function (l) { return used.indexOf(l) < 0; });
+if (found.length > 1) found = found.filter(function (l) { return (srcByLine[rosStr_(l.request_order_line_id)] || []).some(function (s) { return rosStr_(s.request_allocation_draft_id) === rosStr_(e.request_allocation_draft_id); }); });
+if (found.length === 0) { out.failures.push({ code: 'LINE_MISSING', sku: e.sku, request_bucket: e.request_bucket, request_month: e.request_month, expected_qty: e.order_qty }); return; }
+if (found.length > 1) { out.failures.push({ code: 'LINE_DUPLICATED', sku: e.sku, request_bucket: e.request_bucket, request_month: e.request_month, count: found.length }); return; }
+var l = found[0]; used.push(l);
+var lineId = rosStr_(l.request_order_line_id);
+if (!lineId) { out.failures.push({ code: 'LINE_ID_MISSING', sku: e.sku, request_bucket: e.request_bucket }); return; }
+var got = rosQty_(l.requested_qty);
+if (got == null || Number(got) !== Number(e.order_qty)) {
+out.failures.push({ code: 'LINE_QUANTITY_MISMATCH', sku: e.sku, request_bucket: e.request_bucket,
+request_month: e.request_month, expected_qty: Number(e.order_qty), found_qty: (got == null ? null : Number(got)),
+request_allocation_draft_id: e.request_allocation_draft_id });
+return;
+}
+if (rosUc_(l.series) !== rosUc_(e.series)) {
+out.failures.push({ code: 'LINE_SERIES_MISMATCH', sku: e.sku, expected_series: rosStr_(e.series), found_series: rosStr_(l.series) });
+return;
+}
+if (rosUc_(l.company) !== rosUc_(e.company)) {
+out.failures.push({ code: 'LINE_COMPANY_MISMATCH', sku: e.sku, expected_company: rosStr_(e.company), found_company: rosStr_(l.company) });
+return;
+}
+var srcs = srcByLine[lineId] || [];
+if (srcs.length === 0) { out.failures.push({ code: 'LINE_SOURCE_MISSING', sku: e.sku, request_order_line_id: lineId }); return; }
+if (srcs.length > 1) { out.failures.push({ code: 'LINE_SOURCE_DUPLICATED', sku: e.sku, request_order_line_id: lineId, count: srcs.length }); return; }
+var lineageOk = false;
+for (var si = 0; si < srcs.length; si++) {
+var s = srcs[si];
+if (rosStr_(s.request_allocation_draft_id) !== rosStr_(e.request_allocation_draft_id)) continue;
+if (rosUc_(s.country) !== rosUc_(e.country)) continue;
+if (rosLc_(s.marketplace) !== rosLc_(e.marketplace)) continue;
+if (rosUc_(s.tier_type) !== rosUc_(e.request_bucket)) continue;
+if (rosStr_(s.source_month) !== rosStr_(e.request_month)) continue;
+lineageOk = true; break;
+}
+if (!lineageOk) {
+out.failures.push({ code: 'LINE_LINEAGE_MISMATCH', sku: e.sku, request_bucket: e.request_bucket,
+request_order_line_id: lineId, expected_allocation_draft_id: rosStr_(e.request_allocation_draft_id),
+expected_station: rosStr_(e.country) + ' / ' + rosStr_(e.marketplace) });
+return;
+}
+out.verified_lines++;
+out.verified_qty += Number(e.order_qty);
+out.matched_line_ids.push(lineId);
+});
 
-  // No UNEXPECTED line may exist on this header. This is the proof that a zero-quantity tier created no line: a
-  // line for a tier that is not in the expected (positive) set shows up here.
-  mine.forEach(function (l) {
-    var k = [rosUc_(l.sku), rosUc_(l.request_bucket), rosStr_(l.request_month)].join('|');
-    if (!expectedKeys[k]) {
-      out.failures.push({ code: 'UNEXPECTED_LINE', sku: rosStr_(l.sku), request_bucket: rosStr_(l.request_bucket),
-        request_month: rosStr_(l.request_month), found_qty: rosQty_(l.requested_qty),
-        detail: 'A line exists that the frozen workset did not authorise (a zero-quantity tier must create no line).' });
-    }
-  });
 
-  // Header totals must equal the verified line sum — not the writer's own arithmetic taken on trust.
-  if (out.failures.length === 0) {
-    var hdrQty = rosQty_(orderRow.total_qty);
-    if (hdrQty == null || Number(hdrQty) !== out.verified_qty) {
-      out.failures.push({ code: 'HEADER_TOTAL_QTY_MISMATCH', request_order_id: roId,
-        header_total_qty: (hdrQty == null ? null : Number(hdrQty)), verified_line_sum: out.verified_qty });
-    }
-    var distinct = {};
-    (expected.lines || []).forEach(function (e) { distinct[rosUc_(e.sku)] = 1; });
-    var hdrSku = rosQty_(orderRow.total_sku);
-    if (hdrSku != null && Number(hdrSku) !== Object.keys(distinct).length) {
-      out.failures.push({ code: 'HEADER_TOTAL_SKU_MISMATCH', request_order_id: roId,
-        header_total_sku: Number(hdrSku), expected_distinct_sku: Object.keys(distinct).length });
-    }
-  }
-  out.ok = out.failures.length === 0;
-  return out;
+
+mine.forEach(function (l) {
+if (used.indexOf(l) < 0) {
+out.failures.push({ code: 'UNEXPECTED_LINE', sku: rosStr_(l.sku), request_bucket: rosStr_(l.request_bucket),
+request_month: rosStr_(l.request_month), found_qty: rosQty_(l.requested_qty),
+detail: 'A line exists that the frozen workset did not authorise (a zero-quantity tier must create no line).' });
+}
+});
+
+
+if (out.failures.length === 0) {
+var hdrQty = rosQty_(orderRow.total_qty);
+if (hdrQty == null || Number(hdrQty) !== out.verified_qty) {
+out.failures.push({ code: 'HEADER_TOTAL_QTY_MISMATCH', request_order_id: roId,
+header_total_qty: (hdrQty == null ? null : Number(hdrQty)), verified_line_sum: out.verified_qty });
+}
+var distinct = {};
+(expected.lines || []).forEach(function (e) { distinct[rosUc_(e.sku)] = 1; });
+var hdrSku = rosQty_(orderRow.total_sku);
+if (hdrSku != null && Number(hdrSku) !== Object.keys(distinct).length) {
+out.failures.push({ code: 'HEADER_TOTAL_SKU_MISMATCH', request_order_id: roId,
+header_total_sku: Number(hdrSku), expected_distinct_sku: Object.keys(distinct).length });
+}
+}
+out.ok = out.failures.length === 0;
+return out;
 }
 
 // §H — the current-run authority, stated as one string so the wire, the dialog and the docs cannot disagree.
@@ -693,40 +736,40 @@ function rosCurrentRunAuthority_(cycle) {
 // function is never consulted to supply one. `recommended` is a REPORT of the busiest active cycle, never a
 // default: nothing reads it back.
 function rosPlanningCycleCensus_(draftRows) {
-  var byCycle = {}, order = [];
-  (draftRows || []).forEach(function (row) {
-    var cycle = rosStr_(row && row.planning_cycle);
-    if (!cycle) { cycle = '(blank)'; }
-    if (!byCycle[cycle]) {
-      byCycle[cycle] = { planning_cycle: cycle, persisted_drafts: 0, active_drafts: 0, terminal_drafts: 0,
-        latest_calculated_at: '', latest_source_data_as_of: '' };
-      order.push(cycle);
-    }
-    var c = byCycle[cycle];
-    c.persisted_drafts++;
-    if (rosDraftIsActive_(row)) c.active_drafts++;
-    else if (rosDraftIsTerminal_(row)) c.terminal_drafts++;
-    var calc = rosStr_(row && row.calculated_at);
-    if (calc > c.latest_calculated_at) c.latest_calculated_at = calc;
-    var asOf = rosStr_(row && row.source_data_as_of);
-    if (asOf > c.latest_source_data_as_of) c.latest_source_data_as_of = asOf;
-  });
-  // Most ACTIVE rows first (that is what a Send would consume), then the newest calculation, then the cycle
-  // label descending — fully deterministic, so the same DB always yields the same recommendation.
-  var cycles = order.map(function (k) { return byCycle[k]; }).sort(function (a, b) {
-    return (b.active_drafts - a.active_drafts)
-      || (a.latest_calculated_at < b.latest_calculated_at ? 1 : a.latest_calculated_at > b.latest_calculated_at ? -1 : 0)
-      || (a.planning_cycle < b.planning_cycle ? 1 : a.planning_cycle > b.planning_cycle ? -1 : 0);
-  });
-  var withActive = cycles.filter(function (c) { return c.active_drafts > 0 && /^\d{4}-\d{2}$/.test(c.planning_cycle); });
-  return {
-    cycles: cycles,
-    active_cycles: withActive.map(function (c) { return c.planning_cycle; }),
-    recommended: withActive.length ? withActive[0].planning_cycle : '',
-    recommendation_basis: withActive.length
-      ? 'the cycle with the most ACTIVE persisted allocation drafts (ties broken by the newest calculated_at)'
-      : 'NONE — no planning cycle currently has an active persisted allocation draft'
-  };
+var byCycle = {}, order = [];
+(draftRows || []).forEach(function (row) {
+var cycle = rosStr_(row && row.planning_cycle);
+if (!cycle) { cycle = '(blank)'; }
+if (!byCycle[cycle]) {
+byCycle[cycle] = { planning_cycle: cycle, persisted_drafts: 0, active_drafts: 0, terminal_drafts: 0,
+latest_calculated_at: '', latest_source_data_as_of: '' };
+order.push(cycle);
+}
+var c = byCycle[cycle];
+c.persisted_drafts++;
+if (rosDraftIsActive_(row)) c.active_drafts++;
+else if (rosDraftIsTerminal_(row)) c.terminal_drafts++;
+var calc = rosStr_(row && row.calculated_at);
+if (calc > c.latest_calculated_at) c.latest_calculated_at = calc;
+var asOf = rosStr_(row && row.source_data_as_of);
+if (asOf > c.latest_source_data_as_of) c.latest_source_data_as_of = asOf;
+});
+
+
+var cycles = order.map(function (k) { return byCycle[k]; }).sort(function (a, b) {
+return (b.active_drafts - a.active_drafts)
+|| (a.latest_calculated_at < b.latest_calculated_at ? 1 : a.latest_calculated_at > b.latest_calculated_at ? -1 : 0)
+|| (a.planning_cycle < b.planning_cycle ? 1 : a.planning_cycle > b.planning_cycle ? -1 : 0);
+});
+var withActive = cycles.filter(function (c) { return c.active_drafts > 0 && /^\d{4}-\d{2}$/.test(c.planning_cycle); });
+return {
+cycles: cycles,
+active_cycles: withActive.map(function (c) { return c.planning_cycle; }),
+recommended: withActive.length ? withActive[0].planning_cycle : '',
+recommendation_basis: withActive.length
+? 'the cycle with the most ACTIVE persisted allocation drafts (ties broken by the newest calculated_at)'
+: 'NONE — no planning cycle currently has an active persisted allocation draft'
+};
 }
 
 // FB-4A ADDENDUM §F — AUTOMATIC PLANNING-CYCLE RESOLUTION (PURE). THE MANUAL SOURCE-EDIT TRAP IS REMOVED.
@@ -758,59 +801,59 @@ var ROS_CYCLE_SOURCE_PERSISTED_ = 'PERSISTED_ACTIVE_ALLOCATION_DRAFTS';
 var ROS_CYCLE_SOURCE_NONE_ = 'NONE';
 
 function rosResolveCurrentPlanningCycle_(draftRows, overrideValue) {
-  var census = rosPlanningCycleCensus_(draftRows);
-  var candidates = census.cycles.filter(function (c) { return c.active_drafts > 0 && /^\d{4}-\d{2}$/.test(c.planning_cycle); });
-  var out = {
-    resolved_planning_cycle: '',
-    resolution_source: ROS_CYCLE_SOURCE_NONE_,
-    status: '',
-    blocked: true,
-    reason: '',
-    candidate_count: candidates.length,
-    candidates: candidates,
-    all_cycles: census.cycles,
-    override: { supplied: false, value: '', valid: false, has_persisted_rows: false }
-  };
+var census = rosPlanningCycleCensus_(draftRows);
+var candidates = census.cycles.filter(function (c) { return c.active_drafts > 0 && /^\d{4}-\d{2}$/.test(c.planning_cycle); });
+var out = {
+resolved_planning_cycle: '',
+resolution_source: ROS_CYCLE_SOURCE_NONE_,
+status: '',
+blocked: true,
+reason: '',
+candidate_count: candidates.length,
+candidates: candidates,
+all_cycles: census.cycles,
+override: { supplied: false, value: '', valid: false, has_persisted_rows: false }
+};
 
-  var ov = rosStr_(overrideValue);
-  if (ov && ov.indexOf('PASTE_') !== 0) {
-    out.override.supplied = true;
-    out.override.value = ov;
-    out.override.valid = /^\d{4}-\d{2}$/.test(ov);
-    if (!out.override.valid) {
-      out.status = 'OVERRIDE_INVALID';
-      out.reason = 'the explicit override constant is not a YYYY-MM planning cycle; nothing was read from the workset and nothing was written';
-      return out;
-    }
-    out.override.has_persisted_rows = census.cycles.some(function (c) { return c.planning_cycle === ov && c.persisted_drafts > 0; });
-    out.resolved_planning_cycle = ov;
-    out.resolution_source = ROS_CYCLE_SOURCE_OVERRIDE_;
-    out.status = 'RESOLVED';
-    out.blocked = false;
-    // An override to a cycle with no persisted rows is HONOURED (that is what an override is for) but reported
-    // loudly, because it is otherwise indistinguishable from a working probe that finds nothing.
-    out.reason = out.override.has_persisted_rows
-      ? 'resolved from the explicit override constant, which does carry persisted rows'
-      : 'resolved from the explicit override constant — WARNING: this cycle carries NO persisted allocation drafts, so the probe will legitimately report an empty workset';
-    return out;
-  }
+var ov = rosStr_(overrideValue);
+if (ov && ov.indexOf('PASTE_') !== 0) {
+out.override.supplied = true;
+out.override.value = ov;
+out.override.valid = /^\d{4}-\d{2}$/.test(ov);
+if (!out.override.valid) {
+out.status = 'OVERRIDE_INVALID';
+out.reason = 'the explicit override constant is not a YYYY-MM planning cycle; nothing was read from the workset and nothing was written';
+return out;
+}
+out.override.has_persisted_rows = census.cycles.some(function (c) { return c.planning_cycle === ov && c.persisted_drafts > 0; });
+out.resolved_planning_cycle = ov;
+out.resolution_source = ROS_CYCLE_SOURCE_OVERRIDE_;
+out.status = 'RESOLVED';
+out.blocked = false;
 
-  if (candidates.length === 1) {
-    out.resolved_planning_cycle = candidates[0].planning_cycle;
-    out.resolution_source = ROS_CYCLE_SOURCE_PERSISTED_;
-    out.status = 'RESOLVED';
-    out.blocked = false;
-    out.reason = 'exactly one planning cycle carries ACTIVE persisted allocation drafts — the same persisted authority the website resolves from';
-    return out;
-  }
-  if (candidates.length === 0) {
-    out.status = 'NO_ACTIVE_DRAFTS';
-    out.reason = 'no planning cycle carries an ACTIVE persisted allocation draft, so there is no current run to probe. Run AI Plan / Search on the website first, or set the explicit override constant for a controlled test. Nothing was written.';
-    return out;
-  }
-  out.status = 'AMBIGUOUS';
-  out.reason = candidates.length + ' planning cycles carry ACTIVE persisted allocation drafts, so the current run cannot be resolved without a decision. Every candidate is listed above. Set the explicit override constant to the ONE you mean. Nothing was read from the workset and nothing was written.';
-  return out;
+
+out.reason = out.override.has_persisted_rows
+? 'resolved from the explicit override constant, which does carry persisted rows'
+: 'resolved from the explicit override constant — WARNING: this cycle carries NO persisted allocation drafts, so the probe will legitimately report an empty workset';
+return out;
+}
+
+if (candidates.length === 1) {
+out.resolved_planning_cycle = candidates[0].planning_cycle;
+out.resolution_source = ROS_CYCLE_SOURCE_PERSISTED_;
+out.status = 'RESOLVED';
+out.blocked = false;
+out.reason = 'exactly one planning cycle carries ACTIVE persisted allocation drafts — the same persisted authority the website resolves from';
+return out;
+}
+if (candidates.length === 0) {
+out.status = 'NO_ACTIVE_DRAFTS';
+out.reason = 'no planning cycle carries an ACTIVE persisted allocation draft, so there is no current run to probe. Run AI Plan / Search on the website first, or set the explicit override constant for a controlled test. Nothing was written.';
+return out;
+}
+out.status = 'AMBIGUOUS';
+out.reason = candidates.length + ' planning cycles carry ACTIVE persisted allocation drafts, so the current run cannot be resolved without a decision. Every candidate is listed above. Set the explicit override constant to the ONE you mean. Nothing was read from the workset and nothing was written.';
+return out;
 }
 
 // __ROS_PURE_END__
@@ -838,26 +881,31 @@ function rosSeriesIndex_(skuDetailRows) {
 }
 
 function rosDefaultIo_() {
-  return {
-    now: function () { return Date.now(); },
-    openDb: function () { return SpreadsheetApp.openById(prodExpectedDbId_()); },
-    readTable: function (ss, name) { return gapReadObjects_(ss, name); },
-    // The canonical writers, reached ONLY through these two seams. There is no third write seam in this file.
-    createRequestOrderDraft: function (body) { return rosUnwrap_(handleCreateRequestOrderDraft_(body)); },
-    submitAllocationDrafts: function (body) { return rosUnwrap_(handleSubmitRequestOrderAllocationDrafts_(body)); },
-    propGet: function (name) { try { return PropertiesService.getScriptProperties().getProperty(name); } catch (e) { return null; } },
-    propSet: function (name, value) { try { PropertiesService.getScriptProperties().setProperty(name, value); return true; } catch (e) { return false; } },
-    propDelete: function (name) { try { PropertiesService.getScriptProperties().deleteProperty(name); return true; } catch (e) { return false; } },
-    // §E — the ONLY lock this file takes, and it wraps a compare-and-set over two Script Properties. It is NEVER
-    // held across a canonical writer call: handleCreateRequestOrderDraft_ does its own tryLock(30000), so holding
-    // this across it would make the orchestrator contend with its own callee and time out.
-    withCasLock: function (fn) {
-      var lock = LockService.getScriptLock(), got = false;
-      try { got = lock.tryLock(15000); } catch (e) { return { locked: false, error: String(e && e.message || e) }; }
-      if (!got) return { locked: false, error: 'CAS_LOCK_UNAVAILABLE' };
-      try { return { locked: true, value: fn() }; } finally { try { lock.releaseLock(); } catch (e2) {} }
-    }
-  };
+return {
+now: function () { return Date.now(); },
+openDb: function () { return SpreadsheetApp.openById(prodExpectedDbId_()); },
+readTable: function (ss, name) { return ra10NormalizeObjectMonths_(gapReadObjects_(ss, name), name, ss); },
+
+ongoingAdmission: function (ss, keys) {
+return (typeof recoWsOngoingAdmissionLive_ === 'function') ? recoWsOngoingAdmissionLive_(ss, keys)
+: { ok: false, code: 'ONGOING_CHECK_RUNTIME_UNAVAILABLE', byKey: {} };
+},
+
+createRequestOrderDraft: function (body) { return rosUnwrap_(handleCreateRequestOrderDraft_(body)); },
+submitAllocationDrafts: function (body) { return rosUnwrap_(handleSubmitRequestOrderAllocationDrafts_(body)); },
+propGet: function (name) { try { return PropertiesService.getScriptProperties().getProperty(name); } catch (e) { return null; } },
+propSet: function (name, value) { try { PropertiesService.getScriptProperties().setProperty(name, value); return true; } catch (e) { return false; } },
+propDelete: function (name) { try { PropertiesService.getScriptProperties().deleteProperty(name); return true; } catch (e) { return false; } },
+
+
+
+withCasLock: function (fn) {
+var lock = LockService.getScriptLock(), got = false;
+try { got = lock.tryLock(15000); } catch (e) { return { locked: false, error: String(e && e.message || e) }; }
+if (!got) return { locked: false, error: 'CAS_LOCK_UNAVAILABLE' };
+try { return { locked: true, value: fn() }; } finally { try { lock.releaseLock(); } catch (e2) {} }
+}
+};
 }
 // FB-4A §B — READ-ONLY census reader. Opens the DB and reads exactly ONE table. It performs no property read,
 // no property write, no lock, no business read (no workset build, no series resolution, no sku_details read) and
@@ -898,34 +946,34 @@ function rosUnwrap_(resp) {
 
 // ---- chunked journal read/write (see rosChunk_ for the storage rationale) -----------------------------------
 function rosJournalWrite_(io, key, journal) {
-  var json = JSON.stringify(journal || {});
-  var chunks = rosChunk_(json, ROS_CHUNK_CHARS_);
-  if (chunks.length > ROS_MAX_CHUNKS_) return { ok: false, reason: 'JOURNAL_TOO_LARGE', chunks: chunks.length };
-  var base = ROS_JOURNAL_PREFIX_ + key;
-  for (var i = 0; i < chunks.length; i++) io.propSet(base + '__' + i, chunks[i]);
-  io.propSet(base, JSON.stringify({ chunks: chunks.length, len: json.length }));
-  // Remove any stale tail from a previously longer journal, so a read can never splice two generations together.
-  for (var j = chunks.length; j < ROS_MAX_CHUNKS_; j++) {
-    var stale = base + '__' + j;
-    if (io.propGet(stale) == null) break;
-    io.propDelete(stale);
-  }
-  return { ok: true, chunks: chunks.length, bytes: json.length };
+var json = JSON.stringify(journal || {});
+var chunks = rosChunk_(json, ROS_CHUNK_CHARS_);
+if (chunks.length > ROS_MAX_CHUNKS_) return { ok: false, reason: 'JOURNAL_TOO_LARGE', chunks: chunks.length };
+var base = ROS_JOURNAL_PREFIX_ + key;
+for (var i = 0; i < chunks.length; i++) io.propSet(base + '__' + i, chunks[i]);
+io.propSet(base, JSON.stringify({ chunks: chunks.length, len: json.length }));
+
+for (var j = chunks.length; j < ROS_MAX_CHUNKS_; j++) {
+var stale = base + '__' + j;
+if (io.propGet(stale) == null) break;
+io.propDelete(stale);
+}
+return { ok: true, chunks: chunks.length, bytes: json.length };
 }
 function rosJournalRead_(io, key) {
-  var base = ROS_JOURNAL_PREFIX_ + key;
-  var man = io.propGet(base);
-  if (!man) return null;
-  var m; try { m = JSON.parse(man); } catch (e) { return null; }
-  var parts = [];
-  for (var i = 0; i < Number(m.chunks || 0); i++) {
-    var c = io.propGet(base + '__' + i);
-    if (c == null) return null;   // an incomplete journal is NO journal — never a half-read plan
-    parts.push(c);
-  }
-  var json = parts.join('');
-  if (json.length !== Number(m.len)) return null;
-  try { return JSON.parse(json); } catch (e2) { return null; }
+var base = ROS_JOURNAL_PREFIX_ + key;
+var man = io.propGet(base);
+if (!man) return null;
+var m; try { m = JSON.parse(man); } catch (e) { return null; }
+var parts = [];
+for (var i = 0; i < Number(m.chunks || 0); i++) {
+var c = io.propGet(base + '__' + i);
+if (c == null) return null;
+parts.push(c);
+}
+var json = parts.join('');
+if (json.length !== Number(m.len)) return null;
+try { return JSON.parse(json); } catch (e2) { return null; }
 }
 
 // §E — ATOMIC ownership + journal transition. The pure decision (rosOwnershipDecision_) is applied INSIDE the
@@ -1017,64 +1065,67 @@ function rosResolveIncludes_(requested) {
 }
 
 function handleRequestOrderSendWorksetGet_(body, io) {
-  io = io || rosDefaultIo_();
-  var t0 = io.now(), phases = [];
-  function mark(name, from) { phases.push({ phase: name, ms: io.now() - from }); return io.now(); }
-  try {
-    var payload = (body && body.payload) || body || {};
-    var scope = rosNormalizeTierScope_(payload.tier_scope);
-    if (!scope) return rosBuildEnvelope_(false, null, [{ code: 'INVALID_TIER_SCOPE', message: 'tier_scope must be one of ALL / T1 / T2 / T3 — the only BUSINESS_SEND_SCOPE control.' }], { serverDurationMs: io.now() - t0 });
-    var cycle = rosStr_(payload.planning_cycle);
-    if (!cycle) return rosBuildEnvelope_(false, null, [{ code: 'PLANNING_CYCLE_REQUIRED', message: 'planning_cycle (YYYY-MM) is the current-run authority and must be supplied by the caller.' }], { serverDurationMs: io.now() - t0 });
-    var inc = rosResolveIncludes_(payload.include);
+io = io || rosDefaultIo_();
+var t0 = io.now(), phases = [];
+function mark(name, from) { phases.push({ phase: name, ms: io.now() - from }); return io.now(); }
+try {
+var payload = (body && body.payload) || body || {};
+var scope = rosNormalizeTierScope_(payload.tier_scope);
+if (!scope) return rosBuildEnvelope_(false, null, [{ code: 'INVALID_TIER_SCOPE', message: 'tier_scope must be one of ALL / T1 / T2 / T3 — the only BUSINESS_SEND_SCOPE control.' }], { serverDurationMs: io.now() - t0 });
+var cycle = rosStr_(payload.planning_cycle);
+if (!cycle) return rosBuildEnvelope_(false, null, [{ code: 'PLANNING_CYCLE_REQUIRED', message: 'planning_cycle (YYYY-MM) is the current-run authority and must be supplied by the caller.' }], { serverDurationMs: io.now() - t0 });
+var inc = rosResolveIncludes_(payload.include);
 
-    var tOpen = io.now();
-    var ss = io.openDb();
-    var tAfterOpen = mark('sheet_open', tOpen);
-    var draftRows = io.readTable(ss, ROS_DRAFTS_TABLE_);
-    var tAfterDrafts = mark('row_read_drafts', tAfterOpen);
-    var detailRows = io.readTable(ss, ROS_SKU_DETAILS_TABLE_);
-    var tAfterDetails = mark('row_read_sku_details', tAfterDrafts);
-    var idx = rosSeriesIndex_(detailRows);
-    var tAfterIndex = mark('header_resolution', tAfterDetails);
+var tOpen = io.now();
+var ss = io.openDb();
+var tAfterOpen = mark('sheet_open', tOpen);
+var draftRows = io.readTable(ss, ROS_DRAFTS_TABLE_);
+var tAfterDrafts = mark('row_read_drafts', tAfterOpen);
+var detailRows = io.readTable(ss, ROS_SKU_DETAILS_TABLE_);
+var tAfterDetails = mark('row_read_sku_details', tAfterDrafts);
+var idx = rosSeriesIndex_(detailRows);
+var tAfterIndex = mark('header_resolution', tAfterDetails);
 
-    var ws = rosBuildWorkset_(draftRows, { planning_cycle: cycle, tier_scope: scope,
-      series_by_sku: idx.series, units_per_carton_by_sku: idx.upc });
-    var tAfterBuild = mark('current_run_filtering', tAfterIndex);
-    if (ws.error) return rosBuildEnvelope_(false, null, [{ code: ws.error, message: 'workset could not be built' }], { serverDurationMs: io.now() - t0, phases: phases });
+var ogCheck = rosOngoingCheck_(io, ss, draftRows, cycle);
+var ws = rosBuildWorkset_(draftRows, { planning_cycle: cycle, tier_scope: scope,
+series_by_sku: idx.series, units_per_carton_by_sku: idx.upc, ongoing_check: ogCheck });
+var tAfterBuild = mark('current_run_filtering', tAfterIndex);
+if (ws.error) return rosBuildEnvelope_(false, null, [{ code: ws.error, message: 'workset could not be built' }], { serverDurationMs: io.now() - t0, phases: phases });
 
-    var data = {
-      planning_cycle: cycle, tier_scope: scope, tiers_in_scope: ws.tiers_in_scope,
-      current_run_authority: rosCurrentRunAuthority_(cycle),
-      business_send_scope_controls: ['tier_scope'],
-      display_only_controls: ROS_DISPLAY_ONLY_CONTROLS_.slice(),
-      counts: rosCountsOf_(ws),
-      excluded: ws.excluded,
-      blocking_conflicts: ws.blocking_conflicts,
-      workset_checksum: rosWorksetChecksum_(ws),
-      includes_rejected: inc.rejected,
-      projection: ROS_SLIM_DRAFT_PROJECTION_.slice()
-    };
-    if (inc.includes.drafts) {
-      var byId = {};
-      (draftRows || []).forEach(function (r) { byId[rosStr_(r && r.request_allocation_draft_id)] = r; });
-      data.drafts = ws.drafts.map(function (d) { return rosProjectSlimDraft_(byId[d.request_allocation_draft_id] || {}, idx.series); });
-    }
-    if (inc.includes.groups) {
-      data.groups = rosGroupBySeries_(ws).map(function (g) {
-        return { series: g.series, line_count: g.line_count, distinct_skus: g.distinct_skus, total_units: g.total_units,
-          allocation_draft_ids: g.allocation_draft_ids };
-      });
-    }
-    mark('mapping', tAfterBuild);
-    var json = JSON.stringify(data);
-    phases.push({ phase: 'serialization', ms: 0, response_bytes: json.length });
-    return rosBuildEnvelope_(true, data, [], { serverDurationMs: io.now() - t0, phases: phases,
-      response_bytes: json.length, tablesRead: 2, writes_performed: 0 });
-  } catch (e) {
-    var code = (e && (e.safetyToken || e.apiCode)) || 'REQUEST_ORDER_SEND_WORKSET_READ_FAILED';
-    return rosBuildEnvelope_(false, null, [{ code: code, message: String(e && e.message || e) }], { serverDurationMs: io.now() - t0, phases: phases });
-  }
+var data = {
+planning_cycle: cycle, tier_scope: scope, tiers_in_scope: ws.tiers_in_scope,
+current_run_authority: rosCurrentRunAuthority_(cycle),
+business_send_scope_controls: ['tier_scope'],
+display_only_controls: ROS_DISPLAY_ONLY_CONTROLS_.slice(),
+counts: rosCountsOf_(ws),
+excluded: ws.excluded,
+blocking_conflicts: ws.blocking_conflicts,
+ongoing_supply: ws.ongoing_supply,
+workset_checksum: rosWorksetChecksum_(ws),
+allocation_draft_ids: ws.rows.map(function (r) { return r.request_allocation_draft_id; }).filter(function (id, i, a) { return a.indexOf(id) === i; }).sort(),
+includes_rejected: inc.rejected,
+projection: ROS_SLIM_DRAFT_PROJECTION_.slice()
+};
+if (inc.includes.drafts) {
+var byId = {};
+(draftRows || []).forEach(function (r) { byId[rosStr_(r && r.request_allocation_draft_id)] = r; });
+data.drafts = ws.drafts.map(function (d) { return rosProjectSlimDraft_(byId[d.request_allocation_draft_id] || {}, idx.series); });
+}
+if (inc.includes.groups) {
+data.groups = rosGroupBySeries_(ws).map(function (g) {
+return { series: g.series, line_count: g.line_count, distinct_skus: g.distinct_skus, total_units: g.total_units,
+allocation_draft_ids: g.allocation_draft_ids };
+});
+}
+mark('mapping', tAfterBuild);
+var json = JSON.stringify(data);
+phases.push({ phase: 'serialization', ms: 0, response_bytes: json.length });
+return rosBuildEnvelope_(true, data, [], { serverDurationMs: io.now() - t0, phases: phases,
+response_bytes: json.length, tablesRead: 2, writes_performed: 0 });
+} catch (e) {
+var code = (e && (e.safetyToken || e.apiCode)) || 'REQUEST_ORDER_SEND_WORKSET_READ_FAILED';
+return rosBuildEnvelope_(false, null, [{ code: code, message: String(e && e.message || e) }], { serverDurationMs: io.now() - t0, phases: phases });
+}
 }
 
 // ------------------------------------------------------------------------------------------------------------
@@ -1096,373 +1147,397 @@ function handleRequestOrderSendWorksetGet_(body, io) {
 // journal. The browser never groups, orders or selects business work — it only asks "continue".
 // ------------------------------------------------------------------------------------------------------------
 function handleRequestOrderSendOrchestrate_(body, io) {
-  io = io || rosDefaultIo_();
-  var t0 = io.now();
-  var payload = (body && body.payload) || body || {};
-  var trace = [];
-  function phase(name, extra) { trace.push(Object.assign({ phase: name, at_ms: io.now() - t0 }, extra || {})); }
+io = io || rosDefaultIo_();
+var t0 = io.now();
+var payload = (body && body.payload) || body || {};
+var trace = [];
+function phase(name, extra) { trace.push(Object.assign({ phase: name, at_ms: io.now() - t0 }, extra || {})); }
 
-  // ---- PHASE 1 · validate -----------------------------------------------------------------------------
-  phase('validate');
-  var scope = rosNormalizeTierScope_(payload.tier_scope);
-  if (!scope) return rosBuildEnvelope_(false, null, [{ code: 'INVALID_TIER_SCOPE',
-    message: 'tier_scope must be ALL / T1 / T2 / T3. Country, Marketplace, Category, Risk, Show mode, SKU search and pagination are DISPLAY_ONLY and are not accepted here.',
-    details: { display_only_controls: ROS_DISPLAY_ONLY_CONTROLS_.slice() } }], { zero_write: true, trace: trace });
-  var cycle = rosStr_(payload.planning_cycle);
-  if (!cycle) return rosBuildEnvelope_(false, null, [{ code: 'PLANNING_CYCLE_REQUIRED', message: 'planning_cycle (YYYY-MM) is required — it is the current-run authority.' }], { zero_write: true, trace: trace });
-  var actor = rosStr_(payload.actor) || 'request-order';
-  var execCycle = rosStr_(payload.execution_planning_cycle) || cycle;
-  var key = rosOrchestrationKey_(payload);
-  // dry_run is accepted as the FB-3B alias so a client mid-deploy cannot accidentally execute.
-  var preview = payload.mode === 'preview' || payload.dry_run === true;
-  var continuation = Math.max(0, Number(payload.continuation) || 0);
-  if (continuation > ROS_MAX_CONTINUATIONS_) {
-    return rosBuildEnvelope_(false, null, [{ code: 'SEND_CONTINUATION_LIMIT_REACHED',
-      message: 'This Send has already used ' + continuation + ' continuations. Stopping so a runaway loop cannot keep writing. Run the interrupted-Send reconciliation and resume deliberately.',
-      details: { orchestration_key: key, limit: ROS_MAX_CONTINUATIONS_ } }], { trace: trace });
-  }
 
-  try {
-    // ---- PHASE 1b · idempotent replay, BEFORE anything is read ---------------------------------------
-    // This must not depend on the current row state: after a successful Send the drafts are terminal, so a
-    // workset-first check would answer a duplicate click with "nothing eligible" — true, and exactly the wrong
-    // thing to tell an operator who lost the response. The key is derivable from the request alone.
-    var priorJournal = rosJournalRead_(io, key);
-    if (priorJournal && rosStr_(priorJournal.status) === 'COMPLETED' && !preview) {
-      phase('replay_completed');
-      return rosBuildEnvelope_(true, Object.assign({}, priorJournal.result || {}, { status: 'ALREADY_COMPLETED',
-        orchestration_key: key, replayed: true, writes_performed: 0,
-        next_action: 'This exact Send already completed. Nothing was written again. Open Request Order Draft to Approve / Convert to PO.' }), [],
-        { zero_write: true, trace: trace, serverDurationMs: io.now() - t0 });
+phase('validate');
+var scope = rosNormalizeTierScope_(payload.tier_scope);
+if (!scope) return rosBuildEnvelope_(false, null, [{ code: 'INVALID_TIER_SCOPE',
+message: 'tier_scope must be ALL / T1 / T2 / T3. Country, Marketplace, Category, Risk, Show mode, SKU search and pagination are DISPLAY_ONLY and are not accepted here.',
+details: { display_only_controls: ROS_DISPLAY_ONLY_CONTROLS_.slice() } }], { zero_write: true, trace: trace });
+var cycle = rosStr_(payload.planning_cycle);
+if (!cycle) return rosBuildEnvelope_(false, null, [{ code: 'PLANNING_CYCLE_REQUIRED', message: 'planning_cycle (YYYY-MM) is required — it is the current-run authority.' }], { zero_write: true, trace: trace });
+var actor = rosStr_(payload.actor) || 'request-order';
+var execCycle = rosStr_(payload.execution_planning_cycle) || cycle;
+var key = rosOrchestrationKey_(payload);
+
+var preview = payload.mode === 'preview' || payload.dry_run === true;
+var continuation = Math.max(0, Number(payload.continuation) || 0);
+if (continuation > ROS_MAX_CONTINUATIONS_) {
+return rosBuildEnvelope_(false, null, [{ code: 'SEND_CONTINUATION_LIMIT_REACHED',
+message: 'This Send has already used ' + continuation + ' continuations. Stopping so a runaway loop cannot keep writing. Run the interrupted-Send reconciliation and resume deliberately.',
+details: { orchestration_key: key, limit: ROS_MAX_CONTINUATIONS_ } }], { trace: trace });
+}
+
+try {
+
+
+
+
+var priorJournal = rosJournalRead_(io, key);
+    if (!priorJournal && io.propGet(ROS_JOURNAL_PREFIX_ + key) != null) return rosBuildEnvelope_(false, null,
+      [{ code: 'SEND_JOURNAL_UNREADABLE', message: 'This key has incomplete journal evidence. Reconcile it before any new write or preview.' }], { zero_write: true, trace: trace });
+
+if (priorJournal && rosStr_(priorJournal.status) === 'COMPLETED' && !preview) {
+phase('replay_completed');
+return rosBuildEnvelope_(true, Object.assign({}, priorJournal.result || {}, { status: 'ALREADY_COMPLETED',
+orchestration_key: key, replayed: true, writes_performed: 0,
+next_action: 'This exact Send already completed. Nothing was written again. Open Request Order Draft to Approve / Convert to PO.' }), [],
+{ zero_write: true, trace: trace, serverDurationMs: io.now() - t0 });
+}
+
+
+phase('load_workset');
+var ss = io.openDb();
+var draftRows = io.readTable(ss, ROS_DRAFTS_TABLE_);
+var idx = rosSeriesIndex_(io.readTable(ss, ROS_SKU_DETAILS_TABLE_));
+var wsOpts = { planning_cycle: cycle, tier_scope: scope, series_by_sku: idx.series, units_per_carton_by_sku: idx.upc,
+ongoing_check: rosOngoingCheck_(io, ss, draftRows, cycle) };
+var ws = rosBuildWorkset_(draftRows, wsOpts);
+if (ws.error) return rosBuildEnvelope_(false, null, [{ code: ws.error, message: 'workset could not be built' }], { zero_write: true, trace: trace });
+    var workIds = ws.rows.map(function (r) { return r.request_allocation_draft_id; }).filter(function (id, i, a) { return a.indexOf(id) === i; }).sort();
+    if (ws.rows.length && !ws.blocking_conflicts.length && Array.isArray(payload.allocation_draft_ids)) {
+      var assertedIds = payload.allocation_draft_ids.map(rosStr_).filter(function (id, i, a) { return a.indexOf(id) === i; }).sort();
+      if (JSON.stringify(workIds) !== JSON.stringify(assertedIds)) return rosBuildEnvelope_(false, null,
+        [{ code: 'SEND_GENERATION_MISMATCH', message: 'The persisted draft identity set changed. Reload and preview again.' }], { zero_write: true, trace: trace });
+    } else if (ws.rows.length && !ws.blocking_conflicts.length && workIds.some(function (id) { return /\|request_generation=/.test(id); })) {
+      return rosBuildEnvelope_(false, null, [{ code: 'SEND_GENERATION_IDENTITY_REQUIRED',
+        message: 'A successor Request must carry allocation_draft_ids through preview, execution and retries.' }], { zero_write: true, trace: trace });
     }
+phase('load_workset_done', { active_persisted_drafts: ws.active_persisted_drafts,
+positive_selected_tier_allocations: ws.positive_selected_tier_allocations });
 
-    // ---- PHASE 2 · load_workset (SERVER-OWNED; no site/display parameter exists) ---------------------
-    phase('load_workset');
-    var ss = io.openDb();
-    var draftRows = io.readTable(ss, ROS_DRAFTS_TABLE_);
-    var idx = rosSeriesIndex_(io.readTable(ss, ROS_SKU_DETAILS_TABLE_));
-    var wsOpts = { planning_cycle: cycle, tier_scope: scope, series_by_sku: idx.series, units_per_carton_by_sku: idx.upc };
-    var ws = rosBuildWorkset_(draftRows, wsOpts);
-    if (ws.error) return rosBuildEnvelope_(false, null, [{ code: ws.error, message: 'workset could not be built' }], { zero_write: true, trace: trace });
-    phase('load_workset_done', { active_persisted_drafts: ws.active_persisted_drafts,
-      positive_selected_tier_allocations: ws.positive_selected_tier_allocations });
 
-    // §H fail-closed: a duplicated business identity is never resolved by guessing.
-    // §H fail-closed. The refusal itself is unchanged — it is still "all or nothing, nothing was written" — but
-    // the REPORTED CODE is now derived from the conflicts instead of assumed.
-    //
-    // S8-R49-D: this used to hardcode DUPLICATE_BUSINESS_IDENTITY. With a second producer on the same seam
-    // (MISSING_UNITS_PER_CARTON, §14) that hardcode would have told an operator holding a SKU with no carton
-    // size to go and reconcile duplicate allocation drafts — the wrong diagnostic for the wrong problem, and a
-    // refusal nobody could act on. A single-code workset still reports exactly that code, so the duplicate
-    // identity contract and its existing acceptance are untouched.
-    if (ws.blocking_conflicts.length) {
-      var byCode = {};
-      ws.blocking_conflicts.forEach(function (c) {
-        var cc = rosStr_(c && c.code) || 'BLOCKING_CONFLICT';
-        byCode[cc] = (byCode[cc] || 0) + 1;
-      });
-      var conflictCodes = Object.keys(byCode).sort();
-      var primaryCode = (conflictCodes.length === 1) ? conflictCodes[0] : 'SEND_BLOCKED_BY_MULTIPLE_CONFLICTS';
-      var conflictMessage, conflictNextAction;
-      if (primaryCode === 'DUPLICATE_BUSINESS_IDENTITY') {
-        conflictMessage = byCode.DUPLICATE_BUSINESS_IDENTITY + ' business scope(s) have more than one active allocation draft. Neither row is sent, because which quantity is authoritative is a business decision. Nothing was written.';
-        conflictNextAction = 'Run the allocation-draft identity diagnostic (system.allocationDraftIdentityDiagnostic) and resolve the duplicates.';
-      } else if (primaryCode === 'MISSING_UNITS_PER_CARTON') {
-        conflictMessage = byCode.MISSING_UNITS_PER_CARTON + ' Request Order line(s) carry a positive quantity but no usable units_per_carton (missing, zero, negative or non-numeric). Send is blocked until the carton configuration is fixed and no carton size is assumed (§14). Nothing was written.';
-        conflictNextAction = 'Set a positive units_per_carton on the SKU master (sku_details) for the listed SKUs, then Send again. A PARTIAL-carton quantity is allowed and is not what blocked this Send.';
-      } else {
-        conflictMessage = ws.blocking_conflicts.length + ' blocking conflict(s) across ' + conflictCodes.length
-          + ' rule(s) (' + conflictCodes.join(', ') + ') withheld this Send. It is all-or-nothing, so nothing was written.';
-        conflictNextAction = 'Resolve every listed conflict and Send again. Each entry names the rule that withheld it.';
-      }
-      return rosBuildEnvelope_(false, null, [{ code: primaryCode,
-        message: conflictMessage,
-        details: { conflicts: ws.blocking_conflicts.slice(0, 25),
-          conflict_codes: conflictCodes, conflict_counts: byCode,
-          next_action: conflictNextAction } }],
-        { zero_write: true, trace: trace, serverDurationMs: io.now() - t0 });
-    }
 
-    if (!ws.rows.length) {
-      return rosBuildEnvelope_(true, { status: 'NO_ELIGIBLE_PERSISTED_ALLOCATION', orchestration_key: key,
-        counts: rosCountsOf_(ws), excluded: ws.excluded, writes_performed: 0,
-        next_action: 'Nothing is eligible. Enter a positive tier quantity (which persists a canonical draft) or run AI Plan, then Send again.' },
-        [], { zero_write: true, trace: trace, serverDurationMs: io.now() - t0 });
-    }
 
-    // ---- PHASE 3 · verify_quantities (the read-after-write barrier) -----------------------------------
-    phase('verify_quantities');
-    var zeroIdx = rosZeroQtyIndex_(draftRows, wsOpts);
-    var verify = rosVerifyQuantities_(ws, payload.intents || [], zeroIdx);
-    if (verify.blocked) {
-      return rosBuildEnvelope_(false, null, [{ code: 'QUANTITY_VERIFICATION_FAILED',
-        message: verify.failures.length + ' quantity assertion(s) do not match the persisted allocation. The ENTIRE Send was blocked and nothing was written.',
-        details: { failures: verify.failures.slice(0, 50), failure_count: verify.failures.length,
-          intents_total: verify.intents_total, intents_matched: verify.intents_matched } }],
-        { zero_write: true, trace: trace, serverDurationMs: io.now() - t0 });
-    }
-    phase('verify_quantities_done', { verified: verify.verified, zero_verified: verify.zero_intents_matched,
-      rows_without_intent: verify.workset_rows_without_intent });
 
-    // ---- PHASE 4 · freeze -----------------------------------------------------------------------------
-    phase('freeze');
-    var checksum = rosWorksetChecksum_(ws);
-    var nowMs = io.now();
-    var groups = rosGroupBySeries_(ws);
-    var counts = rosCountsOf_(ws);
-    var plan = {
-      status: preview ? 'PREVIEW' : 'PLANNED',
-      orchestration_key: key, workset_checksum: checksum,
-      planning_cycle: cycle, tier_scope: scope, tiers_in_scope: ws.tiers_in_scope,
-      current_run_authority: rosCurrentRunAuthority_(cycle),
-      business_send_scope_controls: ['tier_scope'], display_only_controls: ROS_DISPLAY_ONLY_CONTROLS_.slice(),
-      counts: counts, excluded: ws.excluded,
-      quantity_verification: { asserted: verify.intents_total, verified: verify.verified,
-        zero_verified: verify.zero_intents_matched,
-        persisted_without_assertion: verify.workset_rows_without_intent, failures: 0 },
-      series_groups: groups.map(function (g) { return { series: g.series, line_count: g.line_count,
-        distinct_skus: g.distinct_skus, total_units: g.total_units, allocation_draft_ids: g.allocation_draft_ids }; })
-    };
 
-    // ---- §F PREVIEW: freeze the plan IN THE JOURNAL and hand back the checksum the user must confirm ---
-    if (preview) {
-      var pj = { orchestration_key: key, status: 'PREVIEW', phase: 'freeze', started_at: nowMs,
-        workset_checksum: checksum, planning_cycle: cycle, tier_scope: scope,
-        counts: counts, series_order: groups.map(function (g) { return g.series_key; }),
-        series_done: {}, transitioned: [], continuation: 0 };
-      var pw = rosJournalWrite_(io, key, pj);
-      plan.writes_performed = 0;
-      plan.journal_persisted = pw.ok;
-      plan.journal_bytes = pw.bytes || 0;
-      plan.confirm_with_checksum = checksum;
-      plan.slice_budget_ms = ROS_SLICE_BUDGET_MS_;
-      plan.safe_to_close = true;
-      plan.next_action = 'Confirm this plan and re-invoke with mode=execute and confirmed_checksum=' + checksum + '. If the persisted allocation changes in between, the execute call is refused with SEND_WORKSET_DRIFT.';
-      return rosBuildEnvelope_(true, plan, [], { zero_write: true, trace: trace, serverDurationMs: io.now() - t0 });
-    }
 
-    // ---- §F EXECUTE: the approved checksum is mandatory and must still hold ---------------------------
-    var confirmed = rosStr_(payload.confirmed_checksum);
-    if (!confirmed) {
-      return rosBuildEnvelope_(false, null, [{ code: 'SEND_CONFIRMATION_REQUIRED',
-        message: 'An execute call must carry confirmed_checksum from a preview. Nothing was written.',
-        details: { orchestration_key: key, current_checksum: checksum } }], { zero_write: true, trace: trace });
-    }
-    if (confirmed !== checksum) {
-      // The source moved between preview and confirmation. NEVER silently execute a different (possibly larger)
-      // Send than the one the operator approved.
-      return rosBuildEnvelope_(false, null, [{ code: 'SEND_WORKSET_DRIFT',
-        message: 'The persisted allocation changed after the plan was previewed, so the approved plan no longer matches the data. Nothing was written. Preview again and re-confirm.',
-        details: { orchestration_key: key, confirmed_checksum: confirmed, current_checksum: checksum,
-          next_action: 'Request a new preview and confirm the new counts.' } }],
-        { zero_write: true, trace: trace, serverDurationMs: io.now() - t0 });
-    }
-    if (priorJournal && rosStr_(priorJournal.workset_checksum) && priorJournal.workset_checksum !== checksum) {
-      return rosBuildEnvelope_(false, null, [{ code: 'SEND_WORKSET_DRIFT',
-        message: 'The journal for this Send was frozen against a different source. Nothing was written. Preview again.',
-        details: { orchestration_key: key, journal_checksum: rosStr_(priorJournal.workset_checksum), current_checksum: checksum } }],
-        { zero_write: true, trace: trace });
-    }
 
-    // ---- §E ATOMIC OWNERSHIP. Compare-and-set under a SHORT lock, released before any writer runs. ----
-    var own = rosOwnershipTransact_(io, cycle, key, nowMs, function (j) {
-      var next = j || { orchestration_key: key, status: 'RUNNING', started_at: nowMs, workset_checksum: checksum,
-        planning_cycle: cycle, tier_scope: scope, counts: counts,
-        series_order: groups.map(function (g) { return g.series_key; }), series_done: {}, transitioned: [] };
-      next.status = 'RUNNING';
-      next.phase = 'write_orders';
-      next.continuation = continuation;
-      next.workset_checksum = checksum;
-      next.series_done = next.series_done || {};
-      next.transitioned = next.transitioned || [];
-      return next;
-    });
-    if (!own.granted) {
-      var refuseCode = own.decision.reason === 'SEND_WORKSET_OWNED_BY_ANOTHER_EXECUTION'
-        ? 'SEND_WORKSET_OWNED_BY_ANOTHER_EXECUTION' : 'SEND_LEASE_UNAVAILABLE';
-      return rosBuildEnvelope_(false, null, [{ code: refuseCode,
-        message: refuseCode === 'SEND_WORKSET_OWNED_BY_ANOTHER_EXECUTION'
-          ? 'Another Send execution currently owns this planning cycle. Do NOT retry — wait for it to finish, or read back by execution key. Nothing was written.'
-          : 'The Send ownership lease could not be acquired. Nothing was written; retry in a moment.',
-        details: { orchestration_key: key, owner: own.decision.owner || '', reason: own.decision.reason } }],
-        { zero_write: true, trace: trace });
-    }
-    var journal = own.journal;
-    phase('freeze_done', { workset_checksum: checksum, series_groups: groups.length,
-      ownership: own.decision.reason, continuation: continuation });
 
-    // ---- PHASE 6 · write_orders — DELEGATED, one Series at a time, inside the SLICE budget ------------
-    phase('write_orders');
-    var created = [], reused = [], writeErrors = [], deferred = [], verifiedGroups = [];
-    for (var gi = 0; gi < groups.length; gi++) {
-      var g = groups[gi];
-      if (journal.series_done[g.series_key]) { reused.push(journal.series_done[g.series_key]); continue; }
-      // §D — stop ADMITTING work at the derived budget, never mid-write. The worst case from here is
-      // ROS_MAX_SINGLE_WRITE_MS_, and ROS_RESERVE_MS_ still remains before the client bound.
-      if ((io.now() - t0) > ROS_SLICE_BUDGET_MS_) { deferred = groups.slice(gi).map(function (x) { return x.series_key; }); break; }
 
-      var writerBody = {
-        company: '', source: 'manual', source_ref_type: 'request_order_allocation_batch',
-        planning_cycle: execCycle, series: g.series,
-        note: 'Send Request — series ' + (g.series || '(no series)') + ' · ' + scope + ' · exec ' + key,
-        created_by: actor,
-        lines: g.lines.map(function (l) {
-          return { sku: l.sku, series: l.series, company: l.company, requested_qty: l.order_qty,
-            request_bucket: l.request_bucket, request_month: l.request_month,
-            country: l.country, marketplace: l.marketplace,
-            request_allocation_draft_id: l.request_allocation_draft_id,
-            units_per_carton: l.units_per_carton,
-            calculation_method: 'server_orchestrated_allocation', line_status: 'draft',
-            need_reason: l.company + ' / ' + l.country + ' / ' + l.marketplace + ' · ' + l.request_bucket + ' ' + l.request_month };
-        })
-      };
-      var w = io.createRequestOrderDraft(writerBody);
-      if (!w || w.success !== true) {
-        writeErrors.push({ series: g.series, error: rosStr_(w && (w.error || w.message)) || 'CREATE_REQUEST_ORDER_FAILED', stage: rosStr_(w && w.stage) });
-        break;   // stop at the first failure: nothing is advanced, and the journal holds what landed
-      }
-      var d = (w.data || {});
-      var rec = { series: g.series, series_key: g.series_key, request_order_id: rosStr_(d.request_order_id),
-        request_order_no: rosStr_(d.request_order_no), reused: d.reused === true,
-        execution_key: rosStr_(d.execution_key), line_count: g.line_count,
-        allocation_draft_ids: g.allocation_draft_ids };
-      journal.series_done[g.series_key] = rec;
-      // Renew the lease and journal AFTER each Series, so a kill loses no proven work and a concurrent caller
-      // still sees a live owner. The CAS lock is taken and released here — never held across the writer above.
-      rosOwnershipTransact_(io, cycle, key, io.now(), function () { return journal; });
-      (rec.reused ? reused : created).push(rec);
-    }
-    phase('write_orders_done', { created: created.length, reused: reused.length, deferred: deferred.length });
+if (ws.blocking_conflicts.length) {
+var byCode = {};
+ws.blocking_conflicts.forEach(function (c) {
+var cc = rosStr_(c && c.code) || 'BLOCKING_CONFLICT';
+byCode[cc] = (byCode[cc] || 0) + 1;
+});
+var conflictCodes = Object.keys(byCode).sort();
+var primaryCode = (conflictCodes.length === 1) ? conflictCodes[0] : 'SEND_BLOCKED_BY_MULTIPLE_CONFLICTS';
+var conflictMessage, conflictNextAction;
+if (primaryCode === 'DUPLICATE_BUSINESS_IDENTITY') {
+conflictMessage = byCode.DUPLICATE_BUSINESS_IDENTITY + ' business scope(s) have more than one active allocation draft. Neither row is sent, because which quantity is authoritative is a business decision. Nothing was written.';
+conflictNextAction = 'Run the allocation-draft identity diagnostic (system.allocationDraftIdentityDiagnostic) and resolve the duplicates.';
+} else if (primaryCode === 'MISSING_UNITS_PER_CARTON') {
+conflictMessage = byCode.MISSING_UNITS_PER_CARTON + ' Request Order line(s) carry a positive quantity but no usable units_per_carton (missing, zero, negative or non-numeric). Send is blocked until the carton configuration is fixed and no carton size is assumed (§14). Nothing was written.';
+conflictNextAction = 'Set a positive units_per_carton on the SKU master (sku_details) for the listed SKUs, then Send again. A PARTIAL-carton quantity is allowed and is not what blocked this Send.';
+} else {
+conflictMessage = ws.blocking_conflicts.length + ' blocking conflict(s) across ' + conflictCodes.length
++ ' rule(s) (' + conflictCodes.join(', ') + ') withheld this Send. It is all-or-nothing, so nothing was written.';
+conflictNextAction = 'Resolve every listed conflict and Send again. Each entry names the rule that withheld it.';
+}
+return rosBuildEnvelope_(false, null, [{ code: primaryCode,
+message: conflictMessage,
+details: { conflicts: ws.blocking_conflicts.slice(0, 25),
+conflict_codes: conflictCodes, conflict_counts: byCode,
+next_action: conflictNextAction } }],
+{ zero_write: true, trace: trace, serverDurationMs: io.now() - t0 });
+}
 
-    if (writeErrors.length) {
-      journal.status = 'FAILED'; journal.errors = writeErrors;
-      rosOwnershipRelease_(io, cycle, key, io.now(), journal);
-      return rosBuildEnvelope_(false, null, [{ code: 'REQUEST_ORDER_WRITE_FAILED',
-        message: 'A Request Order could not be created. No allocation draft was advanced; the Request Orders already created for this execution are recorded and will be REUSED (not duplicated) when you continue.',
-        details: { orchestration_key: key, failed: writeErrors,
-          request_orders_created: created.map(function (x) { return x.request_order_no; }),
-          resume_action: 'Fix the reported cause, then re-invoke mode=execute with the SAME confirmed_checksum.' } }],
-        { trace: trace, serverDurationMs: io.now() - t0 });
-    }
+if (!ws.rows.length && ws.ongoing_supply && ws.ongoing_supply.withheld.length) {
+return rosBuildEnvelope_(false, null, [{ code: 'ONGOING_SUPPLY_NOT_CONFIRMED',
+message: 'Saved quantities exist, but their incoming supply could not be confirmed. Check the site inventory and allocation settings before sending.',
+details: { withheld: ws.ongoing_supply.withheld.slice(0, 25) } }], { zero_write: true, trace: trace });
+}
+if (!ws.rows.length) {
+return rosBuildEnvelope_(true, { status: 'NO_ELIGIBLE_PERSISTED_ALLOCATION', orchestration_key: key,
+counts: rosCountsOf_(ws), excluded: ws.excluded, ongoing_supply: ws.ongoing_supply, writes_performed: 0,
+next_action: 'Nothing is eligible. Enter a positive tier quantity (which persists a canonical draft) or run AI Plan, then Send again.' },
+[], { zero_write: true, trace: trace, serverDurationMs: io.now() - t0 });
+}
 
-    // ---- PHASE 7 · verify_output — EXACT quantity + lineage proof, per Series -------------------------
-    phase('verify_output');
-    var orderRows = io.readTable(ss, 'request_orders');
-    var lineRows = io.readTable(ss, 'request_order_lines');
-    var sourceRows = io.readTable(ss, 'request_order_line_sources');
-    var orderById = {};
-    (orderRows || []).forEach(function (r) { var k = rosStr_(r && r.request_order_id); if (k) orderById[k] = r; });
-    var groupByKey = {};
-    groups.forEach(function (g) { groupByKey[g.series_key] = g; });
 
-    var allRecs = created.concat(reused), outputFailures = [], provenDraftIds = {};
-    allRecs.forEach(function (rec) {
-      var g = groupByKey[rec.series_key];
-      if (!g) { outputFailures.push({ series: rec.series, code: 'FROZEN_GROUP_MISSING' }); return; }
-      var v = rosVerifyRequestOrderOutput_({ request_order_id: rec.request_order_id, lines: g.lines },
-        orderById[rec.request_order_id], lineRows, sourceRows);
-      rec.verified_lines = v.verified_lines;
-      rec.verified_qty = v.verified_qty;
-      rec.output_verified = v.ok;
-      if (!v.ok) { outputFailures.push({ series: rec.series, request_order_no: rec.request_order_no, failures: v.failures.slice(0, 20) }); return; }
-      verifiedGroups.push(rec);
-      (rec.allocation_draft_ids || []).forEach(function (id) { provenDraftIds[id] = 1; });
-    });
-    phase('verify_output_done', { orders: allRecs.length, verified: verifiedGroups.length, failed: outputFailures.length });
+phase('verify_quantities');
+var zeroIdx = rosZeroQtyIndex_(draftRows, wsOpts);
+var verify = rosVerifyQuantities_(ws, payload.intents || [], zeroIdx);
+if (verify.blocked) {
+return rosBuildEnvelope_(false, null, [{ code: 'QUANTITY_VERIFICATION_FAILED',
+message: verify.failures.length + ' quantity assertion(s) do not match the persisted allocation. The ENTIRE Send was blocked and nothing was written.',
+details: { failures: verify.failures.slice(0, 50), failure_count: verify.failures.length,
+intents_total: verify.intents_total, intents_matched: verify.intents_matched } }],
+{ zero_write: true, trace: trace, serverDurationMs: io.now() - t0 });
+}
+phase('verify_quantities_done', { verified: verify.verified, zero_verified: verify.zero_intents_matched,
+rows_without_intent: verify.workset_rows_without_intent });
 
-    if (outputFailures.length) {
-      // §G — journal the exact mismatch, PRESERVE already-proven output, advance NOTHING for the failed group,
-      // and never manufacture a compensating quantity.
-      journal.status = 'OUTPUT_VERIFICATION_FAILED';
-      journal.output_failures = outputFailures;
-      rosOwnershipRelease_(io, cycle, key, io.now(), journal);
-      return rosBuildEnvelope_(false, null, [{ code: 'REQUEST_ORDER_OUTPUT_VERIFICATION_FAILED',
-        message: outputFailures.length + ' Request Order(s) do not match the frozen workset field by field. NO allocation draft was advanced for them, so nothing is marked sent without a verified output. No compensating quantity was written.',
-        details: { orchestration_key: key, failures: outputFailures,
-          proven_request_orders: verifiedGroups.map(function (x) { return x.request_order_no; }),
-          next_action: 'Run system.requestOrderSendReconcile for this planning cycle. Correct the cause, then preview and confirm a fresh Send; already-proven Request Orders are reused by execution key.' } }],
-        { trace: trace, serverDurationMs: io.now() - t0 });
-    }
 
-    if (deferred.length) {
-      // §D — a voluntary slice boundary. NOT a failure and NOT indeterminate: every Series either has a
-      // journalled Request Order or has not been started. The lease stays live so the continuation owns it.
-      journal.status = 'PARTIAL'; journal.phase = 'write_orders';
-      rosOwnershipTransact_(io, cycle, key, io.now(), function () { return journal; });
-      return rosBuildEnvelope_(true, { status: 'PARTIAL_RESUMABLE', orchestration_key: key,
-        workset_checksum: checksum, confirm_with_checksum: checksum, counts: counts,
-        request_orders_created: created, request_orders_reused: reused,
-        verified_headers: verifiedGroups.length,
-        verified_lines: verifiedGroups.reduce(function (s, x) { return s + (x.verified_lines || 0); }, 0),
-        series_total: groups.length, series_done: Object.keys(journal.series_done).length,
-        series_remaining: deferred.length, lifecycle_advanced: false,
-        continuation: continuation, safe_to_close: true, resumable: true,
-        slice_budget_ms: ROS_SLICE_BUDGET_MS_, elapsed_ms: io.now() - t0,
-        next_action: 'CONTINUE: re-invoke mode=execute with the SAME confirmed_checksum and continuation=' + (continuation + 1) + '. Do NOT start a new Send: the server picks the next Series and completed ones are skipped by execution key. It is safe to close the page — the journal owns the progress.' },
-        [], { trace: trace, serverDurationMs: io.now() - t0 });
-    }
+phase('freeze');
+var checksum = rosWorksetChecksum_(ws);
+var nowMs = io.now();
+var groups = rosGroupBySeries_(ws);
+var counts = rosCountsOf_(ws);
+var plan = {
+status: preview ? 'PREVIEW' : 'PLANNED',
+orchestration_key: key, workset_checksum: checksum,
+allocation_draft_ids: workIds,
+planning_cycle: cycle, tier_scope: scope, tiers_in_scope: ws.tiers_in_scope,
+current_run_authority: rosCurrentRunAuthority_(cycle),
+business_send_scope_controls: ['tier_scope'], display_only_controls: ROS_DISPLAY_ONLY_CONTROLS_.slice(),
+counts: counts, excluded: ws.excluded, ongoing_supply: ws.ongoing_supply,
+quantity_verification: { asserted: verify.intents_total, verified: verify.verified,
+zero_verified: verify.zero_intents_matched,
+persisted_without_assertion: verify.workset_rows_without_intent, failures: 0 },
+series_groups: groups.map(function (g) { return { series: g.series, line_count: g.line_count,
+distinct_skus: g.distinct_skus, total_units: g.total_units, allocation_draft_ids: g.allocation_draft_ids }; })
+};
 
-    // ---- PHASE 8 · transition — canonical lifecycle advance, ONLY over PROVEN output ------------------
-    phase('transition');
-    var ids = Object.keys(provenDraftIds).sort();
-    var submitBuckets = (scope === 'ALL') ? null : [scope];   // a tier-scoped Send advances ONLY that tier
-    var sub = ids.length ? io.submitAllocationDrafts({ draft_ids: ids, submitted_by: actor, submit_buckets: submitBuckets }) : { success: true, data: { submitted: 0 } };
-    if (!sub || sub.success !== true) {
-      journal.status = 'TRANSITION_FAILED';
-      rosOwnershipRelease_(io, cycle, key, io.now(), journal);
-      return rosBuildEnvelope_(false, null, [{ code: 'ALLOCATION_TRANSITION_FAILED',
-        message: 'The Request Orders exist and are field-verified, but the allocation lifecycle could not be advanced. Continue with the SAME confirmed_checksum: the Request Orders are reused by execution key and only the transition is retried.',
-        details: { orchestration_key: key, request_orders: verifiedGroups.map(function (x) { return x.request_order_no; }),
-          error: rosStr_(sub && (sub.error || sub.message)) } }],
-        { trace: trace, serverDurationMs: io.now() - t0 });
-    }
-    journal.transitioned = ids;
-    phase('transition_done', { drafts_advanced: ids.length, submit_buckets: submitBuckets });
 
-    // ---- PHASE 9 · reconcile — ONE scoped final answer ------------------------------------------------
-    phase('reconcile');
-    var afterRows = io.readTable(ss, ROS_DRAFTS_TABLE_);
-    var byId = {}; (afterRows || []).forEach(function (r) { byId[rosStr_(r && r.request_allocation_draft_id)] = r; });
-    var stillActive = [];
-    ids.forEach(function (id) {
-      var r = byId[id];
-      if (!r) { stillActive.push({ request_allocation_draft_id: id, reason: 'DRAFT_ROW_MISSING_AFTER_TRANSITION' }); return; }
-      if (scope === 'ALL' && !rosDraftIsTerminal_(r) && rosDraftStatus_(r) !== 'partially_submitted') {
-        stillActive.push({ request_allocation_draft_id: id, reason: 'STATUS_NOT_ADVANCED', status: rosDraftStatus_(r) });
-      }
-    });
-    var result = {
-      status: stillActive.length ? 'COMPLETED_WITH_UNVERIFIED_TRANSITIONS' : 'COMPLETED',
-      orchestration_key: key, workset_checksum: checksum,
-      planning_cycle: cycle, tier_scope: scope, continuation: continuation,
-      counts: counts, excluded: ws.excluded,
-      quantity_verification: plan.quantity_verification,
-      request_orders_created: created, request_orders_reused: reused,
-      request_order_count: allRecs.length,
-      verified_headers: verifiedGroups.length,
-      verified_lines: verifiedGroups.reduce(function (s, x) { return s + (x.verified_lines || 0); }, 0),
-      verified_units: verifiedGroups.reduce(function (s, x) { return s + (x.verified_qty || 0); }, 0),
-      allocation_drafts_advanced: ids.length,
-      unverified_transitions: stillActive,
-      writes_performed: created.length,
-      safe_to_close: true, resumable: false,
-      next_action: stillActive.length
-        ? 'Run system.requestOrderSendReconcile — the Request Orders are field-verified but some lifecycle rows could not be re-read.'
-        : 'Open Request Order Draft to Approve / Convert to PO. No Purchase Order was issued and no email was sent by this Send.'
-    };
-    journal.status = 'COMPLETED'; journal.phase = 'reconcile'; journal.result = result;
-    rosOwnershipRelease_(io, cycle, key, io.now(), journal);
-    phase('reconcile_done');
-    return rosBuildEnvelope_(true, result, [], { trace: trace, serverDurationMs: io.now() - t0 });
+if (preview) {
+      // Preview must never erase an interrupted/unknown outcome's completion evidence.
+      if (priorJournal && rosStr_(priorJournal.status) !== 'PREVIEW') return rosBuildEnvelope_(false, null,
+        [{ code: 'SEND_EXECUTION_RECONCILIATION_REQUIRED', message: 'This execution already has a journal. Read its status and continue or reconcile using the same key.' }], { zero_write: true, trace: trace });
+var pj = { orchestration_key: key, status: 'PREVIEW', phase: 'freeze', started_at: nowMs,
+workset_checksum: checksum, planning_cycle: cycle, tier_scope: scope,
+counts: counts, series_order: groups.map(function (g) { return g.series_key; }),
+series_done: {}, transitioned: [], continuation: 0 };
+var pw = rosJournalWrite_(io, key, pj);
+plan.writes_performed = 0;
+plan.journal_persisted = pw.ok;
+plan.journal_bytes = pw.bytes || 0;
+plan.confirm_with_checksum = checksum;
+plan.slice_budget_ms = ROS_SLICE_BUDGET_MS_;
+plan.safe_to_close = true;
+plan.next_action = 'Confirm this plan and re-invoke with mode=execute and confirmed_checksum=' + checksum + '. If the persisted allocation changes in between, the execute call is refused with SEND_WORKSET_DRIFT.';
+return rosBuildEnvelope_(true, plan, [], { zero_write: true, trace: trace, serverDurationMs: io.now() - t0 });
+}
 
-  } catch (e) {
-    return rosBuildEnvelope_(false, null, [{ code: (e && (e.safetyToken || e.apiCode)) || 'SEND_ORCHESTRATION_ERROR',
-      message: String(e && e.message || e),
-      details: { orchestration_key: key,
-        next_action: 'Run system.requestOrderSendReconcile before any retry — an interrupted orchestration is never assumed to be a zero-write.' } }],
-      { trace: trace, serverDurationMs: io.now() - t0 });
-  }
+
+var confirmed = rosStr_(payload.confirmed_checksum);
+if (!confirmed) {
+return rosBuildEnvelope_(false, null, [{ code: 'SEND_CONFIRMATION_REQUIRED',
+message: 'An execute call must carry confirmed_checksum from a preview. Nothing was written.',
+details: { orchestration_key: key, current_checksum: checksum } }], { zero_write: true, trace: trace });
+}
+if (confirmed !== checksum) {
+
+
+return rosBuildEnvelope_(false, null, [{ code: 'SEND_WORKSET_DRIFT',
+message: 'The persisted allocation changed after the plan was previewed, so the approved plan no longer matches the data. Nothing was written. Preview again and re-confirm.',
+details: { orchestration_key: key, confirmed_checksum: confirmed, current_checksum: checksum,
+next_action: 'Request a new preview and confirm the new counts.' } }],
+{ zero_write: true, trace: trace, serverDurationMs: io.now() - t0 });
+}
+if (priorJournal && rosStr_(priorJournal.workset_checksum) && priorJournal.workset_checksum !== checksum) {
+return rosBuildEnvelope_(false, null, [{ code: 'SEND_WORKSET_DRIFT',
+message: 'The journal for this Send was frozen against a different source. Nothing was written. Preview again.',
+details: { orchestration_key: key, journal_checksum: rosStr_(priorJournal.workset_checksum), current_checksum: checksum } }],
+{ zero_write: true, trace: trace });
+}
+
+
+var own = rosOwnershipTransact_(io, cycle, key, nowMs, function (j) {
+var next = j || { orchestration_key: key, status: 'RUNNING', started_at: nowMs, workset_checksum: checksum,
+planning_cycle: cycle, tier_scope: scope, counts: counts,
+series_order: groups.map(function (g) { return g.series_key; }), series_done: {}, transitioned: [] };
+next.status = 'RUNNING';
+next.phase = 'write_orders';
+next.continuation = continuation;
+next.workset_checksum = checksum;
+next.series_done = next.series_done || {};
+next.transitioned = next.transitioned || [];
+return next;
+});
+if (!own.granted) {
+var refuseCode = own.decision.reason === 'SEND_WORKSET_OWNED_BY_ANOTHER_EXECUTION'
+? 'SEND_WORKSET_OWNED_BY_ANOTHER_EXECUTION' : 'SEND_LEASE_UNAVAILABLE';
+return rosBuildEnvelope_(false, null, [{ code: refuseCode,
+message: refuseCode === 'SEND_WORKSET_OWNED_BY_ANOTHER_EXECUTION'
+? 'Another Send execution currently owns this planning cycle. Do NOT retry — wait for it to finish, or read back by execution key. Nothing was written.'
+: 'The Send ownership lease could not be acquired. Nothing was written; retry in a moment.',
+details: { orchestration_key: key, owner: own.decision.owner || '', reason: own.decision.reason } }],
+{ zero_write: true, trace: trace });
+}
+var journal = own.journal;
+phase('freeze_done', { workset_checksum: checksum, series_groups: groups.length,
+ownership: own.decision.reason, continuation: continuation });
+
+
+phase('write_orders');
+var created = [], reused = [], writeErrors = [], deferred = [], verifiedGroups = [], admittedWrites = 0;
+for (var gi = 0; gi < groups.length; gi++) {
+var g = groups[gi];
+if (journal.series_done[g.series_key]) { reused.push(journal.series_done[g.series_key]); continue; }
+
+
+if (admittedWrites >= ROS_MAX_NEW_SERIES_PER_SLICE_ || (io.now() - t0) > ROS_SLICE_BUDGET_MS_) { deferred = groups.slice(gi).map(function (x) { return x.series_key; }); break; }
+
+var writerBody = {
+company: '', source: 'manual', source_ref_type: 'request_order_allocation_batch',
+planning_cycle: execCycle, series: g.series,
+note: 'Send Request — series ' + (g.series || '(no series)') + ' · ' + scope + ' · exec ' + key,
+created_by: actor,
+lines: g.lines.map(function (l) {
+return { sku: l.sku, series: l.series, company: l.company, requested_qty: l.order_qty,
+request_bucket: l.request_bucket, request_month: l.request_month,
+country: l.country, marketplace: l.marketplace,
+request_allocation_draft_id: l.request_allocation_draft_id,
+units_per_carton: l.units_per_carton,
+calculation_method: 'server_orchestrated_allocation', line_status: 'draft',
+need_reason: l.company + ' / ' + l.country + ' / ' + l.marketplace + ' · ' + l.request_bucket + ' ' + l.request_month };
+})
+};
+var w = io.createRequestOrderDraft(writerBody);
+admittedWrites++;
+if (!w || w.success !== true) {
+writeErrors.push({ series: g.series, error: rosStr_(w && (w.error || w.message)) || 'CREATE_REQUEST_ORDER_FAILED', stage: rosStr_(w && w.stage), code: rosStr_(w && w.code), reason: rosStr_(w && w.reason), zero_write: !!(w && (w.zero_write === true || w.request_rows_written === 0)) });
+break;
+}
+var d = (w.data || {});
+var rec = { series: g.series, series_key: g.series_key, request_order_id: rosStr_(d.request_order_id),
+request_order_no: rosStr_(d.request_order_no), reused: d.reused === true,
+execution_key: rosStr_(d.execution_key), line_count: g.line_count,
+allocation_draft_ids: g.allocation_draft_ids };
+journal.series_done[g.series_key] = rec;
+
+
+rosOwnershipTransact_(io, cycle, key, io.now(), function () { return journal; });
+(rec.reused ? reused : created).push(rec);
+}
+phase('write_orders_done', { created: created.length, reused: reused.length, deferred: deferred.length });
+
+if (writeErrors.length) {
+journal.status = 'FAILED'; journal.errors = writeErrors;
+rosOwnershipRelease_(io, cycle, key, io.now(), journal);
+return rosBuildEnvelope_(false, null, [{ code: 'REQUEST_ORDER_WRITE_FAILED',
+message: 'A Request Order could not be created. No allocation draft was advanced; the Request Orders already created for this execution are recorded and will be REUSED (not duplicated) when you continue.',
+details: { orchestration_key: key, failed: writeErrors,
+request_orders_created: created.map(function (x) { return x.request_order_no; }),
+request_orders: created.concat(reused), request_order_count: created.length + reused.length,
+resume_action: 'Fix the reported cause, then re-invoke mode=execute with the SAME confirmed_checksum.' } }],
+{ zero_write: created.length === 0 && reused.length === 0 && writeErrors.every(function (x) { return x.zero_write; }), trace: trace, serverDurationMs: io.now() - t0 });
+}
+
+
+phase('verify_output');
+var orderRows = io.readTable(ss, 'request_orders');
+var lineRows = io.readTable(ss, 'request_order_lines');
+var sourceRows = io.readTable(ss, 'request_order_line_sources');
+var orderById = {};
+(orderRows || []).forEach(function (r) { var k = rosStr_(r && r.request_order_id); if (k) orderById[k] = r; });
+var groupByKey = {};
+groups.forEach(function (g) { groupByKey[g.series_key] = g; });
+
+var allRecs = created.concat(reused), outputFailures = [], provenDraftIds = {};
+allRecs.forEach(function (rec) {
+var g = groupByKey[rec.series_key];
+if (!g) { outputFailures.push({ series: rec.series, code: 'FROZEN_GROUP_MISSING' }); return; }
+var v = rosVerifyRequestOrderOutput_({ request_order_id: rec.request_order_id, lines: g.lines },
+orderById[rec.request_order_id], lineRows, sourceRows);
+rec.verified_lines = v.verified_lines;
+rec.verified_qty = v.verified_qty;
+rec.output_verified = v.ok;
+if (!v.ok) { outputFailures.push({ series: rec.series, request_order_no: rec.request_order_no, failures: v.failures.slice(0, 20) }); return; }
+verifiedGroups.push(rec);
+(rec.allocation_draft_ids || []).forEach(function (id) { provenDraftIds[id] = 1; });
+});
+phase('verify_output_done', { orders: allRecs.length, verified: verifiedGroups.length, failed: outputFailures.length });
+
+if (outputFailures.length) {
+
+
+journal.status = 'OUTPUT_VERIFICATION_FAILED';
+journal.output_failures = outputFailures;
+rosOwnershipRelease_(io, cycle, key, io.now(), journal);
+return rosBuildEnvelope_(false, null, [{ code: 'REQUEST_ORDER_OUTPUT_VERIFICATION_FAILED',
+message: outputFailures.length + ' Request Order(s) do not match the frozen workset field by field. NO allocation draft was advanced for them, so nothing is marked sent without a verified output. No compensating quantity was written.',
+details: { orchestration_key: key, failures: outputFailures,
+proven_request_orders: verifiedGroups.map(function (x) { return x.request_order_no; }),
+next_action: 'Run system.requestOrderSendReconcile for this planning cycle. Correct the cause, then preview and confirm a fresh Send; already-proven Request Orders are reused by execution key.' } }],
+{ trace: trace, serverDurationMs: io.now() - t0 });
+}
+
+if (deferred.length) {
+
+
+journal.status = 'PARTIAL'; journal.phase = 'write_orders';
+rosOwnershipTransact_(io, cycle, key, io.now(), function () { return journal; });
+return rosBuildEnvelope_(true, { status: 'PARTIAL_RESUMABLE', orchestration_key: key,
+workset_checksum: checksum, confirm_with_checksum: checksum, counts: counts,
+request_orders_created: created, request_orders_reused: reused,
+verified_headers: verifiedGroups.length,
+verified_lines: verifiedGroups.reduce(function (s, x) { return s + (x.verified_lines || 0); }, 0),
+series_total: groups.length, series_done: Object.keys(journal.series_done).length,
+series_remaining: deferred.length, lifecycle_advanced: false,
+continuation: continuation, safe_to_close: true, resumable: true,
+slice_budget_ms: ROS_SLICE_BUDGET_MS_, elapsed_ms: io.now() - t0,
+next_action: 'CONTINUE: re-invoke mode=execute with the SAME confirmed_checksum and continuation=' + (continuation + 1) + '. Do NOT start a new Send: the server picks the next Series and completed ones are skipped by execution key. It is safe to close the page — the journal owns the progress.' },
+[], { trace: trace, serverDurationMs: io.now() - t0 });
+}
+
+
+phase('transition');
+var ids = Object.keys(provenDraftIds).sort();
+var submitBuckets = (scope === 'ALL') ? null : [scope];
+var sub = ids.length ? io.submitAllocationDrafts({ draft_ids: ids, submitted_by: actor, submit_buckets: submitBuckets }) : { success: true, data: { submitted: 0 } };
+if (!sub || sub.success !== true) {
+journal.status = 'TRANSITION_FAILED';
+rosOwnershipRelease_(io, cycle, key, io.now(), journal);
+return rosBuildEnvelope_(false, null, [{ code: 'ALLOCATION_TRANSITION_FAILED',
+message: 'The Request Orders exist and are field-verified, but the allocation lifecycle could not be advanced. Continue with the SAME confirmed_checksum: the Request Orders are reused by execution key and only the transition is retried.',
+details: { orchestration_key: key, request_orders: verifiedGroups.map(function (x) { return x.request_order_no; }),
+error: rosStr_(sub && (sub.error || sub.message)) } }],
+{ trace: trace, serverDurationMs: io.now() - t0 });
+}
+journal.transitioned = ids;
+phase('transition_done', { drafts_advanced: ids.length, submit_buckets: submitBuckets });
+
+
+phase('reconcile');
+var afterRows = io.readTable(ss, ROS_DRAFTS_TABLE_);
+var byId = {}; (afterRows || []).forEach(function (r) { byId[rosStr_(r && r.request_allocation_draft_id)] = r; });
+var stillActive = [];
+ids.forEach(function (id) {
+var r = byId[id];
+if (!r) { stillActive.push({ request_allocation_draft_id: id, reason: 'DRAFT_ROW_MISSING_AFTER_TRANSITION' }); return; }
+if (scope === 'ALL' && !rosDraftIsTerminal_(r) && rosDraftStatus_(r) !== 'partially_submitted') {
+stillActive.push({ request_allocation_draft_id: id, reason: 'STATUS_NOT_ADVANCED', status: rosDraftStatus_(r) });
+}
+});
+var result = {
+status: stillActive.length ? 'COMPLETED_WITH_UNVERIFIED_TRANSITIONS' : 'COMPLETED',
+orchestration_key: key, workset_checksum: checksum,
+planning_cycle: cycle, tier_scope: scope, continuation: continuation,
+counts: counts, excluded: ws.excluded, ongoing_supply: ws.ongoing_supply,
+quantity_verification: plan.quantity_verification,
+request_orders_created: created, request_orders_reused: reused,
+request_order_count: allRecs.length,
+verified_headers: verifiedGroups.length,
+verified_lines: verifiedGroups.reduce(function (s, x) { return s + (x.verified_lines || 0); }, 0),
+verified_units: verifiedGroups.reduce(function (s, x) { return s + (x.verified_qty || 0); }, 0),
+allocation_drafts_advanced: ids.length,
+unverified_transitions: stillActive,
+writes_performed: created.length,
+safe_to_close: true, resumable: false,
+next_action: stillActive.length
+? 'Run system.requestOrderSendReconcile — the Request Orders are field-verified but some lifecycle rows could not be re-read.'
+: 'Open Request Order Draft to Approve / Convert to PO. No Purchase Order was issued and no email was sent by this Send.'
+};
+journal.status = 'COMPLETED'; journal.phase = 'reconcile'; journal.result = result;
+rosOwnershipRelease_(io, cycle, key, io.now(), journal);
+phase('reconcile_done');
+return rosBuildEnvelope_(true, result, [], { trace: trace, serverDurationMs: io.now() - t0 });
+
+} catch (e) {
+return rosBuildEnvelope_(false, null, [{ code: (e && (e.safetyToken || e.apiCode)) || 'SEND_ORCHESTRATION_ERROR',
+message: String(e && e.message || e),
+details: { orchestration_key: key,
+next_action: 'Run system.requestOrderSendReconcile before any retry — an interrupted orchestration is never assumed to be a zero-write.' } }],
+{ trace: trace, serverDurationMs: io.now() - t0 });
+}
 }
 
 // ------------------------------------------------------------------------------------------------------------
@@ -1615,4 +1690,23 @@ function handleRequestOrderSendDiagnosticStatus_(body) {
       build: ROSEND_DIAG_BUILD_VERSION_, read_only: true,
       db_writes: 0, drive_writes: 0, property_writes: 0, status_transitions: 0, emails: 0, demo_mutations: 0 }
   };
+}
+function rosOngoingVerdict_(check, row) {
+if (!check) return null;
+if (check.ok !== true) return { code: rosStr_(check.code) || 'ONGOING_CHECK_FAILED', unaccounted: [] };
+var v = (check.byKey || {})[rosStr_(row.company) + '|' + rosStr_(row.sku)];
+if (!v) return { code: 'ONGOING_CHECK_KEY_MISSING', unaccounted: [] };
+if (v.complete !== false) return null;
+return { code: 'ONGOING_SUPPLY_INCOMPLETE', unaccounted: (v.excluded || []).filter(function (x) { return x.code !== 'ONGOING_PO_DRAFT' && x.code !== 'ONGOING_UNALLOCATED_RESIDUAL'; })
+.slice(0, 10).map(function (x) { return { code: x.code, line: x.line, qty: x.qty }; }) };
+}
+
+function rosOngoingCheck_(io, ss, draftRows, cycle) {
+if (typeof io.ongoingAdmission !== 'function') return undefined;
+var keys = {}, list = [];
+(draftRows || []).forEach(function (r) {
+if (rosStr_(r && r.planning_cycle) !== cycle || !rosDraftIsActive_(r)) return;
+var k = rosStr_(r.company) + '|' + rosStr_(r.sku); if (!keys[k]) { keys[k] = 1; list.push(k); }
+});
+try { return io.ongoingAdmission(ss, list); } catch (e) { return { ok: false, code: 'ONGOING_CHECK_FAILED', byKey: {} }; }
 }

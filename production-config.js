@@ -233,5 +233,5 @@
       "ROUTE_INIT"
     ]
   },
-  "policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb"
+  "policy_sha256": "8aac751653ca700d872af7ca4b9a6292676cef1335882bb36ba3bd5850332b2c"
 }; Object.freeze(c.allowed); Object.freeze(c.reads); window.KM_PRODUCTION_CONFIG_ = Object.freeze(c); window.KM = window.KM || {}; window.KM.config = window.KM.config || {}; Object.defineProperty(window.KM.config, 'operationDbWebAppUrl', { value: c.endpoint, writable: false, configurable: false }); })();

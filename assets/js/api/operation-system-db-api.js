@@ -1456,6 +1456,7 @@ function normalizeRequestOrderLineRecord(raw) {
         requestMonth: String(r.request_month || '').trim(),
         inspectionDate: String(r.inspection_date || '').trim(),
         expectedReadyDate: String(r.expected_ready_date || '').trim(),
+        supplierExpectedReadyDate: String(r.supplier_expected_ready_date || '').trim(),
         expectedShipDate: String(r.expected_ship_date || '').trim(),
         requestedQty: parseFloat(r.requested_qty) || 0,
         approvedQty: parseFloat(r.approved_qty) || 0,
@@ -6457,7 +6458,7 @@ window.KM.DB.getActiveRequestOrderDrafts = function(scope) { return _kmGapRead_(
 // F1-7N-FB-4E-R4B-R2 §3 - ONE bounded multi-scope readback. The All-level Order Planning view knows exactly which
 // scopes are on screen; it used to turn that into one cold Apps Script execution per scope. The list is explicit,
 // deduplicated, sorted and capped server-side, and an oversized list is REFUSED rather than truncated.
-window.KM.DB.getActiveRequestOrderDraftsForScopes = function(scopes) { return _kmGapRead_('requestOrderDraft.getActive', { payload: { scopes: scopes || [] } }); };
+window.KM.DB.getActiveRequestOrderDraftsForScopes = function(scopes, planningCycle) { var p = { scopes: scopes || [] }; if (planningCycle) p.planningCycle = planningCycle; return _kmGapRead_('requestOrderDraft.getActive', { payload: p }); };
 // canonical concurrency token for a draft (25_) → { success, data:{ expectedToken:{draft_version,userEditFingerprint} } }.
 window.KM.DB.getRecommendationDraftToken = function(recommendationType, draftId) { return _kmWeeklyCommand_('getRecommendationDraftToken', { recommendationType: recommendationType, draftId: draftId }); };
 // canonical LOCKED user-decision edit (25_). payload: { recommendationType, draftId, edits:[{naturalKey,fields}], expectedToken, actor? }.
@@ -6567,15 +6568,17 @@ window.KM.DB.createRequestOrderDraft = async function(payload) {
         console.warn('[KM.DB] API not configured, createRequestOrderDraft skipped');
         return { success: false, error: 'API not configured' };
     }
-    var resp = await fetch(OP_DB_API_BASE_URL, {
+    // REV19 (review N1): bounded by the write time limit. A timeout / transport failure throws WITHOUT kmServerAnswered
+    // (an UNKNOWN outcome: the page reads back before any retry); a refusal is the server's answer (kmServerAnswered).
+    var resp = await _kmFetchBounded_(OP_DB_API_BASE_URL, {
         method: 'POST',
         cache: 'no-store',
         headers: { 'Content-Type': 'text/plain' },
         body: JSON.stringify(Object.assign({ action: 'createRequestOrderDraft' }, payload))
-    });
+    }, 'write', 'createRequestOrderDraft');
     if (!resp.ok) throw new Error('API returned ' + resp.status);
     var json = await resp.json();
-    if (!json.success) throw new Error(json.error || 'Create request order failed');
+    if (!json.success) { var crdE = new Error(json.error || 'Create request order failed'); crdE.kmServerAnswered = true; crdE.code = json.code || null; crdE.data = json.data || null; crdE.zero_write = json.zero_write === true; throw crdE; }
     await _kmWriterPostWrite_();
     return json.data;
 };
@@ -6870,15 +6873,16 @@ window.KM.DB.updateRequestOrderStatus = async function(payload) {
         console.warn('[KM.DB] API not configured, updateRequestOrderStatus skipped');
         return { success: false, error: 'API not configured' };
     }
-    var resp = await fetch(OP_DB_API_BASE_URL, {
+    // REV19 (review N1): bounded, as createRequestOrderDraft above (timeout = UNKNOWN outcome; refusal = kmServerAnswered).
+    var resp = await _kmFetchBounded_(OP_DB_API_BASE_URL, {
         method: 'POST',
         cache: 'no-store',
         headers: { 'Content-Type': 'text/plain' },
         body: JSON.stringify(Object.assign({ action: 'updateRequestOrderStatus' }, payload))
-    });
+    }, 'write', 'updateRequestOrderStatus');
     if (!resp.ok) throw new Error('API returned ' + resp.status);
     var json = await resp.json();
-    if (!json.success) throw new Error(json.error || 'Update request order status failed');
+    if (!json.success) { var rosE = new Error(json.error || 'Update request order status failed'); rosE.kmServerAnswered = true; rosE.code = json.code || null; rosE.data = json.data || null; rosE.zero_write = json.zero_write === true; throw rosE; }
     await _kmWriterPostWrite_();
     return json.data;
 };

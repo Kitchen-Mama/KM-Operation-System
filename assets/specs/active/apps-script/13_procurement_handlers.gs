@@ -47,7 +47,7 @@ var REQUEST_ORDER_LINES_HEADERS_ = [
 
 
 'calculation_method', 'line_status', 'purchase_order_line_id',
-'note', 'created_at', 'updated_at'
+'note', 'created_at', 'updated_at', 'supplier_expected_ready_date'
 ];
 
 
@@ -92,7 +92,7 @@ var PURCHASE_ORDER_LINES_HEADERS_ = [
 'ordered_qty', 'completed_qty', 'shipped_qty', 'remaining_qty',
 'carton_qty', 'units_per_carton', 'unit_cost', 'line_amount', 'currency', 'line_status',
 'inspection_date', 'expected_completion_date', 'expected_ship_date',
-'related_shipment_id', 'note', 'created_at', 'updated_at'
+'related_shipment_id', 'note', 'created_at', 'updated_at', 'supplier_expected_ready_date'
 ];
 
 
@@ -131,7 +131,10 @@ return isNaN(v.getTime()) ? '' : Utilities.formatDate(v, Session.getScriptTimeZo
 }
 var s = String(v).trim();
 if (!s) return '';
-var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+// REV19: a timestamp WITH a zone (a JSON-serialised Sheets Date, e.g. 2026-12-29T16:00:00.000Z) names an instant, not a
+// calendar day: convert it in the script time zone instead of keeping its UTC date prefix (that moved Taipei dates a day back).
+var zoned = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/.test(s);
+var m = zoned ? null : s.match(/^(\d{4})-(\d{2})-(\d{2})/);
 if (m) return m[1] + '-' + m[2] + '-' + m[3];
 var d = new Date(s);
 return isNaN(d.getTime()) ? s : Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
@@ -179,7 +182,14 @@ return '';
 
 
 function procurementEnsureSheet_(ss, name, headers) {
-return procurementRequireKnownLayoutSc1_(ss, name, headers);
+// Preserve the frozen header prefix; migrated fields follow existing optional columns.
+if ((name === 'request_order_lines' || name === 'purchase_order_lines') && headers && headers.indexOf('supplier_expected_ready_date') !== -1) {
+var baseHeaders = headers.filter(function (h) { return h !== 'supplier_expected_ready_date'; });
+var sheet = prodRequireSheet_(ss, name, baseHeaders);
+prodRequireColumns_(sheet, ['supplier_expected_ready_date']);
+return sheet;
+}
+return prodRequireSheet_(ss, name, headers);
 }
 
 
@@ -745,6 +755,9 @@ var roSheetX = procurementEnsureSheet_(ssX, 'request_orders', REQUEST_ORDERS_HEA
 var existing = roFindByExecutionKey_(roSheetX, RO_EXEC_SOURCE_REF_TYPE_, execKey);
 if (existing.length === 1) return jsonResponse_({ success: true, data: { request_order_id: existing[0].request_order_id, request_order_no: existing[0].request_order_no, reused: true, execution_key: execKey } });
 if (existing.length > 1) return jsonResponse_({ success: false, error: 'REQUEST_ORDER_EXECUTION_DUPLICATE_CONFLICT', stage: 'idempotency', detail: existing.map(function (x) { return x.request_order_no; }).join(',') });
+if (lines.some(function (l) { return !l || !/^T[123]$/.test(String(l.request_bucket || '')) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(l.request_month || '')); })) {
+return jsonResponse_({ success: false, error: 'INVALID_REQUEST_MONTH', stage: 'input', zero_write: true });
+}
 return roCreateRequestOrderCore_(body, execKey);
 } finally { try { lock.releaseLock(); } catch (e2) { } }
 }
@@ -757,6 +770,7 @@ var ss = SpreadsheetApp.getActiveSpreadsheet();
 var roSheet = procurementEnsureSheet_(ss, 'request_orders', REQUEST_ORDERS_HEADERS_);
 var rolSheet = procurementEnsureSheet_(ss, 'request_order_lines', REQUEST_ORDER_LINES_HEADERS_);
 var srcSheet = procurementEnsureSheet_(ss, 'request_order_line_sources', REQUEST_ORDER_LINE_SOURCES_HEADERS_);
+var pendingLines10 = [], pendingSources10 = [];
 
 
 try { sheetEnsureColumns_(srcSheet, ['request_allocation_draft_id']); } catch (eCol) { }
@@ -820,7 +834,7 @@ var coQty = procurementCompanyQty_(company, approved);
 var lineId = 'ROL-' + Utilities.getUuid().substring(0, 10).toUpperCase();
 buckets.push(bucket);
 
-procurementAppendByHeader_(rolSheet, {
+pendingLines10.push({
 request_order_line_id: lineId,
 request_order_id: requestOrderId,
 sku: sku,
@@ -830,6 +844,7 @@ request_bucket: bucket,
 request_month: month,
 inspection_date: String(l.inspection_date || '').trim(),
 expected_ready_date: String(l.expected_ready_date || '').trim(),
+supplier_expected_ready_date: String(l.supplier_expected_ready_date || '').trim(),
 expected_ship_date: String(l.expected_ship_date || '').trim(),
 requested_qty: requested,
 approved_qty: approved,
@@ -863,7 +878,7 @@ var forecastQty = forecastMap[srcKey] !== undefined ? Math.round(forecastMap[src
 var currentStock = procurementCurrentStock_(invMaps, sku, country, marketplace);
 var onTheWayQty = procurementOnTheWay_(otwMaps, sku, country, marketplace);
 var sourceId = 'ROLS-' + Utilities.getUuid().substring(0, 10).toUpperCase();
-procurementAppendByHeader_(srcSheet, {
+pendingSources10.push({
 request_order_line_source_id: sourceId,
 line_source_id: sourceId,
 request_order_line_id: lineId,
@@ -905,6 +920,13 @@ lineCount++;
 
 if (!lineCount) return jsonResponse_({ success: false, error: 'No valid lines (each line needs a sku)' });
 
+if (execKey) {
+ra10AppendObjects_(rolSheet, pendingLines10);
+ra10AppendObjects_(srcSheet, pendingSources10);
+} else {
+pendingLines10.forEach(function (row) { procurementAppendByHeader_(rolSheet, row); });
+pendingSources10.forEach(function (row) { procurementAppendByHeader_(srcSheet, row); });
+}
 procurementAppendByHeader_(roSheet, {
 request_order_id: requestOrderId,
 request_order_no: requestOrderNo,
@@ -958,6 +980,7 @@ function handleUpdateRequestOrderStatus_(body) {
 return roLockedMutation_('status', body, function (tx) { return roUpdateStatus_(body, tx); });
 }
 function roUpdateStatus_(body, tx) {
+if (body && body.transition === 'set_factory') return procurementSetRequestFactory_(body);
 var roId = String((body && body.request_order_id) || '').trim();
 var transition = String((body && body.transition) || '').trim();
 var actor = String((body && body.actor) || 'operation-system').trim();
@@ -1119,12 +1142,31 @@ return roLockedMutation_('edit', body, function (tx) { return roUpdateLineQty_(b
 function roUpdateLineQty_(body, tx) {
 var reqLines = (body && body.lines) || [];
 if (!reqLines.length) return jsonResponse_({ success: false, error: 'No lines provided' });
+// REV19: refuse an invalid schedule date BEFORE any write; '' still clears on purpose (the page sends what the date input holds).
+for (var dq = 0; dq < reqLines.length; dq++) {
+var dl = reqLines[dq] || {};
+var dateFields = ['inspection_date', 'expected_ready_date', 'expected_ship_date', 'supplier_expected_ready_date'];
+for (var df = 0; df < dateFields.length; df++) {
+var dv = dl[dateFields[df]];
+if (dv === undefined || dv === null) continue;
+var ds = String(dv).trim();
+if (ds && !procurementCalendarDateValid_(ds)) {
+return jsonResponse_({ success: false, code: 'RO_LINE_DATE_INVALID', error: 'Invalid ' + dateFields[df] + ' "' + ds + '": use a calendar date (yyyy-MM-dd). Nothing was saved.',
+field: dateFields[df], value: ds, request_order_line_id: String(dl.request_order_line_id || ''), zero_write: true });
+}
+}
+}
 
 var ss = SpreadsheetApp.getActiveSpreadsheet();
 var lineSheet = ss.getSheetByName('request_order_lines');
 var roSheet = ss.getSheetByName('request_orders');
 if (!lineSheet) return jsonResponse_({ success: false, error: 'request_order_lines sheet not found' });
 if (!roSheet) return jsonResponse_({ success: false, error: 'request_orders sheet not found' });
+
+if (reqLines.some(function (l) { return l && l.supplier_expected_ready_date !== undefined; }) &&
+    lineSheet.getDataRange().getValues()[0].indexOf('supplier_expected_ready_date') < 0) {
+return jsonResponse_({success:false,code:'RO_SUPPLIER_DATE_SCHEMA_MISSING',error:'Run kmPoMainInstall20261209 before saving supplier dates.',zero_write:true});
+}
 
 
 var roData = roSheet.getDataRange().getValues();
@@ -1155,6 +1197,7 @@ var updatedCol = col('updated_at');
 var inspCol = col('inspection_date');
 var readyCol = col('expected_ready_date');
 var shipCol = col('expected_ship_date');
+var supplierReadyCol = col('supplier_expected_ready_date');
 var noteCol = col('note');
 var companyCol = col('company');
 var skuCol = col('sku'), bucketCol = col('request_bucket'), monthCol = col('request_month');
@@ -1165,20 +1208,73 @@ if (idCol === -1) return jsonResponse_({ success: false, error: 'request_order_l
 var rowById = {};
 for (var i = 1; i < data.length; i++) rowById[String(data[i][idCol]).trim()] = { row: i + 1, vals: data[i] };
 
+if (reqLines.some(function (l) { return l && l.expected_schedule !== undefined; })) {
+function dateRefuse_(code) { return jsonResponse_({ success: false, code: code, zero_write: true, error: 'Dates were not saved (' + code + '). Reload this request and check its dates.' }); }
+if ([roLineIdCol, inspCol, readyCol, shipCol, updatedCol, lineStatusCol].some(function (c) { return c < 0; })) return dateRefuse_('RO_SCHEDULE_SCHEMA_MISSING');
+var dateCols = { inspection_date: inspCol, expected_ready_date: readyCol, expected_ship_date: shipCol, supplier_expected_ready_date: supplierReadyCol }, seenDates = {}, parentDates = '';
+if (supplierReadyCol < 0) return dateRefuse_('RO_SUPPLIER_DATE_SCHEMA_MISSING');
+for (var di = 0; di < reqLines.length; di++) {
+var editDate = reqLines[di], dateEntry = rowById[String(editDate.request_order_line_id || '').trim()];
+if (!dateEntry || seenDates[editDate.request_order_line_id]) return dateRefuse_('RO_SCHEDULE_LINE_INVALID');
+seenDates[editDate.request_order_line_id] = true;
+var dateParent = String(dateEntry.vals[roLineIdCol]).trim();
+if (parentDates && parentDates !== dateParent) return dateRefuse_('RO_SCHEDULE_MIXED_PARENT');
+parentDates = dateParent;
+if (statusById[dateParent] !== 'pending_approval' || String(dateEntry.vals[lineStatusCol]).trim() === 'cancelled') return dateRefuse_('RO_SCHEDULE_STATUS_CHANGED');
+if (!editDate.expected_schedule || typeof editDate.expected_schedule !== 'object' || Array.isArray(editDate.expected_schedule) ||
+    Object.keys(editDate).some(function (k) { return ['request_order_line_id', 'expected_schedule', 'inspection_date', 'expected_ready_date', 'expected_ship_date', 'supplier_expected_ready_date'].indexOf(k) < 0; })) return dateRefuse_('RO_SCHEDULE_ONLY');
+var changedDate = false;
+for (var dk in dateCols) {
+if (typeof editDate.expected_schedule[dk] !== 'string' || editDate.expected_schedule[dk] !== procurementDateOnly_(dateEntry.vals[dateCols[dk]])) return dateRefuse_('RO_SCHEDULE_CONFLICT');
+if (editDate[dk] !== undefined) changedDate = true;
+}
+if (!changedDate) return dateRefuse_('RO_SCHEDULE_EMPTY');
+}
+// All row identities, statuses and previous dates are checked before the first write.
+var dateStamp = procurementTimestamp_();
+reqLines.forEach(function (ed) {
+var entry = rowById[ed.request_order_line_id];
+for (var kDate in dateCols) if (ed[kDate] !== undefined) lineSheet.getRange(entry.row, dateCols[kDate] + 1).setValue(String(ed[kDate] || '').trim());
+lineSheet.getRange(entry.row, updatedCol + 1).setValue(dateStamp);
+});
+return jsonResponse_({ success: true, data: { updated: reqLines.length, skipped: 0, schedule_only: true } });
+}
+
 
 
 var seriesCol = col('series'), supIdCol = col('supplier_id'), supNameCol = col('supplier_name'), supSkuCol = col('supplier_sku');
 var factItemNoCol = col('factory_item_no'), factItemNameCol = col('factory_item_name'), supWhCol = col('supplier_warehouse_id');
 var currencyCol = col('currency'), calcMethodCol = col('calculation_method'), recQtyCol = col('recommended_qty'), reqQtyCol = col('requested_qty');
+// REV19: a blank request_bucket IS T1 (the page renders it as T1 and the conversion groups it as T1), so compare canonical buckets.
+function roBucketKey_(b) { var s = nl_(b); return s || 't1'; }
 function findSiblingLine_(roId2, sku2, bucket2) {
 for (var k = 1; k < data.length; k++) {
 if (roLineIdCol !== -1 && String(data[k][roLineIdCol]).trim() !== roId2) continue;
 if (skuCol !== -1 && nl_(data[k][skuCol]) !== nl_(sku2)) continue;
-if (bucketCol !== -1 && bucket2 && nl_(data[k][bucketCol]) !== nl_(bucket2)) continue;
+if (bucketCol !== -1 && bucket2 && roBucketKey_(data[k][bucketCol]) !== roBucketKey_(bucket2)) continue;
 if (lineStatusCol !== -1 && nl_(data[k][lineStatusCol]) === 'cancelled') continue;
 return data[k];
 }
 return null;
+}
+// REV19: the series of a new allocation line comes ONLY from (1) the active lines of the SAME Request Order and SKU, else (2) the SKU
+// master. Two different series in either source is a conflict (refused); none is a legal blank (Send then refuses PO_SERIES_MISSING).
+var skuSeriesIndex = null;
+function roInheritSeries_(roId2, sku2) {
+var seen = [];
+for (var k = 1; k < data.length; k++) {
+if (roLineIdCol === -1 || String(data[k][roLineIdCol]).trim() !== roId2) continue;
+if (skuCol === -1 || nl_(data[k][skuCol]) !== nl_(sku2)) continue;
+if (lineStatusCol !== -1 && nl_(data[k][lineStatusCol]) === 'cancelled') continue;
+var v = seriesCol !== -1 ? String(data[k][seriesCol] || '').trim() : '';
+if (v && !seen.some(function (x) { return x.toUpperCase() === v.toUpperCase(); })) seen.push(v);
+}
+if (seen.length > 1) return { ok: false, source: 'request_order_lines', series: seen };
+if (seen.length === 1) return { ok: true, source: 'request_order_lines', series: seen[0] };
+if (skuSeriesIndex === null) skuSeriesIndex = procurementSkuSeriesIndex_(ss);
+var master = skuSeriesIndex[nl_(sku2)] || [];
+if (master.length > 1) return { ok: false, source: 'sku_details', series: master };
+return { ok: true, source: master.length ? 'sku_details' : 'none', series: master.length ? master[0] : '' };
 }
 
 var siteFieldsMap = null;
@@ -1279,7 +1375,7 @@ var affectedRoIds = {};
 
 
 
-function createManualAllocLine_(rq) {
+function createManualAllocLine_(rq, seriesPick) {
 var roId = String(rq.request_order_id || '').trim();
 var sku = String(rq.sku || '').trim();
 var company = String(rq.company || '').trim();
@@ -1306,20 +1402,21 @@ var shipDate = procurementDateOnly_(String(rq.expected_ship_date || '').trim() |
 var note = String(rq.note || '').trim() || sibStr(noteCol);
 var cq = procurementCompanyQty_(company, approved);
 var newLineId = 'ROL-' + Utilities.getUuid().substring(0, 10).toUpperCase();
+
+
 tx.intent('request_order_lines', newLineId);
-
-
 procurementAppendByHeader_(lineSheet, {
 request_order_line_id: newLineId,
 request_order_id: roId,
 sku: sku,
-series: sibStr(seriesCol),
+series: seriesPick ? seriesPick.series : sibStr(seriesCol),
 company: company,
 request_bucket: bucket,
 request_month: month,
 inspection_date: inspection,
 expected_ready_date: readyDate,
 expected_ship_date: shipDate,
+supplier_expected_ready_date: procurementDateOnly_(rq.supplier_expected_ready_date !== undefined ? rq.supplier_expected_ready_date : (sib && supplierReadyCol !== -1 ? sib[supplierReadyCol] : '')),
 requested_qty: 0,
 approved_qty: approved,
 km_qty: cq.km_qty, resus_qty: cq.resus_qty, restw_qty: cq.restw_qty,
@@ -1383,11 +1480,26 @@ updated_at: now
 return { roId: roId, lineId: newLineId };
 }
 
+// REV19: resolve every new line's series before the first write, so a conflict refuses the whole Save with zero writes.
+var seriesByReq = {};
+for (var sq = 0; sq < reqLines.length; sq++) {
+var sr = reqLines[sq] || {};
+if (!sr.new_line || !(parseFloat(sr.approved_qty) > 0)) continue;
+var sRo = String(sr.request_order_id || '').trim(), sSku = String(sr.sku || '').trim();
+if (!sRo || !sSku || !String(sr.company || '').trim() || statusById[sRo] !== 'draft') continue;
+var pick = roInheritSeries_(sRo, sSku);
+if (!pick.ok) {
+return jsonResponse_({ success: false, code: 'RO_LINE_SERIES_CONFLICT', error: 'SKU ' + sSku + ' has more than one series in ' + pick.source + ' (' + pick.series.join(', ') + '). Correct the source before allocating. Nothing was saved.',
+sku: sSku, source: pick.source, series: pick.series, zero_write: true });
+}
+seriesByReq[sq] = pick;
+}
+
 for (var r = 0; r < reqLines.length; r++) {
 var rq = reqLines[r] || {};
 
 if (rq.new_line) {
-var np = createManualAllocLine_(rq);
+var np = createManualAllocLine_(rq, seriesByReq[r]);
 if (np) { createdLines++; updated++; affectedRoIds[np.roId] = true; }
 else skipped++;
 continue;
@@ -1424,6 +1536,10 @@ syncLineSourceApproved_(lineId, lineSku, lineCompany, lineBucket, lineMonth, app
 if (rq.inspection_date !== undefined && inspCol !== -1) lineSheet.getRange(ent.row, inspCol + 1).setValue(String(rq.inspection_date || '').trim());
 if (rq.expected_ready_date !== undefined && readyCol !== -1) lineSheet.getRange(ent.row, readyCol + 1).setValue(String(rq.expected_ready_date || '').trim());
 if (rq.expected_ship_date !== undefined && shipCol !== -1) lineSheet.getRange(ent.row, shipCol + 1).setValue(String(rq.expected_ship_date || '').trim());
+if (rq.supplier_expected_ready_date !== undefined) {
+if (supplierReadyCol < 0) return jsonResponse_({success:false,error:'RO_SUPPLIER_DATE_SCHEMA_MISSING'});
+lineSheet.getRange(ent.row, supplierReadyCol + 1).setValue(String(rq.supplier_expected_ready_date || '').trim());
+}
 if (rq.note !== undefined && noteCol !== -1) lineSheet.getRange(ent.row, noteCol + 1).setValue(String(rq.note || '').trim());
 if (updatedCol !== -1) lineSheet.getRange(ent.row, updatedCol + 1).setValue(now);
 if (parentId) affectedRoIds[parentId] = true;
@@ -1902,6 +2018,7 @@ function cellDate(row, name) { return lc(name) !== -1 ? procurementDateOnly_(dat
 var purchaseOrderId = 'PO-' + Utilities.getUuid().substring(0, 10).toUpperCase();
 ctx.tx.intent('purchase_orders', purchaseOrderId);
 var purchaseOrderNo = 'PO-' + today.replace(/-/g, '') + '-' + Utilities.getUuid().substring(0, 4).toUpperCase() + '-' + groupKey;
+var kmPoNo = procurementNextKmPoNo_(ss, ctx.warehouseId, today);
 
 var totalQty = 0, totalCartons = 0, totalAmount = 0, distinctSku = {};
 var s0 = members[0].rowIndex;
@@ -1957,6 +2074,7 @@ currency: commercial ? commercial.currency : (cellStr(row, 'currency') || ctx.cu
 line_status: cellStr(row, 'line_status') || 'draft',
 inspection_date: cellDate(row, 'inspection_date'),
 expected_completion_date: cellDate(row, 'expected_ready_date'),
+supplier_expected_ready_date: cellDate(row, 'supplier_expected_ready_date'),
 expected_ship_date: cellDate(row, 'expected_ship_date'),
 related_shipment_id: '',
 note: cellStr(row, 'note'),
@@ -1977,7 +2095,7 @@ var subtotal = (ctx.commercialByRow || totalAmount > 0) ? Math.round(totalAmount
 procurementAppendByHeader_(poSheet, {
 purchase_order_id: purchaseOrderId,
 po_no: purchaseOrderNo,
-km_po_no: '',
+km_po_no: kmPoNo,
 warehouse_id: ctx.warehouseId,
 supplier_name: ctx.supplierName,
 order_status: 'draft',
@@ -2014,7 +2132,7 @@ updated_by: actor,
 updated_at: now
 });
 
-return { purchase_order_id: purchaseOrderId, purchase_order_no: purchaseOrderNo, po_no: purchaseOrderNo,
+return { purchase_order_id: purchaseOrderId, purchase_order_no: purchaseOrderNo, po_no: purchaseOrderNo, km_po_no: kmPoNo,
 request_bucket: groupKey, line_count: members.length, total_qty: totalQty };
 }
 
@@ -2799,7 +2917,7 @@ return jsonResponse_({ success: true, data: { updated: updated, skipped: skipped
 
 
 
-var PROC_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-R15G-SC1R2-SC2-PG12R3-JR4-SO8-AD3";
+var PROC_BUILD_VERSION_ = 'PO-MAIN-20261209-13-V1';
 
 function poReceiptEvaluateLine_(inp) {
 inp = inp || {};
@@ -4360,4 +4478,74 @@ function procurementRequireKnownLayoutSc1_(ss, name, required) {
   });
   if (!known) throw prodSchemaError_('HEADER_ORDER_MISMATCH', name, { known_physical_layout: false });
   return sheet;
+}
+function procurementCalendarDateValid_(s) {
+var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s));
+if (!m) return false;
+var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+}
+
+function procurementSkuSeriesIndex_(ss) {
+var out = {}, sh = ss.getSheetByName('sku_details');
+if (!sh) return out;
+var data = sh.getDataRange().getValues();
+if (data.length < 2) return out;
+var h = data[0].map(function (x) { return String(x).trim().toLowerCase(); }), cSku = h.indexOf('sku'), cSeries = h.indexOf('series');
+if (cSku === -1 || cSeries === -1) return out;
+for (var i = 1; i < data.length; i++) {
+var k = String(data[i][cSku] || '').trim().toLowerCase(), v = String(data[i][cSeries] || '').trim();
+if (!k || !v) continue;
+var list = out[k] || (out[k] = []);
+if (!list.some(function (x) { return x.toUpperCase() === v.toUpperCase(); })) list.push(v);
+}
+return out;
+}
+
+function procurementNextKmPoNo_(ss, warehouseId, today) {
+var wh = sfoReadTable_(ss, 'warehouses', []).filter(function (w) { return String(w.warehouse_id).trim() === String(warehouseId).trim(); });
+if (wh.length !== 1 || !/^(TW|CN)$/.test(String(wh[0].country).trim().toUpperCase()) ||
+    String(wh[0].warehouse_type).trim().toUpperCase() !== 'FACTORY') throw new Error('KM_PO_FACTORY_COUNTRY_UNRESOLVED');
+if (!procurementCalendarDateValid_(today)) throw new Error('KM_PO_DATE_INVALID');
+var prefix = 'KM' + (String(wh[0].country).trim().toUpperCase() === 'TW' ? '1' : '2') + today.slice(2, 4) + today.slice(5, 7);
+var re = new RegExp('^' + prefix + '(\\d{3})$'), max = 0;
+sfoReadTable_(ss, 'purchase_orders', []).forEach(function (p) {
+var m = re.exec(String(p.km_po_no || '').trim()); if (m) max = Math.max(max, Number(m[1]));
+});
+var props = PropertiesService.getScriptProperties(), key = 'KM_PO_SEQUENCE:' + ss.getId() + ':' + prefix;
+var saved = props.getProperty(key);
+if (saved != null && !/^\d{1,3}$/.test(saved)) throw new Error('KM_PO_SEQUENCE_INVALID');
+max = Math.max(max, Number(saved || 0));
+if (max >= 999) throw new Error('KM_PO_SEQUENCE_EXHAUSTED');
+props.setProperty(key, String(max + 1));
+return prefix + ('000' + (max + 1)).slice(-3);
+}
+
+function procurementSetRequestFactory_(body) {
+var ss = SpreadsheetApp.getActiveSpreadsheet();
+var sheet = procurementEnsureSheet_(ss, 'request_orders', REQUEST_ORDERS_HEADERS_);
+var id = String(body.request_order_id || '').trim(), ref = procurementFindRow_(sheet, 'request_order_id', id);
+if (!id || !ref) return jsonResponse_({ success: false, error: 'REQUEST_NOT_FOUND', zero_write: true });
+var status = procurementReqStatus_(ref);
+if (status !== 'draft' && status !== 'pending_approval') return jsonResponse_({ success: false, error: 'REQUEST_FACTORY_IMMUTABLE', zero_write: true });
+var currentWh = String(ref.vals[ref.col('warehouse_id')] || ''), currentFactory = String(ref.vals[ref.col('factory_id')] || '');
+if (currentWh !== String(body.expected_warehouse_id == null ? '' : body.expected_warehouse_id) || currentFactory !== String(body.expected_factory_id == null ? '' : body.expected_factory_id))
+return jsonResponse_({ success: false, error: 'REQUEST_FACTORY_CONFLICT', zero_write: true });
+var resolved = procurementResolveWarehouse_(ss, body.warehouse_id, body.warehouse_id, 'new');
+if (!resolved.ok) return jsonResponse_({ success: false, error: resolved.error || 'INVALID_FACTORY', zero_write: true });
+var po = ss.getSheetByName('purchase_orders');
+if (po && po.getLastRow() > 1) {
+var rows = po.getDataRange().getValues(), c = rows[0].indexOf('request_order_id');
+if (c < 0) return jsonResponse_({ success: false, error: 'PO_LINK_SCHEMA_INVALID', zero_write: true });
+if (rows.slice(1).some(function (r) { return String(r[c]) === id; })) return jsonResponse_({ success: false, error: 'REQUEST_ALREADY_HAS_PO', zero_write: true });
+}
+var values = ref.vals.slice(), wid = resolved.warehouse_id;
+values[ref.col('warehouse_id')] = wid; values[ref.col('factory_id')] = wid;
+values[ref.col('updated_by')] = String(body.actor || 'operation-system'); values[ref.col('updated_at')] = procurementTimestamp_();
+sheet.getRange(ref.row, 1, 1, values.length).setValues([values]);
+SpreadsheetApp.flush();
+var readback = procurementFindRow_(sheet, 'request_order_id', id);
+var verified = readback && String(readback.vals[readback.col('warehouse_id')]) === wid && String(readback.vals[readback.col('factory_id')]) === wid;
+return jsonResponse_({ success: !!verified, error: verified ? undefined : 'REQUEST_FACTORY_READBACK_FAILED', zero_write: false,
+data: { request_order_id: id, warehouse_id: wid, verified: !!verified } });
 }

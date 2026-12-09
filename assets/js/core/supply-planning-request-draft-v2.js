@@ -197,7 +197,10 @@
       var p = t.toLowerCase() + '_', f = (freshTiers && freshTiers[t]) || null;
       if (!f) return;
       if (out[p + 'status'] === 'submitted' || out[p + 'status'] === 'cancelled') return;   // terminal-protected
-      if (out[p + 'user_edited'] === true && !confirmOverEdits) return;                      // needs explicit confirmation
+      // R11 (§3.3): an operator-edited tier keeps its order_qty / carton_qty / note / user_edited, but the RECOMMENDATION is the
+      // latest calculation's — the explicit regenerate refreshes recommended_qty so the page shows "suggested 80 · yours 50"
+      // instead of a stale suggestion. Overwriting the operator's quantity still needs explicit confirmation.
+      if (out[p + 'user_edited'] === true && !confirmOverEdits) { out[p + 'recommended_qty'] = nn(f.recommendedQty); return; }
       var rec = nn(f.recommendedQty);
       out[p + 'recommended_qty'] = rec; out[p + 'order_qty'] = rec; out[p + 'carton_qty'] = deriveCarton(rec, out.units_per_carton);
       if (out[p + 'user_edited'] === true) { out[p + 'user_edited'] = false; out[p + 'user_edited_by'] = ''; }   // overwritten by confirmed regenerate

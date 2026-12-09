@@ -1459,6 +1459,10 @@
 .ro-table .scroll-row .scroll-cell:nth-child(13) { width: 100px; min-width: 100px; }
 .ro-table .scroll-row .scroll-cell:nth-child(14) { width: 100px; min-width: 100px; }
 .ro-table .scroll-row .scroll-cell:nth-child(15) { width: 200px; min-width: 200px; }
+.ro-table .scroll-row .scroll-cell:nth-child(16) { width: 140px; min-width: 140px; flex: 0 0 140px; }
+.ro-plan-status { display: inline-block; padding: 4px 9px; border-radius: 4px; font-size: 12px; font-weight: 600; line-height: 18px; }
+.ro-plan-status--pending { background: #fff1cc; color: #854d0e; }
+.ro-plan-status--submitted { background: #e2f3e8; color: #166534; }
 
 
 /* ========================================
@@ -2045,6 +2049,47 @@
   background: #fff; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px;
   box-sizing: border-box; min-width: 0; overflow: visible;   /* card border wraps all content; never clips */
 }
+/* REV22 A (2026-12-06) - PROSE NEVER SIZES A TRACK. The tracks above are minmax(N, max-content), and max-content measures
+   every paragraph as ONE line: one help paragraph made the Recommendation track ~2089px and pushed the first-level scroller
+   to 3177px. Every child of a block (and of a block-sub) that is not a table or a table's own scroll wrapper is
+   inline-size contained: it adds nothing to max-content, yet still fills its track and wraps there. The tracks stay sized
+   by their TABLES (the original widths) and the original main horizontal scroll still carries a wide panel. Nothing is
+   hidden, clipped or shrunk; an unbroken token breaks inside its block instead of widening it. */
+/* REV22 review F2: an element that HOLDS a table is never contained - containment would size it (and the table's track)
+   to zero. With :has() support every non-table child WITHOUT a table inside is contained; a browser without :has() (or
+   without inline-size containment) contains ONLY the known prose classes, so a wrapped table always keeps its width. */
+@supports selector(:has(*)) and (contain: inline-size) {
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block > :not(.ro-block-sub):not(table):not(.ro-incoming-scroll):not(:has(table)),
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block-sub > :not(table):not(.ro-incoming-scroll):not(.ro-block-sub):not(:has(table)) {
+    contain: inline-size; overflow-wrap: anywhere;
+  }
+}
+@supports not (selector(:has(*)) and (contain: inline-size)) {
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block > .ro-expand-card-title,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block-sub > .ro-expand-card-title,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block > .ro-subtitle,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block-sub > .ro-subtitle,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block > .ro-fc-metric,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block-sub > .ro-fc-metric,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block > .ro-expand-empty,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block-sub > .ro-expand-empty,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block > .ro-op-cycle-note,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block-sub > .ro-op-cycle-note,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block > .ro-op-status,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block-sub > .ro-op-status,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block > .ro-rec-nodraft,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block-sub > .ro-rec-nodraft,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block > .ro-reco-action,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block-sub > .ro-reco-action,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block > .ro-muted,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block-sub > .ro-muted,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block > .op-reco-host,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block-sub > .op-reco-host,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block > .op-reco-state,
+  #request-order-section .ro-sku-expand-grid--v6 .ro-block-sub > .op-reco-state {
+    width: 0; min-width: 100%; box-sizing: border-box; overflow-wrap: anywhere;
+  }
+}
 #request-order-section .ro-block--recommend { border-color: #BFDBFE; box-shadow: 0 0 0 1px #DBEAFE inset; }
 #request-order-section .ro-block-sub { margin-top: 10px; }
 #request-order-section .ro-block-sub:first-of-type { margin-top: 6px; }
@@ -2054,6 +2099,9 @@
 #request-order-section .ro-sku-expand-grid--v6 .ro-expand-table td { padding: 3px 6px; }
 #request-order-section .ro-fc-metric { font-size: 11.5px; color: #1E293B; margin: 4px 0 6px; }
 #request-order-section .ro-block-empty { padding: 10px; text-align: center; color: #94A3B8; font-size: 12px; background: #F8FAFC; border-radius: 6px; }
+/* REV22 review F1: the short business line for a recommendation read that is not ready (failed / not calculated / settings). */
+#request-order-section .op-reco-state { font-size: 11.5px; margin: 6px 0; padding: 6px 10px; border-radius: 6px; color: #334155; background: #F8FAFC; border: 1px solid #E2E8F0; }
+#request-order-section .op-reco-state--error { color: #991B1B; background: #FEF2F2; border-color: #FECACA; }
 
 /* Forward Forecast matrix (B2, 2026-07-24): ONE table, Base FC vs Special FC grouped headers with a clear
    visual divider between the two groups. It grows with its content and is carried by the main table's
@@ -2077,8 +2125,9 @@
 /* F1-4B-FM6-R4E3 §12 — restrained NO_DRAFT marker (execution row unavailable; not a second quantity authority). */
 #request-order-section .ro-rec-nodraft { padding: 6px 10px; color: #92400E; font-size: 11.5px; background: #FEF3C7; border: 1px solid #FDE68A; border-radius: 6px; margin: 2px 0 6px; }
 
-/* Tablet: blocks 1–2 side by side, block 3 spans a full row */
-@media (max-width: 1200px) {
+/* Tablet: blocks 1–2 side by side, block 3 spans a full row. REV22 A: from the tablet / drawer breakpoint (layout.css
+   1024px) down only - a desktop screen (sidebar beside the content) always keeps the three blocks on ONE row. */
+@media (max-width: 1024px) {
   #request-order-section .ro-sku-expand-grid--v6 { grid-template-columns: minmax(414px, max-content) minmax(300px, max-content); }
   #request-order-section .ro-block--recommend { grid-column: 1 / -1; }
 }
@@ -2243,6 +2292,10 @@
    scrims 2200+ that Edit Target % / FC Update open and the nav drawer 2300 / 2400). Its bar carries the row's two actions
    with the SAME handlers and Close (the row's own toggle). The fixed column's spacer is not stretched to the panel height.
    Wider screens: nothing here applies - the bar stays hidden and the panel stays in the table as before. */
+#request-order-section #ro-send-request-btn { width: 122px; min-width: 122px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; text-align: center; padding-inline: 12px; }
+#request-order-section #ro-send-request-btn.is-loading::before,
+#request-order-section #ro-send-request-btn.is-loading::after { content: none; }
+#request-order-section #ro-send-request-status { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 #request-order-section .ro-expand-mobile-bar { display: none; }
 #request-order-section .ro-incoming-scroll { max-width: 100%; overflow-x: auto; }
 @media (max-width: 480px) {

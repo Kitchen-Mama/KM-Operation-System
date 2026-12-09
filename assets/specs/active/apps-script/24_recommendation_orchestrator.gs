@@ -141,8 +141,8 @@ function rpoFlatSchemaGate_(ss) {   // Production Safety S0 — flat V2 authoriz
   var expectedId = (typeof RECOMMENDATION_TARGET_SPREADSHEET_ID_ !== 'undefined') ? RECOMMENDATION_TARGET_SPREADSHEET_ID_ : '';
   return KMPW.assertAuthorizedSchemasReady(ss, { expectedSpreadsheetId: expectedId, tableSpecsOverride: KMRDV2P.v2TableSpecs() });
 }
-function rpoFlatLoadActive_(ss, query) { var b = rprBuildSheetSet_(ss, [KMRDV2P.HEADER_TABLE]); return KMRDV2P.loadActiveFlat(b.set, query); }
-function rpoFlatLoadById_(ss, draftId) { var b = rprBuildSheetSet_(ss, [KMRDV2P.HEADER_TABLE]); return KMRDV2P.loadFlatById(b.set, draftId); }
+function rpoFlatLoadActive_(ss, query) { var b = rprBuildSheetSet_(ss, [KMRDV2P.HEADER_TABLE]); return KMRDV2P.loadActiveFlat(ra10NormalizeSet_(b.set, ss, query), query); }
+function rpoFlatLoadById_(ss, draftId) { var b = rprBuildSheetSet_(ss, [KMRDV2P.HEADER_TABLE]); return KMRDV2P.loadFlatById(ra10NormalizeSet_(b.set, ss, { draftId: draftId }), draftId); }
 function rpoFlatTokenForDraft_(ss, draftId) { var b = rprBuildSheetSet_(ss, [KMRDV2P.HEADER_TABLE]); return KMRDV2P.tokenForDraft(b.set, draftId); }
 // The ONE flat locked-apply: LockService → reload flat set UNDER the lock → KMRDV2P.applyFlat (single row + shared
 // run journal, NO child lines) → keyed-delta write-back. Mirrors the line engine's governance exactly.
@@ -159,6 +159,8 @@ function rpoFlatLockedApply_(ss, plan, expectedToken, opts) {
   if (!got) return { runStatus: 'FAILED', wrote: false, reason: 'LOCK_NOT_ACQUIRED', writeOutcome: 'WRITE_NOT_STARTED' };
   try {
     var built = rprBuildSheetSet_(ss, tables);
+    var refusal = ra10PreparePlan_(ss, built, plan, opts || {});
+    if (refusal) return refusal;
     var before = {}; for (var i = 0; i < tables.length; i++) before[tables[i]] = built.set[tables[i]].rows.map(function (r) { return r.slice(); });
     var resR = KMRDV2P.applyFlat(built.set, plan, expectedToken, opts || {});
     if (resR && resR.wrote === true && resR.runStatus === 'COMPLETED') {
@@ -186,7 +188,11 @@ function rpoFlatDeps_(ss, body) {
     loadActiveContext: function (q) { return rpoFlatLoadActive_(ss, q); },
     loadById: function (id) { return rpoFlatLoadById_(ss, id); },
     computeFacts: function () { return rpoResolveFacts_(body || {}); },
-    lockedApply: function (plan, expectedToken, o) { return rpoFlatLockedApply_(ss, plan, expectedToken, o); }
+    lockedApply: function (plan, expectedToken, o) {
+      o = o || {};
+      if (body && body.explicit_creation === true) { o.explicitCreation = true; o.creationBaseId = body.creation_base_id; }
+      return rpoFlatLockedApply_(ss, plan, expectedToken, o);
+    }
   };
 }
 function rpoGenerateMonthlyFlatResult_(body, opts) {
@@ -250,12 +256,12 @@ function rpoKeyedDeltaWrite_(meta, set, before, tableNames) {
     }
     for (var u = 0; u < delta.updates.length; u++) {
       var rowIdx1 = delta.updates[u].rowIndex + 2;
-      if (isV2) { sh.getRange(rowIdx1, idCol + 1, 1, 1).setNumberFormat('@'); sh.getRange(rowIdx1, cycleCol + 1, 1, 1).setNumberFormat('@'); }
+      if (isV2) { sh.getRange(rowIdx1, idCol + 1, 1, 1).setNumberFormat('@'); sh.getRange(rowIdx1, cycleCol + 1, 1, 1).setNumberFormat('@'); ra10FormatMonths_(sh, t.headers, rowIdx1, 1); }
       sh.getRange(rowIdx1, 1, 1, width).setValues([delta.updates[u].values]);
     }
     if (delta.appends.length) {
       var appendStart1 = before[name].length + 2;
-      if (isV2) { sh.getRange(appendStart1, idCol + 1, delta.appends.length, 1).setNumberFormat('@'); sh.getRange(appendStart1, cycleCol + 1, delta.appends.length, 1).setNumberFormat('@'); }
+      if (isV2) { sh.getRange(appendStart1, idCol + 1, delta.appends.length, 1).setNumberFormat('@'); sh.getRange(appendStart1, cycleCol + 1, delta.appends.length, 1).setNumberFormat('@'); ra10FormatMonths_(sh, t.headers, appendStart1, delta.appends.length); }
       sh.getRange(appendStart1, 1, delta.appends.length, width).setValues(delta.appends);
     }
     // POST-WRITE ROUNDTRIP (V2 only): flush, re-read the written id/cycle cells, require id byte-verbatim + cycle a
@@ -292,3 +298,4 @@ function rpoFlatVerifyWrittenRows_(sh, idCol, cycleCol, beforeCount, delta, writ
   for (var a = 0; a < delta.appends.length; a++) { checkRow_(beforeCount + 2 + a, delta.appends[a][idCol], delta.appends[a][cycleCol]); }
   return writeResult;
 }
+var RPO_BUILD_VERSION_ = 'PO-MAIN-20261209-24-V1';

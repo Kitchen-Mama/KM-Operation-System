@@ -185,7 +185,7 @@ function roBuildDetails_(pageOrders, linesByRo) {
 // runs the SAME canonical db-api normalizers → byte-identical records (BEFORE == AFTER), never a second authority.
 function roWorkspaceBuild_(tables, payload) {
   tables = tables || {}; payload = payload || {};
-  var orders = tables.request_orders || [], lines = tables.request_order_lines || [];
+  var orders = roWsCalendarRows_(tables.request_orders || []), lines = roWsCalendarRows_(tables.request_order_lines || []);
   var lineSources = tables.request_order_line_sources || [];
   var warehouses = tables.warehouses || [], skuDetails = tables.sku_details || [], supplierPriceList = tables.supplier_price_list || [];
   var include = payload.include || { summary: true, orders: true, details: true, filterOptions: true };
@@ -269,4 +269,24 @@ function handleRequestOrderWorkspaceGet_(body, io) {
     return roBuildEnvelope_(false, null, [{ code: code, message: String(e && e.message || e), details: (e && e.schemaDetail) || null }],
       { requestId: reqId, serverDurationMs: (io.now() - t0) });
   }
+}
+var RO_WS_BUILD_VERSION_ = 'PO-MAIN-20261209-51-V1';
+function roWsCalendarDate_(v) {
+  var d = Object.prototype.toString.call(v) === '[object Date]' ? v : null;
+  if (!d && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/.test(v.trim())) d = new Date(v.trim());
+  if (!d) return v;
+  if (isNaN(d.getTime())) return v;
+  if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.formatDate === 'function') {
+    var tz = (typeof Session !== 'undefined' && Session && typeof Session.getScriptTimeZone === 'function' && Session.getScriptTimeZone()) || 'Asia/Taipei';
+    return Utilities.formatDate(d, tz, 'yyyy-MM-dd');
+  }
+  return new Date(d.getTime() + 8 * 3600000).toISOString().slice(0, 10);   // Asia/Taipei = UTC+8, no DST (pure-builder fallback)
+}
+
+function roWsCalendarRows_(rows) {
+  return rows.map(function (r) {
+    var o = {};
+    for (var k in r) { if (Object.prototype.hasOwnProperty.call(r, k)) o[k] = /_date$/.test(k) ? roWsCalendarDate_(r[k]) : r[k]; }
+    return o;
+  });
 }

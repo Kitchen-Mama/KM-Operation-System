@@ -46,7 +46,7 @@ var RECO_WS_HANDLER_VERSION_ = 'dc2-r2-f7';
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209";
 
 
 
@@ -653,13 +653,22 @@ var RECO_WS_TIERS_ = ['T1', 'T2', 'T3', 'T4'];
 
 
 function recoWsWarehouseOpeningStock_(supplySourceEntries, warehouseId) {
-var sum = 0, found = false;
+var sum = 0, found = false, seen3pl = {}, conflict = false;
 (supplySourceEntries || []).forEach(function (e) {
 if (recoWsStr_(e.lifecycle_bucket) !== 'CURRENT_STOCK') return;
 if (recoWsStr_(e.warehouse_id) !== warehouseId) return;
 var q = recoWsNum_(e.quantity); if (q === null) return;
+// R10 site-alloc: overseas_inventory_snapshot is keyed warehouse_id + sku (05_ / 31_ / 81_), so a repeated THREE_PL row is a
+// data conflict on ONE physical pool, never extra stock. Same rule as 43_ b5 MULTIPLE_STOCK_ROWS: not summed, not resolved by
+// date or row order -> the pool is unknown (null) and the caller blocks the site.
+if (recoWsStr_(e.pool_type) === 'THREE_PL') {
+var k3 = recoWsStr_(e.sku);
+if (seen3pl[k3]) { conflict = true; return; }
+seen3pl[k3] = true;
+}
 sum += q; found = true;
 });
+if (conflict) return null;
 return found ? sum : null;
 }
 
@@ -694,7 +703,7 @@ return { siteStockQty: site, allocatedOverseasQty: ov, allocatedFactoryQty: fc, 
 // platform supply: it is consumed tier by tier (T1 first) against the platform gap and only lowers the FACTORY net need. Layer 1 constant:
 var RECO_WS_OVERSEAS_TO_PLATFORM_OPENING_ = false;      // true = AD1 (3PL pool added to the platform opening at day 0)
 var RECO_WS_FACTORY_STOCK_TO_PLATFORM_OPENING_ = false; // Q1 APPROVED (Owner 2026-11-21): factory finished stock is a separate source pool (never platform opening / DoS); true = AD1
-function recoWsBuildMonthlyProjection_(months, openingSupplyQty, demandByMonth, incomingEvents, unitsPerCarton, destination, preT1Demand, preT1Date, overseasTransferQty, factoryOffsetQty) {
+function recoWsBuildMonthlyProjection_(months, openingSupplyQty, demandByMonth, incomingEvents, unitsPerCarton, destination, preT1Demand, preT1Date, overseasTransferQty, factoryOffsetQty, timingInput) {
 if (typeof KMTPP === 'undefined' || !KMTPP || typeof KMTPP.projectTimePhasedSupply !== 'function') return null;
 if (!Array.isArray(months) || months.length !== 4) return null;
 var demandEvents = [], i;
@@ -719,7 +728,7 @@ var proj = KMTPP.projectTimePhasedSupply({ destination: destination || null, ope
 if (!proj || proj.ready !== true) return null;
 var ovLeft_ = (typeof overseasTransferQty === 'number' && isFinite(overseasTransferQty) && overseasTransferQty > 0) ? overseasTransferQty : 0;   // b4
 var fcLeft_ = (typeof factoryOffsetQty === 'number' && isFinite(factoryOffsetQty) && factoryOffsetQty > 0) ? factoryOffsetQty : 0;   // b4 (Q1 false only)
-return (proj.monthlyProjection || []).map(function (r) {
+var rows_ = (proj.monthlyProjection || []).map(function (r) {
 
 
 
@@ -729,21 +738,54 @@ var overseasCoveredQty = Math.min(ovLeft_, gapFin_); ovLeft_ -= overseasCoveredQ
 var factoryCoveredQty = Math.min(fcLeft_, gapFin_ - overseasCoveredQty); fcLeft_ -= factoryCoveredQty;
 var factoryShipQty = (typeof destinationGapQty === 'number' && isFinite(destinationGapQty)) ? gapFin_ - overseasCoveredQty : null;   // b5 Q1: what the factory must ship toward this platform tier
 var residualOrderNeedQty = (typeof destinationGapQty === 'number' && isFinite(destinationGapQty)) ? Math.max(0, destinationGapQty - overseasCoveredQty - factoryCoveredQty) : destinationGapQty;
-var sug = null;
-if (typeof residualOrderNeedQty === 'number' && isFinite(residualOrderNeedQty)) {
-if (residualOrderNeedQty <= 0) sug = 0;
-else if (typeof unitsPerCarton === 'number' && isFinite(unitsPerCarton) && unitsPerCarton > 0 && Math.floor(unitsPerCarton) === unitsPerCarton) {
-try { sug = KMCALC.calculateSuggestedOrderQty({ netOrderNeed: residualOrderNeedQty, unitsPerCarton: unitsPerCarton }); } catch (e) { sug = null; }
-} else sug = null;
-}
 return { tier: r.tier, month: r.month,
 openingSupplyQty: r.openingSupplyQty, openingDestinationSupplyQty: r.openingSupplyQty,
 incomingAddedQty: r.incomingAddedQty, qualifiedIncomingQty: r.incomingAddedQty,
 demandQty: r.demandQty, coveredQty: r.coveredQty, remainingSupplyQty: r.remainingSupplyQty,
 destinationGapQty: destinationGapQty, overseasCoveredQty: overseasCoveredQty, factoryCoveredQty: factoryCoveredQty,
-remainingGapQty: r.remainingGapQty, residualOrderNeedQty: residualOrderNeedQty, suggestedOrderQty: sug,
+remainingGapQty: r.remainingGapQty, residualOrderNeedQty: residualOrderNeedQty, suggestedOrderQty: null,
 factoryShipQty: factoryShipQty, factoryShipFromStockQty: factoryCoveredQty, newPurchaseQty: residualOrderNeedQty };   // b5 Q1: platform need = overseas transfer + factory ship; factory ship = from stock + new purchase
 });
+// R11 (Owner 2026-12-01) MERGED PRODUCTION: the per-period UNCARTONIZED new-production need (after site stock, dated incoming,
+// overseas transfer and factory stock incl. reallocation-in, FIFO above) goes to the ONE canonical owner KMCALC.planMergedProduction,
+// which places whole-carton batches in the earliest uncovered period and carries the rest forward (10/10/10 @40 -> 40/0/0, carry
+// 30/20/10). suggestedOrderQty = the production batch of the period (was: per-period ceiling). Fails closed (null) when the owner is
+// absent (half-synced bundle) or a value is unknown -> 43_ writes the row BLOCKED (TIER_VALUE_MISSING), never a guessed number.
+var plan_ = null;
+if (typeof KMCALC !== 'undefined' && KMCALC && typeof KMCALC.planMergedProduction === 'function') {
+try { plan_ = KMCALC.planMergedProduction({ needs: rows_.map(function (o) { return (typeof o.residualOrderNeedQty === 'number' && isFinite(o.residualOrderNeedQty)) ? o.residualOrderNeedQty : null; }), unitsPerCarton: unitsPerCarton }); } catch (eP) { plan_ = null; }
+}
+rows_.forEach(function (o, k) {
+var p = plan_ && plan_.periods ? plan_.periods[k] : null;
+o.suggestedOrderQty = p ? p.batchQty : null;
+o.productionBatchQty = p ? p.batchQty : null; o.newProductionNeedQty = (typeof o.residualOrderNeedQty === 'number' && isFinite(o.residualOrderNeedQty)) ? o.residualOrderNeedQty : null;
+o.periodUseQty = p ? p.useQty : null; o.carryInQty = p ? p.carryInQty : null; o.carryOutQty = p ? p.carryOutQty : null;
+o.productionBasis = plan_ ? plan_.basis : null; o.productionUnitsPerCarton = plan_ ? plan_.unitsPerCarton : null;
+});
+// R12 §5 PRODUCTION TIMING (separate from the quantity above, which it never changes): when the caller supplies a timing input
+// (monthly Order Planning only), the canonical owner KMCALC.classifyProductionTiming marks each period's new-production use
+// ON_TIME / TIMING_LATE / TIMING_UNVERIFIED / NO_NEW_PRODUCTION against the tier's first day. Unknown lead / transit stays
+// UNVERIFIED (never 0); only ON_TIME use is ready supply. Owner absent -> every period with use is UNVERIFIED (fail closed).
+if (timingInput) {
+var tm_ = null;
+if (typeof KMCALC !== 'undefined' && KMCALC && typeof KMCALC.classifyProductionTiming === 'function') {
+try { tm_ = KMCALC.classifyProductionTiming({ orderDate: timingInput.orderDate, productionLeadTimeDays: timingInput.productionLeadTimeDays, transitDays: timingInput.transitDays,
+periods: rows_.map(function (o) { return { tier: o.tier, needByDate: recoWsStr_(o.month) ? recoWsStr_(o.month) + '-01' : null, batchQty: o.productionBatchQty, useQty: o.periodUseQty }; }) }); } catch (eT) { tm_ = null; }
+}
+rows_.forEach(function (o, k) {
+var t = tm_ && tm_.periods ? tm_.periods[k] : null;
+var useK = (typeof o.periodUseQty === 'number' && isFinite(o.periodUseQty)) ? o.periodUseQty : null;
+o.productionTimingStatus = t ? t.timingStatus : (useK === 0 ? 'NO_NEW_PRODUCTION' : 'TIMING_UNVERIFIED');
+o.productionTimingReason = t ? t.timingReason : (useK === 0 ? null : 'TIMING_OWNER_UNAVAILABLE');
+o.productionNeedByDate = t ? t.needByDate : (recoWsStr_(o.month) ? recoWsStr_(o.month) + '-01' : null);
+o.productionLatestOrderDate = t ? t.latestOrderDate : null; o.productionLatestFactoryOrderDate = t ? t.latestFactoryOrderDate : null;
+o.productionDaysLate = t ? t.daysLate : null; o.productionMinDaysLate = t ? t.minDaysLate : null;
+o.productionReadyUseQty = t ? t.readyUseQty : 0; o.productionLateUseQty = t ? t.lateUseQty : 0;
+o.productionUnverifiedUseQty = t ? t.unverifiedUseQty : (useK === null ? 0 : useK);
+o.productionFactoryReadyDate = tm_ ? tm_.factoryReadyDate : null; o.productionAvailableDate = tm_ ? tm_.availableDate : null;
+});
+}
+return rows_;
 }
 
 
@@ -1171,8 +1213,11 @@ return res;
 
 function recoWsOngoingAdmission_(read, company, sku) {
 if (!recoWsRows_(read, 'purchaseOrderLines').length) return null;
-var k = company + '|' + sku, ogOut = (recoWsFormalPoLines_(read).excluded[k] || []).concat((read.__ogOut || {})[k] || []);
-return ogOut.length ? { excluded: ogOut, complete: ogOut.every(function (x) { return x.code === 'ONGOING_PO_DRAFT' || x.code === 'ONGOING_UNALLOCATED_RESIDUAL'; }) } : null;
+var fp = recoWsFormalPoLines_(read), k = company + '|' + sku, ogOut = (fp.excluded[k] || []).concat((read.__ogOut || {})[k] || []), wo = (fp.writtenOff || {})[k] || [];
+if (!ogOut.length && !wo.length) return null;
+var adm = { excluded: ogOut, complete: ogOut.every(function (x) { return x.code === 'ONGOING_PO_DRAFT' || x.code === 'ONGOING_UNALLOCATED_RESIDUAL'; }) };
+if (wo.length) adm.writtenOff = wo;   // R17 O5: audited closure write-off - a note, never part of `excluded` (does not block)
+return adm;
 }
 
 
@@ -1246,21 +1291,31 @@ return out;
 
 function recoWsFormalPoLines_(read) {
 if (read.__formalPo) return read.__formalPo;
-var out = { rows: [], excluded: {} }, heads = {}, down = null, snap = recoWsPoHeaders_(read), memo = read.__poCache || read, drift = memo.__poDrift || {};
-if (typeof aplOgOPEN_ === 'undefined' || typeof aplOgSHUT_ === 'undefined' || typeof aplOgDead_ !== 'function') down = 'ONGOING_PO_STATUS_AUTHORITY_UNAVAILABLE';
-else if (!snap) down = memo.__poHeadersWhy || 'ONGOING_PO_HEADERS_UNAVAILABLE';
+var out = { rows: [], excluded: {}, writtenOff: {} }, heads = {}, down = null, snap = recoWsPoHeaders_(read), memo = read.__poCache || read, drift = memo.__poDrift || {};
+if (!snap) down = memo.__poHeadersWhy || 'ONGOING_PO_HEADERS_UNAVAILABLE';
 else recoWsToRowObjects_(snap).forEach(function (h) { var id = recoWsStr_(h.purchase_order_id); if (id) (heads[id] = heads[id] || []).push(h); });
 recoWsRows_(read, 'purchaseOrderLines').forEach(function (l, i) {
 var code = down, detail = '';
 if (!code && drift[recoWsStr_(l.company) + '|' + recoWsStr_(l.sku)]) { code = 'ONGOING_PO_READ_DRIFT'; detail = 'its lines changed after the snapshot'; }
 if (!code) {
-if (aplOgDead_(l)) return;
+if (recoWsPoLineDead_(l)) return;
 var hs = heads[recoWsStr_(l.purchase_order_id)] || [], st = hs.length === 1 ? recoWsStr_(hs[0].order_status || hs[0].status).toLowerCase() : '';
+var rq = recoWsNum_(l.ordered_qty), rc = recoWsNum_(l.completed_qty), rest = rq === null || rc === null ? null : Math.max(0, rq - rc);
+var why = hs.length === 1 ? recoWsStr_(hs[0].closure_reason) : '';
 if (!hs.length) code = 'ONGOING_PO_HEADER_MISSING';
 else if (hs.length > 1) code = 'ONGOING_PO_HEADER_DUPLICATE';
-else if (aplOgOPEN_[st] === 1) { out.rows.push(l); return; }
+else if (RECO_WS_PO_OG_OPEN_[st] === 1) { out.rows.push(l); return; }
 else if (st === 'draft') code = 'ONGOING_PO_DRAFT';
-else if (aplOgSHUT_[st] === 1) return;
+else if (RECO_WS_PO_OG_SHUT_[st] === 1) return;
+else if (st === 'closure' && why && rest === null) { code = 'ONGOING_PO_CLOSURE_QTY_UNREADABLE'; detail = 'closure quantity unreadable'; }   // unknown is never 0: no silent write-off
+else if (st === 'closure' && why) {
+if (rest !== 0) { var kw = recoWsStr_(l.company) + '|' + recoWsStr_(l.sku); (out.writtenOff[kw] = out.writtenOff[kw] || []).push({ line: recoWsStr_(l.purchase_order_line_id) || '#' + (i + 1), po: recoWsStr_(l.purchase_order_id), qty: rest, reason: why }); }
+return;
+}
+else if (RECO_WS_PO_OG_DONE_[st] === 1) {
+if (rest === 0) return;   // nothing unproduced: 0 by quantity, not by status
+code = 'ONGOING_PO_STATUS_QUANTITY_CONFLICT'; detail = st + (rest === null ? ' quantity unreadable' : ' with ' + rest + ' unproduced');
+}
 else { code = 'ONGOING_PO_STATUS_UNKNOWN'; detail = st || '(blank)'; }
 }
 var k = recoWsStr_(l.company) + '|' + recoWsStr_(l.sku), q = recoWsNum_(l.ordered_qty), c = recoWsNum_(l.completed_qty);
@@ -1359,11 +1414,17 @@ var tgtRows = recoWsRows_(read, 'fcTargetRules');
 var evtRows = recoWsEventRowsYmd_(recoWsRows_(read, 'fcSpecialEvents').filter(function (r) { return recoWsStr_(r.company) === '' || recoWsStr_(r.company) === scope.company; }));
 var nd = KMDR.normalizeRecommendationDestination({ destinationType: 'MARKETPLACE', company: scope.company, country: scope.country, marketplace: scope.marketplace }, { marketplaces: mktRows });
 if (!nd.ok) {
-var code = (nd.issues && nd.issues[0] && nd.issues[0].code) || 'DESTINATION_AUTHORITY_UNRESOLVED';
-return KMDR.buildRecommendationLine({ destination: { destinationType: 'MARKETPLACE', company: scope.company, country: scope.country, marketplace: scope.marketplace, destinationRefId: null, destinationKey: 'MARKETPLACE||' + scope.company + '||' + scope.country + '||' + scope.marketplace + '||' }, recommendationMode: 'MARKETPLACE_ORDER_NEED', sku: sku, siteSku: siteSku, blocked: true, blockedReason: code, formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf, diagnostics: { issues: [{ code: code, message: (nd.issues && nd.issues[0] && nd.issues[0].message) || '' }] } });
+var ndRaw = nd.issues && nd.issues[0] && nd.issues[0].code, ndDet = recoWsReasonDetail_(ndRaw);   // B15-M2
+var code = recoWsReasonCode_(ndRaw, 'DESTINATION_AUTHORITY_UNRESOLVED');
+return recoWsCarryReasons_(KMDR.buildRecommendationLine({ destination: { destinationType: 'MARKETPLACE', company: scope.company, country: scope.country, marketplace: scope.marketplace, destinationRefId: null, destinationKey: 'MARKETPLACE||' + scope.company + '||' + scope.country + '||' + scope.marketplace + '||' }, recommendationMode: 'MARKETPLACE_ORDER_NEED', sku: sku, siteSku: siteSku, blocked: true, blockedReason: code, formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf, diagnostics: { issues: [{ code: code, message: ((nd.issues && nd.issues[0] && nd.issues[0].message) || '') + (ndDet ? ' - ' + ndDet : '') }] } }),
+recoWsMoreIssues_(nd.issues, 'DESTINATION_AUTHORITY_UNRESOLVED'));   // B15-M1
 }
 var evChk = recoWsEventCheck_(evtRows, scope, sku, calc);
 if (!evChk.ok) return recoWsEventBlockedLine_(nd.destination, 'MARKETPLACE_ORDER_NEED', sku, siteSku, evChk, vmeta);
+var _holdM = recoWsShipmentHolds_(read, scope, sku, null);   // R15-W B: an unreadable quantity on a Shipment this site would count
+if (_holdM.length) { var _bH = KMDR.buildRecommendationLine({ destination: nd.destination, recommendationMode: 'MARKETPLACE_ORDER_NEED', sku: sku, siteSku: siteSku, blocked: true,
+blockedReason: 'SHIPMENT_INCOMING_UNVERIFIED: ' + recoWsHoldText_(_holdM), formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf,
+diagnostics: { issues: [{ code: 'SHIPMENT_INCOMING_UNVERIFIED', message: RECO_WS_HOLD_LABEL_ }] } }); _bH.shipmentHolds = _holdM; return _bH; }
 // D5-V3 (OD-3): reserved units of a created-but-unconfirmed Shipment are counted ONLY through the Shipment (planned supply at
 // its ETA) because the factory pool is current - reserved. Without a valid ETA they could not be dated, so the SKU is BLOCKED
 // with the shipment ids named - never dropped silently, never dated by guess.
@@ -1417,7 +1478,10 @@ var L = res.line || {};
 var partial = L.incomingCompleteness === 'PARTIAL' || L.incomingCompleteness === 'UNAVAILABLE';
 
 var unknownSt = (L.unknownStatusIncomingRefs || []).length > 0 && !(L.unresolvedIncomingRefs || []).length;
-var blockedReason = L.blocked ? (partial ? (unknownSt ? 'MARKETPLACE_INCOMING_STATUS_UNKNOWN' : 'MARKETPLACE_INCOMING_IDENTITY_UNRESOLVED') : (recoWsStr_(L.blockedReason) || null)) : null;
+// R15-W B: the unknown token stays visible on the blocked row (shipment/line UNKNOWN_STATUS:<token>).
+var _unkTok = unknownSt ? (L.unknownStatusIncomingRefs || []).map(function (ref) { var c = shipmentRows.filter(function (x) { return recoWsStr_(x.ref) === ref || recoWsStr_(x.shipmentId) === ref || recoWsStr_(x.lineageKey) === ref; })[0];
+return c ? { id: (recoWsStr_(c.shipmentId) || '?') + '/' + (recoWsStr_(c.shipmentLineId) || '?'), why: 'UNKNOWN_STATUS:' + recoWsStr_(c.status).toLowerCase() } : { id: ref, why: 'UNKNOWN_STATUS' }; }) : [];
+var blockedReason = L.blocked ? (partial ? (unknownSt ? 'MARKETPLACE_INCOMING_STATUS_UNKNOWN' + (_unkTok.length ? ': ' + recoWsHoldText_(_unkTok) : '') : 'MARKETPLACE_INCOMING_IDENTITY_UNRESOLVED') : (recoWsStr_(L.blockedReason) || null)) : null;
 var mLine = KMDR.buildRecommendationLine({
 destination: nd.destination, recommendationMode: 'MARKETPLACE_ORDER_NEED', sku: sku, siteSku: siteSku,
 allocatedForecastQty: haveAll ? demandQty : (demandQty > 0 ? demandQty : null),
@@ -1447,6 +1511,9 @@ var known = x.code === 'ONGOING_PO_DRAFT' || x.code === 'ONGOING_UNALLOCATED_RES
 mLine.diagnostics.issues.push({ code: x.code, message: 'PO line ' + x.line + ' (' + (x.qty === null ? 'quantity unreadable' : x.qty + ' unreceived') + (x.detail ? '; ' + x.detail : '') + '): not counted as incoming'
 + (x.code === 'ONGOING_PO_DRAFT' ? ' - a draft PO is not confirmed supply' : known ? ' - given to no site' : ' - its Ongoing is incomplete, not a verified 0') });
 });
+if (mLine.diagnostics && Array.isArray(mLine.diagnostics.issues)) (ogAdm.writtenOff || []).forEach(function (w) {   // R17 O5: audited closure note
+mLine.diagnostics.issues.push({ code: 'ONGOING_PO_CLOSURE_WRITE_OFF', message: 'PO line ' + w.line + ' (' + w.qty + ' unproduced) written off by an audited closure (' + w.reason + '): not counted as incoming' });
+});
 }
 var cmr = (useKMPD && calc.calculationDate) ? KMPD.currentMonthRemainingDemand({ calculationDate: calc.calculationDate, fcRegularRows: fcRows, fcTargetRuleRows: tgtRows, fcSpecialEventRows: evtRows, scope: scope, sku: sku, skuMeta: skuMeta }) : null;
 var preT1Demand = (cmr && cmr.ready) ? Math.round(cmr.demand) : null;
@@ -1462,8 +1529,9 @@ var rAlloc = (recoWsIsObj_(supplyAllocationByReceiver) && rKey && recoWsIsObj_(s
 var ovAlloc_ = rAlloc ? (recoWsNum_(rAlloc.overseasCoveredQty) || 0) : 0, fcAlloc_ = rAlloc ? (recoWsNum_(rAlloc.factoryCoveredQty) || 0) : 0;   // b4
 var composition = recoWsComposeOpeningSupply_(siteStockQty, RECO_WS_OVERSEAS_TO_PLATFORM_OPENING_ ? ovAlloc_ : 0, RECO_WS_FACTORY_STOCK_TO_PLATFORM_OPENING_ ? fcAlloc_ : 0);
 composition.overseasTransferOfferedQty = RECO_WS_OVERSEAS_TO_PLATFORM_OPENING_ ? 0 : ovAlloc_; composition.factoryOffsetOfferedQty = RECO_WS_FACTORY_STOCK_TO_PLATFORM_OPENING_ ? 0 : fcAlloc_;   // b4: offered, not in the opening
-var mProj = recoWsBuildMonthlyProjection_(months, composition.openingSupplyQty, (haveAll ? demandByMonth : null), mIncoming, upc, nd.destination, preT1Demand, preT1Date, composition.overseasTransferOfferedQty, composition.factoryOffsetOfferedQty);
-if (mProj) { mLine.monthlyProjection = mProj; mLine.openingSupplyComposition = composition;
+var mTiming = recoWsProductionTimingInput_(read, sku, calc);   // R12 §5: timing input, lead / transit unknown -> null, never 0
+var mProj = recoWsBuildMonthlyProjection_(months, composition.openingSupplyQty, (haveAll ? demandByMonth : null), mIncoming, upc, nd.destination, preT1Demand, preT1Date, composition.overseasTransferOfferedQty, composition.factoryOffsetOfferedQty, mTiming);
+if (mProj) { mLine.monthlyProjection = mProj; mLine.openingSupplyComposition = composition; mLine.productionTiming = recoWsProductionTimingSummary_(mProj, mTiming);
   var ovUsed_ = mProj.reduce(function (a, x) { return a + (x.overseasCoveredQty || 0); }, 0);   // b4: the suggested transfer (FIFO-consumed part of the offer)
   if (composition.overseasTransferOfferedQty > 0) mLine.overseasTransfer = { offeredQty: composition.overseasTransferOfferedQty, suggestedQty: ovUsed_, legDate: 'UNKNOWN', reason: 'FBA_LEG_UNDECIDED_B_Q1', platformSellable: false };
   var sum_ = function (k) { return mProj.reduce(function (a, x) { return a + (typeof x[k] === 'number' && isFinite(x[k]) ? x[k] : 0); }, 0); };   // b5 Q1: the factory layer of the platform need
@@ -1590,11 +1658,11 @@ function recoWsDailyWarehouse_(read, ss, scope, sku, siteSku, calc, vmeta) {
 var cache = read.__dailyWarehouseCache || (read.__dailyWarehouseCache = {});
 var groupKey = [scope.company, scope.country, sku, calc.calculationDate].join('||');
 var wanted = recoWsSiteKey_(scope.company, scope.country, scope.marketplace);
-function blocked(code) {
-return { lines: [KMDR.buildRecommendationLine({ destination: { destinationType: 'WAREHOUSE', company: scope.company,
+function blocked(code, more) {   // B15-M1: `more` = the further reasons of the same refusal ([{ code, message }])
+return { lines: [recoWsCarryReasons_(KMDR.buildRecommendationLine({ destination: { destinationType: 'WAREHOUSE', company: scope.company,
 country: scope.country, marketplace: scope.marketplace, warehouseId: null, destinationKey: 'WAREHOUSE||' + wanted + '||' },
 recommendationMode: 'WAREHOUSE_REPLENISHMENT', sku: sku, siteSku: siteSku, blocked: true, blockedReason: code,
-formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf })] };
+formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf }), more)] };
 }
 if (typeof KMDWA === 'undefined') return blocked('DAILY_ALLOCATION_RUNTIME_MISSING');
 if (cache[groupKey] && cache[groupKey][wanted]) return cache[groupKey][wanted];
@@ -1636,7 +1704,7 @@ Object.keys(sites).forEach(function (key) {
 if (!component[key] && sites[key].members.some(function (wid) { return whSet[wid]; })) { component[key] = true; changed = true; }
 });
 }
-var keys = Object.keys(component).sort(), error = null;
+var keys = Object.keys(component).sort(), error = null, errorMore = [];
 read.__dailyAllocationCollect = true;
 try {
 keys.forEach(function (key) {
@@ -1651,7 +1719,10 @@ return recoWsStr_(w.company) !== scope.company || recoWsStr_(w.country).toUpperC
 recoWsStr_(w.warehouse_type).toLowerCase() !== '3pl' || recoWsStr_(w.is_factory_warehouse).toLowerCase() === 'true';
 })) { error = 'DAILY_ALLOCATION_WAREHOUSE_SCOPE_INVALID: ' + key; return; }
 var c = recoWsExpandWarehouse_(read, ss, s.scope, sku, s.siteSku, calc, vmeta);
-if (!c.dailySource) { error = 'DAILY_ALLOCATION_SOURCE_BLOCKED: ' + key + ': ' + recoWsStr_(c.lines && c.lines[0] && c.lines[0].blockedReason); return; }
+if (!c.dailySource) { error = 'DAILY_ALLOCATION_SOURCE_BLOCKED: ' + key + ': ' + recoWsStr_(c.lines && c.lines[0] && c.lines[0].blockedReason);
+// B15-M1: every reason the source lines carry, not only the first line's first reason
+recoWsLineReasons_(c.lines).forEach(function (r) { var full = 'DAILY_ALLOCATION_SOURCE_BLOCKED: ' + key + ': ' + r; if (full !== error) errorMore.push({ code: full, message: '' }); });
+return; }
 var hp = c.dailySource.projection;
 if (s.model === 'platform_fulfilled') {
 var p = recoWsExpandMarketplace_(read, s.scope, sku, s.siteSku, calc, vmeta, null);
@@ -1663,7 +1734,7 @@ return { date: t.date, qty: s.model === 'platform_fulfilled' ? t.shortageQty : t
 }), ownedIncoming: [] };
 });
 } finally { delete read.__dailyAllocationCollect; }
-if (error) return blocked(error);
+if (error) return blocked(error, errorMore);
 
 var stock = {}, incoming = {}, lineage = recoWsLineageByKey_(read), lots = [];
 keys.forEach(function (key) {
@@ -1703,7 +1774,12 @@ lots: lots, receivers: keys.map(function (key) {
 return { key: key, company: scope.company, country: scope.country, sku: sku, priority: sites[key].priority,
 warehouseIds: sites[key].members, demand: candidates[key].demand, ownedOpeningQty: 0, ownedIncoming: candidates[key].ownedIncoming };
 }) });
-if (!allocation.ready) return blocked('DAILY_ALLOCATION_BLOCKED: ' + recoWsStr_(allocation.issues && allocation.issues[0] && allocation.issues[0].code));
+// R13F4: the allocator's detail (PREDECESSOR_CYCLE: the search stalled) follows the code, so the page can name it; no detail, no change.
+// R16 integration: B15-M1/M2 (odd code + every further issue) kept together with R13F4's detail suffix.
+var allocIssue = (allocation.issues && allocation.issues[0]) || {};
+if (!allocation.ready) { var al0 = allocIssue.code;   // B15-M1 / M2
+return blocked('DAILY_ALLOCATION_BLOCKED: ' + ((al0 === null || al0 === undefined || typeof al0 === 'string') ? recoWsStr_(al0) : recoWsReasonCode_(al0, '')) + (recoWsStr_(allocIssue.detail) ? ': ' + recoWsStr_(allocIssue.detail) : ''),
+(recoWsReasonDetail_(al0) ? [{ code: 'DAILY_ALLOCATION_BLOCKED', message: recoWsReasonDetail_(al0) }] : []).concat(recoWsMoreIssues_(allocation.issues, 'ALLOCATION_ISSUE_WITHOUT_CODE', 'DAILY_ALLOCATION_BLOCKED: '))); }
 var results = cache[groupKey] || (cache[groupKey] = {});
 keys.forEach(function (key) {
 var a = allocation.bySite[key], c = candidates[key], s = sites[key];
@@ -1753,7 +1829,9 @@ var active = KMDA.readActiveAllocationRules(ruleRows, scopeObj, calc.calculation
 var ruleset = KMDA.validateAllocationRules(active, scopeObj, whById);
 if (!ruleset.ok) {
 var iss = (ruleset.issues && ruleset.issues[0]) || { code: 'DEMAND_ALLOCATION_RULE_NOT_CONFIGURED' };
-lines.push(KMDR.buildRecommendationLine({ destination: { destinationType: 'WAREHOUSE', company: scope.company, country: scope.country, marketplace: scope.marketplace, destinationRefId: null, warehouseId: null, destinationKey: 'WAREHOUSE||' + scope.company + '||' + scope.country + '||' + scope.marketplace + '||' }, recommendationMode: 'WAREHOUSE_REPLENISHMENT', sku: sku, siteSku: siteSku, blocked: true, blockedReason: iss.code, formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf, diagnostics: { issues: [{ code: iss.code, message: iss.message || '' }] } }));
+var issCode = recoWsReasonCode_(iss.code, 'DEMAND_ALLOCATION_RULE_NOT_CONFIGURED'), issDet = recoWsReasonDetail_(iss.code);   // B15-M2
+lines.push(recoWsCarryReasons_(KMDR.buildRecommendationLine({ destination: { destinationType: 'WAREHOUSE', company: scope.company, country: scope.country, marketplace: scope.marketplace, destinationRefId: null, warehouseId: null, destinationKey: 'WAREHOUSE||' + scope.company + '||' + scope.country + '||' + scope.marketplace + '||' }, recommendationMode: 'WAREHOUSE_REPLENISHMENT', sku: sku, siteSku: siteSku, blocked: true, blockedReason: issCode, formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf, diagnostics: { issues: [{ code: issCode, message: (iss.message || '') + (issDet ? ' - ' + issDet : '') }] } }),
+recoWsMoreIssues_(ruleset.issues, 'DEMAND_ALLOCATION_RULE_NOT_CONFIGURED')));   // B15-M1
 return whReturn_(lines);
 }
 var evChkW = recoWsEventCheck_(evtRowsW, scope, sku, calc);
@@ -1781,10 +1859,12 @@ if (split && split.ready) ruleset.warehouses.forEach(function (w) { if (split.by
 //   KMPA per-warehouse gap/recommendation is not surfaced (it is a split-demand figure).
 var members = ruleset.warehouses.map(function (w) { return w.warehouseId; });
 var siteDest = { destinationType: 'WAREHOUSE', company: scope.company, country: scope.country, marketplace: scope.marketplace, destinationRefId: null, warehouseId: null, destinationKey: 'WAREHOUSE||' + scope.company + '||' + scope.country + '||' + scope.marketplace + '||' };
-function siteBlocked_(code, message, extra) {
-var ln = KMDR.buildRecommendationLine({ destination: siteDest, recommendationMode: 'WAREHOUSE_REPLENISHMENT', sku: sku, siteSku: siteSku, blocked: true, blockedReason: code,
-formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf, diagnostics: { issues: [{ code: code.split(':')[0], message: message || '' }] } });
+function siteBlocked_(code, message, extra, more) {   // B15-M1: `more` = further reasons; B15-M2: `code` may not be a string
+var codeText = recoWsReasonCode_(code, 'RECOMMENDATION_RUNTIME_BLOCKED'), codeDet = recoWsReasonDetail_(code);
+var ln = KMDR.buildRecommendationLine({ destination: siteDest, recommendationMode: 'WAREHOUSE_REPLENISHMENT', sku: sku, siteSku: siteSku, blocked: true, blockedReason: codeText,
+formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf, diagnostics: { issues: [{ code: codeText.split(':')[0], message: (message || '') + (codeDet ? ' - ' + codeDet : '') }] } });
 if (extra) for (var xk in extra) { if (Object.prototype.hasOwnProperty.call(extra, xk)) ln[xk] = extra[xk]; }
+recoWsCarryReasons_(ln, more);
 lines.push(ln); return whReturn_(lines);
 }
 // OD-3: a member linked to ANOTHER site's valid setting is shared; D5-V3-R5 (Owner M4 = (a)+(c)): its part is counted by
@@ -1796,6 +1876,8 @@ var allActive = KMDA.readActiveAllocationRules(ruleRows, {}, calc.calculationMon
 // warehouse whose company is blank cannot say which sites share it -> this site is BLOCKED, never guessed.
 var whCoBlankW = members.filter(function (w3) { return !recoWsStr_(whById[w3] && whById[w3].company); }).sort();
 if (whCoBlankW.length) return siteBlocked_('WAREHOUSE_COMPANY_UNKNOWN: ' + whCoBlankW.join(','), 'member warehouse(s) ' + whCoBlankW.join(', ') + ' have no company - which sites share them cannot be determined; no suggestion until warehouses.company is set', recoWsWarnDefaults_({ memberWarehouses: members.slice().sort() }));
+var _holdW = recoWsShipmentHolds_(read, scope, sku, members);   // R15-W B: a Shipment bound for a member warehouse that cannot be counted
+if (_holdW.length) return siteBlocked_('SHIPMENT_INCOMING_UNVERIFIED: ' + recoWsHoldText_(_holdW), RECO_WS_HOLD_LABEL_, { shipmentHolds: _holdW });
 var crossCoLinks = [];
 allActive.forEach(function (r) { var wid0 = recoWsStr_(r.destination_warehouse_id); if (!wid0) return; var sk0 = recoWsSiteKey_(r.company, r.country, r.marketplace);
 var wco0 = recoWsStr_(whById[wid0] && whById[wid0].company).toLowerCase();
@@ -1828,7 +1910,7 @@ var siteOpening = 0, openingKnown = true, unknownStock = [], siteIncoming = [], 
 for (var mi = 0; mi < members.length; mi++) {
 var whId = members[mi];
 var nd = KMDR.normalizeRecommendationDestination({ destinationType: 'WAREHOUSE', company: scope.company, country: scope.country, marketplace: scope.marketplace, warehouseId: whId }, { warehouses: whRows });
-if (!nd.ok) return siteBlocked_((nd.issues && nd.issues[0] && nd.issues[0].code) || 'DESTINATION_WAREHOUSE_INVALID', 'member warehouse ' + whId + ' is not a valid destination');
+if (!nd.ok) return siteBlocked_((nd.issues && nd.issues[0] && nd.issues[0].code) || 'DESTINATION_WAREHOUSE_INVALID', 'member warehouse ' + whId + ' is not a valid destination', null, recoWsMoreIssues_(nd.issues, 'DESTINATION_WAREHOUSE_INVALID', '', 'member warehouse ' + whId + ': '));
 memberNodes.push(nd.destination);
 var skuReq = { recommendationType: 'WEEKLY_SHIPPING', company: scope.company, country: scope.country, marketplace: scope.marketplace, sku: sku, destinationWarehouseId: whId, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, regularForecastByMonthOverride: override[whId], formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf };
 var src;
@@ -1845,16 +1927,21 @@ supplySourceEntries: (physical.supplySourceEntries || []).filter(function (e) { 
 warehouseQualifiedEvents: physical.warehouseQualifiedEvents || [] };
 } else {
 var assembled = KMPA.assembleProductionRecommendationFacts(read, skuReq);
-if (!assembled.ready) { var a0 = (assembled.issues && assembled.issues[0]) || { code: 'RECOMMENDATION_RUNTIME_BLOCKED' }; return siteBlocked_(a0.code, 'member ' + whId + ': ' + (a0.message || '')); }
+if (!assembled.ready) { var a0 = (assembled.issues && assembled.issues[0]) || { code: 'RECOMMENDATION_RUNTIME_BLOCKED' }; return siteBlocked_(a0.code, 'member ' + whId + ': ' + (a0.message || ''), null, recoWsMoreIssues_(assembled.issues, 'RECOMMENDATION_RUNTIME_BLOCKED', '', 'member ' + whId + ': ')); }
 var pr = assembled.productionRequest; pr.preReadSnapshots = read.snapshots;
 src = KMPS.buildProductionRecommendationSource(ss, pr);
-if (src.ready !== true) { var s0 = (src.issues && src.issues[0]) || {}; return siteBlocked_(s0.code || s0.reason || 'RECOMMENDATION_RUNTIME_BLOCKED', 'member ' + whId + ': ' + (s0.reason || s0.message || '')); }
+if (src.ready !== true) { var s0 = (src.issues && src.issues[0]) || {}; return siteBlocked_(s0.code || s0.reason || 'RECOMMENDATION_RUNTIME_BLOCKED', 'member ' + whId + ': ' + (s0.reason || s0.message || ''), null, recoWsMoreIssues_(src.issues, 'RECOMMENDATION_RUNTIME_BLOCKED', '', 'member ' + whId + ': ')); }
 }
 fwVer = fwVer || src.formulaVersion; asOf = asOf || src.sourceDataAsOf;
-var op = recoWsWarehouseOpeningStock_(src.supplySourceEntries, whId);
+// R15-X 1: the member source covers the whole warehouse - only THIS SKU's stock and shipment lines are this site's (the daily
+// branch already reads them per SKU; same identity: e.sku / the shipment line's sku).
+var op = recoWsWarehouseOpeningStock_((src.supplySourceEntries || []).filter(function (e) { return recoWsStr_(e.sku) === sku; }), whId);
+if (op !== null && recoWsOverseasStockRowCount_(read, whId, sku) > 1) op = null;   // R11: duplicate identity incl. blank rows -> unknown
 if (op === null) { if (!(shareByWh[whId] && shareByWh[whId].unknown)) { openingKnown = false; unknownStock.push(whId); } } else { opByWh[whId] = op; }
+var skuByLk_ = {}; (recoWsShipmentLineCandidates_(read).candidates || []).forEach(function (e9) { var c9 = (e9 && e9.candidate) || {}; if (recoWsStr_(c9.lineageKey)) skuByLk_[recoWsStr_(c9.lineageKey)] = recoWsStr_(c9.sku); });
 (src.warehouseQualifiedEvents || []).forEach(function (e) {
 if (recoWsStr_(e.warehouseId) !== whId) return;
+var lkSku_ = skuByLk_[recoWsStr_(e.incomingId)]; if (lkSku_ !== undefined && lkSku_ !== sku) return;   // R15-X 1: another SKU's shipment line
 var key = recoWsStr_(e.incomingId) || (whId + '#' + siteIncoming.length);
 if (seenIn[key]) return; seenIn[key] = 1;
 siteIncoming.push({ incomingId: e.incomingId, eta: recoWsEventEtaYmd_(read, e.incomingId, e.eta), qty: e.eligibleQty, sourceType: e.sourceType, warehouseId: whId });   // D5-V3-R5D (D2)
@@ -2490,3 +2577,128 @@ return recoWsEnvelope_(false, null, [recoWsErr_(code, String(e && e.message || e
 // XCO-R15G (42_): the server recommendation path passes the same ever-merged link counts.
 // XCO-R15G-42 (xco-r15g-impl): patched
 // R15G-STAMPS (final candidate): patched
+
+function recoWsReasonCode_(v, fallback) {
+if (typeof v === 'string') return v.trim() === '' ? (fallback || 'BLOCKED') : v;
+if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+if (v === null || v === undefined) return fallback || 'BLOCKED';
+return 'NON_STRING_REASON_CODE';
+}
+
+function recoWsReasonDetail_(v) {
+if (v === null || v === undefined || typeof v === 'string') return '';
+var t = '';
+try { t = JSON.stringify(v); } catch (e) { t = ''; }   // only the stringify of the odd code itself (e.g. a cyclic object)
+if (t === undefined || t === '') t = Object.prototype.toString.call(v);
+return 'original code (' + (Array.isArray(v) ? 'array' : typeof v) + '): ' + String(t).slice(0, 200);
+}
+
+function recoWsMoreIssues_(issues, fallback, prefix, messagePrefix) {
+return (Array.isArray(issues) ? issues.slice(1) : []).map(function (x) {
+var o = (x && typeof x === 'object') ? x : {};
+var raw = (x && typeof x === 'object') ? ((o.code !== undefined && o.code !== null && o.code !== '') ? o.code : o.reason) : x;
+var det = recoWsReasonDetail_(raw), m = recoWsStr_(o.message || o.reason);
+return { code: (prefix || '') + recoWsReasonCode_(raw, fallback), message: (messagePrefix || '') + m + (det ? (m ? ' - ' : '') + det : '') };
+});
+}
+
+function recoWsCarryReasons_(ln, more) {
+if (!ln || !more || !more.length) return ln;
+var list = [recoWsStr_(ln.blockedReason)], add = [], seenIssue = {};
+more.forEach(function (x) {
+var c = recoWsStr_(x && x.code); if (!c) return;
+var m = recoWsStr_(x.message), k = JSON.stringify([c, m]);
+if (c === list[0] && !m) return;
+if (list.indexOf(c) === -1) list.push(c);
+if (!seenIssue[k]) { seenIssue[k] = 1; add.push({ code: c.split(':')[0], message: m }); }
+});
+if (!add.length) return ln;
+if (list.length > 1) ln.blockedReasonList = list;
+ln.diagnostics = (ln.diagnostics && typeof ln.diagnostics === 'object') ? ln.diagnostics : { issues: [] };
+ln.diagnostics.issues = (ln.diagnostics.issues || []).concat(add);
+return ln;
+}
+
+function recoWsLineReasons_(lines) {
+var out = [];
+(lines || []).forEach(function (l) {
+if (!l || l.blocked !== true) return;
+[l.blockedReason].concat(Array.isArray(l.blockedReasonList) ? l.blockedReasonList : []).forEach(function (r) { r = recoWsStr_(r); if (r && out.indexOf(r) === -1) out.push(r); });
+});
+return out;
+}
+
+function recoWsOverseasStockRowCount_(read, warehouseId, sku) {
+var n = 0;
+recoWsRows_(read, 'overseasInventorySnapshot').forEach(function (r) {
+if (recoWsStr_(r.warehouse_id) !== warehouseId) return;
+if ((recoWsStr_(r.sku) || recoWsStr_(sku)) !== recoWsStr_(sku)) return;
+n++;
+});
+return n;
+}
+
+function recoWsProductionTimingInput_(read, sku, calc) {
+return { orderDate: recoWsStr_(calc && calc.calculationDate) || null, productionLeadTimeDays: null, transitDays: null,
+leadTimeSource: 'PRODUCTION_LEAD_TIME_NOT_IN_GAP_READ', transitSource: 'TRANSIT_TIME_NOT_PLANNED_AT_ORDER_TIME' };
+}
+
+function recoWsProductionTimingSummary_(rows, timingInput) {
+var seen = {}, ready = 0, late = 0, unv = 0;
+(rows || []).forEach(function (o) { seen[o.productionTimingStatus] = 1; ready += o.productionReadyUseQty || 0; late += o.productionLateUseQty || 0; unv += o.productionUnverifiedUseQty || 0; });
+var first = (rows && rows[0]) || {};
+return { status: seen.TIMING_LATE ? 'TIMING_LATE' : seen.TIMING_UNVERIFIED ? 'TIMING_UNVERIFIED' : seen.ON_TIME ? 'ON_TIME' : 'NO_NEW_PRODUCTION',
+readyUseQty: ready, lateUseQty: late, unverifiedUseQty: unv,
+orderDate: (timingInput && timingInput.orderDate) || null,
+productionLeadTimeDays: (timingInput && timingInput.productionLeadTimeDays != null) ? timingInput.productionLeadTimeDays : null,
+transitDays: (timingInput && timingInput.transitDays != null) ? timingInput.transitDays : null,
+leadTimeSource: (timingInput && timingInput.leadTimeSource) || null, transitSource: (timingInput && timingInput.transitSource) || null,
+factoryReadyDate: first.productionFactoryReadyDate || null, availableDate: first.productionAvailableDate || null };
+}
+
+var RECO_WS_HOLD_COUNTED_ = { DRAFT: 1, APPROVED_SHIPPING_PLAN: 1, SHIPPED_IN_TRANSIT: 1 };
+
+function recoWsShipmentHolds_(read, scope, sku, members) {
+var cls = (typeof KMSF !== 'undefined' && KMSF && typeof KMSF.classifyShipmentStatus === 'function') ? KMSF.classifyShipmentStatus : null;
+var clsM = (typeof KMDR !== 'undefined' && KMDR && typeof KMDR.classifyIncomingStatus === 'function') ? KMDR.classifyIncomingStatus : null;   // R15-X 2
+var canon = function (v) { return (typeof KMCID !== 'undefined' && KMCID && typeof KMCID.canonicalCountryCode === 'function') ? recoWsStr_(KMCID.canonicalCountryCode(v)) : recoWsStr_(v); };
+var site = recoWsSiteKey_(scope.company, canon(scope.country), scope.marketplace), co = recoWsStr_(scope.company).toLowerCase();
+var raw = null, out = [], seen = {};
+(recoWsShipmentLineCandidates_(read).candidates || []).forEach(function (e) {
+var c = (e && e.candidate) || {}, h = (e && e.headerScope) || {};
+if (recoWsStr_(c.sku) !== sku) return;
+var hco = (recoWsStr_(h.company) || recoWsStr_(c.company)).toLowerCase();
+if (hco && hco !== co) return;
+if (members) { if (members.indexOf(recoWsStr_(c.destinationWarehouseId)) === -1) return; }
+else if (recoWsSiteKey_(c.company, canon(c.country), c.marketplace) !== site && recoWsSiteKey_(h.company, canon(h.country), h.marketplace) !== site) return;
+var lk = recoWsStr_(c.lineageKey) || recoWsStr_(c.linkedShipmentLineId); if (lk && seen[lk]) return;
+var rf = Array.isArray(c.reviewFlags) ? c.reviewFlags : [];
+var bad = rf.indexOf('INVALID_QUANTITY') !== -1 || rf.indexOf('INVALID_RECEIVED_QUANTITY') !== -1 || rf.indexOf('RECEIVED_EXCEEDS_SHIPPED') !== -1;
+if (!raw) { raw = {}; recoWsRows_(read, 'shipmentLines').forEach(function (r) { var i = recoWsStr_(r.shipment_line_id); if (i) raw[i] = r; }); }
+var rr = raw[recoWsStr_(c.linkedShipmentLineId)]; if (rr && recoWsStr_(rr.shipment_qty) === '' && recoWsStr_(rr.qty) === '') bad = true;
+var q = recoWsNum_(c.quantityRemaining), tok = recoWsStr_(c.status).toLowerCase(), b = cls ? cls(c.status) : undefined, why = null;
+if (!members) { if (!clsM) why = 'SHIPMENT_STATUS_AUTHORITY_UNAVAILABLE'; else if (bad && clsM(c.status) === 'ACTIVE_INCOMING') why = 'QUANTITY_UNREADABLE:' + tok; }   // R15-X 2: KMDR decides the platform path
+else if (b === undefined) why = 'SHIPMENT_STATUS_AUTHORITY_UNAVAILABLE';
+else if (b === null) { if (members && (bad || (q !== null && q > 0))) why = 'UNKNOWN_STATUS:' + (tok || '(blank)'); }
+else if (bad && RECO_WS_HOLD_COUNTED_[b] === 1) why = 'QUANTITY_UNREADABLE:' + tok;
+if (!why) return;
+if (lk) seen[lk] = 1;
+out.push({ id: (recoWsStr_(c.linkedShipmentId) || '?') + '/' + (recoWsStr_(c.linkedShipmentLineId) || '?'), why: why });
+});
+return out.sort(function (a, b2) { return a.id < b2.id ? -1 : a.id > b2.id ? 1 : 0; });
+}
+
+function recoWsHoldText_(holds) {
+var t = holds.slice(0, 5).map(function (x) { return x.id + ' ' + x.why; }).join(', ');
+return holds.length > 5 ? t + ' (+' + (holds.length - 5) + ' more)' : t;
+}
+
+var RECO_WS_HOLD_LABEL_ = 'Shipment line(s) for this SKU and site cannot be counted (status outside the shipment vocabulary, or quantity unreadable) - not counted and not a 0; no suggestion and no AI Plan for this SKU and site until the Shipment is corrected (other SKUs and sites are not affected)';
+
+var RECO_WS_PO_OG_OPEN_ = { issued: 1, confirmed: 1, in_production: 1, ready_to_ship: 1, partial_completed: 1 };
+
+var RECO_WS_PO_OG_SHUT_ = { cancelled: 1 };
+
+var RECO_WS_PO_OG_DONE_ = { completed: 1, closed: 1, shipped: 1, partial_shipped: 1, closure: 1 };
+
+function recoWsPoLineDead_(l) { return recoWsStr_(l.line_status).toLowerCase() === 'cancelled'; }

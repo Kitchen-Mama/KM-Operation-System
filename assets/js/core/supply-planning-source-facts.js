@@ -118,6 +118,12 @@
   var RECEIVING_STATUS_MAP = {
     draft: 'DRAFT', confirmed: 'RECEIVED_NOT_REFLECTED', reversed: 'CORRECTION_REVERSAL'
   };
+  // R15-W B (Owner 2026-12-02): read-only lookup of the SAME shipment status map the shipment feed counts with (no second
+  // vocabulary). Returns the lifecycle bucket / OMIT token, or null for a status outside the map (blank included) = unknown.
+  function classifyShipmentStatus(raw) {
+    var st = str(raw).toLowerCase();
+    return (st && Object.prototype.hasOwnProperty.call(SHIPMENT_STATUS_MAP, st)) ? SHIPMENT_STATUS_MAP[st] : null;
+  }
 
   // ---- readiness (§34A reuse; never reimplemented) --------------------------
   function classifySourceReadiness(input) {
@@ -905,6 +911,7 @@
     projectSupplyLifecycle: projectSupplyLifecycle,
     projectAllocationInputs: projectAllocationInputs,
     resolveWeeklyRecommendationFacts: resolveWeeklyRecommendationFacts,
-    resolveMonthlyRecommendationFacts: resolveMonthlyRecommendationFacts
+    resolveMonthlyRecommendationFacts: resolveMonthlyRecommendationFacts,
+    classifyShipmentStatus: classifyShipmentStatus
   };
 });

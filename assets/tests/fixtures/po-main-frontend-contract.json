@@ -1,0 +1,113 @@
+{
+  "protected": [
+    {
+      "file": "assets/js/pages/request-order.js",
+      "name": "_roAllocationWriteReady_",
+      "sha256": "a04c5ddca2af15a44c7425f69b0a79f0d74bf3ea95b652dc9e43411e31ceefb8"
+    },
+    {
+      "file": "assets/js/pages/request-order-draft.js",
+      "name": "useDb",
+      "sha256": "7415d46ea33c07aa972c6f9ac3d2bada2e0f67ad678d287a39261dba78863ee0"
+    },
+    {
+      "file": "assets/js/pages/request-order-draft.js",
+      "name": "_roEffectiveWorkspace",
+      "sha256": "4755d121475577120933636d62b4e1626a8d4a9a00aa6d4b90983fafa1a16a46"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "poNumberText",
+      "sha256": "ab9c04bb976545c76111ece2487fc71ac6b47c05d8bcd957f68a24cc63b387dd"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "poNumbers",
+      "sha256": "5ec2dd2ebe91ad1a6c8ba17988c8fca0afb25959342b999c04d178c8df8e131b"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "poNumberCaption",
+      "sha256": "d70b9d366bad960f2b861db96d6f62063265c01240c0317294704d6c4b1bf38c"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "poOriginalHtml",
+      "sha256": "4b909a3c354f9d0045fc03973f1df1e6a8e0785038f351df3ea90b3cd075822f"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "renderToolbar",
+      "sha256": "fb89ab6dac1e66e0f8451922cf180180152b4719399b52ae040aa98b93dc6936"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "renderCard",
+      "sha256": "c74ad1049e182ed1f0b010a1a6d3c8906ba44cf02f2b956182eb9c45bffe54a4"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "applyFilters",
+      "sha256": "b7cdd996be9e943300261c4071c2f5f929ff6ca3a5cd0a94d91e9698d586b918"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "useDb",
+      "sha256": "8ddeb32019c56f9bad581ced96ff39037bde8d9c890e4370beef5e6552b190da"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "_poEffectiveWorkspace",
+      "sha256": "f0fe400d10afc64aec362a4346b297004844cf965e08660fbc22dea16234e5f2"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "_poRcvClass_",
+      "sha256": "7703cf4887c0780698c6f7660344bcc4be28ceab4355b5415b8e743ddb9648fb"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "_poHeldReleasedBy_",
+      "sha256": "000a8cef84754f31bd4b1f941bd2b7985134e46e1293f2b77b09cb24d2f696a4"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "_poIsPreconditionRefusal_",
+      "sha256": "fa5aa1f98b7e05f5f2b04a59b674bdfb4f0b22ecd1986077803164f77815c6a0"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "_poRcvPending_",
+      "sha256": "54b2a03ce9583736490c416253ecd2dc82ba07f755387ba220292fd9ea5d5aae"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "_poRcvHold_",
+      "sha256": "9e9a85a70f89281fa782ceb19fb392838f55ede171b33076f876383e3004badc"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "_poRcvRecorded_",
+      "sha256": "eafea61d7a7ae46c0ca542b793225e93d380ece65d8c847745f8ed14cc596505"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "_poNewOpId_",
+      "sha256": "8213e77080800d176d949ebf795753cfd84742ea0b691a24657076529486bf2b"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "name": "_poHeaderGate_",
+      "sha256": "beba494568e2949948bafe8d32bc4bcc4dcc52984de5baf29209de378ed03a50"
+    }
+  ],
+  "runtime_files": [
+    "assets/js/pages/request-order.js",
+    "assets/js/pages/request-order-draft.js",
+    "assets/js/pages/purchase-order-overview.js",
+    "assets/html/pages/request-order.html",
+    "assets/css/pages/request-order.css",
+    "assets/css/pages/procurement.css"
+  ],
+  "token": "po-main-release-20261209-v1"
+}

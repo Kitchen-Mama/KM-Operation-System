@@ -208,6 +208,122 @@
     return Math.ceil(need / upc) * upc;
   }
 
+  // R11 (Owner 2026-12-01) — MERGED PRODUCTION with per-period use and carry. One production/carton group (one SKU, one
+  // company, one source, one units-per-carton) and its per-period UNCARTONIZED net new-production need, in period order
+  // (T1..T4). A batch is placed in the earliest period whose need the carry from earlier batches does not cover, rounded
+  // up to whole cartons (§14 ceiling, applied to the shortfall only). Carry flows FORWARD only; a later period never
+  // back-fills an earlier one. Example: need 10/10/10 @40 → batch 40/0/0, use 10/10/10, carry 30/20/10 (not 40 per period).
+  // Σ batch = CEILING(Σ need ÷ UPC) × UPC; the final carry is below one carton.
+  // Unknown ≠ 0: a non-finite / negative need, or a positive shortfall with an invalid UPC, makes that period's batch null
+  // and every later carry null. A period with need 0 always has batch 0. PURE: no mutation, no clock.
+  var MERGED_PRODUCTION_BASIS = 'MERGED_BATCH_V1';
+  function planMergedProduction(input) {
+    var i = input || {};
+    if (!Array.isArray(i.needs)) {
+      throw new Error('supplyPlanningCalculations: needs must be an array of per-period uncartonized new-production needs (got ' + describe(i.needs) + ')');
+    }
+    var u = i.unitsPerCarton;
+    var upcOk = (typeof u === 'number' && isFinite(u) && Math.floor(u) === u && u >= 1);
+    var carry = 0, carryKnown = true, total = 0, totalKnown = true, periods = [];
+    for (var k = 0; k < i.needs.length; k++) {
+      var n = i.needs[k];
+      var p = { needQty: null, carryInQty: carryKnown ? carry : null, batchQty: null, useQty: null, carryOutQty: null };
+      if (typeof n !== 'number' || !isFinite(n) || n < 0) { carryKnown = false; totalKnown = false; periods.push(p); continue; }
+      p.needQty = n; p.useQty = n;
+      if (n === 0) p.batchQty = 0;
+      else if (carryKnown && carry >= n) p.batchQty = 0;
+      else if (carryKnown && upcOk) p.batchQty = Math.ceil((n - carry) / u) * u;
+      if (p.batchQty === null) { carryKnown = false; totalKnown = false; }
+      else {
+        total += p.batchQty;
+        if (carryKnown) { carry = Math.round((carry + p.batchQty - n) * 1e9) / 1e9; p.carryOutQty = carry; }   // 1e-9 guard: no phantom carton from float noise
+      }
+      periods.push(p);
+    }
+    return { basis: MERGED_PRODUCTION_BASIS, ready: totalKnown && carryKnown, unitsPerCarton: upcOk ? u : null,
+      periods: periods, totalBatchQty: totalKnown ? total : null, finalCarryQty: carryKnown ? carry : null };
+  }
+
+  // R12 §5 — PRODUCTION TIMING, separate from production QUANTITY (planMergedProduction above decides how much; this decides
+  // whether it can be there in time). Every batch is ordered at orderDate (the calculation date); factory-ready =
+  // orderDate + ceil(productionLeadTimeDays); available at the destination = factory-ready + ceil(transitDays); a period needs
+  // its supply on needByDate (the tier month's first day - the projection's demand date). Per period with new-production use:
+  //   TIMING_LATE        need already passed (NEED_DATE_ALREADY_PASSED), or factory-ready after need (FACTORY_READY_AFTER_NEED;
+  //                      provable without transit, transit >= 0 only adds), or available after need (AVAILABLE_AFTER_NEED)
+  //   ON_TIME            BOTH lead and transit known and available <= need (AVAILABLE_BY_NEED)
+  //   TIMING_UNVERIFIED  otherwise: PRODUCTION_LEAD_TIME_UNKNOWN / TRANSIT_TIME_UNKNOWN / ORDER_DATE_UNKNOWN / NEED_DATE_UNKNOWN /
+  //                      USE_QTY_UNKNOWN. An unknown lead or transit is NEVER 0 (a SUPPLIED 0 is a fact).
+  //   NO_NEW_PRODUCTION  use 0 (the period is covered by stock / incoming / carry-free supply, or has no need)
+  // Only ON_TIME use is READY supply (readyUseQty). A late batch is never moved to an earlier period and never back-fills one; its
+  // quantity is not changed here. PURE: no clock, no mutation. Dates are 'YYYY-MM-DD' calendar dates.
+  var PRODUCTION_TIMING_BASIS = 'PRODUCTION_TIMING_V1';
+  var PRODUCTION_TIMING = { ON_TIME: 'ON_TIME', LATE: 'TIMING_LATE', UNVERIFIED: 'TIMING_UNVERIFIED', NONE: 'NO_NEW_PRODUCTION' };
+  var DAY_MS = 864e5;
+  function timingDayMs_(v) {
+    var s = (typeof v === 'string') ? v.trim() : '';
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return null;
+    var t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return (new Date(t).toISOString().slice(0, 10) === s) ? t : null;   // rejects 2027-13-01 / 2027-02-30
+  }
+  function timingDays_(v) {   // a supplied finite non-negative number of days, else null (unknown)
+    if (v === null || v === undefined || v === '' || typeof v === 'boolean') return null;
+    var n = Number(v);
+    return (isFinite(n) && n >= 0) ? n : null;
+  }
+  function timingIso_(ms) { return ms === null ? null : new Date(ms).toISOString().slice(0, 10); }
+  function classifyProductionTiming(input) {
+    var i = input || {};
+    if (!Array.isArray(i.periods)) {
+      throw new Error('supplyPlanningCalculations: periods must be an array of { tier, needByDate, batchQty, useQty } (got ' + describe(i.periods) + ')');
+    }
+    var orderMs = timingDayMs_(i.orderDate);
+    var lead = timingDays_(i.productionLeadTimeDays), transit = timingDays_(i.transitDays);
+    var leadD = lead === null ? null : Math.ceil(lead), transitD = transit === null ? null : Math.ceil(transit);
+    var readyMs = (orderMs !== null && leadD !== null) ? orderMs + leadD * DAY_MS : null;
+    var availMs = (readyMs !== null && transitD !== null) ? readyMs + transitD * DAY_MS : null;
+    var totals = { useQty: 0, readyUseQty: 0, lateUseQty: 0, unverifiedUseQty: 0 }, useKnown = true;
+    var seen = { ON_TIME: 0, TIMING_LATE: 0, TIMING_UNVERIFIED: 0 };
+    var periods = i.periods.map(function (p) {
+      p = p || {};
+      var use = (typeof p.useQty === 'number' && isFinite(p.useQty) && p.useQty >= 0) ? p.useQty : null;
+      var needMs = timingDayMs_(p.needByDate);
+      var o = { tier: p.tier === undefined ? null : p.tier, needByDate: needMs === null ? null : timingIso_(needMs),
+        batchQty: (p.batchQty === undefined ? null : p.batchQty), useQty: use,
+        timingStatus: PRODUCTION_TIMING.UNVERIFIED, timingReason: null,
+        latestOrderDate: null, latestFactoryOrderDate: null, daysLate: null, minDaysLate: null,
+        readyUseQty: 0, lateUseQty: 0, unverifiedUseQty: 0 };
+      if (use === 0) { o.timingStatus = PRODUCTION_TIMING.NONE; return o; }
+      if (use === null) { useKnown = false; o.timingReason = 'USE_QTY_UNKNOWN'; seen.TIMING_UNVERIFIED++; return o; }
+      totals.useQty += use;
+      if (needMs !== null && leadD !== null) o.latestFactoryOrderDate = timingIso_(needMs - leadD * DAY_MS);
+      if (needMs !== null && leadD !== null && transitD !== null) o.latestOrderDate = timingIso_(needMs - (leadD + transitD) * DAY_MS);
+      var late = null;
+      if (orderMs === null) o.timingReason = 'ORDER_DATE_UNKNOWN';
+      else if (needMs === null) o.timingReason = 'NEED_DATE_UNKNOWN';
+      else if (needMs < orderMs) { late = 'NEED_DATE_ALREADY_PASSED'; o.minDaysLate = Math.round((orderMs - needMs) / DAY_MS); }
+      else if (readyMs === null) o.timingReason = 'PRODUCTION_LEAD_TIME_UNKNOWN';
+      else if (readyMs > needMs) { late = 'FACTORY_READY_AFTER_NEED'; o.minDaysLate = Math.round((readyMs - needMs) / DAY_MS); }
+      else if (availMs === null) o.timingReason = 'TRANSIT_TIME_UNKNOWN';
+      else if (availMs > needMs) late = 'AVAILABLE_AFTER_NEED';
+      else { o.timingStatus = PRODUCTION_TIMING.ON_TIME; o.timingReason = 'AVAILABLE_BY_NEED'; }
+      if (late) {
+        o.timingStatus = PRODUCTION_TIMING.LATE; o.timingReason = late;
+        if (availMs !== null && needMs !== null) { o.daysLate = Math.round((availMs - needMs) / DAY_MS); o.minDaysLate = o.daysLate; }
+      }
+      if (o.timingStatus === PRODUCTION_TIMING.ON_TIME) { o.readyUseQty = use; totals.readyUseQty += use; seen.ON_TIME++; }
+      else if (o.timingStatus === PRODUCTION_TIMING.LATE) { o.lateUseQty = use; totals.lateUseQty += use; seen.TIMING_LATE++; }
+      else { o.unverifiedUseQty = use; totals.unverifiedUseQty += use; seen.TIMING_UNVERIFIED++; }
+      return o;
+    });
+    var status = seen.TIMING_LATE ? PRODUCTION_TIMING.LATE : seen.TIMING_UNVERIFIED ? PRODUCTION_TIMING.UNVERIFIED
+      : seen.ON_TIME ? PRODUCTION_TIMING.ON_TIME : PRODUCTION_TIMING.NONE;
+    if (!useKnown) { totals.useQty = null; }
+    return { basis: PRODUCTION_TIMING_BASIS, status: status,
+      orderDate: orderMs === null ? null : timingIso_(orderMs), productionLeadTimeDays: lead, transitDays: transit,
+      factoryReadyDate: timingIso_(readyMs), availableDate: timingIso_(availMs), periods: periods, totals: totals };
+  }
+
   // §12 / §32 — feasible reallocation PRIMITIVE: qty = MIN(receiver shortage, donor surplus, timely
   // transferable). Timely-transferable is caller-supplied (route/tier/packaging feasibility lives
   // upstream — NOT here). Pure: returns a number, mutates nothing.
@@ -810,6 +926,13 @@
     calculateShippingAndResidual: calculateShippingAndResidual,
     // §14 order CEILING
     calculateSuggestedOrderQty: calculateSuggestedOrderQty,
+    // R11 merged production: batch / per-period use / carry for one carton group
+    planMergedProduction: planMergedProduction,
+    MERGED_PRODUCTION_BASIS: MERGED_PRODUCTION_BASIS,
+    // R12 §5 production timing (separate from quantity): ON_TIME / TIMING_LATE / TIMING_UNVERIFIED / NO_NEW_PRODUCTION
+    classifyProductionTiming: classifyProductionTiming,
+    PRODUCTION_TIMING_BASIS: PRODUCTION_TIMING_BASIS,
+    PRODUCTION_TIMING: PRODUCTION_TIMING,
     // §12/§32 reallocation primitives
     feasibleReallocationQty: feasibleReallocationQty,
     applyFeasibleReallocation: applyFeasibleReallocation,

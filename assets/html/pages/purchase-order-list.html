@@ -18,7 +18,7 @@
     <div class="procurement-page__note" id="pol-mode-note"></div>
 
     <div class="procurement-filter-bar" id="pol-filter-bar">
-        <div class="procurement-filter procurement-filter--date"><label>Date</label>
+        <div class="procurement-filter procurement-filter--date"><label for="pol-date-trigger">Date</label>
             <button type="button" class="history-date-trigger" id="pol-date-trigger" onclick="polOpenDateModal()">
                 <span class="history-date-trigger-text" id="pol-date-trigger-text">All</span>
                 <span class="history-date-trigger-icon">▼</span>
@@ -40,9 +40,10 @@
         <div class="procurement-filter procurement-filter--multi"><label>Series</label>
             <div class="pol-filter-mount" id="pol-f-series-mount"></div>
         </div>
-        <div class="procurement-filter"><label>SKU</label><input type="text" id="pol-f-sku" class="pc-input" placeholder="All"></div>
+        <div class="procurement-filter"><label for="pol-f-sku">SKU</label><input type="text" id="pol-f-sku" class="pc-input" placeholder="All"></div>
         <button type="button" class="pc-btn pc-btn--primary" onclick="polSearch()">Search</button>
         <button type="button" class="pc-btn pc-btn--default" onclick="polReset()">Reset</button>
+        <button type="button" class="pc-btn pc-btn--default pol-history-trigger" id="pol-history-trigger" aria-haspopup="dialog" aria-controls="pol-history-dialog" onclick="polOpenHistory()">Search History Order</button>
     </div>
 
     <!-- Tabs: In Production (active production) vs Ready / Completed (cancelled lives here too). -->
@@ -79,4 +80,39 @@
 
     <!-- Pagination (25 rows per page). -->
     <div class="pol-pagination" id="pol-pagination" style="display:none;"></div>
+
+    <div id="pol-history-overlay" class="pc-modal-overlay pol-history-overlay" hidden>
+        <div id="pol-history-dialog" class="pc-modal pol-history-dialog" role="dialog" aria-modal="true" aria-labelledby="pol-history-title" tabindex="-1">
+            <div class="pc-modal__head">
+                <h3 id="pol-history-title">Search History Order</h3>
+                <button type="button" class="pc-modal__close" id="pol-history-close" aria-label="Close history orders" onclick="polCloseHistory()"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="pc-modal__body">
+                <div class="procurement-filter-bar pol-history-filters">
+                    <div class="procurement-filter procurement-filter--date"><label for="pol-h-date">Date</label>
+                        <button type="button" class="history-date-trigger" id="pol-h-date" onclick="polOpenDateModal('history')">
+                            <span class="history-date-trigger-text" id="pol-h-date-text">All</span><span class="history-date-trigger-icon" aria-hidden="true">▼</span>
+                        </button>
+                    </div>
+                    <div class="procurement-filter procurement-filter--multi"><label>Supplier</label><div class="pol-filter-mount" id="pol-h-supplier-mount"></div></div>
+                    <div class="procurement-filter procurement-filter--multi"><label>Category</label><div class="pol-filter-mount" id="pol-h-category-mount"></div></div>
+                    <div class="procurement-filter procurement-filter--multi"><label>Series</label><div class="pol-filter-mount" id="pol-h-series-mount"></div></div>
+                    <div class="procurement-filter"><label for="pol-h-sku">SKU</label><input type="text" id="pol-h-sku" class="pc-input" placeholder="All" oninput="polHistoryDraftChanged()" onkeydown="if(event.key==='Enter'){event.preventDefault();polHistorySearch();}"></div>
+                    <button type="button" class="pc-btn pc-btn--primary" onclick="polHistorySearch()">Search</button>
+                    <button type="button" class="pc-btn pc-btn--default" onclick="polHistoryReset()">Reset</button>
+                </div>
+                <div class="pol-result-meta" id="pol-history-meta" role="status" aria-live="polite" hidden></div>
+                <div class="procurement-table-wrap pol-history-table-wrap" id="pol-history-results" tabindex="0" role="region" aria-label="History order results" hidden>
+                    <table class="procurement-table pol-grouped-table">
+                        <colgroup class="pol-history-columns">
+                            <col><col><col><col><col><col><col><col><col><col>
+                        </colgroup>
+                        <thead><tr id="pol-history-head"></tr></thead>
+                        <tbody id="pol-history-tbody"></tbody>
+                    </table>
+                </div>
+                <div class="pol-pagination" id="pol-history-pagination" hidden></div>
+            </div>
+        </div>
+    </div>
 </section>

@@ -1,0 +1,97 @@
+/* Additive PO Overview history styles; procurement.css remains the table owner. */
+/* The shared multi-filter mount must not add an inline baseline or field padding. */
+#purchase-order-list-section .procurement-filter-bar > .procurement-filter {
+    padding: 0;
+    margin: 0;
+    border: 0;
+    gap: 4px;
+}
+#purchase-order-list-section .procurement-filter-bar > .procurement-filter > label {
+    display: block;
+    height: 16px;
+    line-height: 16px;
+    padding: 0;
+    margin: 0;
+}
+#purchase-order-list-section .pol-filter-mount,
+#purchase-order-list-section .pol-filter-mount > .kmf { display: block; padding: 0; margin: 0; line-height: normal; }
+#purchase-order-list-section .pol-filter-mount > .kmf { width: 100%; }
+#purchase-order-list-section .procurement-filter-bar .kmf-trigger,
+#purchase-order-list-section .procurement-filter-bar .history-date-trigger,
+#purchase-order-list-section .procurement-filter-bar .pc-input,
+#purchase-order-list-section .procurement-filter-bar > .pc-btn {
+    height: var(--km-filter-height, 36px);
+    min-height: var(--km-filter-height, 36px);
+    box-sizing: border-box;
+    margin: 0;
+}
+#purchase-order-list-section .procurement-filter-bar .kmf-trigger { display: flex; min-width: 0; max-width: none; width: 100%; }
+#purchase-order-list-section .procurement-filter-bar > .pc-btn { justify-content: center; }
+#purchase-order-list-section #pol-history-results[hidden],
+#purchase-order-list-section #pol-history-meta[hidden] { display: none; }
+#purchase-order-list-section .pol-history-trigger {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: normal;
+}
+#purchase-order-list-section .pol-history-overlay[hidden] { display: none; }
+#purchase-order-list-section .pol-history-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    box-sizing: border-box;
+}
+#purchase-order-list-section .pol-history-dialog {
+    width: 1280px;
+    max-width: 100%;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    min-width: 0;
+    border-radius: 8px;
+    overflow: hidden;
+}
+#purchase-order-list-section .pol-history-dialog .pc-modal__head { flex: none; gap: 12px; }
+#purchase-order-list-section .pol-history-dialog h3 { font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
+#purchase-order-list-section #pol-history-close { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: none; }
+#purchase-order-list-section .pol-history-dialog .pc-modal__body { min-height: 0; overflow: auto; }
+#purchase-order-list-section .pol-history-filters { flex-wrap: wrap; align-items: flex-end; }
+#purchase-order-list-section .pol-history-filters .procurement-filter { min-width: 0; flex: 1 1 145px; }
+#purchase-order-list-section .pol-history-filters .procurement-filter--date { flex-basis: 190px; }
+#purchase-order-list-section .pol-history-filters .pc-input,
+#purchase-order-list-section .pol-history-filters .history-date-trigger { width: 100%; box-sizing: border-box; }
+#purchase-order-list-section .pol-history-table-wrap { max-width: 100%; overflow-x: auto; }
+#purchase-order-list-section .pol-history-table-wrap .pol-grouped-table { table-layout: fixed; width: 100%; min-width: 940px; }
+#purchase-order-list-section .pol-history-columns col:nth-child(1) { width: 15%; }
+#purchase-order-list-section .pol-history-columns col:nth-child(2) { width: 13%; }
+#purchase-order-list-section .pol-history-columns col:nth-child(3) { width: 9%; }
+#purchase-order-list-section .pol-history-columns col:nth-child(4) { width: 8%; }
+#purchase-order-list-section .pol-history-columns col:nth-child(5) { width: 11%; }
+#purchase-order-list-section .pol-history-columns col:nth-child(n+6):nth-child(-n+9) { width: 8%; }
+#purchase-order-list-section .pol-history-columns col:nth-child(10) { width: 12%; }
+#purchase-order-list-section .pol-history-table-wrap .pol-cell,
+#purchase-order-list-section .pol-history-table-wrap .pol-po-link {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    white-space: normal;
+}
+#purchase-order-list-section .pol-history-table-wrap .pol-cell--po { min-width: 0 !important; }
+#purchase-order-list-section .pol-history-table-wrap .pol-grouped-table thead th { padding: 10px 8px; overflow-wrap: anywhere; }
+#purchase-order-list-section .pol-history-table-wrap .pol-grouped-table thead th.pol-quantity { min-width: 0; white-space: normal; }
+#purchase-order-list-section .pol-history-table-wrap .pol-cell { padding: 10px 8px; }
+#purchase-order-list-section #pol-history-pagination { flex-wrap: wrap; gap: 12px; }
+#purchase-order-list-section #pol-history-pagination[hidden] { display: none; }
+@media (max-width: 680px) {
+    #purchase-order-list-section .pol-history-overlay { padding: 12px; }
+    #purchase-order-list-section .pol-history-dialog { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); }
+    #purchase-order-list-section .pol-history-dialog .pc-modal__head,
+    #purchase-order-list-section .pol-history-dialog .pc-modal__body { padding: 12px; }
+    #purchase-order-list-section .pol-history-filters .procurement-filter { flex-basis: 100%; }
+    #purchase-order-list-section .pol-history-trigger { max-width: 100%; }
+}

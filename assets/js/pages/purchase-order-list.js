@@ -69,6 +69,7 @@
     }
     var _polReadModel = null;   // workspace-sourced {orders, lines, skuDetails, warehouses}, or null = Legacy (broad cache)
     var _polReadSeq = 0;
+    var _polReadState = 'NOT_LOADED';
     var _polRegion = null;
     function _polRegion_() {
         if (_polRegion) return _polRegion;
@@ -84,6 +85,8 @@
     // Scoped read: Workspace (canonical) → getWorkspace('purchaseOrder') → adapt; Legacy → broad cache. Fail-closed.
     function _polRefresh_(strictReadback) {
         var mySeq = ++_polReadSeq;
+        _polReadState = 'LOADING';
+        renderHistory();
         var rg = _polRegion_();
         if (_polEffectiveWorkspace()) {
             var _tb = document.getElementById('pol-tbody');
@@ -93,7 +96,8 @@
             return Promise.resolve(window.KM.api.getWorkspace('purchaseOrder', { page: { number: 1, size: 2000 } })).then(function (env) {
                 if (mySeq !== _polReadSeq) { if (strictReadback) throw new Error('Purchase Order readback superseded.'); return; }
                 if (env && env.success) {
-                    _polReadModel = window.KM.DB.adaptPurchaseOrderWorkspace(env.data);
+                    _polReadModel = adaptListWorkspace(env.data);
+                    _polReadState = 'READY';
                     if (rg) rg.set(_polReadModel.orders.length ? window.KM.loadState.STATES.READY : window.KM.loadState.STATES.EMPTY);
                     renderRows();
                 } else {
@@ -105,15 +109,21 @@
         // Legacy broad-DB path (unchanged behavior) — no silent fallback FROM Workspace mode (this branch is Legacy-only).
         _polReadModel = null;
         if (!window._opDbCache && window.KM.DB.loadOperationDb) {
-            return window.KM.DB.loadOperationDb({ force: true }).then(renderRows).catch(function (e) { if (strictReadback) throw e; renderRows(); });
+            return window.KM.DB.loadOperationDb({ force: true }).then(function () {
+                if (mySeq !== _polReadSeq) return;
+                _polReadState = 'READY'; renderRows();
+            }).catch(function (e) { if (mySeq === _polReadSeq) _polRenderError_({ code: 'PO_READ_FAILED', message: String(e && e.message || e) }); if (strictReadback) throw e; });
         } else {
+            _polReadState = 'READY';
             renderRows();
         }
     }
     // Fail-closed bounded region error (never a legacy full-DB render, never a "No records" empty-state).
     // S4-R7 §8 — with a Retry, through loadAndRender, this page's one canonical read.
     function _polRenderError_(err) {
+        _polReadState = 'FAILED';
         _polReadModel = null;
+        renderHistory();
         var rg = _polRegion_(); if (rg) rg.set(window.KM.loadState.STATES.ERROR);
         var tbody = document.getElementById('pol-tbody');
         if (tbody) tbody.innerHTML = '<tr><td colspan="' + tableColumnCount() + '" class="procurement-empty" role="alert" style="color:#B91C1C;">Purchase Order read error: ' + esc((err && err.message) || 'failed') + ' [' + esc((err && err.code) || 'READ_FAILED') + ']' +
@@ -187,17 +197,20 @@
     var polPage = 1;
     // Active tab: 'in_production' (default) | 'ready'.
     var polTab = 'in_production';
-    function quantityColumns() {
+    function quantityColumns(tab) {
         var columns = [{key:'ordered',label:'Ordered'},{key:'completed',label:'Completed'}];
-        return columns.concat(polTab === 'ready'
+        return columns.concat((tab || polTab) === 'ready'
             ? [{key:'shipped',label:'Shipped'},{key:'remaining',label:'Remaining',highlight:true}]
             : [{key:'inProduction',label:'In Production',highlight:true}]);
     }
-    function tableColumnCount() { return 6 + quantityColumns().length; }
+    function tableColumnCount(tab) { return 6 + quantityColumns(tab).length; }
+    function tableHeadHtml(tab) {
+        return '<th>PO</th><th>Supplier / Factory</th><th>Category</th><th>Series</th><th>SKU</th>' +
+            quantityColumns(tab).map(function(c){return '<th class="pc-num pol-quantity">' + c.label + '</th>';}).join('') + '<th>Note</th>';
+    }
     function renderTableHead() {
         var head = document.getElementById('pol-thead-row');
-        if (head) head.innerHTML = '<th>PO</th><th>Supplier / Factory</th><th>Category</th><th>Series</th><th>SKU</th>' +
-            quantityColumns().map(function(c){return '<th class="pc-num pol-quantity">' + c.label + '</th>';}).join('') + '<th>Note</th>';
+        if (head) head.innerHTML = tableHeadHtml();
     }
     // Order Gantt panel — default COLLAPSED.
     var polGanttOpen = false;
@@ -226,6 +239,7 @@
         var note = document.getElementById('pol-mode-note');
         if (!tbody) return;
         if (!useDb()) {
+            ++_polReadSeq; _polReadState = 'FAILED'; _polReadModel = null; renderHistory();
             if (note) note.innerHTML = '<span class="procurement-page__note--demo">Demo mode — connect the Operation DB (Google Sheet) to query Purchase Orders. No live data is shown.</span>';
             renderTableHead();
             tbody.innerHTML = '<tr><td colspan="' + tableColumnCount() + '" class="procurement-empty">Purchase Orders are stored in the Operation DB. Enable the cloud DB to use this page.</td></tr>';
@@ -255,6 +269,51 @@
         if (READY_STATUS[status]) return 'ready';
         if (IN_PRODUCTION_STATUS[status]) return 'in_production';
         return 'in_production';   // unknown/legacy → active production by default
+    }
+
+    function knownQuantity(value) {
+        if (typeof value !== 'number' && typeof value !== 'string') return null;
+        if (typeof value === 'string' && !/^\+?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim())) return null;
+        var n = Number(value);
+        return isFinite(n) && n >= 0 && n <= Number.MAX_SAFE_INTEGER ? n : null;
+    }
+    function remainingEvidence(line) {
+        if (Object.prototype.hasOwnProperty.call(line, '_polRemainingEvidence')) return line._polRemainingEvidence;
+        // Broad-cache normalization also turns invalid persisted text into zero.
+        if (line.raw && Object.prototype.hasOwnProperty.call(line.raw, 'remaining_qty')) return knownQuantity(line.raw.remaining_qty);
+        return line.raw ? null : knownQuantity(line.remainingQty);
+    }
+    function adaptListWorkspace(data) {
+        var model = window.KM.DB.adaptPurchaseOrderWorkspace(data), evidence = Object.create(null);
+        Object.keys(data && data.detailsByPurchaseOrderId || {}).forEach(function (id) {
+            ((data.detailsByPurchaseOrderId[id] || {}).lines || []).forEach(function (dto) {
+                var raw = dto && dto.raw || {}, lid = String(raw.purchase_order_line_id || '').trim();
+                var value = knownQuantity(dto && dto.remainingQty);
+                if (raw.remaining_qty !== '' && raw.remaining_qty != null) {
+                    var persisted = knownQuantity(raw.remaining_qty);
+                    if (persisted === null || value !== persisted) value = null;
+                }
+                if (knownQuantity(raw.completed_qty) === null || knownQuantity(raw.shipped_qty) === null ||
+                    !lid || String(raw.purchase_order_id || '').trim() !== id ||
+                    /^(cancelled|canceled)$/i.test(String(raw.line_status || '').trim())) value = null;
+                var key = JSON.stringify([id, lid]);
+                evidence[key] = Object.prototype.hasOwnProperty.call(evidence, key) ? null : value;
+            });
+        });
+        model.lines = model.lines.map(function (line) {
+            var key = JSON.stringify([line.purchaseOrderId, line.purchaseOrderLineId]);
+            return Object.assign({}, line, { _polRemainingEvidence: Object.prototype.hasOwnProperty.call(evidence, key) ? evidence[key] : null });
+        });
+        return model;
+    }
+    function isHistoryOrder(model) {
+        return model.status === 'completed' && model.lines.length > 0 && model.lines.every(function (detail) {
+            var line = detail.l, raw = line.raw;
+            return !/^(cancelled|canceled)$/i.test(String(line.lineStatus || (raw && raw.line_status) || '').trim()) &&
+                knownQuantity(raw ? raw.completed_qty : line.completedQty) !== null &&
+                knownQuantity(raw ? raw.shipped_qty : line.shippedQty) !== null &&
+                detail.remainingEvidence === 0;
+        });
     }
 
     // Build one model per PURCHASE ORDER (not per line): header + aggregated line detail.
@@ -312,7 +371,7 @@
                 // Production outstanding is separate from the backend-owned available-to-ship balance.
                 var production = Math.max(0, num(l.orderedQty) - num(l.completedQty));
                 inProduction += production;
-                return { l: l, category: category, series: series, remaining: rem, inProduction: production };
+                return { l: l, category: category, series: series, remaining: rem, remainingEvidence: remainingEvidence(l), inProduction: production };
             });
             var skuList = Object.keys(distinct).map(function (k) { return distinct[k]; });
 
@@ -322,12 +381,13 @@
             detail.forEach(function (d) {
                 var sku = String(d.l.sku || '').trim();
                 var key = sku.toLowerCase() || '(blank)';
-                if (!bySku[key]) bySku[key] = { sku: sku, category: d.category, series: d.series, ordered: 0, completed: 0, shipped: 0, remaining: 0, inProduction: 0, note: '' };
+                if (!bySku[key]) bySku[key] = { sku: sku, category: d.category, series: d.series, ordered: 0, completed: 0, shipped: 0, remaining: 0, remainingKnown: true, inProduction: 0, note: '' };
                 var row = bySku[key];
                 row.ordered += num(d.l.orderedQty);
                 row.completed += num(d.l.completedQty);
                 row.shipped += num(d.l.shippedQty);
                 row.remaining += num(d.remaining);
+                if (d.remainingEvidence === null) row.remainingKnown = false;
                 row.inProduction += num(d.inProduction);
                 if (!row.category && d.category) row.category = d.category;
                 if (!row.series && d.series) row.series = d.series;
@@ -406,12 +466,13 @@
 
     // Apply header + line filters (dropdowns exact-match; SKU is free-text contains).
     // Tab filtering is applied separately by the active tab.
-    function applyFilters(models) {
+    function applyFilters(models, query) {
         // Multi-select: [] = All; within a filter OR; across filters AND. (SKU stays free-text contains.)
-        var fStatus = polFilterState.status, fSupplier = polFilterState.supplier,
-            fCategory = polFilterState.category, fSeries = polFilterState.series;
-        var fSku = val('pol-f-sku').toLowerCase();
-        var fFrom = polDateState.createdFrom, fTo = polDateState.createdTo;
+        var filters = query ? query.filters : polFilterState, dates = query ? query.dates : polDateState;
+        var fStatus = filters.status || [], fSupplier = filters.supplier,
+            fCategory = filters.category, fSeries = filters.series;
+        var fSku = (query ? query.sku : val('pol-f-sku')).toLowerCase();
+        var fFrom = dates.createdFrom, fTo = dates.createdTo;
         return models.filter(function (m) {
             var o = m.o;
             // Draft POs never appear here (Remaining/historical overview) — they belong to the Workspace.
@@ -421,11 +482,178 @@
             if (fCategory.length && !m.categoryList.some(function (c) { return fCategory.indexOf(c) !== -1; })) return false;
             if (fSeries.length && !m.seriesList.some(function (s) { return fSeries.indexOf(s) !== -1; })) return false;
             if (fSku && m.skuList.concat([poNumbers(o).km, o.poNo, o.purchaseOrderNo, o.purchaseOrderId]).join(' ').toLowerCase().indexOf(fSku) === -1) return false;
-            var created = String(o.createdAt || '').slice(0, 10);
+            var created = String(query ? o.orderDate || '' : o.createdAt || '').slice(0, 10);
+            if (query && (fFrom || fTo) && !validPoDay(created)) return false;
             if (fFrom && created && created < fFrom) return false;
             if (fTo && created && created > fTo) return false;
             return true;
         });
+    }
+
+    function validPoDay(value) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+        var d = new Date(value + 'T00:00:00');
+        return !isNaN(d.getTime()) && polFormatDate(d) === value;
+    }
+    function newDateState() {
+        return { dateRange: {start:null,end:null,preset:null}, tempDateRange: {start:null,end:null,preset:null},
+            calendarMonths: {start:new Date(),end:new Date()}, createdFrom:'', createdTo:'' };
+    }
+    var historyState = {open:false, page:1, filters:{supplier:[],category:[],series:[]}, dates:newDateState(), appliedQuery:null};
+    var historyReturnFocus = null, historyViewFocus = null, historyBackground = [], historyOverflow = '';
+    var dateOwner = 'main', dateOpen = false, dateReturnFocus = null, dateAttributes = null;
+    function activeDateState() { return dateOwner === 'history' ? historyState.dates : polDateState; }
+    function historyOverlay() { return document.getElementById('pol-history-overlay'); }
+    function historyLayerBlocked(blocked) {
+        var overlay = historyOverlay();
+        if (!overlay) return;
+        overlay.inert = blocked;
+        if (blocked) overlay.setAttribute('aria-hidden', 'true'); else overlay.removeAttribute('aria-hidden');
+    }
+    function closeHistoryFilters() {
+        ['supplier','category','series'].forEach(function (key) {
+            var mount = document.getElementById('pol-h-' + key + '-mount');
+            if (mount && mount.__kmfCtl) mount.__kmfCtl.close();
+        });
+    }
+    function openHistory() {
+        var overlay = historyOverlay();
+        if (!overlay || historyState.open) return;
+        polCloseActionsMenu();
+        historyReturnFocus = document.activeElement;
+        historyState.open = true;
+        overlay.hidden = false;
+        // Inert siblings along the ancestor chain, without disabling the dialog itself.
+        historyBackground = [];
+        for (var node = overlay; node && node.parentElement && node !== document.body; node = node.parentElement) {
+            Array.prototype.forEach.call(node.parentElement.children, function (sibling) {
+                if (sibling !== node && sibling.id !== 'frDateModal' && sibling.id !== 'frDateBackdrop') {
+                    historyBackground.push({node:sibling,inert:sibling.inert}); sibling.inert = true;
+                }
+            });
+        }
+        historyOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
+        overlay.onclick = function (event) { if (event.target === overlay) closeHistory(); };
+        document.addEventListener('keydown', historyKeydown, true);
+        historyReset();
+        document.getElementById('pol-history-close').focus();
+    }
+    function closeHistory(restoreFocus) {
+        if (!historyState.open) return;
+        closeHistoryFilters();
+        if (dateOpen && dateOwner === 'history') polCloseDateModal();
+        closeView();
+        historyState.open = false;
+        var overlay = historyOverlay(); if (overlay) { overlay.hidden = true; historyLayerBlocked(false); }
+        historyBackground.forEach(function (entry) { entry.node.inert = entry.inert; }); historyBackground = [];
+        document.body.style.overflow = historyOverflow;
+        document.removeEventListener('keydown', historyKeydown, true);
+        if (restoreFocus !== false && historyReturnFocus && historyReturnFocus.isConnected) historyReturnFocus.focus();
+    }
+    function historyKeydown(event) {
+        if (!historyState.open) return;
+        var viewModal = document.getElementById('pol-view-modal');
+        var root = viewModal || (dateOpen ? document.getElementById('frDateModal') : document.getElementById('pol-history-dialog'));
+        if (event.key === 'Escape') {
+            event.preventDefault(); event.stopImmediatePropagation();
+            var openFilter = !viewModal && !dateOpen && historyOverlay().querySelector('.kmf-trigger[aria-expanded="true"]');
+            if (openFilter) { closeHistoryFilters(); openFilter.focus(); return; }
+            if (viewModal) closeView(); else if (dateOpen) polCloseDateModal(); else closeHistory();
+        } else if (event.key === 'Tab' && root) {
+            var controls = Array.prototype.filter.call(root.querySelectorAll('button, a[href], input, select, textarea, [tabindex]'), function (el) {
+                return !el.disabled && el.tabIndex >= 0 && !el.closest('[hidden], [inert]') && el.getClientRects().length;
+            });
+            var first = controls[0], last = controls[controls.length - 1];
+            if (!first) { event.preventDefault(); root.focus(); }
+            else if (!root.contains(document.activeElement) || (event.shiftKey && document.activeElement === first) || (!event.shiftKey && document.activeElement === last)) {
+                event.preventDefault(); (event.shiftKey ? last : first).focus();
+            }
+        }
+    }
+    function clearHistoryResults() {
+        var body = document.getElementById('pol-history-tbody'), meta = document.getElementById('pol-history-meta');
+        var table = document.getElementById('pol-history-results'), pagination = document.getElementById('pol-history-pagination');
+        if (body) body.innerHTML = '';
+        if (meta) { meta.textContent = ''; meta.hidden = true; }
+        if (table) table.hidden = true;
+        if (pagination) { pagination.innerHTML = ''; pagination.hidden = true; }
+    }
+    function historyDraftChanged() {
+        historyState.appliedQuery = null;
+        historyState.page = 1;
+        clearHistoryResults();
+    }
+    function historySearch() {
+        if (!historyState.open) return;
+        // Pagination and refresh use this snapshot, never the editable controls.
+        var filters = {};
+        Object.keys(historyState.filters).forEach(function (key) { filters[key] = historyState.filters[key].slice(); });
+        historyState.appliedQuery = {filters:filters, dates:{createdFrom:historyState.dates.createdFrom,createdTo:historyState.dates.createdTo},sku:val('pol-h-sku')};
+        historyState.page = 1;
+        renderHistory();
+    }
+    function historyPage(page) {
+        if (!historyState.appliedQuery) return;
+        historyState.page = Math.max(1, page); renderHistory();
+    }
+    function historyReset() {
+        historyState.filters = {supplier:[],category:[],series:[]}; historyState.dates = newDateState();
+        ['supplier','category','series'].forEach(function (key) {
+            var mount = document.getElementById('pol-h-' + key + '-mount');
+            if (mount && mount.__kmfCtl) mount.__kmfCtl.setSelected([]);
+        });
+        var sku = document.getElementById('pol-h-sku'); if (sku) sku.value = '';
+        var text = document.getElementById('pol-h-date-text'); if (text) text.textContent = 'All';
+        historyDraftChanged();
+        renderHistory();
+    }
+    function renderHistory(models) {
+        if (!historyState.open) return;
+        var body = document.getElementById('pol-history-tbody'), meta = document.getElementById('pol-history-meta');
+        var pagination = document.getElementById('pol-history-pagination'), head = document.getElementById('pol-history-head');
+        if (!body) return;
+        if (head) head.innerHTML = tableHeadHtml('ready');
+        clearHistoryResults();
+        if (_polReadState !== 'READY') {
+            if (!historyState.appliedQuery) return;
+            var results = document.getElementById('pol-history-results'); if (results) results.hidden = false;
+            body.innerHTML = '<tr><td colspan="10" class="procurement-empty"' + (_polReadState === 'FAILED' ? ' role="alert"' : '') + '>' +
+                (_polReadState === 'FAILED' ? 'Purchase Order read failed. Close this dialog and retry the page.' : 'Loading purchase orders...') + '</td></tr>';
+            return;
+        }
+        var candidates = (models || buildModels()).filter(isHistoryOrder);
+        ['supplier','category','series'].forEach(function (key) {
+            var values = Object.create(null), mount = document.getElementById('pol-h-' + key + '-mount');
+            candidates.forEach(function (m) {
+                (key === 'supplier' ? [String(m.o.supplierName || m.o.supplierId || '').trim()] : m[key + 'List']).forEach(function (value) { if (value) values[value] = true; });
+            });
+            if (mount && window.KM.ui && window.KM.ui.multiFilter) {
+                window.KM.ui.multiFilter.create({mount:mount,filterId:mount.id,label:key.charAt(0).toUpperCase()+key.slice(1),
+                    options:Object.keys(values).sort().map(function (value) { return {value:value,label:value}; }), selectedValues:historyState.filters[key],
+                    onChange:function (selected) { historyState.filters[key] = selected; historyDraftChanged(); }});
+                if (mount.__kmfCtl) historyState.filters[key] = mount.__kmfCtl.getSelected();
+            }
+        });
+        if (!historyState.appliedQuery) return;
+        var table = document.getElementById('pol-history-results'); if (table) table.hidden = false;
+        var rows = applyFilters(candidates, historyState.appliedQuery);
+        rows.sort(function (a,b) { return String(a.o.orderDate || '9999').localeCompare(String(b.o.orderDate || '9999')) || String(a.o.purchaseOrderId).localeCompare(String(b.o.purchaseOrderId)); });
+        var pages = Math.max(1, Math.ceil(rows.length / POL_PAGE_SIZE)); historyState.page = Math.min(historyState.page, pages);
+        if (meta) { meta.hidden = false; meta.textContent = rows.length + ' history order' + (rows.length === 1 ? '' : 's'); }
+        body.innerHTML = rows.length ? rows.slice((historyState.page-1)*POL_PAGE_SIZE,historyState.page*POL_PAGE_SIZE).map(function (m) { return renderPoGroup(m,{history:true}); }).join('') :
+            '<tr><td colspan="10" class="procurement-empty">No history orders match the filters.</td></tr>';
+        if (pagination && pages > 1) {
+            pagination.hidden = false;
+            pagination.innerHTML = '<button type="button" class="pc-btn pc-btn--default" onclick="polHistoryPage(' + (historyState.page-1) + ')" ' + (historyState.page === 1 ? 'disabled' : '') + '>Previous</button>' +
+                '<span>Page ' + historyState.page + ' of ' + pages + '</span><button type="button" class="pc-btn pc-btn--default" onclick="polHistoryPage(' + (historyState.page+1) + ')" ' + (historyState.page === pages ? 'disabled' : '') + '>Next</button>';
+        }
+    }
+    function historyView(anchor) {
+        if (!historyState.open || !historyState.appliedQuery || _polReadState !== 'READY') return;
+        var id = anchor.getAttribute('data-po-id');
+        if (!buildModels().some(function (m) { return m.o.purchaseOrderId === id && isHistoryOrder(m); })) return;
+        historyViewFocus = anchor;
+        view(id, true);
     }
 
     // PO Remaining Overview — PO groups with SKU rows VISIBLE (no expand). Repeated
@@ -440,7 +668,8 @@
         populateFilterOptions(models);
 
         // Filter first, then split by tab (pagination is per-tab PO groups).
-        var filtered = applyFilters(models);
+        var filtered = applyFilters(models.filter(function (m) { return !isHistoryOrder(m); }));
+        renderHistory(models);
         var inProd = filtered.filter(function (m) { return tabOf(m.status) === 'in_production'; });
         var ready = filtered.filter(function (m) { return tabOf(m.status) === 'ready'; });
         renderTabCounts(inProd.length, ready.length);
@@ -467,15 +696,16 @@
         }
 
         // Match the summary quantity to the active tab's production or shipping balance.
-        var distinct = {}, totalRemaining = 0;
+        var distinct = {}, totalRemaining = 0, unverifiedRemaining = false;
         rows.forEach(function (m) {
             m.skuList.forEach(function (s) { distinct[s.toLowerCase()] = 1; });
             totalRemaining += num(polTab === 'ready' ? m.remaining : m.inProduction);
+            if (m.lines.some(function (detail) { return detail.remainingEvidence === null; })) unverifiedRemaining = true;
         });
         if (meta) {
             meta.innerHTML = '<strong>' + rows.length + '</strong> PO' + (rows.length === 1 ? '' : 's') +
                 ' · <strong>' + Object.keys(distinct).length + '</strong> SKU' + (Object.keys(distinct).length === 1 ? '' : 's') + ' (distinct)' +
-                ' · <strong>' + totalRemaining.toLocaleString() + '</strong> ' + (polTab === 'ready' ? 'remaining' : 'in production');
+                ' · <strong>' + (polTab === 'ready' && unverifiedRemaining ? '--' : totalRemaining.toLocaleString()) + '</strong> ' + (polTab === 'ready' ? 'remaining' : 'in production');
         }
 
         // Gantt renders the SAME filtered + tab set (all groups, not just the current page).
@@ -504,7 +734,8 @@
 
     // Render one PO group = a block of <tr> (one per aggregated SKU) with row-span merged
     // PO / Supplier·Factory (whole group) and Category / Series (consecutive-equal runs).
-    function renderPoGroup(m) {
+    function renderPoGroup(m, options) {
+        var history = options && options.history === true, tab = history ? 'ready' : polTab;
         var o = m.o;
         var id = o.purchaseOrderId;
         var numbers = poNumbers(o), poNo = numbers.primary;
@@ -528,7 +759,8 @@
         // PO cell (rowspan whole group): PO No link + status badge + ready date.
         // Inline min-width overrides .pol-cell--po (150px) → 112px, i.e. 25% narrower PO column.
         var poCell = '<td class="pol-cell pol-cell--po" rowspan="' + span + '" style="min-width:112px;">' +
-            '<a href="#" class="pol-po-link" style="display:block;max-width:200px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;" onclick="polOpenOverview(\'' + esc(id) + '\');return false;">' + esc(numbers.label) + ': ' + dash(poNo) + '</a>' +
+            (history ? '<a href="#" class="pol-po-link" style="display:block;max-width:200px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;" data-po-id="' + esc(id) + '" onclick="polHistoryView(this);return false;">' :
+                '<a href="#" class="pol-po-link" style="display:block;max-width:200px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;" onclick="polOpenOverview(\'' + esc(id) + '\');return false;">') + esc(numbers.label) + ': ' + dash(poNo) + '</a>' +
             '<span class="pol-secondary" style="max-width:200px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;">' + poOriginalHtml(o) + '</span>' +
             '<span class="pol-po-badge procurement-badge procurement-badge--' + esc(status) + '">' + esc(PO_STATUS_LABEL[status] || status || '--') + '</span>' +
             '<span class="pol-secondary">Ready: ' + dateOnly(o.expectedCompletionDate) + '</span></td>';
@@ -543,7 +775,8 @@
             if (runStart(i, 'category')) cells += '<td class="pol-cell pol-merge" rowspan="' + runLen(i, 'category') + '">' + dash(r.category) + '</td>';
             if (runStart(i, 'series')) cells += '<td class="pol-cell pol-merge" rowspan="' + runLen(i, 'series') + '">' + dash(r.series) + '</td>';
             cells += '<td class="pol-cell">' + dash(r.sku) + '</td>' +
-                quantityColumns().map(function(c){var value = num(r[c.key]), text = value.toLocaleString();
+                quantityColumns(tab).map(function(c){var value = num(r[c.key]), text = value.toLocaleString();
+                    if (c.key === 'remaining' && r.remainingKnown === false) return '<td class="pol-cell pc-num" title="Remaining is not verified">--</td>';
                     if(c.highlight) text = '<span class="pol-rem ' + (value <= 0 ? 'pol-rem--done' : 'pol-rem--active') + '">' + text + '</span>';
                     return '<td class="pol-cell pc-num">' + text + '</td>';
                 }).join('') +
@@ -676,7 +909,7 @@
     // F1-7J-A: read-model-first (Workspace → _polReadModel; Legacy → broad getters) — same accessor pattern as
     // renderRows (lines 154-155). Opening the modal in canonical mode requires ZERO broad-DB fetch. BEFORE==AFTER:
     // the purchaseOrder adapter yields the same orders/lines arrays; no remaining_qty is computed here.
-    function view(id) {
+    function view(id, readOnly) {
         var orders = _polReadModel ? _polReadModel.orders : (window.KM.DB.getPurchaseOrders() || []);
         var o = orders.filter(function (x) { return x.purchaseOrderId === id; })[0];
         if (!o) { alert('Purchase order not found.'); return; }
@@ -697,9 +930,9 @@
         overlay.id = 'pol-view-modal';
         overlay.className = 'pc-modal-overlay';
         overlay.innerHTML =
-            '<div class="pc-modal">' +
-                '<div class="pc-modal__head"><h3 style="min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:break-word;">' + esc(poNumberCaption(o)) + ' — ' + esc(PO_STATUS_LABEL[o.status] || o.status) + '</h3>' +
-                    '<button class="pc-modal__close" onclick="polCloseView()">×</button></div>' +
+            '<div class="pc-modal" role="dialog" aria-modal="true" aria-labelledby="pol-view-title" tabindex="-1">' +
+                '<div class="pc-modal__head"><h3 id="pol-view-title" style="min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:break-word;">' + esc(poNumberCaption(o)) + ' — ' + esc(PO_STATUS_LABEL[poStatus(o)] || poStatus(o)) + '</h3>' +
+                    '<button type="button" class="pc-modal__close" aria-label="Close purchase order" onclick="polCloseView()">×</button></div>' +
                 '<div class="pc-modal__body">' +
                     '<div class="pc-modal__grid">' +
                         '<div><strong>Supplier:</strong> ' + dash(o.supplierName || o.supplierId) + '</div>' +
@@ -714,12 +947,25 @@
                         '<tbody>' + rows + '</tbody></table></div>' +
                 '</div>' +
                 '<div class="pc-modal__foot"><button class="pc-btn pc-btn--default" onclick="polCloseView()">Close</button>' +
-                    '<button class="pc-btn pc-btn--primary" onclick="polCloseView();polOpenOverview(\'' + esc(id) + '\')">Open in Overview</button></div>' +
+                    (readOnly ? '' : '<button class="pc-btn pc-btn--primary" onclick="polCloseView();polOpenOverview(\'' + esc(id) + '\')">Open in Overview</button>') + '</div>' +
             '</div>';
         document.body.appendChild(overlay);
+        if (readOnly) {
+            historyLayerBlocked(true);
+            overlay.onclick = function (event) { if (event.target === overlay) closeView(); };
+            overlay.querySelector('button').focus();
+        }
     }
 
-    function closeView() { var m = document.getElementById('pol-view-modal'); if (m) m.remove(); }
+    function closeView() {
+        var m = document.getElementById('pol-view-modal'); if (m) m.remove();
+        if (historyViewFocus) {
+            historyLayerBlocked(false);
+            if (historyViewFocus.isConnected) historyViewFocus.focus();
+            else if (historyState.open) document.getElementById('pol-history-close').focus();
+            historyViewFocus = null;
+        }
+    }
 
     function openOverview(id) {
         // Navigate to the PO Overview v2 page (same-DB cards). Deep-link/scroll is best-effort:
@@ -745,7 +991,7 @@
         polDateState.dateRange = { start: null, end: null, preset: null };
         polDateState.createdFrom = '';
         polDateState.createdTo = '';
-        polUpdateDateTriggerText();
+        polUpdateDateTriggerText('main');
         polPage = 1;   // filters changed → back to page 1
         renderRows();
     }
@@ -782,19 +1028,30 @@
         'last-3-months': 'Last 3 months', 'last-year': 'Last year'
     };
 
-    function polUpdateDateTriggerText() {
-        var span = document.getElementById('pol-date-trigger-text');
+    function polUpdateDateTriggerText(owner) {
+        var isHistory = (owner || dateOwner) === 'history';
+        var span = document.getElementById(isHistory ? 'pol-h-date-text' : 'pol-date-trigger-text');
         if (!span) return;
-        var r = polDateState.dateRange;
+        var r = (isHistory ? historyState.dates : polDateState).dateRange;
         if (r.preset && POL_PRESET_LABELS[r.preset]) { span.textContent = POL_PRESET_LABELS[r.preset]; return; }
         if (r.start && r.end) { span.textContent = polFormatDate(r.start) + ' ~ ' + polFormatDate(r.end); return; }
         span.textContent = 'All';
     }
 
-    function polOpenDateModal() {
+    function polOpenDateModal(owner) {
         var backdrop = document.getElementById('frDateBackdrop');
         var modal = document.getElementById('frDateModal');
         if (!backdrop || !modal) return;
+        dateOwner = owner === 'history' ? 'history' : 'main';
+        if (dateOwner === 'history') closeHistoryFilters();
+        var polDateState = activeDateState();
+        dateReturnFocus = document.activeElement;
+        dateOpen = true;
+        if (dateOwner === 'history') {
+            dateAttributes = ['role','aria-modal','aria-label','tabindex'].map(function (name) { return [name,modal.getAttribute(name)]; });
+            modal.setAttribute('role','dialog'); modal.setAttribute('aria-modal','true'); modal.setAttribute('aria-label','PO date range'); modal.setAttribute('tabindex','-1');
+            historyLayerBlocked(true);
+        }
         // Seed temp state from the current selection (or default to today's month).
         polDateState.tempDateRange = {
             start: polDateState.dateRange.start,
@@ -809,6 +1066,7 @@
         polUpdateDateInputs();
         polUpdatePresetHighlight();
         polRenderCalendars();
+        if (dateOwner === 'history') { var first = modal.querySelector('button'); (first || modal).focus(); }
     }
 
     // Bind the shared modal controls to PO-List handlers. These use `.onclick =` (not
@@ -833,9 +1091,17 @@
         var modal = document.getElementById('frDateModal');
         if (backdrop) backdrop.classList.remove('is-open');
         if (modal) modal.classList.remove('is-open');
+        if (dateOpen && dateOwner === 'history') {
+            if (modal && dateAttributes) dateAttributes.forEach(function (entry) { if (entry[1] === null) modal.removeAttribute(entry[0]); else modal.setAttribute(entry[0],entry[1]); });
+            dateAttributes = null;
+            historyLayerBlocked(false);
+            if (dateReturnFocus && dateReturnFocus.isConnected) dateReturnFocus.focus();
+        }
+        dateOpen = false;
     }
 
     function polApplyDateRange() {
+        var polDateState = activeDateState();
         polDateState.dateRange = {
             start: polDateState.tempDateRange.start,
             end: polDateState.tempDateRange.end,
@@ -845,11 +1111,12 @@
         polDateState.createdTo = polDateState.dateRange.end ? polFormatDate(polDateState.dateRange.end) : '';
         polUpdateDateTriggerText();
         polCloseDateModal();
-        polPage = 1;   // date filter changed → back to page 1
-        renderRows();
+        if (dateOwner === 'history') historyDraftChanged();
+        else { polPage = 1; renderRows(); }
     }
 
     function polHandlePresetClick(preset) {
+        var polDateState = activeDateState();
         var today = new Date();
         var start = new Date(), end = new Date(today);
         switch (preset) {
@@ -873,6 +1140,7 @@
     }
 
     function polUpdatePresetHighlight() {
+        var polDateState = activeDateState();
         document.querySelectorAll('.fr-preset-item').forEach(function (item) {
             if (item.dataset.preset === polDateState.tempDateRange.preset) item.classList.add('is-active');
             else item.classList.remove('is-active');
@@ -880,6 +1148,7 @@
     }
 
     function polUpdateDateInputs() {
+        var polDateState = activeDateState();
         var s = document.getElementById('frStartDisplay');
         var e = document.getElementById('frEndDisplay');
         if (s) s.value = polFormatDate(polDateState.tempDateRange.start);
@@ -887,6 +1156,7 @@
     }
 
     function polHandleCalendarNav(nav) {
+        var polDateState = activeDateState();
         var cm = polDateState.calendarMonths;
         if (nav === 'prev-start') cm.start.setMonth(cm.start.getMonth() - 1);
         else if (nav === 'next-start') cm.start.setMonth(cm.start.getMonth() + 1);
@@ -898,6 +1168,7 @@
     function polRenderCalendars() { polRenderCalendar('start'); polRenderCalendar('end'); }
 
     function polRenderCalendar(type) {
+        var polDateState = activeDateState();
         var month = polDateState.calendarMonths[type];
         var cap = type.charAt(0).toUpperCase() + type.slice(1);
         var titleEl = document.getElementById('frCalendar' + cap + 'Title');
@@ -927,6 +1198,7 @@
     }
 
     function polHandleDayClick(date, calendarType) {
+        var polDateState = activeDateState();
         var start = polDateState.tempDateRange.start, end = polDateState.tempDateRange.end;
         if (calendarType === 'start') {
             if (end && date > end) { polDateState.tempDateRange.start = end; polDateState.tempDateRange.end = date; }
@@ -945,7 +1217,7 @@
         if (document.getElementById('purchase-order-list-section')) return Promise.resolve(true);
         if (window.KM && window.KM.partialLoader && window.KM.partialLoader.loadPartial) {
             return window.KM.partialLoader
-                .loadPartial('purchase-order-list', 'assets/html/pages/purchase-order-list.html?v=po-quantities-20261126-v1', '#purchase-order-list-mount')
+                .loadPartial('purchase-order-list', 'assets/html/pages/purchase-order-list.html?v=po-history-release-20261209-v1', '#purchase-order-list-mount')
                 .then(function () { return true; })
                 .catch(function (err) { console.warn('[PurchaseOrderList] partial load failed:', err); return false; });
         }
@@ -961,6 +1233,13 @@
     window.polCloseView = closeView;
     window.polOpenOverview = openOverview;
     window.polOpenDateModal = polOpenDateModal;
+    window.polOpenHistory = openHistory;
+    window.polCloseHistory = closeHistory;
+    window.polHistorySearch = historySearch;
+    window.polHistoryDraftChanged = historyDraftChanged;
+    window.polHistoryReset = historyReset;
+    window.polHistoryPage = historyPage;
+    window.polHistoryView = historyView;
     window.initPurchaseOrderListPage = loadAndRender;
 
     if (window.KM && window.KM.lifecycle) {
@@ -972,7 +1251,7 @@
                     loadAndRender();
                 });
             },
-            unmount: function () { closeView(); }
+            unmount: function () { ++_polReadSeq; closeHistory(false); closeView(); }
         });
     }
 })();

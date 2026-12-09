@@ -2,14 +2,18 @@
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), crypto = require('node:crypto');
 const assert = require('node:assert/strict'), { test } = require('node:test');
 const root = path.resolve(__dirname, '../..');
-const source = path.join(root, 'assets/specs/candidates/live-confirm-main-20261208');
+const runtimeRoot = path.resolve(process.env.PO_RELEASE_ROOT || root);
+const referenceRoot = path.resolve(process.env.BASE_MAIN_ROOT || root);
+const reference = p => fs.existsSync(path.join(root,p)) ? path.join(root,p) : path.join(referenceRoot,p);
+const source = reference('assets/specs/candidates/live-confirm-main-20261208');
 const manifest = JSON.parse(fs.readFileSync(path.join(source, 'fixtures/main-contract.json')));
 const packageRoot = process.env.LIVE_CONFIRM_TEST_PACKAGE ? path.resolve(root, process.env.LIVE_CONFIRM_TEST_PACKAGE) : null;
 // Default: exercise the actual merged main files. Optional package mode is only for local pre-merge review.
-const read = p => fs.readFileSync(packageRoot ? path.join(packageRoot,p) : path.join(root,
+const runtimeFile = p => { const local=path.join(runtimeRoot,p); return fs.existsSync(local) ? local : path.join(referenceRoot,p); };
+const read = p => fs.readFileSync(packageRoot ? path.join(packageRoot,p) : runtimeFile(
   p.startsWith('apps-script/') ? 'assets/specs/active/' + p : p.replace(/^site\//,'')), 'utf8').replace(/\r\n/g,'\n');
 const normal = s => s.replace(/\r\n/g, '\n');
-const mainRead = p => fs.readFileSync(path.join(root, p), 'utf8');
+const mainRead = p => fs.readFileSync(runtimeFile(p), 'utf8');
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const plain = x => JSON.parse(JSON.stringify(x));
 
@@ -320,17 +324,47 @@ function guardWorld(code,config,policy) {
   const c=vm.createContext({window,URL,location:{href:'https://local.invalid/'},navigator:{},document:{readyState:'loading',addEventListener(){}},Promise,Object,JSON,Error});vm.runInContext(code,c);return {window,requests};
 }
 function configFrom(code) { const c=vm.createContext({window:{}});vm.runInContext(code,c);return c.window.KM_PRODUCTION_CONFIG_; }
-test('frontend-first rollout preserves ALL old action decisions with old Live identity; new actions stay denied',async()=>{
+function poRolloutExceptions(config, override) {
+  const policyFile=path.join(runtimeRoot,'assets/specs/active/po-main-release-policy.json');
+  const policy=override || (fs.existsSync(policyFile) ? JSON.parse(fs.readFileSync(policyFile,'utf8')) : null);
+  if(!policy) return new Set();
+  const accepted=require('./fixtures/po-main-live-regression-contract.json');
+  assert.equal(policy.release,accepted.release,'Unreviewed PO policy release');
+  assert.equal(policy.policy_sha256,config.policy_sha256,'Policy must match current config, not a frozen old hash');
+  assert.equal(policy.parent_policy_sha256,manifest.policy_sha256,'PO rollout must retain preceding Live Confirm policy');
+  assert.equal(policy.allowed_unchanged,true);assert.equal(policy.reads_unchanged,true);
+  assert.deepEqual(policy.new_po_actions_require_updated_backend.slice().sort(),accepted.new_po_actions_require_updated_backend.slice().sort(),
+    'PO exceptions must be the exact reviewed action list');
+  for(const action of policy.new_po_actions_require_updated_backend) assert(Object.prototype.hasOwnProperty.call(manifest.old_action_decisions,action),action);
+  return new Set(policy.new_po_actions_require_updated_backend);
+}
+
+test('frontend-first rollout preserves every legacy decision except explicit reviewed PO gates; new actions stay denied',async()=>{
   const config=configFrom(read('site/production-config.js'));
   const next=guardWorld(read('site/production-guard.js'),config,manifest.parent_policy_sha256);
+  const poExceptions=poRolloutExceptions(config);
   await next.window.KM_PRODUCTION_GUARD_.ready();
-  for(const [action,expected] of Object.entries(manifest.old_action_decisions))assert.equal(next.window.KM_PRODUCTION_GUARD_.isActionAllowed(action),expected,action);
+  for(const [action,expected] of Object.entries(manifest.old_action_decisions))assert.equal(next.window.KM_PRODUCTION_GUARD_.isActionAllowed(action),poExceptions.has(action)?false:expected,action);
   for(const action of manifest.actions_added)assert.equal(next.window.KM_PRODUCTION_GUARD_.isActionAllowed(action),false,action);
   for(const action of ['confirmShipmentAndDispatch','updateShipment','updateRequestOrderLineQty','updateShippingPlanLineQty']) {
+    if(poExceptions.has(action)) {
+      const before=next.requests.length;
+      await assert.rejects(next.window.fetch(config.endpoint,{method:'POST',body:JSON.stringify({action})}),/PRODUCTION_PO_BACKEND_UPDATE_REQUIRED/);
+      assert.equal(next.requests.length,before,'Old-policy PO write must stop before dispatch: '+action);
+      continue;
+    }
     await next.window.fetch(config.endpoint,{method:'POST',body:JSON.stringify({action})});
     assert.equal(JSON.parse(next.requests.at(-1).init.body).action,action);
   }
 });
+test('PO exceptions cannot absorb unrelated Live actions or silently accept another release',()=>{
+  const policyFile=path.join(runtimeRoot,'assets/specs/active/po-main-release-policy.json');
+  if(!fs.existsSync(policyFile)) return;
+  const policy=JSON.parse(fs.readFileSync(policyFile,'utf8')),config=configFrom(read('site/production-config.js'));
+  assert.throws(()=>poRolloutExceptions(config,{...policy,new_po_actions_require_updated_backend:policy.new_po_actions_require_updated_backend.concat('updateShipment')}),/exact reviewed action list/);
+  assert.throws(()=>poRolloutExceptions(config,{...policy,release:'UNREVIEWED'}),/Unreviewed PO policy release/);
+});
+
 test('router retains session and target gates, two-key schedule scope and strict new module stamps',()=>{
   const w=world();vm.runInContext(read('apps-script/01_router.gs'),w.c);
   const body={action:'shipment.confirm.accept',...w.request()};const event={postData:{contents:JSON.stringify(body)}};

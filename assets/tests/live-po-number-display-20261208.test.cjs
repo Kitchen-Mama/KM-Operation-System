@@ -9,9 +9,14 @@ const path = require('node:path');
 const vm = require('node:vm');
 const crypto = require('node:crypto');
 const root = path.resolve(__dirname, '../..');
-const site = path.resolve(process.env.PO_DISPLAY_SITE || root);
-const spec = require('../specs/candidates/live-po-number-display-20261208/changes.cjs');
-const fixtures = require('../specs/candidates/live-po-number-display-20261208/fixtures.json');
+const site = path.resolve(process.env.PO_DISPLAY_SITE || process.env.PO_RELEASE_ROOT || root);
+const referenceRoot = path.resolve(process.env.BASE_MAIN_ROOT || root);
+function reference(file) { const local = path.join(root, file); return fs.existsSync(local) ? local : path.join(referenceRoot, file); }
+const spec = require(reference('assets/specs/candidates/live-po-number-display-20261208/changes.cjs'));
+const fixtures = require(reference('assets/specs/candidates/live-po-number-display-20261208/fixtures.json'));
+const releaseFixture = require('./fixtures/po-main-live-regression-contract.json');
+const policyFile = path.join(site, 'assets/specs/active/po-main-release-policy.json');
+const releasePolicy = fs.existsSync(policyFile) ? JSON.parse(fs.readFileSync(policyFile, 'utf8')) : null;
 const listPath = 'assets/js/pages/purchase-order-list.js';
 const workspacePath = 'assets/js/pages/purchase-order-overview.js';
 const apiPath = 'assets/js/api/operation-system-db-api.js';
@@ -19,10 +24,29 @@ const read = file => fs.readFileSync(path.join(site, file), 'utf8').replace(/\r\
 const plain = object => JSON.parse(JSON.stringify(object));
 const sha = text => crypto.createHash('sha256').update(text).digest('hex');
 const forbidden = () => { throw new Error('Unexpected network, persistence, timer, or command'); };
+function scopeContract(policy = releasePolicy) {
+    if (!policy) return { sections: fixtures.scopeSections, token: spec.token };
+    assert.equal(policy.release, releaseFixture.release, 'Unreviewed PO release');
+    assert.equal(policy.allowed_unchanged, true);
+    assert.equal(policy.reads_unchanged, true);
+    assert.equal(releaseFixture.scope_overrides.length, 2, 'Only two reviewed R19 sections may change');
+    const overrides = new Map();
+    for (const override of releaseFixture.scope_overrides) {
+        const key = JSON.stringify([override.file, override.start, override.end]);
+        assert(!overrides.has(key), 'Duplicate PO release override');
+        const original = fixtures.scopeSections.find(s => s.file === override.file && s.start === override.start && s.end === override.end);
+        assert(original && original.sha256 === override.baseline_sha256, 'Override must match the untouched original fixture');
+        assert.match(override.sha256, /^[a-f0-9]{64}$/);
+        overrides.set(key, override.sha256);
+    }
+    return { token: releaseFixture.cache_token, sections: fixtures.scopeSections.map(section => ({ ...section,
+        sha256: overrides.get(JSON.stringify([section.file, section.start, section.end])) || section.sha256 })) };
+}
+const activeContract = scopeContract();
 // These explicit boundaries fence the PO functions, not whole shared files.
 // Whole-file baseline hashes in fixtures are for the local builder only.
 function assertScopeSections(sources) {
-    for (const section of fixtures.scopeSections) {
+    for (const section of activeContract.sections) {
         const source = sources[section.file];
         const label = section.file + ': ' + section.start.trim();
         const start = source.indexOf(section.start);
@@ -40,7 +64,7 @@ function assertScopeSections(sources) {
     }
 }
 function assertPoCacheTokens(html) {
-    for (const file of [listPath, workspacePath, apiPath]) assert.ok(html.includes(file + '?v=' + spec.token), 'Missing PO cache token: ' + file);
+    for (const file of [listPath, workspacePath, apiPath]) assert.ok(html.includes(file + '?v=' + activeContract.token), 'Missing PO cache token: ' + file);
 }
 function element(value = '') {
     return { value, innerHTML: '', textContent: '', style: {}, attrs: {},
@@ -92,7 +116,7 @@ function renderOrder(file, order) {
     return { rt, model, html };
 }
 
-test('scope: PO command, normalizer, adapter and transport sections remain unchanged', () => {
+test('scope: PO commands match the reviewed release; normalizer, adapter and transport stay protected', () => {
     assert.deepEqual(Object.keys(spec.edits).sort(), [listPath, workspacePath, apiPath, 'index.html'].sort());
     const sources = Object.fromEntries([listPath, workspacePath, apiPath].map(file => [file, read(file)]));
     for (const [file, source] of Object.entries(sources)) new vm.Script(source, { filename: file });
@@ -101,6 +125,13 @@ test('scope: PO command, normalizer, adapter and transport sections remain uncha
     assert.equal(apiEdits.length, 1);
     assert.equal(apiEdits[0].after,
         "        kmPoNo: String(r.km_po_no || '').trim() || String(r.km_purchase_order_no || '').trim(),");
+});
+
+test('release contract keeps every original fence and rejects unknown releases', () => {
+    assert.equal(activeContract.sections.length, fixtures.scopeSections.length);
+    assert.deepEqual(activeContract.sections.map(s => [s.file, s.start, s.end]), fixtures.scopeSections.map(s => [s.file, s.start, s.end]));
+    assert.throws(() => scopeContract({ release: 'UNREVIEWED', allowed_unchanged: true, reads_unchanged: true }), /Unreviewed PO release/);
+    assert.deepEqual(scopeContract(null), { sections: fixtures.scopeSections, token: spec.token });
 });
 
 test('scope: unrelated API additions pass but protected PO command/normalizer/transport changes fail', () => {
@@ -275,6 +306,6 @@ test('scope: unrelated Forecast script cache bumps do not freeze index or shared
         assertScopeSections({ ...sources, 'index.html': changed });
     }
     for (const file of [listPath, workspacePath, apiPath]) {
-        assert.throws(() => assertPoCacheTokens(html.replace(file + '?v=' + spec.token, file + '?v=stale')), /Missing PO cache token/);
+        assert.throws(() => assertPoCacheTokens(html.replace(file + '?v=' + activeContract.token, file + '?v=stale')), /Missing PO cache token/);
     }
 });

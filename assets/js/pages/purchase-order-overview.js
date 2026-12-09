@@ -18,8 +18,6 @@
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
-
-    // Existing numbers only: never allocate, persist, or infer a KM number.
     function poNumberText(value) {
         if (typeof value !== 'string' && !(typeof value === 'number' && isFinite(value))) return '';
         var text = String(value).trim();
@@ -49,21 +47,41 @@
     function dash(v) { var s = String(v == null ? '' : v).trim(); return s ? esc(s) : '--'; }
     // Normalize any date value to 'YYYY-MM-DD' (handles ISO prefixes AND JS Date strings like
     // "Sun Jul 26 2026 00:00:00 GMT+0800"). Returns null when unparseable.
-    function toYMD(v) {
-        var s = String(v == null ? '' : v).trim();
-        if (!s) return null;
-        var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-        if (m) return m[1] + '-' + m[2] + '-' + m[3];
-        var d = new Date(s);
-        if (!isNaN(d.getTime())) {
-            var mm = String(d.getMonth() + 1).padStart(2, '0');
-            var dd = String(d.getDate()).padStart(2, '0');
-            return d.getFullYear() + '-' + mm + '-' + dd;
-        }
-        return null;
+    // REV19 · Asia/Taipei calendar dates, the same semantics as the ORDER helper _roDateInputValue_. A plain yyyy-MM-dd
+    // passes through (it must be a real calendar date); a zoned timestamp ('...Z', '+08:00', or a JS Date string with
+    // GMT+hhmm) converts to the Taipei calendar date, so '2026-12-29T16:00:00.000Z' is 2026-12-30, never cut to the UTC
+    // day; anything else is INVALID and is reported as such ({ invalid, raw }), never blanked or guessed.
+    var _poDateFmt = null;
+    function _poTaipeiYmd_(t) {
+        if (!_poDateFmt) _poDateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' });
+        var p = {};
+        _poDateFmt.formatToParts(t).forEach(function (x) { p[x.type] = x.value; });
+        return p.year + '-' + p.month + '-' + p.day;
     }
-    function dateOnly(v) { var y = toYMD(v); return y ? y : (String(v == null ? '' : v).trim() ? esc(String(v).trim()) : '--'); }
-    function dateVal(v) { return toYMD(v) || ''; }
+    function _poDateInfo_(v) {
+        var raw = String(v == null ? '' : v).trim();
+        if (!raw) return { value: '', invalid: false, raw: '' };
+        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+        if (m) {
+            var u = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+            var real = u.getUTCFullYear() === +m[1] && u.getUTCMonth() === +m[2] - 1 && u.getUTCDate() === +m[3];
+            return { value: real ? raw : '', invalid: !real, raw: raw };
+        }
+        var zoned = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/.test(raw) ||
+            /^[A-Za-z]{3} [A-Za-z]{3} \d{1,2} \d{4} \d{2}:\d{2}:\d{2} GMT[+-]\d{4}/.test(raw);
+        if (zoned) {
+            var t = new Date(raw);
+            if (!isNaN(t.getTime())) return { value: _poTaipeiYmd_(t), invalid: false, raw: raw };
+        }
+        return { value: '', invalid: true, raw: raw };
+    }
+    function toYMD(v) { return _poDateInfo_(v).value || null; }
+    function dateOnly(v) {
+        var d = _poDateInfo_(v);
+        if (d.value) return d.value;
+        return d.invalid ? '<span class="po-date-invalid" title="The stored value is not a valid date">Invalid date: ' + esc(d.raw) + '</span>' : '--';
+    }
+    function dateVal(v) { return _poDateInfo_(v).value; }
     function numVal(v) { return (v === '' || v == null || isNaN(parseFloat(v))) ? '' : parseFloat(v); }
 
     function useDb() {
@@ -104,28 +122,38 @@
             var el = document.getElementById('po-groups');
             var hasContent = !!(el && el.firstElementChild && !el.querySelector('.procurement-empty') && !el.querySelector('.km-region-loading'));
             if (rg) rg.beginLoad(hasContent);
-            if (!(window.KM.api && typeof window.KM.api.getWorkspace === 'function')) { _poRenderError_({ code: 'WORKSPACE_UNAVAILABLE', message: 'Purchase Order Workspace API unavailable.' }); return; }
+            if (!(window.KM.api && typeof window.KM.api.getWorkspace === 'function')) { _poRenderError_({ code: 'WORKSPACE_UNAVAILABLE', message: 'Purchase Order Workspace API unavailable.' }); return Promise.resolve(false); }
             // F1-7N-FB-2 §H — `documents` is a BOUNDED include: without it the workspace no longer reads the
             // generated_documents registry at all, so the Document Panel cost is opt-in per page load.
-            Promise.resolve(window.KM.api.getWorkspace('purchaseOrder', { page: { number: 1, size: 2000 }, include: { documents: true } })).then(function (env) {
-                if (mySeq !== _poReadSeq) return;
+            // REV19 4.2: the read is AWAITABLE (true = rendered from the server) so a PO command holds its card until the
+            // authoritative readback has rendered. A superseded read settles with the newest read.
+            return _poTrackRead_(Promise.resolve(window.KM.api.getWorkspace('purchaseOrder', { page: { number: 1, size: 2000 }, include: { documents: true } })).then(function (env) {
+                if (mySeq !== _poReadSeq) return _poLastRead;
                 if (env && env.success) {
                     _poReadModel = window.KM.DB.adaptPurchaseOrderWorkspace(env.data);
                     if (rg) rg.set(_poReadModel.orders.length ? window.KM.loadState.STATES.READY : window.KM.loadState.STATES.EMPTY);
                     renderFromDb();
-                } else {
-                    _poRenderError_((env && env.errors && env.errors[0]) || { code: 'WORKSPACE_ERROR', message: 'Purchase Order workspace request failed.' });
+                    return true;
                 }
-            }).catch(function (e) { if (mySeq !== _poReadSeq) return; _poRenderError_({ code: 'PO_READ_FAILED', message: String(e && e.message || e) }); });
-            return;
+                _poRenderError_((env && env.errors && env.errors[0]) || { code: 'WORKSPACE_ERROR', message: 'Purchase Order workspace request failed.' });
+                return false;
+            }).catch(function (e) { if (mySeq !== _poReadSeq) return _poLastRead; _poRenderError_({ code: 'PO_READ_FAILED', message: String(e && e.message || e) }); return false; }));
         }
         // Legacy broad-DB path (unchanged behavior) — the broad load lives ONLY here.
         _poReadModel = null;
         if (!window._opDbCache && window.KM.DB.loadOperationDb) {
-            window.KM.DB.loadOperationDb({ force: true }).then(renderFromDb).catch(renderFromDb);
-        } else {
-            renderFromDb();
+            return _poTrackRead_(window.KM.DB.loadOperationDb({ force: true }).then(function () { renderFromDb(); return true; }).catch(function () { renderFromDb(); return false; }));
         }
+        renderFromDb();
+        return Promise.resolve(true);
+    }
+    // REV19 4.2: the newest read of this page (a Promise of true / false) while it is in flight; a PO command releases its
+    // card only after the readback it started has settled.
+    var _poLastRead = null, _poPendingRead = null;
+    function _poTrackRead_(p) {
+        _poLastRead = _poPendingRead = p;
+        p.then(function () { if (_poPendingRead === p) _poPendingRead = null; }, function () { if (_poPendingRead === p) _poPendingRead = null; });
+        return p;
     }
     // S4-R7 §8 — with a Retry, through loadAndRender, this page's one canonical read.
     function _poRenderError_(err) {
@@ -248,7 +276,7 @@
                 group: groupOf(status),
                 orderDate: o.orderDate || '',
                 seriesList: series,
-                supplierExpectedReady: o.supplierExpectedReadyDate || o.expectedReadyDate || '',
+                supplierExpectedReady: o.supplierExpectedReadyDate || '',
                 factoryTab: factoryTabKey(o, whMap),
                 factoryName: factoryLabel(o, whMap),
                 totalSku: aggSku.length,   // COUNT(DISTINCT sku)
@@ -281,15 +309,15 @@
     function loadAndRender() {
         var groups = document.getElementById('po-groups');
         var note = document.getElementById('po-mode-note');
-        if (!groups) return;
+        if (!groups) return Promise.resolve(false);
         if (!useDb()) {
             if (note) note.innerHTML = '<span class="procurement-page__note--demo">Demo mode — connect the Operation DB (Google Sheet) to view Purchase Orders. No live data is shown.</span>';
             groups.innerHTML = '<div class="procurement-empty">Purchase Orders are stored in the Operation DB. Enable the cloud DB to use this page.</div>';
             hideToolbar();
-            return;
+            return Promise.resolve(false);
         }
         if (note) note.innerHTML = '';
-        _poRefresh_();   // Workspace (canonical) or Legacy — the broad-DB load lives only in the Legacy branch.
+        return _poRefresh_();   // Workspace (canonical) or Legacy — the broad-DB load lives only in the Legacy branch. REV19: awaitable.
     }
 
     function hideToolbar() {
@@ -326,7 +354,7 @@
         function section(title, groupKey) {
             var items = pageItems.filter(function (m) { return m.group === groupKey; });
             var body = items.length
-                ? items.map(function (m) { return renderCard(m, groupKey); }).join('')
+                ? renderWorkspaceSeries(items, groupKey)
                 : '<p class="procurement-group__empty">No ' + esc(title) + ' purchase orders.</p>';
             return '<div class="procurement-group">' +
                 '<h3 class="procurement-group__title">' + esc(title) + ' <span class="procurement-group__count">' + items.length + '</span></h3>' +
@@ -336,6 +364,23 @@
         groupsEl.innerHTML = section('Draft', 'draft') +
             section('In Production', 'in_production');
         renderPagination(filtered.length, totalPages);
+        _poApplyLocks_();   // REV19: a command still in flight keeps its PO card busy on the re-rendered buttons
+    }
+
+    function renderWorkspaceSeries(items, groupKey) {
+        var groups = {}, keys = [];
+        items.forEach(function (m) {
+            var series = m.seriesList.slice().sort();
+            var key = JSON.stringify([m.o.warehouseId || m.o.factoryId || m.factoryName, series.length ? series : [m.id], groupKey]);
+            if (!groups[key]) { groups[key] = []; keys.push(key); }
+            groups[key].push(m);
+        });
+        return keys.map(function (k) {
+            var members = groups[k];
+            return '<section class="po-series-group" style="margin-bottom:20px;border-top:2px solid #CBD5E1;">' +
+                '<h4 style="margin:12px 0;">' + esc(members[0].seriesList.join(', ')) + ' / ' + esc(members[0].factoryName) + '</h4>' +
+                members.map(function (m) { return renderCard(m, groupKey); }).join('') + '</section>';
+        }).join('');
     }
 
     function renderToolbar(models) {
@@ -450,14 +495,16 @@
     function renderActions(m, groupKey) {
         var id = "'" + m.id + "'";
         if (groupKey === 'completed') return '';   // read-only
+        // REV19 4.2: every action names its PO and command, so the per-PO lock finds it again after any re-render.
+        function tag(cmd) { return ' data-km-entity="po:' + esc(m.id) + '" data-km-cmd="' + cmd + '"'; }
         if (groupKey === 'in_production') {
-            return '<button class="sp-btn sp-btn-submit" onclick="poUpdate(' + id + ')">Update</button>' +
-                   '<button class="sp-btn sp-btn-submit" onclick="poReceive(' + id + ')">Receive</button>';
+            return '<button class="sp-btn sp-btn-submit"' + tag('edit') + ' onclick="poUpdate(' + id + ')">Update</button>' +
+                   '<button class="sp-btn sp-btn-submit"' + tag('receive') + ' onclick="poReceive(' + id + ')">Receive</button>';
         }
-        // Draft
-        return '<button class="sp-btn sp-btn-submit" onclick="poSave(' + id + ')">Save</button>' +
-               '<button class="sp-btn sp-btn-submit" onclick="poSendPo(' + id + ', this)">Send PO</button>' +
-               '<button class="sp-btn sp-btn-cancel" onclick="poCancel(' + id + ', this)">Cancel</button>';
+        // Draft. "Cancel PO" is the real data cancel; a dialog's Cancel only closes the dialog.
+        return '<button class="sp-btn sp-btn-submit"' + tag('save') + ' onclick="poSave(' + id + ')">Save</button>' +
+               '<button class="sp-btn sp-btn-submit"' + tag('issue') + ' onclick="poSendPo(' + id + ', this)">Send PO</button>' +
+               '<button class="sp-btn sp-btn-cancel"' + tag('cancel') + ' onclick="poCancel(' + id + ', this)">Cancel PO</button>';
     }
 
     // Block 1 — SKU Summary (aggregated by SKU; Ordered READ-ONLY). Columns:
@@ -506,11 +553,12 @@
                 '<span class="po-field-value">-- <em>(future)</em></span></div>';
         }
         return '<div class="sp-section po-block">' +
-            '<h4 class="sp-section-title">Production Timeline</h4>' +
+            '<h4 class="sp-section-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">Production Timeline' +
+            (m.group === 'draft' || m.group === 'in_production' ? '<button type="button" class="sp-btn sp-btn-expand" title="Edit production dates" onclick="poUpdate(\'' + esc(m.id) + '\')">Edit Dates</button>' : '') + '</h4>' +
             row('Inspection Date', o.inspectionDate) +
             row('Expected Completion', o.expectedCompletionDate) +
             row('Expected Ship Date', o.expectedShipDate) +
-            row('Supplier Expected Ready', o.supplierExpectedReadyDate || o.expectedReadyDate) +   // display-only; '--' when blank
+            row('Supplier Expected Ready', o.supplierExpectedReadyDate) +
             future('Outer Carton Lot') +
             future('Nameplate Version') +
         '</div>';
@@ -521,6 +569,8 @@
         var note = String(m.o.note || '').trim();
         return '<div class="sp-section po-block">' +
             '<h4 class="sp-section-title">Factory Notes</h4>' +
+            '<div class="po-field-row"><span class="po-field-label">Factory PO No</span><span class="po-field-value">' + dash(m.o.poNo) + '</span></div>' +
+            (m.group === 'draft' || m.group === 'in_production' ? '<button type="button" class="sp-btn sp-btn-expand" onclick="poUpdate(\'' + esc(m.id) + '\')">Edit Factory PO / Notes</button>' : '') +
             (note ? '<div class="po-note-display">' + esc(note) + '</div>'
                   : '<div class="po-field-value po-note-placeholder">-- <em>(no notes)</em></div>') +
         '</div>';
@@ -575,12 +625,14 @@
         closeModal();
         if (!(window.KM && window.KM.DB && typeof window.KM.DB.getPurchaseOrderReceiptPreconditions === 'function')) {
             alert('Receiving needs a fresh read of this PO from the server, which this page cannot make. Nothing was received. Reload the page.'); return; }
-        Promise.resolve(window.KM.DB.getPurchaseOrderReceiptPreconditions(id)).then(function (d) {
+        var readKey = id + ':receive-read';
+        if (!_poBeginCmd(readKey, null)) return;
+        Promise.resolve().then(function () { return window.KM.DB.getPurchaseOrderReceiptPreconditions(id); }).then(function (d) {
             var fl = ((d && d.lines) || []).map(function (l) { return { purchaseOrderLineId: l.purchase_order_line_id, sku: l.sku, orderedQty: l.ordered_qty, completedQty: l.completed_qty,
                 tokC: l.expected_completed_qty, tokU: l.expected_line_updated_at == null ? '' : String(l.expected_line_updated_at) }; });
             if (!fl.length) { alert('The current state of this PO could not be read. Nothing was received. Reload and try again.'); return; }
             _poReceiveModal_(id, m, fl);
-        }).catch(function (e) { alert('The current state of this PO could not be read (' + (e && e.message ? e.message : e) + '). Nothing was received. Reload and try again.'); });
+        }).catch(function (e) { alert('The current state of this PO could not be read (' + (e && e.message ? e.message : e) + '). Nothing was received. Reload and try again.'); }).then(function () { _poEndCmd(readKey, null); });
     }
     function _poReceiveModal_(id, m, freshLines) {
         var rows = freshLines.map(function (l, i) {
@@ -618,16 +670,90 @@
     // po-id + action) and gives an immediate "Processing…" affordance on the pressed button — purely client-side; the
     // backend idempotency is UNCHANGED. The key clears on success (after the canonical loadAndRender readback) AND on
     // failure (button restored). It never disables the whole page — only the one pressed control; unrelated cards stay live.
-    var _poInFlightCmds = {};
-    function _poBeginCmd(key, btn) {
-        if (_poInFlightCmds[key]) return false;   // second click before completion → no second write
-        _poInFlightCmds[key] = true;
-        if (btn) { btn.dataset.poLabel = btn.textContent; btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Processing…'; }
+    // REV19 4.2 · the guard is ONE lock per PO (key 'PO-ID:action' -> entity 'po:PO-ID'): while Save, Send PO, Cancel PO or
+    // a receipt is in flight on a PO, every other write on that PO is refused in the handler and its card buttons are
+    // disabled; other POs stay usable. The pressed button shows its own busy label (Saving… / Sending… / Cancelling… /
+    // Receiving…) with aria-busy and a stable width. _poEndCmd no longer releases at once: the PO stays locked until the
+    // authoritative readback this command started has rendered (or settled); a re-render re-applies the lock. An answer
+    // that never arrived (no server answer) is read back before any further write on that PO; the receipt keeps its own
+    // held-operation rule (the SAME key and lines are resent), unchanged.
+    var _poInFlightCmds = {};      // entity -> { cmd, label, btn }
+    var _poNeedsReadback = {};     // entity -> true after an unknown Save / Send / Cancel outcome, until a readback rendered
+    var PO_BUSY_LABEL = { issue: 'Sending...', edit: 'Updating...', cancel: 'Cancelling...', receive: 'Receiving...', 'receive-read': 'Loading...' };
+    function _poEntity_(key) { var s = String(key), i = s.lastIndexOf(':'); return 'po:' + (i >= 0 ? s.slice(0, i) : s); }
+    function _poMark_(b, L, pressed) {
+        try {
+            var d = b.dataset;
+            if (d.poBusy !== '1') {
+                d.poBusy = '1'; d.poPrevDisabled = b.disabled ? '1' : '0'; d.poLabel = b.textContent;
+                var w = b.offsetWidth || 0;   // keep the width stable while the label changes
+                if (w > 0 && b.style) { d.poPrevWidth = b.style.width || ''; b.style.width = w + 'px'; b.style.whiteSpace = 'nowrap'; b.style.overflow = 'hidden'; b.style.textOverflow = 'ellipsis'; }
+            }
+            b.disabled = true;
+            if (pressed) { b.textContent = L.label; b.setAttribute('aria-busy', 'true'); }
+        } catch (e) { /* a detached button is harmless */ }
+    }
+    function _poUnmark_(b) {
+        try {
+            var d = b.dataset; if (!d || d.poBusy !== '1') return;
+            b.disabled = d.poPrevDisabled === '1'; b.removeAttribute('aria-busy');
+            if (d.poLabel != null) b.textContent = d.poLabel;
+            if (b.style && d.poPrevWidth != null) { b.style.width = d.poPrevWidth; b.style.whiteSpace = ''; b.style.overflow = ''; b.style.textOverflow = ''; }
+            delete d.poBusy; delete d.poPrevDisabled; delete d.poLabel; delete d.poPrevWidth;
+        } catch (e) { /* a detached button is harmless */ }
+    }
+    function _poBtnsOf_(entity) {
+        if (typeof document === 'undefined' || !document.querySelectorAll) return [];
+        return Array.prototype.filter.call(document.querySelectorAll('[data-km-entity]'), function (b) { return b.getAttribute('data-km-entity') === entity; });
+    }
+    function _poApplyLocks_() {
+        Object.keys(_poInFlightCmds).forEach(function (e) {
+            var L = _poInFlightCmds[e];
+            _poBtnsOf_(e).forEach(function (b) { _poMark_(b, L, b.getAttribute('data-km-cmd') === (L.cmd === 'receive-read' ? 'receive' : L.cmd)); });
+        });
+    }
+    function _poBeginCmd(key, btn, takeover) {
+        var entity = _poEntity_(key);
+        // takeover: only the held-receipt resend offered synchronously by the command that is ending on this PO
+        if (takeover && _poInFlightCmds[entity] && _poInFlightCmds[entity].ending) delete _poInFlightCmds[entity];
+        if (_poInFlightCmds[entity]) return false;   // any second write on this PO before completion → no second write
+        var cmd = String(key).slice(String(key).lastIndexOf(':') + 1);
+        if (cmd !== 'receive' && _poNeedsReadback[entity]) {   // the last answer on this PO never arrived: read back, send nothing
+            var R = _poInFlightCmds[entity] = { cmd: 'readback', label: 'Checking…', btn: null };
+            _poApplyLocks_();
+            Promise.resolve(loadAndRender()).then(function (ok) { if (ok) delete _poNeedsReadback[entity]; return ok; }, function () { return false; }).then(function (ok) {
+                if (_poInFlightCmds[entity] === R) delete _poInFlightCmds[entity];
+                _poBtnsOf_(entity).forEach(_poUnmark_);
+                alert(ok ? 'The last action on this PO got no confirmed answer. The page now shows what the server holds: check it, then press again. Nothing was sent.'
+                         : 'The server state of this PO still cannot be read. Nothing was sent. Reload the page and check before trying again.');
+            });
+            return false;
+        }
+        var L = _poInFlightCmds[entity] = { cmd: cmd, label: PO_BUSY_LABEL[cmd] || 'Processing…', btn: btn || null };
+        if (btn) _poMark_(btn, L, true);
+        _poApplyLocks_();
         return true;
     }
+    // Releases after the readback this command started (a loadAndRender / bounded readback called right after it), so the
+    // lock covers the authoritative readback; with no readback pending it releases on the next tick.
     function _poEndCmd(key, btn) {
-        delete _poInFlightCmds[key];
-        if (btn && btn.isConnected) { btn.disabled = false; btn.removeAttribute('aria-busy'); if (btn.dataset.poLabel != null) { btn.textContent = btn.dataset.poLabel; delete btn.dataset.poLabel; } }
+        var entity = _poEntity_(key), L = _poInFlightCmds[entity];
+        if (!L || L.ending) return;
+        L.ending = true;
+        Promise.resolve().then(function () { return _poPendingRead; }).then(null, function () { return null; }).then(function () {
+            if (_poInFlightCmds[entity] === L) delete _poInFlightCmds[entity];
+            if (btn) _poUnmark_(btn);
+            if (!_poInFlightCmds[entity]) _poBtnsOf_(entity).forEach(_poUnmark_);
+        });
+    }
+    // An answer that never arrived (transport failure / timeout / unreadable answer) MAY have been applied: say so, read
+    // back, and keep the PO gated until a readback has rendered. Returns true when handled.
+    function _poUnknown_(id, e, what) {
+        if (!e || e.kmServerAnswered || e.zero_write === true) return false;
+        _poNeedsReadback['po:' + id] = true;
+        alert(what + ': no confirmed answer from the server (' + (e && e.message ? e.message : e) + '). It MAY have been written. The page now reads back the server state; check it before trying again.');
+        loadAndRender();   // the gate stays until the NEXT press on this PO has read back (a late landing is still caught)
+        return true;
     }
 
     // DC2-R2 D3 - ONE OPERATION ID PER INTENDED RECEIPT, HELD UNTIL THE SERVER HAS ANSWERED IT.
@@ -704,7 +830,7 @@
     // the held receipt of this PO, resent with its SAME key and lines (only from the header-pending offer above)
     function _poResendHeld_(id) {
         var op = _poRcvPending_(id); if (!op || !op.key) { loadAndRender(); return; }
-        var key = id + ':receive'; if (!_poBeginCmd(key, null)) return;
+        var key = id + ':receive'; if (!_poBeginCmd(key, null, true)) return;   // REV19: offered from inside the ending command on this PO
         window.KM.DB.receivePurchaseOrderLines({ purchase_order_id: id, lines: op.lines, actor: 'operation-system', idempotency_key: op.key })
             .then(function (d) { _poRcvHold_(id, null); _poEndCmd(key, null); _poRcvRecorded_(op.key, d); loadAndRender(); })
             .catch(function (e) {
@@ -831,8 +957,13 @@
         var o = m.o;
         closeModal();
         function dateRow(field, label, val) {
+            // REV19: a stored value that is not a date is named (and Save refuses to blank it), never shown as an empty date.
+            var d = _poDateInfo_(val);
             return '<div class="po-field-row"><span class="po-field-label">' + label + '</span>' +
-                '<input type="date" class="pc-input po-edit" data-f="' + field + '" value="' + esc(dateVal(val)) + '"></div>';
+                '<input type="date" class="pc-input po-edit" data-f="' + field + '" data-label="' + esc(label) + '" value="' + esc(d.value) + '"' +
+                (d.invalid ? ' data-stored-invalid="' + esc(d.raw) + '"' : '') + '>' +
+                (d.invalid ? '<span class="po-date-invalid">Stored value "' + esc(d.raw) + '" is not a valid date. Enter the correct date (it is not cleared automatically).</span>' : '') +
+                '</div>';
         }
         function numRow(field, label, val) {
             var v = numVal(val);
@@ -852,6 +983,7 @@
             dateRow('inspection_date', 'Inspection Date', o.inspectionDate) +
             dateRow('expected_completion_date', 'Expected Completion', o.expectedCompletionDate) +
             dateRow('expected_ship_date', 'Expected Ship Date', o.expectedShipDate) +
+            dateRow('supplier_expected_ready_date', 'Supplier Expected Ready', o.supplierExpectedReadyDate) +
             '<h5 class="po-edit-group">Factory Payment</h5>' +
             numRow('deposit_amount', 'Deposit', o.depositAmount) +
             numRow('balance_amount', 'Balance', o.balanceAmount) +
@@ -859,15 +991,30 @@
             dateRow('deposit_due_date', 'Deposit Due Date', o.depositDueDate) +   // auto = order_date + 5 business days at Send PO; editable here
             statusRow +
             '<h5 class="po-edit-group">Factory Notes</h5>' +
+            '<label class="po-field-row"><span class="po-field-label">Factory PO No</span><input type="text" maxlength="120" class="pc-input po-edit" data-f="po_no" value="' + esc(o.poNo || '') + '"></label>' +
             '<textarea class="pc-input po-edit" data-f="note" rows="4" placeholder="Factory notes…">' + esc(String(o.note || '')) + '</textarea>';
         openModal('Edit — ' + esc(m.poNo), body,
             '<button class="pc-btn pc-btn--default" onclick="poCloseModal()">Cancel</button>' +
             '<button class="pc-btn pc-btn--primary" onclick="poConfirmEdit(\'' + esc(id) + '\')">Save</button>');
     }
 
+    // REV19: Save refuses (explicitly) instead of clearing: a stored non-date still untouched, or a half-typed date (badInput).
+    function _poEditDateProblems_(overlay) {
+        var out = [];
+        overlay.querySelectorAll('input[type="date"].po-edit').forEach(function (el) {
+            var label = el.getAttribute('data-label') || el.getAttribute('data-f');
+            if (el.validity && el.validity.badInput) out.push(label + ': the date is incomplete or not a real date.');
+            else if (el.hasAttribute('data-stored-invalid') && !String(el.value || '').trim()) {
+                out.push(label + ': stored value "' + el.getAttribute('data-stored-invalid') + '" is not a valid date. Enter the correct date (it is not cleared automatically).');
+            }
+        });
+        return out;
+    }
     function confirmEdit(id) {
         var overlay = document.getElementById('po-modal');
         if (!overlay) return;
+        var dateProblems = _poEditDateProblems_(overlay);
+        if (dateProblems.length) { alert('Cannot save - fix these dates first:' + String.fromCharCode(10, 10) + dateProblems.join(String.fromCharCode(10))); return; }
         var payload = { purchase_order_id: id, actor: 'operation-system' };
         var any = false;
         overlay.querySelectorAll('.po-edit[data-f]').forEach(function (el) {
@@ -881,8 +1028,9 @@
             // F1-7M-B2-3: confirmEdit is STATUS-INVARIANT (edits dates/payment/note only, never order_status) → the PO
             // keeps its group/section/position, so a bounded single-PO readback + in-place merge is coherent. sendPo/
             // receive/cancel stay on the full loadAndRender readback (section-move / removal → not single-PO reconcilable).
-            .then(function () { _poEndCmd(key, btn); closeModal(); _poBoundedReadback_(id); })
-            .catch(function (e) { _poEndCmd(key, btn); if (_poHeaderGate_(id, e, 'edit')) { closeModal(); return; } alert('Save failed: ' + (e && e.message ? e.message : e)); });   // R71-FE-3
+            // REV19: the PO stays locked until the bounded readback has rendered (it was released before the readback).
+            .then(function () { closeModal(); return _poBoundedReadback_(id).then(function () { _poEndCmd(key, btn); }); })
+            .catch(function (e) { if (_poUnknown_(id, e, 'Save')) { closeModal(); _poEndCmd(key, btn); return; } if (_poHeaderGate_(id, e, 'edit')) { closeModal(); _poEndCmd(key, btn); return; } _poEndCmd(key, btn); alert('Save failed: ' + (e && e.message ? e.message : e)); });   // R71-FE-3
     }
 
     // F1-7M-B2-3 · bounded post-write readback for a status-invariant PO edit: re-read ONLY the written PO
@@ -890,16 +1038,16 @@
     // authoritative (fresh header+lines). Sequence-guarded via _poReadSeq (a newer full reload wins). On ANY failure or a
     // not-found bounded result, degrade to the full loadAndRender readback — fresh FULL data, never a silent stale.
     function _poBoundedReadback_(id) {
-        if (!_poEffectiveWorkspace() || !(window.KM.api && typeof window.KM.api.getWorkspace === 'function')) { loadAndRender(); return; }
+        if (!_poEffectiveWorkspace() || !(window.KM.api && typeof window.KM.api.getWorkspace === 'function')) return loadAndRender();
         var mySeq = ++_poReadSeq;
-        Promise.resolve(window.KM.api.getWorkspace('purchaseOrder', { filters: { purchaseOrderId: id }, include: { summary: false, filterOptions: false, documents: true } })).then(function (env) {
-            if (mySeq !== _poReadSeq) return;   // a newer read superseded this bounded readback
+        return _poTrackRead_(Promise.resolve(window.KM.api.getWorkspace('purchaseOrder', { filters: { purchaseOrderId: id }, include: { summary: false, filterOptions: false, documents: true } })).then(function (env) {
+            if (mySeq !== _poReadSeq) return _poLastRead;   // a newer read superseded this bounded readback
             if (env && env.success && _poReadModel && _poMergeOnePo_(id, window.KM.DB.adaptPurchaseOrderWorkspace(env.data))) {
                 renderFromDb();
-            } else {
-                loadAndRender();   // not-found / no held model / adapt miss → fresh FULL readback (not stale)
+                return true;
             }
-        }).catch(function () { if (mySeq !== _poReadSeq) return; loadAndRender(); });
+            return loadAndRender();   // not-found / no held model / adapt miss → fresh FULL readback (not stale)
+        }).catch(function () { if (mySeq !== _poReadSeq) return _poLastRead; return loadAndRender(); }));
     }
     // Merge ONE PO's fresh order + lines into the held read-model (status-invariant → replace in place, position preserved).
     // Reference masters (skuDetails/warehouses) + the toolbar option universe are untouched. Returns false if the bounded
@@ -951,7 +1099,6 @@
         if (!_poBeginCmd(key, btn)) return;   // in-flight → suppress the duplicate write (status precheck reads DOM, unchanged until readback)
         window.KM.DB.updatePurchaseOrderStatus({ purchase_order_id: id, transition: 'issue', actor: 'operation-system' })
             .then(function (res) {
-                _poEndCmd(key, btn);
                 // F1-7N-FB-1B §C — the required PO document is a HARD gate. On failure the PO is still Draft and
                 // nothing was written, so say exactly that instead of a generic error.
                 if (res && res.success === false && res.stage === 'document_generation') {
@@ -964,9 +1111,11 @@
                         '\nThe PO remains Draft. No status was written and no email was sent.');
                 }
                 loadAndRender();
+                _poEndCmd(key, btn);   // REV19: released after this readback has rendered
             })
             .catch(function (e) {
                 _poEndCmd(key, btn);
+                if (_poUnknown_(id, e, 'Send PO')) return;   // REV19: no answer is never "not sent"
                 // F1-7N-FB-3A §I — THE fix for "Send PO failed: … could not be produced." updatePurchaseOrderStatus
                 // signals failure by throwing, so the resolve-path branch above never saw the envelope. It is now
                 // attached to the Error, and the blocked-document case is rendered here with its real cause: the
@@ -1000,8 +1149,8 @@
         var key = id + ':cancel';
         if (!_poBeginCmd(key, btn)) return;   // in-flight → suppress the duplicate write
         window.KM.DB.updatePurchaseOrderStatus({ purchase_order_id: id, transition: 'cancel', actor: 'operation-system' })
-            .then(function () { _poEndCmd(key, btn); loadAndRender(); })
-            .catch(function (e) { _poEndCmd(key, btn); if (_poHeaderGate_(id, e, 'cancel')) return; alert('Cancel failed: ' + (e && e.message ? e.message : e)); });   // R71-FE-3
+            .then(function () { loadAndRender(); _poEndCmd(key, btn); })   // REV19: released after this readback has rendered
+            .catch(function (e) { _poEndCmd(key, btn); if (_poUnknown_(id, e, 'Cancel PO')) return; if (_poHeaderGate_(id, e, 'cancel')) return; alert('Cancel failed: ' + (e && e.message ? e.message : e)); });   // R71-FE-3
     }
 
     // ---- selectors / pagination ----
@@ -1015,7 +1164,7 @@
         if (document.getElementById('purchase-order-overview-section')) return Promise.resolve(true);
         if (window.KM && window.KM.partialLoader && window.KM.partialLoader.loadPartial) {
             return window.KM.partialLoader
-                .loadPartial('purchase-order-overview', 'assets/html/pages/purchase-order-overview.html', '#purchase-order-overview-mount')
+                .loadPartial('purchase-order-overview', 'assets/html/pages/purchase-order-overview.html?v=po-main-release-20261209-v1', '#purchase-order-overview-mount')
                 .then(function () { return true; })
                 .catch(function (err) { console.warn('[PurchaseOrderOverview] partial load failed:', err); return false; });
         }

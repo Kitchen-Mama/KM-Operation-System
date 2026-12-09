@@ -1,0 +1,34 @@
+{
+  "release": "PO-MAIN-20261209-V1",
+  "cache_token": "po-main-20261209-v1",
+  "scope_overrides": [
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "start": "    function renderActions(m, groupKey) {",
+      "end": "\n    }",
+      "baseline_sha256": "6afb4b2148b609b46d44c31ade486df38b4b9401b3fc82fb8ef4c7bcaed1d03b",
+      "sha256": "11dfebfa5c0237bb10bd36ce35cb5ece26ee5dec9f09ef79862e292c6e4ccedd"
+    },
+    {
+      "file": "assets/js/pages/purchase-order-overview.js",
+      "start": "    function receive(id) {",
+      "end": "\n    // ---- selectors / pagination ----",
+      "baseline_sha256": "1e08e1ab9f77099cf384e15c20e3ba0f48ea33fadb4155fb49d7e0e5a925e476",
+      "sha256": "a82c6a8dd91dd48a92d9466fcf57e340a8792939c2582fb55fcc1a6f5c0f73d2"
+    }
+  ],
+  "new_po_actions_require_updated_backend": [
+    "requestOrder.allocationDraft.ensureAndEdit",
+    "requestOrder.send.orchestrate",
+    "createRequestOrderDraft",
+    "updateRequestOrderLineQty",
+    "updateRequestOrderStatus",
+    "cancelRequestOrderTier",
+    "createPurchaseOrderFromRequest",
+    "updatePurchaseOrderStatus",
+    "updatePurchaseOrderHeader",
+    "updatePurchaseOrderLine",
+    "receivePurchaseOrderLines",
+    "updateRecommendationDecisionLocked"
+  ]
+}

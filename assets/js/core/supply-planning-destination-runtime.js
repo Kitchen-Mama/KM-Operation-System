@@ -69,6 +69,11 @@
   // KMQI REVIEW item (visible, non-covering): never dated by guess.
   var ACTIVE_INCOMING_STATUS = { draft: 1, shipped: 1, in_transit: 1, arrived: 1, ready_to_ship: 1, approved: 1, partially_received: 1, partial_received: 1 };
   var KNOWN_NOT_INCOMING_STATUS = { pending_approval: 1, cancelled: 1, canceled: 1, received: 1, closed: 1, completed: 1, delivered: 1, stuck: 1, planned: 1 };
+  // R15-X 2: read-only view of the two maps above (no second vocabulary) - the class the marketplace incoming calculation gives a status.
+  function classifyIncomingStatus(raw) {
+    var st = s(raw).toLowerCase();
+    return !st ? 'MISSING_STATUS' : ACTIVE_INCOMING_STATUS[st] === 1 ? 'ACTIVE_INCOMING' : KNOWN_NOT_INCOMING_STATUS[st] === 1 ? 'KNOWN_NOT_INCOMING' : 'UNKNOWN_STATUS';
+  }
 
   // ================================ §3 destination normalizer (single owner, re-exported) ====================
   function normalizeRecommendationDestination(input, authorities) {
@@ -375,6 +380,7 @@
     resolveMarketplaceDemand: resolveMarketplaceDemand,
     resolveMarketplaceRecommendation: resolveMarketplaceRecommendation,
     resolveWarehouseRecommendation: resolveWarehouseRecommendation,
-    resolveUnifiedDestinationRecommendation: resolveUnifiedDestinationRecommendation
+    resolveUnifiedDestinationRecommendation: resolveUnifiedDestinationRecommendation,
+    classifyIncomingStatus: classifyIncomingStatus
   };
 });

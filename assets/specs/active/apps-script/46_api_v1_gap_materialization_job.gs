@@ -135,7 +135,10 @@ function gapJobNewState_(product, runId, ctx, scopesTotal, nowStr, nowMs, reques
     // factoryContention (private, NEVER surfaced in public state) = { contendedSkus:{}, partition:{receiverKey:qty} }.
     phase: (product === 'ORDER_PLANNING' ? GAP_JOB_PHASES_.FACTORY_PREPASS : GAP_JOB_PHASES_.COMPANY_SLICES),
     prepassAttempts: 0, factoryContention: null,
-    factoryCandidateCount: 0, factoryContendedCount: 0, factoryContendedReceiverCount: 0, factoryPrepassMs: null, factoryPartitionBytes: null
+    factoryCandidateCount: 0, factoryContendedCount: 0, factoryContendedReceiverCount: 0, factoryPrepassMs: null, factoryPartitionBytes: null,
+    // R12 P1-B — run-level invalidation of shared factory SKUs (private: sku -> code, '*' = all; bounded by
+    // GAP_JOB_XCO_INVALIDATED_MAX_). Carried into every later slice; never auto-reruns anything.
+    xcoInvalidated: {}
   };
 }
 // R4J-LIVE2 §5/§7 — stamp the monotonic progress clock (epoch ms). Called wherever updatedAt advances so the STALLED
@@ -161,6 +164,9 @@ function gapJobPublicState_(s) {
     // sku payload — §8/§29 Test 2). Key names deliberately avoid the 'sku' substring so the no-payload guard holds.
     phase: s.phase || null, factoryCandidateCount: s.factoryCandidateCount || 0, factoryContendedCount: s.factoryContendedCount || 0,
     factoryContendedReceiverCount: s.factoryContendedReceiverCount || 0, factoryPrepassMs: (s.factoryPrepassMs == null ? null : s.factoryPrepassMs), factoryPartitionBytes: (s.factoryPartitionBytes == null ? null : s.factoryPartitionBytes),
+    // R12 P1-B — COUNT of shared factory SKUs this run invalidated (rows BLOCKED; an explicit new run is required).
+    factoryXcoInvalidatedCount: s.xcoInvalidated ? Object.keys(s.xcoInvalidated).length : 0, factoryXcoInvalidatedAll: !!(s.xcoInvalidated && s.xcoInvalidated['*']),
+    factoryPartitionOrphanKeys: s.factoryPartitionOrphanKeys || 0,   // R12 §6 — this job's partition chunks a cleanup could not delete (removed by a later write)
     recovering: !!s.recovering };
 }
 // Stable group-by-company ordering (first-appearance order preserved). Consecutive scopes of a company are then
@@ -453,7 +459,8 @@ function gapJobContinue_(product, env) {
     var state = gapJobReadState_(env, product);
     if (!state) { try { env.clearContinuationTriggers(product); } catch (_c0) {} return { status: 'NO_STATE', product: product }; }
     if (gapJobIsTerminal_(state.status)) { try { env.clearContinuationTriggers(product); } catch (_c1) {} return state; }   // terminal → sweep triggers, no-op
-    var ctx = { ok: true, calculationDate: state.calculationDate, calculationMonth: state.calculationMonth, planningCycle: state.planningCycle, instantMs: state.calculationInstantMs != null ? state.calculationInstantMs : state.startedAtMs };
+    var ctx = { ok: true, calculationDate: state.calculationDate, calculationMonth: state.calculationMonth, planningCycle: state.planningCycle, instantMs: state.calculationInstantMs != null ? state.calculationInstantMs : state.startedAtMs,
+      runId: state.runId };   // R13 §3 - the slice writer stamps RUN=<runId> into each row's note identity (row lineage for readiness)
     var ss = env.openTarget();
     var sheet = env.requireResultSheet(ss, product);
     // R2G-B — FACTORY-CONTENTION PRE-PASS PHASE (Order Planning only). Runs ONCE, in its OWN worker, BEFORE the
@@ -489,10 +496,20 @@ function gapJobContinue_(product, env) {
       // gapJobWriteState_ below; stale generations are pruned after. No allocation/conservation change.
       var partitionBytes = gapJobUtf8Len_(JSON.stringify(contention));                          // §9 ACTUAL serialized UTF-8 bytes
       state.factoryPartitionRev = (state.factoryPartitionRev || 0) + 1;                         // monotonic per write (crash-safe: unpersisted rev is simply reused → same keys overwritten)
-      var partitionGen = state.runId + '-' + state.factoryPartitionRev;
-      state.factoryContentionMeta = gapJobPartitionWrite_(env, product, contention, partitionGen);
+      var partitionGen = state.runId + '-' + state.factoryPartitionRev, stored;
+      // R12 §6 — store gate + named failures; the previously ACTIVE generation is deleted only AFTER the META swap below.
+      try { stored = gapJobPartitionStore_(env, product, state, contention, partitionGen); }
+      catch (stErr) {
+        var stMsg = (stErr && stErr.message) ? String(stErr.message) : String(stErr);
+        state.lastError = stMsg; state.lastWorkerFinishedAt = env.timestamp(); state.updatedAt = state.lastWorkerFinishedAt; gapJobTouchMs_(env, state);
+        if (stMsg.indexOf('CONTENDED_FACTORY_PARTITION_STORE_CAPACITY') === 0 || state.prepassAttempts >= GAP_JOB_MAX_SLICE_ATTEMPTS_) { try { env.clearContinuationTriggers(product); } catch (_st0) {} return gapJobMarkFailed_(env, product, state, stMsg); }
+        gapJobWriteState_(env, product, state);
+        try { env.clearContinuationTriggers(product); env.scheduleContinuation(product, GAP_JOB_CONTINUATION_DELAY_MS_); state.lastContinuationScheduledAt = env.timestamp(); gapJobWriteState_(env, product, state); } catch (_st1) {}
+        return state;
+      }
+      state.factoryContentionMeta = stored.meta;
       state.factoryContention = null;                                                           // no longer stored inline in the state property
-      gapJobPartitionCleanup_(env, product, partitionGen);                                      // prune prior generations (prefix-bounded)
+      state.factoryPartitionOrphanKeys = stored.preLeft || 0;
       state.factoryCandidateCount = pre.candidateSkuCount || 0;
       state.factoryContendedCount = pre.contendedSkuCount || 0;
       state.factoryContendedReceiverCount = pre.contendedReceiverCount || 0;
@@ -503,7 +520,9 @@ function gapJobContinue_(product, env) {
       state.lastWorkerFinishedAt = env.timestamp(); state.updatedAt = state.lastWorkerFinishedAt; gapJobTouchMs_(env, state);
       // clean worker boundary: clear the recovery backstop, arm a PROMPT continuation for the first company slice.
       try { env.clearContinuationTriggers(product); env.scheduleContinuation(product, GAP_JOB_CONTINUATION_DELAY_MS_); state.lastContinuationScheduledAt = env.timestamp(); } catch (_pp5) {}
-      gapJobWriteState_(env, product, state); gapJobLog_('PREPASS_DONE', state);
+      gapJobWriteState_(env, product, state); gapJobLog_('PREPASS_DONE', state);                // the META SWAP (new generation is now the active one)
+      var post = gapJobPartitionCleanupEx_(env, product, partitionGen);                          // R12 §6: only now prune prior generations (prefix-bounded)
+      if (post.left !== state.factoryPartitionOrphanKeys) { state.factoryPartitionOrphanKeys = post.left; try { gapJobWriteState_(env, product, state); } catch (_pp6) {} }
       return state;
     }
     // R2G-B — the per-company slice consumes the persisted pre-pass partition. FA-3C-PRE1: reconstruct from the ONE
@@ -545,6 +564,11 @@ function gapJobContinue_(product, env) {
     while (state.scopeCursor < scopes.length) {
       if (env.nowMs && (env.nowMs() - workerStartMs) >= budgetMs) break;                 // §4 budget exhausted → exit cleanly + arm prompt next below
       var slice = gapJobNextSlice_(product, scopes, state.scopeCursor);
+      if (product === 'ORDER_PLANNING') {   // R12 P1-B: the run's invalidations + the scopes earlier slices of this run wrote
+        var fc_ = ctx.factoryContention || { contendedSkus: {}, partition: {} };
+        fc_.runInvalidated = state.xcoInvalidated || {}; fc_.runDoneScopes = scopes.slice(0, state.scopeCursor);
+        ctx.factoryContention = fc_;
+      }
       var inc;
       try {
         inc = env.processSlice(product, slice.scopes, ss, sheet, ctx) || {};             // §6 reuse the canonical calc via 43's slice processors
@@ -575,6 +599,7 @@ function gapJobContinue_(product, env) {
       state.blockedCount += (inc.blocked || 0);
       state.skippedCount = (state.skippedCount || 0) + (inc.skipped || 0);
       state.errorCount += (inc.errors || 0);
+      if (product === 'ORDER_PLANNING') gapJobFoldXcoInvalidation_(state, inc.factoryXco);   // R12 P1-B
       var lastScope = slice.scopes[slice.scopes.length - 1];
       state.lastProcessedScope = lastScope ? (lastScope.company + '/' + lastScope.country + '/' + lastScope.marketplace) : state.lastProcessedScope;
       if (inc.scopeErrors && inc.scopeErrors.length) state.lastError = 'SCOPE_ERRORS:' + inc.scopeErrors.length;
@@ -658,9 +683,11 @@ function gapJobProcessSlice_(product, sliceScopes, ss, sheet, ctx) {
     // R2G-B — inject the persisted contention partition so contended Factory skus consume the pre-pass cross-company
     // allocation (uncontended skus stay on the company-local path). Present-but-empty ⇒ no contention (never re-inline).
     var contention = (ctx && ctx.factoryContention) ? ctx.factoryContention : { contendedSkus: {}, partition: {} };
-    return gapProcessOrderPlanningScopeSlice_(sliceScopes, io, ss, sheet, poolFacts, gapOpMapFromLines_, contention);
+    // R13 §3 - hand the job's runId to the slice writer: every row this job writes then carries RUN=<runId> in its note
+    // identity, which is the lineage the readiness contract checks a DONE state against (43_ already accepted the arg).
+    return gapProcessOrderPlanningScopeSlice_(sliceScopes, io, ss, sheet, poolFacts, gapOpMapFromLines_, contention, (ctx && ctx.runId) || undefined);
   }
-  return gapProcessScopeSlice_(sliceScopes, io, sheet, { product: 'INVENTORY', map: gapInvMapFromLines_ });
+  return gapProcessScopeSlice_(sliceScopes, io, sheet, { product: 'INVENTORY', map: gapInvMapFromLines_ }, (ctx && ctx.runId) || undefined);
 }
 
 // R2G-B — production adapter for the Factory-contention PRE-PASS. Builds the SAME materialization io the slice
@@ -679,7 +706,8 @@ function gapJobRunFactoryPrepass_(product, ss, ctx) {
 function gapJobScriptProps_() {
   var sp = PropertiesService.getScriptProperties();
   return { get: function (k) { return sp.getProperty(k); }, set: function (k, v) { sp.setProperty(k, v); }, del: function (k) { sp.deleteProperty(k); },
-    keys: function () { return sp.getKeys() || []; } };   // F1-7N-FA-3C-PRE1 — prefix-bounded stale-chunk cleanup
+    keys: function () { return sp.getKeys() || []; },
+    all: function () { return sp.getProperties() || {}; } };   // R12 §6 — one read to measure store usage before a partition write   // F1-7N-FA-3C-PRE1 — prefix-bounded stale-chunk cleanup
 }
 function gapJobScriptLock_() {
   var token = Utilities.getUuid(), owned = false;
@@ -830,3 +858,77 @@ function verifyGapTriggerAuthorization() {
 // ---- TIME-TRIGGER TARGETS (NO trailing underscore — Apps Script trigger handlers must be callable by name) ----
 function continueInventoryGapMaterializationJob(e) { return gapJobContinue_('INVENTORY', gapJobDefaultEnv_('INVENTORY')); }
 function continueOrderPlanningGapMaterializationJob(e) { return gapJobContinue_('ORDER_PLANNING', gapJobDefaultEnv_('ORDER_PLANNING')); }
+
+var GAP_JOB_XCO_INVALIDATED_MAX_ = 100;
+
+function gapJobFoldXcoInvalidation_(state, fx) {
+  if (!fx) return;
+  var inv = state.xcoInvalidated || {}, nu = fx.invalidated || {};
+  Object.keys(nu).forEach(function (sk) { if (!inv[sk]) inv[sk] = String(nu[sk]); });
+  if (Object.keys(inv).length > GAP_JOB_XCO_INVALIDATED_MAX_) inv = { '*': 'FACTORY_XCO_RUN_INVALIDATED_MANY' };
+  state.xcoInvalidated = inv;
+  var rw = fx.rewrite;
+  if (rw && rw.rows) { state.readyCount = Math.max(0, (state.readyCount || 0) - (rw.fromReady || 0)); state.errorCount = Math.max(0, (state.errorCount || 0) - (rw.fromError || 0)); state.blockedCount = (state.blockedCount || 0) + rw.rows; }
+}
+
+function gapJobReadStateChecked_(env, product) {
+  var out = { contract: 'GAP_JOB_STATE_READ_V1', read: 'UNREADABLE', code: null, state: null };
+  var key = GAP_JOB_PROP_KEYS_[product];
+  if (!key) { out.code = 'GAP_JOB_STATE_PRODUCT_INVALID'; return out; }
+  if (!env || !env.props || typeof env.props.get !== 'function') { out.code = 'GAP_JOB_STATE_SERVICE_UNAVAILABLE'; return out; }
+  var raw;
+  try { raw = env.props.get(key); } catch (e) { out.code = 'GAP_JOB_STATE_READ_FAILED'; return out; }
+  if (raw === null || raw === undefined || raw === '') { out.read = 'ABSENT'; out.code = 'GAP_JOB_STATE_ABSENT'; return out; }
+  if (typeof raw !== 'string') { out.read = 'CORRUPT'; out.code = 'GAP_JOB_STATE_NOT_TEXT'; return out; }
+  var parsed;
+  try { parsed = JSON.parse(raw); } catch (e2) { out.read = 'CORRUPT'; out.code = 'GAP_JOB_STATE_MALFORMED_JSON'; return out; }
+  if (!parsed || typeof parsed !== 'object' || Object.prototype.toString.call(parsed) === '[object Array]') { out.read = 'CORRUPT'; out.code = 'GAP_JOB_STATE_NOT_OBJECT'; return out; }
+  out.read = 'OK'; out.state = parsed; return out;
+}
+
+var GAP_JOB_PROPS_STORE_BYTES_ = 500000;
+
+var GAP_JOB_PROPS_VALUE_BYTES_ = 9216;
+
+var GAP_JOB_PROPS_OTHER_RESERVE_BYTES_ = 150000;
+
+var GAP_JOB_PROPS_MARGIN_BYTES_ = 25000;
+
+var GAP_JOB_PARTITION_KEY_MAX_BYTES_ = 96;
+
+function gapJobPropsUsage_(env) {
+  var all = (env.props && typeof env.props.all === 'function') ? env.props.all() : null, n = 0, k;
+  if (all) { for (k in all) if (Object.prototype.hasOwnProperty.call(all, k)) n += gapJobUtf8Len_(k) + gapJobUtf8Len_(String(all[k] == null ? '' : all[k])); return n; }
+  var keys = (env.props && env.props.keys) ? (env.props.keys() || []) : [];
+  for (var i = 0; i < keys.length; i++) { var v = env.props.get(keys[i]); n += gapJobUtf8Len_(keys[i]) + gapJobUtf8Len_(String(v == null ? '' : v)); }
+  return n;
+}
+
+function gapJobPartitionCleanupEx_(env, product, keepGenerationId) {
+  var out = { removed: 0, left: 0 };
+  if (!env.props.keys) return out;
+  var prefix = gapJobPartitionPrefix_(product) + ':', keep = keepGenerationId ? prefix + keepGenerationId + ':' : null;
+  var all = env.props.keys() || [];
+  for (var i = 0; i < all.length; i++) { var k = all[i]; if (k.indexOf(prefix) === 0 && !(keep && k.indexOf(keep) === 0)) { try { env.props.del(k); out.removed++; } catch (_e) { out.left++; } } }
+  return out;
+}
+
+function gapJobPartitionStore_(env, product, state, contention, generationId) {
+  var active = (state && state.factoryContentionMeta && state.factoryContentionMeta.generationId) || null;
+  var pre = gapJobPartitionCleanupEx_(env, product, active);
+  var json = JSON.stringify(contention || {}), chunks = gapJobChunkString_(json, GAP_JOB_PARTITION_SAFE_BYTES_);
+  var prefix = gapJobPartitionPrefix_(product), need = 512, i;   // 512: the META growth of the state value
+  for (i = 0; i < chunks.length; i++) need += gapJobUtf8Len_(prefix + ':' + generationId + ':' + gapJobPad4_(i)) + gapJobUtf8Len_(chunks[i]);
+  var used = gapJobPropsUsage_(env), limit = GAP_JOB_PROPS_STORE_BYTES_ - GAP_JOB_PROPS_MARGIN_BYTES_;
+  if (used + need > limit) throw new Error('CONTENDED_FACTORY_PARTITION_STORE_CAPACITY: this generation needs ' + need + ' bytes, the property store holds ' + used + ' of ' + limit + ' usable (' + GAP_JOB_PROPS_STORE_BYTES_ + ' quota - ' + GAP_JOB_PROPS_MARGIN_BYTES_ + ' margin); nothing written, active partition kept');
+  for (i = 0; i < chunks.length; i++) {
+    try { env.props.set(prefix + ':' + generationId + ':' + gapJobPad4_(i), chunks[i]); }
+    catch (wErr) {
+      for (var j = 0; j <= i; j++) { try { env.props.del(prefix + ':' + generationId + ':' + gapJobPad4_(j)); } catch (_d) {} }
+      throw new Error('CONTENDED_FACTORY_PARTITION_WRITE_FAILED: chunk ' + i + '/' + chunks.length + ' of gen ' + generationId + ': ' + (wErr && wErr.message ? wErr.message : wErr) + ' (partial generation removed, active partition kept)');
+    }
+  }
+  return { meta: { version: GAP_JOB_PARTITION_VERSION_, generationId: generationId, chunkCount: chunks.length, byteLength: gapJobUtf8Len_(json), checksum: gapJobFnv1a_(json) }, preCleaned: pre.removed, preLeft: pre.left, bytesNeeded: need, storeUsedBefore: used };
+}
+
+var GAP_JOB_BUILD_VERSION_ = 'PO-MAIN-20261209-R13-CHECKED-STATE';

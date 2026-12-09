@@ -71,6 +71,7 @@
 
 
 
+
 var __kmModules = {};
 function __kmRegister(name, exps) { __kmModules[name] = exps; }
 function __kmRequire(p) {
@@ -712,6 +713,122 @@ return Math.ceil(need / upc) * upc;
 
 
 
+
+
+
+
+
+var MERGED_PRODUCTION_BASIS = 'MERGED_BATCH_V1';
+function planMergedProduction(input) {
+var i = input || {};
+if (!Array.isArray(i.needs)) {
+throw new Error('supplyPlanningCalculations: needs must be an array of per-period uncartonized new-production needs (got ' + describe(i.needs) + ')');
+}
+var u = i.unitsPerCarton;
+var upcOk = (typeof u === 'number' && isFinite(u) && Math.floor(u) === u && u >= 1);
+var carry = 0, carryKnown = true, total = 0, totalKnown = true, periods = [];
+for (var k = 0; k < i.needs.length; k++) {
+var n = i.needs[k];
+var p = { needQty: null, carryInQty: carryKnown ? carry : null, batchQty: null, useQty: null, carryOutQty: null };
+if (typeof n !== 'number' || !isFinite(n) || n < 0) { carryKnown = false; totalKnown = false; periods.push(p); continue; }
+p.needQty = n; p.useQty = n;
+if (n === 0) p.batchQty = 0;
+else if (carryKnown && carry >= n) p.batchQty = 0;
+else if (carryKnown && upcOk) p.batchQty = Math.ceil((n - carry) / u) * u;
+if (p.batchQty === null) { carryKnown = false; totalKnown = false; }
+else {
+total += p.batchQty;
+if (carryKnown) { carry = Math.round((carry + p.batchQty - n) * 1e9) / 1e9; p.carryOutQty = carry; }
+}
+periods.push(p);
+}
+return { basis: MERGED_PRODUCTION_BASIS, ready: totalKnown && carryKnown, unitsPerCarton: upcOk ? u : null,
+periods: periods, totalBatchQty: totalKnown ? total : null, finalCarryQty: carryKnown ? carry : null };
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+var PRODUCTION_TIMING_BASIS = 'PRODUCTION_TIMING_V1';
+var PRODUCTION_TIMING = { ON_TIME: 'ON_TIME', LATE: 'TIMING_LATE', UNVERIFIED: 'TIMING_UNVERIFIED', NONE: 'NO_NEW_PRODUCTION' };
+var DAY_MS = 864e5;
+function timingDayMs_(v) {
+var s = (typeof v === 'string') ? v.trim() : '';
+var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+if (!m) return null;
+var t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+return (new Date(t).toISOString().slice(0, 10) === s) ? t : null;
+}
+function timingDays_(v) {
+if (v === null || v === undefined || v === '' || typeof v === 'boolean') return null;
+var n = Number(v);
+return (isFinite(n) && n >= 0) ? n : null;
+}
+function timingIso_(ms) { return ms === null ? null : new Date(ms).toISOString().slice(0, 10); }
+function classifyProductionTiming(input) {
+var i = input || {};
+if (!Array.isArray(i.periods)) {
+throw new Error('supplyPlanningCalculations: periods must be an array of { tier, needByDate, batchQty, useQty } (got ' + describe(i.periods) + ')');
+}
+var orderMs = timingDayMs_(i.orderDate);
+var lead = timingDays_(i.productionLeadTimeDays), transit = timingDays_(i.transitDays);
+var leadD = lead === null ? null : Math.ceil(lead), transitD = transit === null ? null : Math.ceil(transit);
+var readyMs = (orderMs !== null && leadD !== null) ? orderMs + leadD * DAY_MS : null;
+var availMs = (readyMs !== null && transitD !== null) ? readyMs + transitD * DAY_MS : null;
+var totals = { useQty: 0, readyUseQty: 0, lateUseQty: 0, unverifiedUseQty: 0 }, useKnown = true;
+var seen = { ON_TIME: 0, TIMING_LATE: 0, TIMING_UNVERIFIED: 0 };
+var periods = i.periods.map(function (p) {
+p = p || {};
+var use = (typeof p.useQty === 'number' && isFinite(p.useQty) && p.useQty >= 0) ? p.useQty : null;
+var needMs = timingDayMs_(p.needByDate);
+var o = { tier: p.tier === undefined ? null : p.tier, needByDate: needMs === null ? null : timingIso_(needMs),
+batchQty: (p.batchQty === undefined ? null : p.batchQty), useQty: use,
+timingStatus: PRODUCTION_TIMING.UNVERIFIED, timingReason: null,
+latestOrderDate: null, latestFactoryOrderDate: null, daysLate: null, minDaysLate: null,
+readyUseQty: 0, lateUseQty: 0, unverifiedUseQty: 0 };
+if (use === 0) { o.timingStatus = PRODUCTION_TIMING.NONE; return o; }
+if (use === null) { useKnown = false; o.timingReason = 'USE_QTY_UNKNOWN'; seen.TIMING_UNVERIFIED++; return o; }
+totals.useQty += use;
+if (needMs !== null && leadD !== null) o.latestFactoryOrderDate = timingIso_(needMs - leadD * DAY_MS);
+if (needMs !== null && leadD !== null && transitD !== null) o.latestOrderDate = timingIso_(needMs - (leadD + transitD) * DAY_MS);
+var late = null;
+if (orderMs === null) o.timingReason = 'ORDER_DATE_UNKNOWN';
+else if (needMs === null) o.timingReason = 'NEED_DATE_UNKNOWN';
+else if (needMs < orderMs) { late = 'NEED_DATE_ALREADY_PASSED'; o.minDaysLate = Math.round((orderMs - needMs) / DAY_MS); }
+else if (readyMs === null) o.timingReason = 'PRODUCTION_LEAD_TIME_UNKNOWN';
+else if (readyMs > needMs) { late = 'FACTORY_READY_AFTER_NEED'; o.minDaysLate = Math.round((readyMs - needMs) / DAY_MS); }
+else if (availMs === null) o.timingReason = 'TRANSIT_TIME_UNKNOWN';
+else if (availMs > needMs) late = 'AVAILABLE_AFTER_NEED';
+else { o.timingStatus = PRODUCTION_TIMING.ON_TIME; o.timingReason = 'AVAILABLE_BY_NEED'; }
+if (late) {
+o.timingStatus = PRODUCTION_TIMING.LATE; o.timingReason = late;
+if (availMs !== null && needMs !== null) { o.daysLate = Math.round((availMs - needMs) / DAY_MS); o.minDaysLate = o.daysLate; }
+}
+if (o.timingStatus === PRODUCTION_TIMING.ON_TIME) { o.readyUseQty = use; totals.readyUseQty += use; seen.ON_TIME++; }
+else if (o.timingStatus === PRODUCTION_TIMING.LATE) { o.lateUseQty = use; totals.lateUseQty += use; seen.TIMING_LATE++; }
+else { o.unverifiedUseQty = use; totals.unverifiedUseQty += use; seen.TIMING_UNVERIFIED++; }
+return o;
+});
+var status = seen.TIMING_LATE ? PRODUCTION_TIMING.LATE : seen.TIMING_UNVERIFIED ? PRODUCTION_TIMING.UNVERIFIED
+: seen.ON_TIME ? PRODUCTION_TIMING.ON_TIME : PRODUCTION_TIMING.NONE;
+if (!useKnown) { totals.useQty = null; }
+return { basis: PRODUCTION_TIMING_BASIS, status: status,
+orderDate: orderMs === null ? null : timingIso_(orderMs), productionLeadTimeDays: lead, transitDays: transit,
+factoryReadyDate: timingIso_(readyMs), availableDate: timingIso_(availMs), periods: periods, totals: totals };
+}
+
+
+
+
 function feasibleReallocationQty(input) {
 var i = input || {};
 var recv = assertQty(i.receiverRemainingShortage, 'receiverRemainingShortage');
@@ -1311,6 +1428,13 @@ classifyProjectedBalance: classifyProjectedBalance,
 calculateShippingAndResidual: calculateShippingAndResidual,
 
 calculateSuggestedOrderQty: calculateSuggestedOrderQty,
+
+planMergedProduction: planMergedProduction,
+MERGED_PRODUCTION_BASIS: MERGED_PRODUCTION_BASIS,
+
+classifyProductionTiming: classifyProductionTiming,
+PRODUCTION_TIMING_BASIS: PRODUCTION_TIMING_BASIS,
+PRODUCTION_TIMING: PRODUCTION_TIMING,
 
 feasibleReallocationQty: feasibleReallocationQty,
 applyFeasibleReallocation: applyFeasibleReallocation,
@@ -5790,6 +5914,12 @@ draft: 'DRAFT', confirmed: 'RECEIVED_NOT_REFLECTED', reversed: 'CORRECTION_REVER
 };
 
 
+function classifyShipmentStatus(raw) {
+var st = str(raw).toLowerCase();
+return (st && Object.prototype.hasOwnProperty.call(SHIPMENT_STATUS_MAP, st)) ? SHIPMENT_STATUS_MAP[st] : null;
+}
+
+
 function classifySourceReadiness(input) {
 aType(isObj(input), 'classifySourceReadiness: input must be an object');
 var r = CALC.classifyPlanningDataState(input);
@@ -6575,7 +6705,8 @@ adaptIncomingSupplyCandidates: adaptIncomingSupplyCandidates,
 projectSupplyLifecycle: projectSupplyLifecycle,
 projectAllocationInputs: projectAllocationInputs,
 resolveWeeklyRecommendationFacts: resolveWeeklyRecommendationFacts,
-resolveMonthlyRecommendationFacts: resolveMonthlyRecommendationFacts
+resolveMonthlyRecommendationFacts: resolveMonthlyRecommendationFacts,
+classifyShipmentStatus: classifyShipmentStatus
 };
 });
 __kmRegister("supply-planning-source-facts", module.exports);
@@ -8326,6 +8457,7 @@ var METHOD_ALIAS_RULES = [
 ];
 function canonicalMethodKey(method) {
 var m = low(method); if (!m) return '';
+if (m === 'sea_express') m = 'sea express';
 for (var i = 0; i < METHOD_ALIAS_RULES.length; i++) {
 var toks = METHOD_ALIAS_RULES[i].leadingTokens;
 for (var j = 0; j < toks.length; j++) { if (m.indexOf(toks[j]) === 0) return METHOD_ALIAS_RULES[i].canonical; }
@@ -8340,6 +8472,7 @@ var method = s(pick(raw.shipping_method, raw.shippingMethod));
 return {
 rateCardId: s(pick(raw.rate_card_id, raw.rateCardId)),
 carrierId: s(pick(raw.carrier_id, raw.carrierId)),
+serviceId: s(pick(raw.service_id, raw.serviceId)),
 originCountry: s(pick(raw.origin_country, raw.originCountry)),
 destinationCountry: s(pick(raw.destination_country, raw.destinationCountry)),
 destinationWarehouseCode: s(pick(raw.destination_warehouse_code, raw.destinationWarehouseCode)),
@@ -8365,6 +8498,7 @@ var method = s(pick(raw.shipping_method, raw.shippingMethod));
 return {
 leadTimeId: s(pick(raw.lead_time_id, raw.leadTimeId)),
 carrierId: s(pick(raw.carrier_id, raw.carrierId)),
+serviceId: s(pick(raw.service_id, raw.serviceId)),
 originCountry: s(pick(raw.origin_country, raw.originCountry)),
 destinationCountry: s(pick(raw.destination_country, raw.destinationCountry)),
 shippingMethod: method,
@@ -8470,18 +8604,26 @@ var key = canonicalMethodKey(method); if (!key) return { days: null, source: nul
 if (planningSetMembers(query.destinationCountry)) return { days: null, source: 'REGION_DESTINATION_NOT_CHOSEN' };
 var rows = (leadTimes || []).filter(leadTimeActive).map(normalizeLeadTime).filter(function (lt) {
 return lt.methodKey === key
+&& (s(query.carrierId) === '' || low(lt.carrierId) === low(query.carrierId))
+&& (s(query.serviceId) === '' || low(lt.serviceId) === low(query.serviceId))
 && axisOk(lt.originCountry, query.originCountry)
 && axisOk(lt.destinationCountry, query.destinationCountry)
 && (s(query.lastMile) === '' || axisOk(lt.lastMileDelivery, query.lastMile));
 });
 if (!rows.length) return { days: null, source: null };
-var withAvg = rows.filter(function (r) { return isFinite(r.avgDays); })[0];
-if (withAvg) return { days: withAvg.avgDays, source: 'avg' };
+function unique(field, source) {
+var values = {}, found = rows.filter(function (r) { return isFinite(r[field]); });
+found.forEach(function (r) { values[String(r[field])] = true; });
+if (Object.keys(values).length > 1) return { days: null, source: 'LEAD_TIME_AMBIGUOUS' };
+return found.length ? { days: found[0][field], source: source } : null;
+}
+var withAvg = unique('avgDays', 'avg');
+if (withAvg) return withAvg;
 if (opts.fallback) {
-var wMax = rows.filter(function (r) { return isFinite(r.maxDays); })[0];
-if (wMax) return { days: wMax.maxDays, source: 'max' };
-var wMin = rows.filter(function (r) { return isFinite(r.minDays); })[0];
-if (wMin) return { days: wMin.minDays, source: 'min' };
+var wMax = unique('maxDays', 'max');
+if (wMax) return wMax;
+var wMin = unique('minDays', 'min');
+if (wMin) return wMin;
 }
 return { days: null, source: null };
 }
@@ -12561,6 +12703,11 @@ function validUpc(v) { return (typeof v === 'number' && isFinite(v) && v > 0 && 
 var ACTIVE_INCOMING_STATUS = { draft: 1, shipped: 1, in_transit: 1, arrived: 1, ready_to_ship: 1, approved: 1, partially_received: 1, partial_received: 1 };
 var KNOWN_NOT_INCOMING_STATUS = { pending_approval: 1, cancelled: 1, canceled: 1, received: 1, closed: 1, completed: 1, delivered: 1, stuck: 1, planned: 1 };
 
+function classifyIncomingStatus(raw) {
+var st = s(raw).toLowerCase();
+return !st ? 'MISSING_STATUS' : ACTIVE_INCOMING_STATUS[st] === 1 ? 'ACTIVE_INCOMING' : KNOWN_NOT_INCOMING_STATUS[st] === 1 ? 'KNOWN_NOT_INCOMING' : 'UNKNOWN_STATUS';
+}
+
 
 function normalizeRecommendationDestination(input, authorities) {
 return DA.normalizeRecommendationDestination(input, authorities);
@@ -12866,7 +13013,8 @@ resolveMarketplaceQualifiedIncoming: resolveMarketplaceQualifiedIncoming,
 resolveMarketplaceDemand: resolveMarketplaceDemand,
 resolveMarketplaceRecommendation: resolveMarketplaceRecommendation,
 resolveWarehouseRecommendation: resolveWarehouseRecommendation,
-resolveUnifiedDestinationRecommendation: resolveUnifiedDestinationRecommendation
+resolveUnifiedDestinationRecommendation: resolveUnifiedDestinationRecommendation,
+classifyIncomingStatus: classifyIncomingStatus
 };
 });
 __kmRegister("supply-planning-destination-runtime", module.exports);
@@ -13699,6 +13847,9 @@ function day(v) { return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) 
 function fail(code) { return { ready: false, issues: [{ code: code }], version: VERSION }; }
 
 
+var STALLED = { stalled: true };
+
+
 
 function network(n) {
 var g = []; for (var i = 0; i < n; i++) g.push([]);
@@ -13725,8 +13876,11 @@ if (e.cap > EPS && nd < dist[e.to] - 1e-12) { dist[e.to] = nd; prev[e.to] = [a, 
 if (!changed) break;
 }
 if (!prev[t]) break;
-var q = limit - sent, v = t;
-while (v !== s) { var p = prev[v]; q = Math.min(q, g[p[0]][p[1]].cap); v = p[0]; }
+
+
+
+var q = limit - sent, v = t, hops = 0;
+while (v !== s) { var p = prev[v]; q = Math.min(q, g[p[0]][p[1]].cap); v = p[0]; if (++hops > n) throw STALLED; }
 v = t;
 while (v !== s) { var pp = prev[v], ee = g[pp[0]][pp[1]]; ee.cap -= q; g[v][ee.rev].cap += q; v = pp[0]; }
 sent += q;
@@ -13739,6 +13893,45 @@ for (var i = 0; i < queue.length; i++) g[queue[i]].forEach(function (e) { if (e.
 return seen;
 }
 return { add: add, flow: flow, reachable: reachable };
+}
+
+
+function maxflow(n) {
+var g = []; for (var i = 0; i < n; i++) g.push([]);
+function add(a, b, cap) {
+var e = { to: b, rev: g[b].length, cap: cap, flow: 0 };
+g[a].push(e); g[b].push({ to: a, rev: g[a].length - 1, cap: 0, flow: 0 });
+return e;
+}
+function residual(e) { return e.cap - e.flow; }
+function run(s, t, limit) {
+var sent = 0, level, it;
+function dfs(v, pushed) {
+if (v === t) return pushed;
+for (; it[v] < g[v].length; it[v]++) {
+var e = g[v][it[v]];
+if (level[e.to] !== level[v] + 1 || !(residual(e) > EPS)) continue;
+var d = dfs(e.to, Math.min(pushed, residual(e)));
+if (d > EPS) { e.flow += d; g[e.to][e.rev].flow -= d; return d; }
+}
+return 0;
+}
+while (sent + EPS < limit) {
+level = []; for (var k = 0; k < n; k++) level[k] = -1;
+level[s] = 0; var queue = [s];
+for (var q = 0; q < queue.length; q++) g[queue[q]].forEach(function (e) { if (level[e.to] < 0 && residual(e) > EPS) { level[e.to] = level[queue[q]] + 1; queue.push(e.to); } });
+if (level[t] < 0) break;
+it = []; for (k = 0; k < n; k++) it[k] = 0;
+for (;;) { var f = dfs(s, limit - sent); if (!(f > EPS)) break; sent += f; if (!(sent + EPS < limit)) break; }
+}
+return sent;
+}
+function reachable(s) {
+var seen = {}, queue = [s]; seen[s] = true;
+for (var i = 0; i < queue.length; i++) g[queue[i]].forEach(function (e) { if (residual(e) > EPS && !seen[e.to]) { seen[e.to] = true; queue.push(e.to); } });
+return seen;
+}
+return { add: add, run: run, reachable: reachable };
 }
 
 function match(pools, receivers, wants, fraction) {
@@ -13756,30 +13949,66 @@ return { feasible: target - sent < EPS, edges: edges, reachable: net.reachable(0
 
 
 
-function proportional(pools, receivers, wants, assign) {
+
+
+
+
+
+
+
+function proportional(ctx, receivers, wants) {
 var pending = receivers.filter(function (r) { return wants[r.key] > EPS; });
+function keyList(list) { return list.map(function (r) { return r.key; }).join('|'); }
 while (pending.length) {
-if (!pools.some(function (p) { return p.available > EPS; })) break;
-var full = match(pools, pending, wants, 1), result = full, ratio = 1, frozen = pending;
+if (!ctx.usable()) break;
+var pools = ctx.pools(), full = match(pools, pending, wants, 1), result = full, ratio = 1, frozen = pending;
 if (!full.feasible) {
-var lo = 0, hi = 1;
-for (var k = 0; k < 45; k++) { var mid = (lo + hi) / 2; if (match(pools, pending, wants, mid).feasible) lo = mid; else hi = mid; }
+
+
+var lo = 0, hi = 1, k, mid;
+for (k = 0; k < 45; k++) { mid = (lo + hi) / 2; if (match(pools, pending, wants, mid).feasible) lo = mid; else hi = mid; }
 ratio = Math.max(0, lo - 1e-10);
 result = match(pools, pending, wants, ratio);
 var cut = match(pools, pending, wants, Math.min(1, hi + 1e-7));
 frozen = pending.filter(function (r, i) { return !cut.reachable[cut.offset + i]; });
 if (!frozen.length) frozen = pending;
+
+
+
+var floor0 = ctx.history(pending, wants, 0).routedShort;
+var hfeasible = function (f) { return ctx.history(pending, wants, f).routedShort - floor0 < EPS; };
+var hcut = ctx.history(pending, wants, Math.min(1, hi + 1e-7));
+var hfrozen = pending.filter(function (r, i) { return !hcut.reachable[hcut.nodeOf[i]]; });
+if (hcut.routedShort - floor0 < EPS || keyList(hfrozen.length ? hfrozen : pending) !== keyList(frozen)) {
+result = null; ratio = 1; frozen = pending;
+if (!hfeasible(1)) {
+lo = 0; hi = 1;
+for (k = 0; k < 45; k++) { mid = (lo + hi) / 2; if (hfeasible(mid)) lo = mid; else hi = mid; }
+ratio = Math.max(0, lo - 1e-10);
+var hc = ctx.history(pending, wants, Math.min(1, hi + 1e-7));
+frozen = pending.filter(function (r, i) { return !hc.reachable[hc.nodeOf[i]]; });
+if (!frozen.length) frozen = pending;
+}
+}
 }
 var keys = {}; frozen.forEach(function (r) { keys[r.key] = true; });
-result.edges.forEach(function (x) {
-var r = pending[x.j], q = Math.max(0, x.e.initial - x.e.cap);
-if (keys[r.key] && q > EPS) { assign(pools[x.i], r, q); pools[x.i].available = Math.max(0, pools[x.i].available - q); }
-});
+ctx.commit(pending, keys, wants, ratio, result);
 pending = pending.filter(function (r) { return !keys[r.key]; });
 }
 }
 
+
+
+
 function allocate(input) {
+try { return allocateUnguarded(input); }
+catch (e) {
+if (e !== STALLED) throw e;
+return { ready: false, issues: [{ code: 'ALLOCATION_ROUNDING_INFEASIBLE', detail: 'PREDECESSOR_CYCLE' }], version: VERSION };
+}
+}
+
+function allocateUnguarded(input) {
 if (!input || !input.company || !input.country || !input.sku || !day(input.calculationDate)) return fail('ALLOCATION_SCOPE_INVALID');
 var receivers = (input.receivers || []).slice().sort(function (a, b) { return cmp(a.key, b.key); });
 var lots = (input.lots || []).slice().sort(function (a, b) { return cmp(a.date, b.date) || cmp(a.id, b.id); });
@@ -13806,30 +14035,109 @@ ids[l.id] = true;
 });
 if (bad) return fail(bad);
 var remaining = lots.map(function (l) { return l.qty; }), exactByLot = lots.map(function () { return {}; });
+
+
+
+var lotDates = [], fixed = {}, repairs = 0, repairFailed = false;
+lots.forEach(function (l) { if (lotDates.indexOf(l.date) === -1) lotDates.push(l.date); });
+var lotEpoch = lots.map(function (l) { return lotDates.indexOf(l.date) + 1; });
+function epochOf(date) { var e = 0; lotDates.forEach(function (d) { if (d <= date) e++; }); return e; }
+receivers.forEach(function (r) { fixed[r.key] = {}; });
+
+
+
+
+var whIds = [], E = lotDates.length;
+lots.forEach(function (l) { if (whIds.indexOf(l.warehouseId) === -1) whIds.push(l.warehouseId); });
+whIds.sort(cmp);
+function chainNode(w, e) { return 1 + w * E + (e - 1); }
+function historyNet(pending, wants, fraction, epoch) {
+var pend = {}, nodes = [], nodeOf = [], base = 1 + whIds.length * E;
+pending.forEach(function (r, i) { pend[r.key] = i; });
+receivers.forEach(function (r) {
+var f = fixed[r.key], es = Object.keys(f).map(Number);
+if (pend[r.key] !== undefined && es.indexOf(epoch) === -1) es.push(epoch);
+es.sort(function (a, b) { return a - b; }).forEach(function (e) {
+var q = (f[e] || 0) + (pend[r.key] !== undefined && e === epoch ? wants[r.key] * fraction : 0);
+if (pend[r.key] !== undefined && e === epoch) nodeOf[pend[r.key]] = base + nodes.length;
+else if (!(q > EPS)) return;
+nodes.push({ r: r, e: e, q: q });
+});
+});
+var net = maxflow(base + nodes.length + 1), sink = base + nodes.length, links = [], target = 0;
+lots.forEach(function (l, i) { net.add(0, chainNode(whIds.indexOf(l.warehouseId), lotEpoch[i]), l.qty); });
+whIds.forEach(function (w, wi) { for (var e = 1; e < E; e++) net.add(chainNode(wi, e), chainNode(wi, e + 1), Infinity); });
+nodes.forEach(function (nd, j) {
+if (nd.e >= 1) nd.r.warehouseIds.forEach(function (w) {
+var wi = whIds.indexOf(w); if (wi === -1) return;
+links.push({ wi: wi, e: nd.e, key: nd.r.key, edge: net.add(chainNode(wi, nd.e), base + j, Infinity) });
+});
+net.add(base + j, sink, nd.q); target += nd.q;
+});
+var sent = net.run(0, sink, target);
+return { routedShort: target - sent, target: target, reachable: net.reachable(0), nodeOf: nodeOf, links: links };
+}
+
+
+
+function repair(epoch) {
+repairs++;
+var h = historyNet([], {}, 0, epoch);
+if (!(h.routedShort < EPS * Math.max(1, h.target))) { repairFailed = true; return; }
+exactByLot = lots.map(function () { return {}; }); remaining = lots.map(function (l) { return l.qty; });
+h.links.sort(function (a, b) { return a.wi - b.wi || a.e - b.e || cmp(a.key, b.key); }).forEach(function (x) {
+var q = x.edge.flow; if (!(q > EPS)) return;
+lots.forEach(function (l, i) {
+if (!(q > EPS) || l.warehouseId !== whIds[x.wi] || lotEpoch[i] > x.e || !(remaining[i] > EPS)) return;
+var used = Math.min(q, remaining[i]); remaining[i] -= used; q -= used;
+exactByLot[i][x.key] = (exactByLot[i][x.key] || 0) + used;
+});
+});
+}
 Object.keys(dates).sort().forEach(function (date) {
-var pools = {}, wants = {};
+if (repairFailed) return;
+var wants = {}, epoch = epochOf(date), pp = [];
+function buildPools() {
+var pools = {};
 lots.forEach(function (l, i) {
 if (l.date > date || remaining[i] <= EPS) return;
 if (!pools[l.warehouseId]) pools[l.warehouseId] = { warehouseId: l.warehouseId, available: 0, lots: [] };
 pools[l.warehouseId].available += remaining[i]; pools[l.warehouseId].lots.push(i);
 });
+pp = Object.keys(pools).sort().map(function (k) { return pools[k]; });
+}
+buildPools();
 receivers.forEach(function (r) {
 var state = rmap[r.key];
 state.owned.forEach(function (e) { if (e.eta <= date && !state['in:' + e.incomingId]) { state.balance += e.qty; state['in:' + e.incomingId] = true; } });
 var d = state.byDate[date] || 0, covered = Math.min(d, state.balance); state.balance -= covered; wants[r.key] = d - covered;
 });
-var pp = Object.keys(pools).sort().map(function (k) { return pools[k]; });
-var ranks = {}; receivers.forEach(function (r) { (ranks[r.priority] = ranks[r.priority] || []).push(r); });
-Object.keys(ranks).sort(function (a, b) { return Number(a) - Number(b); }).forEach(function (rank) {
-proportional(pp, ranks[rank], wants, function (p, r, q) {
+var ctx = {
+pools: function () { return pp; },
+usable: function () { return pp.some(function (p) { return p.available > EPS; }); },
+history: function (pending, w, fraction) { return historyNet(pending, w, fraction, epoch, false); },
+commit: function (pending, keys, w, ratio, result) {
+pending.forEach(function (r) { if (keys[r.key]) fixed[r.key][epoch] = (fixed[r.key][epoch] || 0) + w[r.key] * ratio; });
+if (!result) result = match(pp, pending, w, ratio);
+if (!result.feasible) { repair(epoch); buildPools(); return; }
+result.edges.forEach(function (x) {
+var r = pending[x.j], q = Math.max(0, x.e.initial - x.e.cap), p = pp[x.i];
+if (!keys[r.key] || !(q > EPS)) return;
+p.available = Math.max(0, p.available - q);
 p.lots.forEach(function (i) {
 var used = Math.min(q, remaining[i]); if (!(used > EPS)) return;
 remaining[i] -= used; q -= used;
 exactByLot[i][r.key] = (exactByLot[i][r.key] || 0) + used;
 });
 });
+}
+};
+var ranks = {}; receivers.forEach(function (r) { (ranks[r.priority] = ranks[r.priority] || []).push(r); });
+Object.keys(ranks).sort(function (a, b) { return Number(a) - Number(b); }).forEach(function (rank) {
+if (!repairFailed) proportional(ctx, ranks[rank], wants);
 });
 });
+if (repairFailed) return fail('ALLOCATION_SOURCE_REPAIR_INFEASIBLE');
 
 
 
@@ -13869,7 +14177,7 @@ perSite.push({ siteKey: key, qty: q });
 });
 reconciliation.push({ lotId: l.id, warehouseId: l.warehouseId, poolQty: l.qty, allocatedQty: used, unallocatedQty: l.qty - used, perSite: perSite });
 });
-return { ready: true, version: VERSION, bySite: bySite, reconciliation: reconciliation, issues: [] };
+return { ready: true, version: VERSION, bySite: bySite, reconciliation: reconciliation, sourceRepairs: repairs, issues: [] };
 }
 return { allocate: allocate, VERSION: VERSION };
 });
@@ -14813,6 +15121,18 @@ var exports = module.exports;
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
 (function (root, factory) {
 var api = factory();
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -14827,8 +15147,19 @@ var INV_WINDOWS = ['D18', 'D30', 'D45', 'D90'];
 var OP_TIERS = ['T1', 'T2', 'T3', 'T4'];
 var OP_ACTIONABLE_TIERS = ['T1', 'T2', 'T3'];
 
-var ORDER_TOTAL_AUTHORITY = 'SUM_T1_T3_RAW_GAP_CARTONIZE_ONCE';
+
+
+
+
+var ORDER_TOTAL_AUTHORITY = 'SUM_T1_T3_PRODUCTION_BATCH';
 var ORDER_TOTAL_UPC_UNAVAILABLE = 'UNITS_PER_CARTON_NOT_AVAILABLE';
+var ORDER_TOTAL_TIER_UNAVAILABLE = 'TIER_SUGGESTED_NOT_AVAILABLE';
+
+var PRODUCTION_BASIS_V1 = 'MERGED_BATCH_V1';
+var LEDGER_REASON = { BASIS_UNAVAILABLE: 'PRODUCTION_BATCH_BASIS_UNAVAILABLE', VALUE_MISSING: 'PRODUCTION_LEDGER_VALUE_MISSING',
+INCONSISTENT: 'PRODUCTION_LEDGER_INCONSISTENT', UPC_CHANGED: 'UNITS_PER_CARTON_CHANGED_SINCE_CALCULATION' };
+var LEDGER_TOL = 1e-6;
+var PRODUCTION_TIMING_UNVERIFIED = 'TIMING_UNVERIFIED', PRODUCTION_TIMING_NONE = 'NO_NEW_PRODUCTION';
 
 
 
@@ -14862,15 +15193,7 @@ function validGap(v) { return (typeof v === 'number' && isFinite(v)) ? v : 0; }
 
 
 
-function resolveCartonizer_(opts) {
-if (opts && typeof opts.cartonize === 'function') return opts.cartonize;
-var calc = (typeof KMCALC !== 'undefined' && KMCALC) ? KMCALC
-: (typeof window !== 'undefined' && window.KM && window.KM.core ? window.KM.core.supplyPlanningCalculations : null);
-if (calc && typeof calc.calculateSuggestedOrderQty === 'function') {
-return function (need, upc) { return calc.calculateSuggestedOrderQty({ netOrderNeed: need, unitsPerCarton: upc }); };
-}
-return null;
-}
+
 
 
 function upcFor_(row, opts) {
@@ -14880,6 +15203,31 @@ row && row.units_per_carton];
 for (var i = 0; i < cands.length; i++) { var n = num(cands[i]); if (n !== null && n > 0) return n; }
 return null;
 }
+
+
+
+
+function readProductionLedger(row) {
+var out = { ok: false, reason: null, basis: str(row && row.production_basis) || null, unitsPerCarton: null, tiers: null, totalBatchT1T3: null };
+if (!row || out.basis !== PRODUCTION_BASIS_V1) { out.reason = LEDGER_REASON.BASIS_UNAVAILABLE; return out; }
+var u = num(row.production_units_per_carton);
+if (u === null || u < 1 || Math.floor(u) !== u) { out.reason = LEDGER_REASON.VALUE_MISSING; return out; }
+var carry = 0, total = 0, tiers = [];
+for (var i = 0; i < OP_TIERS.length; i++) {
+var lc = OP_TIERS[i].toLowerCase();
+var need = num(row[lc + '_new_production_need_qty']), batch = num(row[lc + '_suggested_qty']);
+var use = num(row[lc + '_period_use_qty']), cout = num(row[lc + '_carry_out_qty']);
+if (need === null || batch === null || use === null || cout === null || need < 0 || batch < 0 || use < 0 || cout < 0) { out.reason = LEDGER_REASON.VALUE_MISSING; return out; }
+if (Math.abs(use - need) > LEDGER_TOL || Math.abs(cout - (carry + batch - use)) > LEDGER_TOL) { out.reason = LEDGER_REASON.INCONSISTENT; return out; }
+if (Math.abs(batch / u - Math.round(batch / u)) > LEDGER_TOL) { out.reason = LEDGER_REASON.INCONSISTENT; return out; }
+tiers.push({ tier: OP_TIERS[i], needQty: need, batchQty: batch, useQty: use, carryInQty: carry, carryOutQty: cout });
+if (i < OP_ACTIONABLE_TIERS.length) total += batch;
+carry = cout;
+}
+out.ok = true; out.unitsPerCarton = u; out.tiers = tiers; out.totalBatchT1T3 = total;
+return out;
+}
+
 function businessKey(row) { return [str(row.company), str(row.country), str(row.marketplace), str(row.sku)].join('||'); }
 
 
@@ -14937,39 +15285,90 @@ return dto;
 function buildOrderPlanningDto(row, opts) {
 if (!row) return null;
 var dto = baseDto(SOURCE_TYPE.ORDER_PLANNING, row, opts);
-dto.tiers = OP_TIERS.map(function (t) {
-var lc = t.toLowerCase();
-return { tier: t, month: str(row[lc + '_month']) || null, gapQty: num(row[lc + '_gap_qty']), suggestedQty: num(row[lc + '_suggested_qty']) };
+var ledger = readProductionLedger(row);
+dto.tiers = OP_TIERS.map(function (t, ix) {
+var lc = t.toLowerCase(), L = ledger.ok ? ledger.tiers[ix] : null;
+return { tier: t, month: str(row[lc + '_month']) || null, gapQty: num(row[lc + '_gap_qty']), suggestedQty: num(row[lc + '_suggested_qty']),
+productionBatchQty: L ? L.batchQty : null, newProductionNeedQty: L ? L.needQty : null, periodUseQty: L ? L.useQty : null,
+carryInQty: L ? L.carryInQty : null, carryOutQty: L ? L.carryOutQty : null };
 });
+dto.productionBasis = ledger.basis;
+dto.productionLedgerAvailable = ledger.ok;
+dto.productionLedgerReason = ledger.ok ? null : ledger.reason;
+
+
+
+dto.productionTiming = ledger.ok ? (function () {
+var tiers = ledger.tiers.map(function (t) { return t.useQty > 0 ? PRODUCTION_TIMING_UNVERIFIED : PRODUCTION_TIMING_NONE; });
+return { status: tiers.indexOf(PRODUCTION_TIMING_UNVERIFIED) >= 0 ? PRODUCTION_TIMING_UNVERIFIED : PRODUCTION_TIMING_NONE,
+reason: 'PRODUCTION_TIMING_NOT_PERSISTED', tiers: tiers };
+})() : { status: PRODUCTION_TIMING_UNVERIFIED, reason: ledger.reason || LEDGER_REASON.BASIS_UNAVAILABLE, tiers: null };
 dto.primaryMonth = dto.tiers[0].month;
 
 dto.actionableTierCount = OP_ACTIONABLE_TIERS.length;
 dto.totalAuthority = ORDER_TOTAL_AUTHORITY;
 dto.actionableGapQty = null;
+dto.executablePlanQty = null;
 dto.forwardVisibility = { t4Month: dto.tiers[3].month, t4GapQty: dto.tiers[3].gapQty, t4SuggestedQty: dto.tiers[3].suggestedQty };
 if (str(row.calculation_status) !== 'READY') return blocked(dto, row);
 
-var actionable = Math.max(0, validGap(dto.tiers[0].gapQty) + validGap(dto.tiers[1].gapQty) + validGap(dto.tiers[2].gapQty));
-dto.actionableGapQty = actionable;
-if (actionable <= 0) {
+
+dto.actionableGapQty = Math.max(0, validGap(dto.tiers[0].gapQty) + validGap(dto.tiers[1].gapQty) + validGap(dto.tiers[2].gapQty));
+
+
+var executable = 0, tierMissing = false;
+for (var i = 0; i < OP_ACTIONABLE_TIERS.length; i++) {
+var s = dto.tiers[i].suggestedQty;
+if (typeof s !== 'number' || !isFinite(s) || s < 0) { tierMissing = true; break; }
+executable += s;
+}
+if (tierMissing) {
+dto.status = STATUS.READY;
+dto.totalRecommendedQty = null;
+dto.totalUnavailableReason = ORDER_TOTAL_TIER_UNAVAILABLE;
+dto.reason = 'Order quantity unavailable — a T1–T3 suggested value is missing on the latest calculation.';
+return dto;
+}
+
+
+if (!ledger.ok && !(ledger.reason === LEDGER_REASON.BASIS_UNAVAILABLE && executable <= 0)) {
+dto.status = STATUS.READY;
+dto.totalRecommendedQty = null;
+dto.totalUnavailableReason = ledger.reason;
+dto.reason = (ledger.reason === LEDGER_REASON.BASIS_UNAVAILABLE)
+? 'Order quantity unavailable — this calculation has no merged production batch plan; recalculate Order Planning.'
+: 'Order quantity unavailable — the stored production batch / use / carry values are incomplete or inconsistent.';
+return dto;
+}
+dto.executablePlanQty = executable;
+if (executable <= 0) {
 dto.status = STATUS.NO_ACTION;
 dto.totalRecommendedQty = 0;
-dto.reason = isActionableQty(dto.tiers[3].gapQty)
+dto.reason = (dto.actionableGapQty > 0)
+? 'No new order — the T1–T3 platform gap is covered by existing overseas / factory supply.'
+: isActionableQty(dto.tiers[3].gapQty)
 ? 'No action now — order need appears only in T4 (forward visibility, not automatically actionable).'
 : 'No action required — no materialized order need across the actionable tiers (T1–T3).';
 return dto;
 }
 dto.status = STATUS.READY;
 
-var upc = upcFor_(row, opts);
-var cartonize = resolveCartonizer_(opts);
-if (upc !== null && cartonize) {
-dto.totalRecommendedQty = cartonize(actionable, upc);
+
+var upcNow = upcFor_(row, opts);
+if (upcNow !== null && upcNow !== ledger.unitsPerCarton) {
+dto.executablePlanQty = null;
+dto.totalRecommendedQty = null;
+dto.totalUnavailableReason = LEDGER_REASON.UPC_CHANGED;
+dto.reason = 'Order quantity unavailable — units per carton changed since the calculation; recalculate Order Planning.';
+return dto;
+}
+if (upcNow !== null) {
+dto.totalRecommendedQty = executable;
 } else {
 dto.totalRecommendedQty = null;
 dto.totalUnavailableReason = ORDER_TOTAL_UPC_UNAVAILABLE;
 }
-dto.reason = 'Actionable order need across T1–T3 — the total is the raw gap sum cartonized once (per-tier values are display only; T4 is forward visibility).';
+dto.reason = 'New production across T1–T3 — the total is the sum of the merged production batches the draft will carry (T4 is forward visibility).';
 return dto;
 }
 
@@ -15032,11 +15431,13 @@ if (inQ !== null && inQ > 0) on.FACTORY_SURPLUS_REALLOCATION_APPLIED = 1;
 if (dto.status === STATUS.BLOCKED) {
 on.MANUAL_REVIEW_REQUIRED = 1;
 } else {
-var gap = dto.actionableGapQty;
-if (typeof gap === 'number' && isFinite(gap) && gap > 0) on.RESIDUAL_SHORTAGE = 1;
+
+
+var exec = dto.executablePlanQty;
+if (typeof exec === 'number' && isFinite(exec) && exec > 0) on.RESIDUAL_SHORTAGE = 1;
 if (typeof dto.totalRecommendedQty === 'number' && dto.totalRecommendedQty > 0) on.NEW_ORDER_REQUIRED = 1;
 if (dto.totalRecommendedQty === null) on.MANUAL_REVIEW_REQUIRED = 1;
-if (typeof gap === 'number' && isFinite(gap) && gap <= 0) {
+if (dto.status === STATUS.NO_ACTION) {
 
 
 
@@ -15096,8 +15497,9 @@ return String(dto.sourceFingerprint) !== fingerprint(dto.sourceType, latestRow);
 return {
 SOURCE_TYPE: SOURCE_TYPE, STATUS: STATUS, INV_WINDOWS: INV_WINDOWS.slice(), OP_TIERS: OP_TIERS.slice(),
 OP_ACTIONABLE_TIERS: OP_ACTIONABLE_TIERS.slice(),
-ORDER_TOTAL_AUTHORITY: ORDER_TOTAL_AUTHORITY, ORDER_TOTAL_UPC_UNAVAILABLE: ORDER_TOTAL_UPC_UNAVAILABLE,
+ORDER_TOTAL_AUTHORITY: ORDER_TOTAL_AUTHORITY, ORDER_TOTAL_UPC_UNAVAILABLE: ORDER_TOTAL_UPC_UNAVAILABLE, ORDER_TOTAL_TIER_UNAVAILABLE: ORDER_TOTAL_TIER_UNAVAILABLE,
 fingerprint: fingerprint,
+PRODUCTION_BASIS_V1: PRODUCTION_BASIS_V1, LEDGER_REASON: LEDGER_REASON, readProductionLedger: readProductionLedger,
 generateInventoryRecommendation: generateInventoryRecommendation,
 generateOrderPlanningRecommendation: generateOrderPlanningRecommendation,
 generateForRow: generateForRow, generateBatch: generateBatch, isStale: isStale,
@@ -15105,7 +15507,7 @@ ACTION: ACTION, REASON_TOKENS: REASON_TOKENS.slice(),
 ACTION_UNAVAILABLE_MULTIPLICITY: ACTION_UNAVAILABLE_MULTIPLICITY,
 factorySupplyUsed: factorySupplyUsed,
 deriveRecommendationAction: deriveRecommendationAction, deriveReasonTokens: deriveReasonTokens,
-VERSION: 'kmrec-s5r4a-1'
+VERSION: 'kmrec-r12-production-timing-1'
 };
 });
 __kmRegister("supply-recommendation", module.exports);
@@ -16399,7 +16801,10 @@ TIERS.forEach(function (t) {
 var p = t.toLowerCase() + '_', f = (freshTiers && freshTiers[t]) || null;
 if (!f) return;
 if (out[p + 'status'] === 'submitted' || out[p + 'status'] === 'cancelled') return;
-if (out[p + 'user_edited'] === true && !confirmOverEdits) return;
+
+
+
+if (out[p + 'user_edited'] === true && !confirmOverEdits) { out[p + 'recommended_qty'] = nn(f.recommendedQty); return; }
 var rec = nn(f.recommendedQty);
 out[p + 'recommended_qty'] = rec; out[p + 'order_qty'] = rec; out[p + 'carton_qty'] = deriveCarton(rec, out.units_per_carton);
 if (out[p + 'user_edited'] === true) { out[p + 'user_edited'] = false; out[p + 'user_edited_by'] = ''; }
@@ -17394,6 +17799,286 @@ VERSION: 'kmrdv2p-s5r7a-1'
 };
 });
 __kmRegister("supply-planning-request-draft-v2-persistence", module.exports);
+})();
+
+
+(function () {
+var require = __kmRequire;
+var module = { exports: {} };
+var exports = module.exports;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (root, factory) {
+'use strict';
+var api = factory();
+if (typeof module !== 'undefined' && module.exports) { module.exports = api; }
+if (typeof root !== 'undefined' && root) { root.KMXCO = api; }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+'use strict';
+
+var VERSION = 'kmxco-r11-1';
+var TIERS = ['T1', 'T2', 'T3', 'T4'];
+var PROTECTED_TIERS = ['T1', 'T2', 'T3'];
+
+function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+function cmp(a, b) { return a < b ? -1 : (a > b ? 1 : 0); }
+function str(v) { return String(v === undefined || v === null ? '' : v).trim(); }
+function fail(code, msg) { var e = new RangeError(code + ': ' + msg); e.code = code; return e; }
+
+
+
+var EPS = 1e-6;
+function r6(v) { return Math.round(v * 1e6) / 1e6; }
+function whole(v, name) {
+if (typeof v !== 'number' || !isFinite(v) || v < 0) throw new RangeError('KMXCO: ' + name + ' must be a finite non-negative number (got ' + v + ')');
+return r6(v);
+}
+function need(v, name) { if (!str(v)) throw new TypeError('KMXCO: ' + name + ' is required'); return str(v); }
+
+function fifo(needByTier, qty) {
+var left = qty, covered = {}, remaining = {};
+TIERS.forEach(function (t) { var c = r6(Math.min(left, needByTier[t])); covered[t] = c; remaining[t] = r6(needByTier[t] - c); left = r6(left - c); });
+return { covered: covered, remaining: remaining, unused: left };
+}
+
+
+
+
+
+
+
+
+
+function releaseCrossCompanyFactorySurplus(input) {
+if (!isObj(input)) throw new TypeError('KMXCO: input must be an object');
+var masterSku = need(input.masterSku, 'masterSku');
+var policy = input.sourcePolicy;
+if (!policy || typeof policy.policyFor !== 'function' || typeof policy.isEligibleReceiver !== 'function') throw new TypeError('KMXCO: sourcePolicy (policyFor + isEligibleReceiver) is required — fail closed, never a default');
+if (!Array.isArray(input.pools) || !Array.isArray(input.receivers)) throw new TypeError('KMXCO: pools and receivers must be arrays');
+var t1Date = isObj(input.tierStartDates) ? str(input.tierStartDates.T1) : '';
+
+
+var issues = [], pools = {}, poolIds = [];
+input.pools.forEach(function (p, i) {
+var id = need(p && p.warehouseId, 'pools[' + i + '].warehouseId');
+if (pools[id]) throw new RangeError('KMXCO: duplicate pool warehouseId "' + id + '"');
+var country = str(p.sourceCountry).toUpperCase(), pol = country ? policy.policyFor(country) : null, ad = str(p.availableDate);
+if (ad && t1Date && ad > t1Date) throw fail('FACTORY_XCO_SOURCE_NOT_CURRENT', 'source "' + id + '" is available ' + ad + ', after the first planning tier ' + t1Date + ' (a future PO / unfinished production is not releasable current stock)');
+if (!pol) issues.push({ code: 'SOURCE_POLICY_UNRESOLVED', warehouseId: id, sourceCountry: country || null });
+pools[id] = { warehouseId: id, sourceCountry: country, availableQty: whole(p.availableQty, 'pools[' + i + '].availableQty'), availableDate: ad || null, policy: pol,
+rank: !pol ? 0 : (pol.receiverCompanyKeys === null ? 2 : 1) };
+poolIds.push(id);
+});
+poolIds.sort(cmp);
+function legal(wh, company) { var p = pools[wh]; return !!(p && p.policy && policy.isEligibleReceiver(p.policy, company)); }
+
+
+var seen = {};
+var recs = input.receivers.map(function (r, i) {
+var ctx = 'receivers[' + i + ']', dk = need(r && r.demandKey, ctx + '.demandKey');
+if (seen[dk]) throw new RangeError('KMXCO: duplicate demandKey "' + dk + '"');
+seen[dk] = 1;
+var company = str(r.company), bySrc = {}, initial = 0;
+Object.keys(r.initialBySource || {}).forEach(function (wh) {
+var q = whole(r.initialBySource[wh], ctx + '.initialBySource.' + wh);
+if (!(q > 0)) return;
+if (!pools[wh]) throw new RangeError('KMXCO: ' + ctx + ' holds stock of unknown source "' + wh + '"');
+if (!legal(wh, company)) throw fail('FACTORY_XCO_ILLEGAL_INITIAL_SOURCE', '"' + dk + '" (' + company + ') was first-allocated ' + q + ' of "' + wh + '" (' + (pools[wh].sourceCountry || 'no country') + ') which the source policy does not allow it');
+bySrc[wh] = q; initial = r6(initial + q);
+});
+var frozen = null, tn = null, ov = null;
+if (r.tierNeed === null || r.tierNeed === undefined) frozen = 'FACTORY_XCO_NEED_UNKNOWN';
+else {
+if (!isObj(r.tierNeed)) throw new TypeError('KMXCO: ' + ctx + '.tierNeed must be an object or null (unknown)');
+tn = {}; TIERS.forEach(function (t) { tn[t] = whole(r.tierNeed[t], ctx + '.tierNeed.' + t); });
+}
+if (r.overseasCoveredQty === null || r.overseasCoveredQty === undefined) { if (!frozen) frozen = 'FACTORY_XCO_OVERSEAS_UNKNOWN'; }
+else ov = whole(r.overseasCoveredQty, ctx + '.overseasCoveredQty');
+var net = null, prot = initial, deficit = { T1: 0, T2: 0, T3: 0 };
+if (!frozen) {
+net = fifo(tn, ov).remaining;
+var own = fifo(net, initial), t13 = 0;
+PROTECTED_TIERS.forEach(function (t) { t13 = r6(t13 + net[t]); deficit[t] = own.remaining[t]; });
+prot = Math.min(initial, t13);
+} else issues.push({ code: frozen, demandKey: dk, company: company });
+return { demandKey: dk, company: company, allocationPriority: (typeof r.allocationPriority === 'number' && isFinite(r.allocationPriority)) ? r.allocationPriority : 0,
+frozen: frozen, tierNeed: tn, overseasCoveredQty: ov, netNeed: net, initialBySource: bySrc, initialQty: initial, protectedQty: prot, deficitByTier: deficit };
+}).sort(function (a, b) { return cmp(a.demandKey, b.demandKey); });
+
+
+poolIds.forEach(function (wh) {
+var s = 0; recs.forEach(function (r) { s = r6(s + (r.initialBySource[wh] || 0)); });
+if (s > pools[wh].availableQty + EPS) throw new RangeError('KMXCO: first allocation exceeds available stock at "' + wh + '" (' + s + ' > ' + pools[wh].availableQty + ')');
+});
+
+
+var hs = [];
+recs.forEach(function (r, ri) {
+Object.keys(r.initialBySource).sort(function (a, b) { return (pools[a].rank - pools[b].rank) || cmp(a, b); }).forEach(function (wh) {
+hs.push({ ri: ri, wh: wh, cap: r.initialBySource[wh], used: 0 });
+});
+});
+var slots = [];
+function addSlot(s) { s.filled = 0; s.flow = {}; s.idx = slots.length; slots.push(s); return s; }
+
+recs.forEach(function (r, ri) {
+if (!(r.protectedQty > 0)) return;
+var edges = hs.map(function (n, i) { return i; }).filter(function (i) { return hs[i].ri === ri; });
+addSlot({ ri: ri, kind: 'PROTECT', tier: null, demand: r.protectedQty, edges: edges });
+});
+
+var defs = [];
+recs.forEach(function (r, ri) { if (r.frozen) return; PROTECTED_TIERS.forEach(function (t, ti) { if (r.deficitByTier[t] > 0) defs.push({ ri: ri, tier: t, ti: ti, demand: r.deficitByTier[t] }); }); });
+defs.sort(function (a, b) { return (a.ti - b.ti) || (recs[b.ri].allocationPriority - recs[a.ri].allocationPriority) || cmp(recs[a.ri].demandKey, recs[b.ri].demandKey); });
+var hsOrderForReceiver = hs.map(function (n, i) { return i; }).sort(function (a, b) {
+return (pools[hs[a].wh].rank - pools[hs[b].wh].rank) || cmp(recs[hs[a].ri].demandKey, recs[hs[b].ri].demandKey) || cmp(hs[a].wh, hs[b].wh);
+});
+defs.forEach(function (d) {
+var r = recs[d.ri];
+var edges = hsOrderForReceiver.filter(function (i) { return hs[i].ri !== d.ri && !recs[hs[i].ri].frozen && legal(hs[i].wh, r.company); });
+addSlot({ ri: d.ri, kind: 'DEFICIT', tier: d.tier, demand: d.demand, edges: edges });
+});
+
+
+var users = hs.map(function () { return []; });
+function setFlow(s, h, delta) {
+var cur = r6((s.flow[h] || 0) + delta);
+if (cur < -EPS) throw new RangeError('KMXCO: internal negative flow');
+if (cur <= EPS) { delete s.flow[h]; users[h] = users[h].filter(function (x) { return x !== s.idx; }); }
+else { s.flow[h] = cur; if (users[h].indexOf(s.idx) === -1) { users[h].push(s.idx); users[h].sort(function (a, b) { return a - b; }); } }
+s.filled = r6(s.filled + delta); hs[h].used = r6(hs[h].used + delta);
+}
+
+
+function augment(s0) {
+while (s0.demand - s0.filled > EPS) {
+var parentOfHs = {}, parentOfSlot = {}, seenHs = {}, seenSlot = {}, queue = [s0.idx], found = -1;
+seenSlot[s0.idx] = 1;
+for (var qi = 0; qi < queue.length && found < 0; qi++) {
+var x = slots[queue[qi]];
+for (var e = 0; e < x.edges.length; e++) {
+var h = x.edges[e]; if (seenHs[h]) continue;
+seenHs[h] = 1; parentOfHs[h] = x.idx;
+if (hs[h].cap - hs[h].used > EPS) { found = h; break; }
+for (var u = 0; u < users[h].length; u++) { var y = users[h][u]; if (seenSlot[y]) continue; seenSlot[y] = 1; parentOfSlot[y] = h; queue.push(y); }
+}
+}
+if (found < 0) return;
+
+var steps = [], h2 = found, b = r6(Math.min(s0.demand - s0.filled, hs[found].cap - hs[found].used));
+for (;;) {
+var sIdx = parentOfHs[h2], st = { slot: sIdx, take: h2 };
+steps.push(st);
+if (sIdx === s0.idx) break;
+st.give = parentOfSlot[sIdx];
+b = Math.min(b, slots[sIdx].flow[st.give] || 0);
+h2 = st.give;
+}
+if (!(b > EPS)) throw new RangeError('KMXCO: internal empty augmenting path');
+steps.forEach(function (st2) { var sl = slots[st2.slot]; setFlow(sl, st2.take, b); if (st2.give !== undefined) setFlow(sl, st2.give, -b); });
+}
+}
+slots.forEach(function (s) { if (s.kind === 'PROTECT') augment(s); });
+slots.forEach(function (s) { if (s.kind === 'PROTECT' && Math.abs(s.filled - s.demand) > EPS) throw new RangeError('KMXCO: protected need of "' + recs[s.ri].demandKey + '" not held'); });
+slots.forEach(function (s) { if (s.kind === 'DEFICIT') augment(s); });
+
+
+recs.forEach(function (r) { r.inBySource = {}; r.outBySource = {}; r.protectedBySource = {}; r.inQty = 0; r.outQty = 0; r.inByTier = { T1: 0, T2: 0, T3: 0 }; r.pieces = []; });
+slots.forEach(function (s) {
+var r = recs[s.ri];
+Object.keys(s.flow).map(Number).sort(function (a, b) { return a - b; }).forEach(function (h) {
+var q = s.flow[h], n = hs[h], don = recs[n.ri];
+if (s.kind === 'PROTECT') { r.protectedBySource[n.wh] = r6((r.protectedBySource[n.wh] || 0) + q); return; }
+r.inQty = r6(r.inQty + q); r.inBySource[n.wh] = r6((r.inBySource[n.wh] || 0) + q); r.inByTier[s.tier] = r6(r.inByTier[s.tier] + q);
+don.outQty = r6(don.outQty + q); don.outBySource[n.wh] = r6((don.outBySource[n.wh] || 0) + q);
+r.pieces.push({ tier: s.tier, donor: don, wh: n.wh, qty: q });
+});
+});
+
+var transfers = [];
+recs.forEach(function (r) {
+var agg = {};
+r.pieces.forEach(function (p) {
+var k = p.donor.demandKey + '|' + p.wh + '|' + p.tier;
+if (!agg[k]) { agg[k] = { masterSku: masterSku, sourceWarehouseId: p.wh, sourceCountry: pools[p.wh].sourceCountry, availableDate: pools[p.wh].availableDate,
+donorDemandKey: p.donor.demandKey, donorCompany: p.donor.company, receiverDemandKey: r.demandKey, receiverCompany: r.company,
+receiverTier: p.tier, qty: 0, reason: 'FACTORY_XCO_FINAL_RELEASE' }; transfers.push(agg[k]); }
+agg[k].qty = r6(agg[k].qty + p.qty);
+});
+});
+transfers.sort(function (a, b) { return cmp(a.receiverDemandKey, b.receiverDemandKey) || cmp(a.donorDemandKey, b.donorDemandKey) || cmp(a.sourceWarehouseId, b.sourceWarehouseId) || cmp(a.receiverTier, b.receiverTier); });
+
+
+var sIn = 0, sOut = 0, sFinal = 0, sInitial = 0, physical = 0, perSrc = {}, sourceLedger = [];
+poolIds.forEach(function (wh) { physical = r6(physical + pools[wh].availableQty); perSrc[wh] = 0; });
+var outRecs = recs.map(function (r) {
+var fin = {}, finalQty = 0, releasableBySource = {};
+poolIds.forEach(function (wh) {
+var ini = r.initialBySource[wh] || 0, pr = r.protectedBySource[wh] || 0, o = r.outBySource[wh] || 0, iN = r.inBySource[wh] || 0, q = r6(ini - o + iN);
+if (q < -EPS) throw new RangeError('KMXCO: negative holding of "' + wh + '" for "' + r.demandKey + '"');
+if (q <= EPS) q = 0;
+if (q > 0) {
+if (!legal(wh, r.company)) throw fail('FACTORY_XCO_ILLEGAL_FINAL_SOURCE', '"' + r.demandKey + '" would hold "' + wh + '"');
+fin[wh] = q; finalQty = r6(finalQty + q); perSrc[wh] = r6(perSrc[wh] + q);
+}
+if (r6(ini - pr) > EPS) releasableBySource[wh] = r6(ini - pr);
+if (ini > 0 || iN > 0) sourceLedger.push({ masterSku: masterSku, sourceWarehouseId: wh, sourceCountry: pools[wh].sourceCountry, availableDate: pools[wh].availableDate,
+demandKey: r.demandKey, company: r.company, initialQty: ini, protectedQty: pr, releasableQty: r6(ini - pr), transferInQty: iN, transferOutQty: o, finalQty: q });
+});
+if (finalQty < r.protectedQty - EPS) throw new RangeError('KMXCO: donor "' + r.demandKey + '" below its protected T1..T3 need');
+var dsum = r6(r.deficitByTier.T1 + r.deficitByTier.T2 + r.deficitByTier.T3);
+if (r.inQty > dsum + EPS) throw new RangeError('KMXCO: receiver "' + r.demandKey + '" received above its deficit');
+if (r.inQty > 0 && r.outQty > 0) throw new RangeError('KMXCO: "' + r.demandKey + '" both donated and received');
+if (r.frozen && (r.inQty > 0 || r.outQty > 0)) throw new RangeError('KMXCO: frozen "' + r.demandKey + '" moved');
+sIn = r6(sIn + r.inQty); sOut = r6(sOut + r.outQty); sFinal = r6(sFinal + finalQty); sInitial = r6(sInitial + r.initialQty);
+return { demandKey: r.demandKey, company: r.company, allocationPriority: r.allocationPriority, frozen: r.frozen,
+overseasCoveredQty: r.overseasCoveredQty, netNeedByTier: r.netNeed,
+initialQty: r.initialQty, initialBySource: r.initialBySource, protectedQty: r.protectedQty, protectedBySource: r.protectedBySource,
+releasableQty: r6(r.initialQty - r.protectedQty), releasableBySource: releasableBySource,
+deficitByTier: r.deficitByTier, inQty: r.inQty, inBySource: r.inBySource, inByTier: r.inByTier, outQty: r.outQty, outBySource: r.outBySource,
+finalQty: finalQty, finalBySource: fin,
+remainingByTier: r.frozen ? null : fifo(r.netNeed, finalQty).remaining };
+});
+if (Math.abs(sIn - sOut) > EPS) throw new RangeError('KMXCO: S in ' + sIn + ' != S out ' + sOut);
+poolIds.forEach(function (wh) { if (perSrc[wh] > pools[wh].availableQty + EPS) throw new RangeError('KMXCO: source "' + wh + '" used beyond available'); });
+if (sFinal > physical + EPS) throw new RangeError('KMXCO: final factory cover exceeds the physical pool');
+if (Math.abs(sFinal - sInitial) > EPS) throw new RangeError('KMXCO: final cover ' + sFinal + ' != first allocation ' + sInitial + ' (units created or lost)');
+sourceLedger.sort(function (a, b) { return cmp(a.sourceWarehouseId, b.sourceWarehouseId) || cmp(a.demandKey, b.demandKey); });
+issues.sort(function (a, b) { return cmp(a.code, b.code) || cmp(str(a.demandKey || a.warehouseId), str(b.demandKey || b.warehouseId)); });
+return { masterSku: masterSku, version: VERSION, receivers: outRecs, ledger: transfers, transfers: transfers, sourceLedger: sourceLedger, issues: issues,
+totals: { physicalAvailableQty: physical, initialQty: sInitial, finalQty: sFinal, inQty: sIn, outQty: sOut, unallocatedQty: r6(physical - sInitial) } };
+}
+
+return { releaseCrossCompanyFactorySurplus: releaseCrossCompanyFactorySurplus, VERSION: VERSION, PROTECTED_TIERS: PROTECTED_TIERS.slice(), TIERS: TIERS.slice() };
+});
+__kmRegister("supply-planning-factory-xco-final", module.exports);
 })();
 
 
@@ -19537,6 +20222,7 @@ var KMFSR = __kmModules["supply-planning-surplus-reallocation"];
 var KMRDV2 = __kmModules["supply-planning-request-draft-v2"];
 var KMRDV2P = __kmModules["supply-planning-request-draft-v2-persistence"];
 var KMFSA = __kmModules["supply-planning-factory-site-allocation"];
+var KMXCO = __kmModules["supply-planning-factory-xco-final"];
 var KMARC = __kmModules["supply-planning-active-route-classification"];
 var KMFSG = __kmModules["supply-planning-factory-stock-guard"];
 
@@ -19545,7 +20231,7 @@ var KMFSG = __kmModules["supply-planning-factory-stock-guard"];
 
 
 
-var KM_BUNDLE_CONTENT_HASH_ = 'a2899f18b09e16b24292dc49718b1b2003e726fbe85fa88741eb73e8efc81518';
+var KM_BUNDLE_CONTENT_HASH_ = '3c220631b6ed6962abd75f97abd1a13ed96df506c87663cb4869b48c13e61e3e';
 
 
-var KM_BUNDLE_INFO = {"bundleHash":"a2899f18b09e16b24292dc49718b1b2003e726fbe85fa88741eb73e8efc81518","modules":[{"module":"mixed-carton-packing","sha256":"e57f98f74baf33e7bfb0dc0308f095fbf3ec7e67b46e8e2cecacda7b41e8a965"},{"module":"campaign-builder","sha256":"492940913775190b0281e375c80d8e85c2d0409e63d03d4e43adc82c5ecd4df8"},{"module":"supply-planning-site-calendar","sha256":"667817d3df83fa335d30ee76f2f49691a17aec077c7c4d571052424a7e050fd2"},{"module":"supply-planning-country-identity","sha256":"4b3d8fde7b21290bb1bc6c749eb78f0e8991bfbc0b1b9c8367b438934d2273ff"},{"module":"supply-planning-calculations","sha256":"fed5ea843b3d2893bbfcbeed0e05afcc3e2291463809ebeef56322ec73df1fa2"},{"module":"supply-planning-qualified-incoming","sha256":"dcf812ba1244619bf51342151842cabb063e0960aeb4526646decfbffdf06db5"},{"module":"supply-planning-ledgers","sha256":"3841ab3fe9d5922dad544677e87dd9f2b8507da50c385abb51ae5a071e89a042"},{"module":"supply-planning-allocations","sha256":"79194d50c2dbfb1ea4ebc0f46def5229a85012569956b66f7dffa1e01b8fd911"},{"module":"supply-planning-allocation-runtime","sha256":"7127d4cd3f49ecafbfc180f5c76e9ed09f05a469abf19b25e4bb6ec2a7b6f8a5"},{"module":"supply-planning-factory-cohort","sha256":"2adccb3762d9c0c9350743cd8c5188b92ffa7e5046126b55158f56a85c6ac498"},{"module":"supply-planning-line-runtime","sha256":"0e0b9c3f60d590f7351d541b8c0de9ae6d8d344c882864c7c2fe8dbbca5301c8"},{"module":"supply-planning-incoming-adapters","sha256":"af9f96e387dc75fa68db4fa9734d6e8748c990315c3547f0c4b801b157918f18"},{"module":"supply-planning-external-incoming-adapters","sha256":"ca1cb707ee5ad5ad4437bbc6a3c4056796c340ec278ba8a55803f56aa25b0d93"},{"module":"supply-planning-supply-candidates","sha256":"6f9892b0b210395ddb77589da12685781932efa43e1d7757d4f16960b6c9a270"},{"module":"supply-planning-shipment-line-source","sha256":"5078d152e6169718dc67dd2c42d2c84542d65aa0854a32c28922caa5e86f2a12"},{"module":"supply-planning-persistence","sha256":"b9234bf33ae2de963992156118ee5fdb6c7e8e9063e92c2f9a818b12705612a0"},{"module":"supply-planning-persistence-repository","sha256":"0dd4d80079696e6ce8a8a8b00619907ae1449a03a7a6909cfff53e181badd470"},{"module":"supply-planning-persistence-locking","sha256":"ab2a383e64a5f113c26281cb8b56c82c69dacd969ad25dcc41fbc4c5fb00b12b"},{"module":"supply-planning-plan-builder","sha256":"f243fb00f60a479cc2030da343bfd08b952ebaab79d8b8802ac2d5a0a3d4e203"},{"module":"supply-planning-persistence-plan-builder","sha256":"c4167ea6ba7fb1487674e8f2920b5c28755d274cc8fcfca487991c0d94119304"},{"module":"supply-planning-recommendation-orchestrator","sha256":"23f1cf9ab336f6fb5a7bdb6e81010adb1cb2b97d78b68be31a9692132471b192"},{"module":"supply-planning-user-edit","sha256":"365702d00a5c1ac9544a6086504b2e4961de1129fe3619eace8054ef34172693"},{"module":"supply-planning-source-facts","sha256":"a31843202e6c903027dd34756c299237fcad868572d19bfe469bcbdfedf963bb"},{"module":"supply-planning-plan-bridge","sha256":"c100c56dfc0c652ee440073300085b53699e22e1c7cbe7ddea238715c6911a18"},{"module":"supply-planning-weekly-source-allocation","sha256":"9be80e232758993406dd649fb8d737272cfb8a42822477d47089e9b62ab5bb45"},{"module":"supply-planning-weekly-input-assembler","sha256":"7231378631a778d56e0244e2a59b030eb98393339dc1e7a399c171be9229b9f9"},{"module":"supply-planning-weekly-recommendation-draft","sha256":"ce491ca4939e2a323d051471c231958a03315a7ee8beb3cd6a91d73f5f1cac32"},{"module":"supply-planning-weekly-recommendation-runtime","sha256":"0f944bc6877b215fbe8ab5ca1e714834c1868a25a1ec5654ba30c40b63ca63b3"},{"module":"supply-planning-weekly-recommendation-batch","sha256":"8b62fb304778609b72dc63ef777babaae5254543dee81c21884cf59c50348c8b"},{"module":"supply-planning-weekly-harvest-adapter","sha256":"20762b074c281fffbd069454385b830dcbebc4e3d21856dbbd290db150399c8b"},{"module":"supply-planning-route-authority","sha256":"aed95c90bd219eb655b30ec7af0d2e534ea734882601ae5284c55473326dd10c"},{"module":"supply-planning-method-recommendation","sha256":"690ad53a6a9e6d5cfb726647a571b589f209230e4a50a6a185b67a4f619d3976"},{"module":"supply-planning-weekly-route-derivation","sha256":"e83a84ae16cd91be7b8b12e95fe39a2600c9623e23d275f0e37ceb61031cf1f6"},{"module":"supply-planning-source-reader","sha256":"12e8a883bf2023f4374c279fb89d14ad6e7e97de3e43b8b45ba06673f6fc0169"},{"module":"supply-planning-recommendation-source-integration","sha256":"75e1f8a697ba2c01018aad9518edb9c688d086145521044d50de30ef42cbd570"},{"module":"supply-planning-source-reader-production","sha256":"0f0111ef162ac5120730c9f13ea8fe33ae34d2ef4f6419407d75591db69227ac"},{"module":"supply-planning-source-projection","sha256":"54cf5dbe25e302c1ec5ba08f2b03bd82084c2e60e2026692f7318be93698d992"},{"module":"supply-planning-allocation-facts","sha256":"36344fa81bdc5679c84e5b5810c74271b74244c650453a4d9f7b67a79829385d"},{"module":"supply-planning-planning-context","sha256":"2b7267001c9019b4298f58246859414e55996a77174094400a146457abd113e3"},{"module":"supply-planning-demand-allocation","sha256":"06cbdd2fa79bd21f6dd80fb5d990bca0ded2946c42677d4b3bc69ec4cb4618ed"},{"module":"supply-planning-marketplace-supply-allocation","sha256":"d0495511c8cfc1a5ac1a02cc0f43645c7bd5e74df808fb95c02ff4c8dc2275b6"},{"module":"supply-planning-production-assembly","sha256":"442fb7720da1977e318bb95caa300a47321a961fc5dfcb2777d73a84442faa37"},{"module":"supply-planning-destination-runtime","sha256":"8824bfd8adc2ad9b98627113f21a7784e2b51dfedfdce88d838d35f7b1f61e83"},{"module":"supply-planning-planning-demand","sha256":"2a329bb78af32752c6dc8e91e61e106f848e717d1993932757681eaf47776ed8"},{"module":"supply-planning-time-phased-projection","sha256":"327beb70c4f4eb33a1da08425b049c630c0a3fe1e18e0fd3b4900f12a0ac2947"},{"module":"supply-planning-horizon-projection","sha256":"55a96e1c7decc2f04e1e8184a38573fb2a34484f92acca02f725891c0e803677"},{"module":"supply-planning-daily-warehouse-allocation","sha256":"0670372990dbebfc66c7c4472d5d4ccae8ae1f6fd6ee91e1b3b677514ae249e4"},{"module":"supply-planning-production-source","sha256":"4df614472eafa63afd310a849d1b34d02cc46fe4a5f826803e0e88b86388e6aa"},{"module":"supply-planning-production-safety","sha256":"7494f90ffe42045f6e75b32fb11d05dd91e8275631a0bd028d002810cf0ef3a6"},{"module":"supply-planning-production-writer","sha256":"1e4c4d156fc32d924b9a30116f8b7bcc2b50bb3ba666842c3ced8190f934463c"},{"module":"supply-planning-verification-diagnostics","sha256":"efbbfa0e360a9de20a3025964a6181b7bc00496fbb8283d0528f6d0c89dc5dea"},{"module":"supply-recommendation","sha256":"aecace412b4332846a6dd67dead8ee70994a4c085ea6f7827218b9289f4ecb6f"},{"module":"supply-execution-handoff","sha256":"ba372868cf169cd61cb8f9972b6649afff2917c99f510b9de9acb0882f60643b"},{"module":"supply-planning-ongoing-order-projection","sha256":"571f0e021188ee063b92942fe0240d9bc588df65db64130e714d0218da567cc7"},{"module":"supply-planning-ongoing-order-tpp-adapter","sha256":"d83c6b9f06e98338d64c170233b3fd2ec7f79967e57d2861d55b40bb646b45f5"},{"module":"supply-planning-ongoing-order-runtime","sha256":"37190e390dbfecd85769274aa1e684bab60861a947d2cb6e84ce2e2d591e38a2"},{"module":"supply-planning-surplus-reallocation","sha256":"283e14650f6e5e1ed7168908c6aa98a45c59dc980be108d98123ab9c6d8afa8c"},{"module":"supply-planning-request-draft-v2","sha256":"20c6520c158df94aff2ec25544ba2c27327abe709bb419e2c0846b0941228505"},{"module":"supply-planning-request-draft-v2-persistence","sha256":"a5b22d7012d22f8c2698d1434f25ef2d3c8ee320ea702b3631dddd59c52d33c4"},{"module":"supply-planning-factory-site-allocation","sha256":"cd56eaea5cb40610dc98fab7bfd76b895b163eda5d287f71c454010478970b96"},{"module":"supply-planning-forecast-normalization","sha256":"4c17ccf4cca6f7925b625dc2be396f3c09d372e5a3b214b70668b92ce87ec6f9"},{"module":"supply-planning-snapshot-freshness","sha256":"52ca7a17175b16b37bcc7e0ce2488f928642399bb7bafad6a5c2c393ef2cce2b"},{"module":"supply-planning-active-route-classification","sha256":"09208a12661f0987aae81db783782a56d155860cd7cdde169b8bd2761ed3efaf"},{"module":"supply-planning-factory-stock-guard","sha256":"11783cebdf76504f8e0721a2b4336d2bb30e43eef37e1847e382a8085ba4ac90"}]};
+var KM_BUNDLE_INFO = {"bundleHash":"3c220631b6ed6962abd75f97abd1a13ed96df506c87663cb4869b48c13e61e3e","modules":[{"module":"mixed-carton-packing","sha256":"e57f98f74baf33e7bfb0dc0308f095fbf3ec7e67b46e8e2cecacda7b41e8a965"},{"module":"campaign-builder","sha256":"492940913775190b0281e375c80d8e85c2d0409e63d03d4e43adc82c5ecd4df8"},{"module":"supply-planning-site-calendar","sha256":"667817d3df83fa335d30ee76f2f49691a17aec077c7c4d571052424a7e050fd2"},{"module":"supply-planning-country-identity","sha256":"4b3d8fde7b21290bb1bc6c749eb78f0e8991bfbc0b1b9c8367b438934d2273ff"},{"module":"supply-planning-calculations","sha256":"2b42805ef8f03427ae134851571d9319c24c2e0ad7e4e54a06acdb32eea64a39"},{"module":"supply-planning-qualified-incoming","sha256":"dcf812ba1244619bf51342151842cabb063e0960aeb4526646decfbffdf06db5"},{"module":"supply-planning-ledgers","sha256":"3841ab3fe9d5922dad544677e87dd9f2b8507da50c385abb51ae5a071e89a042"},{"module":"supply-planning-allocations","sha256":"79194d50c2dbfb1ea4ebc0f46def5229a85012569956b66f7dffa1e01b8fd911"},{"module":"supply-planning-allocation-runtime","sha256":"7127d4cd3f49ecafbfc180f5c76e9ed09f05a469abf19b25e4bb6ec2a7b6f8a5"},{"module":"supply-planning-factory-cohort","sha256":"2adccb3762d9c0c9350743cd8c5188b92ffa7e5046126b55158f56a85c6ac498"},{"module":"supply-planning-line-runtime","sha256":"0e0b9c3f60d590f7351d541b8c0de9ae6d8d344c882864c7c2fe8dbbca5301c8"},{"module":"supply-planning-incoming-adapters","sha256":"af9f96e387dc75fa68db4fa9734d6e8748c990315c3547f0c4b801b157918f18"},{"module":"supply-planning-external-incoming-adapters","sha256":"ca1cb707ee5ad5ad4437bbc6a3c4056796c340ec278ba8a55803f56aa25b0d93"},{"module":"supply-planning-supply-candidates","sha256":"6f9892b0b210395ddb77589da12685781932efa43e1d7757d4f16960b6c9a270"},{"module":"supply-planning-shipment-line-source","sha256":"5078d152e6169718dc67dd2c42d2c84542d65aa0854a32c28922caa5e86f2a12"},{"module":"supply-planning-persistence","sha256":"b9234bf33ae2de963992156118ee5fdb6c7e8e9063e92c2f9a818b12705612a0"},{"module":"supply-planning-persistence-repository","sha256":"0dd4d80079696e6ce8a8a8b00619907ae1449a03a7a6909cfff53e181badd470"},{"module":"supply-planning-persistence-locking","sha256":"ab2a383e64a5f113c26281cb8b56c82c69dacd969ad25dcc41fbc4c5fb00b12b"},{"module":"supply-planning-plan-builder","sha256":"f243fb00f60a479cc2030da343bfd08b952ebaab79d8b8802ac2d5a0a3d4e203"},{"module":"supply-planning-persistence-plan-builder","sha256":"c4167ea6ba7fb1487674e8f2920b5c28755d274cc8fcfca487991c0d94119304"},{"module":"supply-planning-recommendation-orchestrator","sha256":"23f1cf9ab336f6fb5a7bdb6e81010adb1cb2b97d78b68be31a9692132471b192"},{"module":"supply-planning-user-edit","sha256":"365702d00a5c1ac9544a6086504b2e4961de1129fe3619eace8054ef34172693"},{"module":"supply-planning-source-facts","sha256":"a23ce9151b520bc00e227bc3a31b6083a38571bc898fe87fa2c2147058c5e78c"},{"module":"supply-planning-plan-bridge","sha256":"c100c56dfc0c652ee440073300085b53699e22e1c7cbe7ddea238715c6911a18"},{"module":"supply-planning-weekly-source-allocation","sha256":"9be80e232758993406dd649fb8d737272cfb8a42822477d47089e9b62ab5bb45"},{"module":"supply-planning-weekly-input-assembler","sha256":"7231378631a778d56e0244e2a59b030eb98393339dc1e7a399c171be9229b9f9"},{"module":"supply-planning-weekly-recommendation-draft","sha256":"ce491ca4939e2a323d051471c231958a03315a7ee8beb3cd6a91d73f5f1cac32"},{"module":"supply-planning-weekly-recommendation-runtime","sha256":"0f944bc6877b215fbe8ab5ca1e714834c1868a25a1ec5654ba30c40b63ca63b3"},{"module":"supply-planning-weekly-recommendation-batch","sha256":"8b62fb304778609b72dc63ef777babaae5254543dee81c21884cf59c50348c8b"},{"module":"supply-planning-weekly-harvest-adapter","sha256":"20762b074c281fffbd069454385b830dcbebc4e3d21856dbbd290db150399c8b"},{"module":"supply-planning-route-authority","sha256":"5a581962f5f242605000f4cb2e5926dd62bbb26858e7a4eb1f0c2ca1933d4296"},{"module":"supply-planning-method-recommendation","sha256":"690ad53a6a9e6d5cfb726647a571b589f209230e4a50a6a185b67a4f619d3976"},{"module":"supply-planning-weekly-route-derivation","sha256":"e83a84ae16cd91be7b8b12e95fe39a2600c9623e23d275f0e37ceb61031cf1f6"},{"module":"supply-planning-source-reader","sha256":"12e8a883bf2023f4374c279fb89d14ad6e7e97de3e43b8b45ba06673f6fc0169"},{"module":"supply-planning-recommendation-source-integration","sha256":"75e1f8a697ba2c01018aad9518edb9c688d086145521044d50de30ef42cbd570"},{"module":"supply-planning-source-reader-production","sha256":"0f0111ef162ac5120730c9f13ea8fe33ae34d2ef4f6419407d75591db69227ac"},{"module":"supply-planning-source-projection","sha256":"54cf5dbe25e302c1ec5ba08f2b03bd82084c2e60e2026692f7318be93698d992"},{"module":"supply-planning-allocation-facts","sha256":"36344fa81bdc5679c84e5b5810c74271b74244c650453a4d9f7b67a79829385d"},{"module":"supply-planning-planning-context","sha256":"2b7267001c9019b4298f58246859414e55996a77174094400a146457abd113e3"},{"module":"supply-planning-demand-allocation","sha256":"06cbdd2fa79bd21f6dd80fb5d990bca0ded2946c42677d4b3bc69ec4cb4618ed"},{"module":"supply-planning-marketplace-supply-allocation","sha256":"d0495511c8cfc1a5ac1a02cc0f43645c7bd5e74df808fb95c02ff4c8dc2275b6"},{"module":"supply-planning-production-assembly","sha256":"442fb7720da1977e318bb95caa300a47321a961fc5dfcb2777d73a84442faa37"},{"module":"supply-planning-destination-runtime","sha256":"94687b01c59bc9d01dc52e3f68c0820e4e600aea2596fc2e2c7d00b7fa851710"},{"module":"supply-planning-planning-demand","sha256":"2a329bb78af32752c6dc8e91e61e106f848e717d1993932757681eaf47776ed8"},{"module":"supply-planning-time-phased-projection","sha256":"327beb70c4f4eb33a1da08425b049c630c0a3fe1e18e0fd3b4900f12a0ac2947"},{"module":"supply-planning-horizon-projection","sha256":"55a96e1c7decc2f04e1e8184a38573fb2a34484f92acca02f725891c0e803677"},{"module":"supply-planning-daily-warehouse-allocation","sha256":"e4022f7bcaa331023e9a1fd6fe418436a8ecffb793053786fdaf4b86b872a13a"},{"module":"supply-planning-production-source","sha256":"4df614472eafa63afd310a849d1b34d02cc46fe4a5f826803e0e88b86388e6aa"},{"module":"supply-planning-production-safety","sha256":"7494f90ffe42045f6e75b32fb11d05dd91e8275631a0bd028d002810cf0ef3a6"},{"module":"supply-planning-production-writer","sha256":"1e4c4d156fc32d924b9a30116f8b7bcc2b50bb3ba666842c3ced8190f934463c"},{"module":"supply-planning-verification-diagnostics","sha256":"efbbfa0e360a9de20a3025964a6181b7bc00496fbb8283d0528f6d0c89dc5dea"},{"module":"supply-recommendation","sha256":"2d37122f876bc0645f288098299667de77bbd52dd2ca473e39515d8536460185"},{"module":"supply-execution-handoff","sha256":"ba372868cf169cd61cb8f9972b6649afff2917c99f510b9de9acb0882f60643b"},{"module":"supply-planning-ongoing-order-projection","sha256":"571f0e021188ee063b92942fe0240d9bc588df65db64130e714d0218da567cc7"},{"module":"supply-planning-ongoing-order-tpp-adapter","sha256":"d83c6b9f06e98338d64c170233b3fd2ec7f79967e57d2861d55b40bb646b45f5"},{"module":"supply-planning-ongoing-order-runtime","sha256":"37190e390dbfecd85769274aa1e684bab60861a947d2cb6e84ce2e2d591e38a2"},{"module":"supply-planning-surplus-reallocation","sha256":"283e14650f6e5e1ed7168908c6aa98a45c59dc980be108d98123ab9c6d8afa8c"},{"module":"supply-planning-request-draft-v2","sha256":"ca754980e55c4ae2e9d7c54ae0536279e9c51c9d1dc1936f405673e230e3e5c2"},{"module":"supply-planning-request-draft-v2-persistence","sha256":"a5b22d7012d22f8c2698d1434f25ef2d3c8ee320ea702b3631dddd59c52d33c4"},{"module":"supply-planning-factory-xco-final","sha256":"336fd0bc0d5bf4888e718ed293e9e84165f078d9a003b599bdba7079192f33d5"},{"module":"supply-planning-factory-site-allocation","sha256":"cd56eaea5cb40610dc98fab7bfd76b895b163eda5d287f71c454010478970b96"},{"module":"supply-planning-forecast-normalization","sha256":"4c17ccf4cca6f7925b625dc2be396f3c09d372e5a3b214b70668b92ce87ec6f9"},{"module":"supply-planning-snapshot-freshness","sha256":"52ca7a17175b16b37bcc7e0ce2488f928642399bb7bafad6a5c2c393ef2cce2b"},{"module":"supply-planning-active-route-classification","sha256":"09208a12661f0987aae81db783782a56d155860cd7cdde169b8bd2761ed3efaf"},{"module":"supply-planning-factory-stock-guard","sha256":"11783cebdf76504f8e0721a2b4336d2bb30e43eef37e1847e382a8085ba4ac90"}]};

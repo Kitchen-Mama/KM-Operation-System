@@ -1,0 +1,23 @@
+// Frozen regression fixture: R10 normalization functions before the bounded legacy-month fix.
+// These are the original failing functions, not deployable Apps Script source.
+// Never refresh this fixture from verification/cloud or the current candidate.
+function ra10Month_(value, ss, timezone) {
+  if (value == null || value === '') return '';
+  if (typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return value;
+  var m = recGenProjectCalendarMonth_(value, timezone === undefined ? ss.getSpreadsheetTimeZone() : timezone);
+  if (!m.ok) throw new Error('INVALID_REQUEST_MONTH:' + m.error);
+  return m.cycle;
+}
+
+function ra10NormalizeSet_(set, ss) {
+  var t = set[KMRDV2P.HEADER_TABLE];
+  if (!t) return set;
+  var cols = ['planning_cycle', 't1_month', 't2_month', 't3_month'].map(function (k) { return t.headers.indexOf(k); });
+  var timezone = ss.getSpreadsheetTimeZone();
+  t.rows = t.rows.map(function (r) {
+    var copy = r.slice();
+    cols.forEach(function (c) { if (c !== -1 && copy[c] !== '') copy[c] = ra10Month_(copy[c], ss, timezone); });
+    return copy;
+  });
+  return set;
+}

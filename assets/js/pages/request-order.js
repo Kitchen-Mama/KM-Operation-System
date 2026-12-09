@@ -189,6 +189,24 @@ function _roMonthWindow(startOffset, count) {
 function _roNextMonths(n) { return _roMonthWindow(1, n); }
 // Past N calendar months BEFORE the current month → [{ key, year, idx, label }].
 function _roPastMonths(n) { return _roMonthWindow(-n, n); }
+// R10 P1-A - THE ORDER PLANNING CYCLE, AS ITS CANONICAL OWNER DEFINES IT. 43_ gapCalcContextForJob_('ORDER_PLANNING') sets the
+// calculation date D = the Asia/Taipei day BEFORE the run day, the cycle = D's month, and T1..T4 = the four months after it.
+// The page used a second rule (_roNextMonths: the months after TODAY), which disagrees on the 1st of every month - on 12/01 the
+// stored T1 2026-12 was drawn under 2027-01. The D-1 policy and the time zone are unchanged; the page now FOLLOWS them for every
+// Order Planning tier month (Demand Summary fallback labels, Order Allocation, Request Bucket, manual draft, Send).
+function _roMoFromYm_(ym) {
+  var m = /^(\d{4})-(\d{2})$/.exec(String(ym == null ? '' : ym)); if (!m) return null;
+  var y = parseInt(m[1], 10), idx = parseInt(m[2], 10) - 1; if (idx < 0 || idx > 11) return null;
+  return { key: RO_MONTH_KEYS[idx], year: y, idx: idx, label: (idx + 1) + '/' + y };
+}
+function _roOpCycle_() {
+  var n = _roTpeNow();
+  var d = new Date(Date.UTC(n.year, n.monthIdx, n.day || 1) - 864e5);   // D = Taipei yesterday (pure calendar arithmetic)
+  var y = d.getUTCFullYear(), m = d.getUTCMonth(), tiers = [];
+  for (var i = 1; i <= 4; i++) { var mm = m + i, yy = y + Math.floor(mm / 12), idx = ((mm % 12) + 12) % 12; tiers.push({ key: RO_MONTH_KEYS[idx], year: yy, idx: idx, label: (idx + 1) + '/' + yy }); }
+  return { calculationDate: d.toISOString().slice(0, 10), cycle: y + '-' + String(m + 1).padStart(2, '0'), tiers: tiers };
+}
+function _roOpTierMonths_(n) { return _roOpCycle_().tiers.slice(0, n); }
 function _roUpper(v) { return String(v == null ? '' : v).trim().toUpperCase(); }
 function _roLower(v) { return String(v == null ? '' : v).trim().toLowerCase(); }
 // Composite row identity — sku + company + country + marketplace (company may be '' → still unique per
@@ -238,8 +256,7 @@ function _roTierSuggested(item, idx) {
 // Effective Order Qty = explicit user edit if present, else default to Suggested Qty (G/J.4).
 function _roEffectiveOrderQty(item, idx, edit) {
   if (edit && edit.orderQty != null && edit.orderQty !== '') return Number(edit.orderQty);
-  var sug = _roTierSuggested(item, idx);
-  return (sug == null) ? null : sug;
+  return 0;
 }
 // First Shortage Tier = the FIRST tier whose projected balance is negative (Risk driver). null = none.
 function _roFirstShortageTier(item) {
@@ -287,33 +304,47 @@ function _roScopedActiveEvents(scope) {
   var DB = (window.KM && window.KM.DB) || {};
   return ((DB.getFcSpecialEvents && DB.getFcSpecialEvents()) || []).filter(function(e) { return _roEventScopeMatch(e, scope); });
 }
-// Canonical: Event Preparation Date = Event Start Date − 30 calendar days; the event is bucketed into the
-// month CONTAINING the preparation date (SUPPLY_PLANNING_CALCULATION_RULES §canonical). null if no start date.
-function _roEventPrepMonth(e) {
+// R10 P1-C - THE CANONICAL EVENT DATES COME FROM THE CANONICAL OWNER. KMPD (core/supply-planning-planning-demand.js, Owner
+// OD-1 = B, 2026-11-13) sets prep = start - 45 and puts an event's monthly DEMAND in its START month (D5-V3 C-2). The page
+// held the older start - 30 / prep-month rule and paired it with the stored Gap. Every detail-panel use now asks KMPD; no
+// KMPD on the page -> null (the event is not placed), never a locally re-invented date.
+function _roEventCanonDates_(e) {
+  var pd = (typeof window !== 'undefined' && window.KM && window.KM.planningDemand) || null;
+  if (!pd || typeof pd.eventDates !== 'function' || !e) return null;
+  var d = pd.eventDates({ event_start_date: e.eventStartDate });
+  return d ? { prepDate: d.prepDate, prepYm: d.prepDate.slice(0, 7), demandYm: d.planningMonth } : null;
+}
+// 53_ RAW-FACT MIRROR (R11 §3.6): an event's DEMAND month = the month of its Event Start Date - the attribution the canonical
+// owner KMPD.specialEventFcForMonth uses and the one 53_ fcrEventDemandMonth_ now uses. Used ONLY by the first-layer Special
+// Events total (_roSpecialEventsTotal). The former start - 30 prep month is gone; KMPD's prep date (start - 45) is a separate
+// fact shown in the detail panel, never an attribution month.
+function _roEventDemandMonth_(e) {
   var dt = _roParseDate(e.eventStartDate);
   if (!dt) return null;
-  var prep = new Date(dt.getTime() - 30 * 24 * 60 * 60 * 1000);
-  return { year: prep.getUTCFullYear(), idx: prep.getUTCMonth(), prepDate: prep.toISOString().slice(0, 10) };
+  return { year: dt.getUTCFullYear(), idx: dt.getUTCMonth() };
 }
-function _roEventsForPrepMonth(events, mo) {
-  var list = [];
+function _roEventsForPrepMonth(events, mo) { return _roEventsInMonth_(events, mo, 'prepYm'); }
+// Events whose canonical DEMAND month (KMPD: event start month) is `mo` - the month the special FC is demand in.
+function _roEventsForDemandMonth(events, mo) { return _roEventsInMonth_(events, mo, 'demandYm'); }
+function _roEventsInMonth_(events, mo, field) {
+  var list = [], want = _roYmKey(mo);
   events.forEach(function(e) {
-    var pm = _roEventPrepMonth(e); if (!pm || pm.year !== mo.year || pm.idx !== mo.idx) return;
-    list.push({ name: String(e.event || e.eventName || 'Event'), qty: (parseFloat(e.fcQty) || 0), start: e.eventStartDate || '', prep: pm.prepDate, status: e.status || '', source: (e.raw && e.raw.source) || '' });
+    var cd = _roEventCanonDates_(e); if (!cd || cd[field] !== want) return;
+    list.push({ name: String(e.event || e.eventName || 'Event'), qty: (parseFloat(e.fcQty) || 0), start: e.eventStartDate || '', prep: cd.prepDate, status: e.status || '', source: (e.raw && e.raw.source) || '' });
   });
   list.sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); });
   return list;
 }
-// First-layer 3-month total = Σ FC Qty of scoped active events whose PREPARATION-DATE month is in N+1..N+3.
+// First-layer 3-month total = Σ FC Qty of scoped active events whose DEMAND (start) month is in the cycle's T1..T3 (R11 §3.6).
 // Special events are ALWAYS 100% (never multiplied by Target%), each event counted once. Returns null when
 // the SKU has no scoped events at all, 0 when it has events but none fall in the window.
 function _roSpecialEventsTotal(scope) {
   var events = _roScopedActiveEvents(scope);
   if (!events.length) return null;
-  var keys = {}; _roNextMonths(3).forEach(function(mo) { keys[_roYmKey(mo)] = 1; });
+  var keys = {}; _roOpTierMonths_(3).forEach(function(mo) { keys[_roYmKey(mo)] = 1; });   // R11 §3.6: canonical T1..T3 (was after today)
   var total = 0;
   events.forEach(function(e) {
-    var pm = _roEventPrepMonth(e); if (!pm) return;
+    var pm = _roEventDemandMonth_(e); if (!pm) return;
     if (!keys[pm.year + '-' + String(pm.idx + 1).padStart(2, '0')]) return;
     total += (parseFloat(e.fcQty) || 0);
   });
@@ -352,16 +383,21 @@ function _roFactoryOrdersBySku(sku) {
 // A2 the company's FC share, floor rounding, the residual unallocated); every line not admitted is named (review / uncounted);
 // drafts apart. This copy serves the kill-switch path (_buildRequestOrderRowsFromDb); the live path is the 56_ composer.
 // index.html does not load KMOOP, so on that path every admitted line is review KMOOP_UNAVAILABLE - never the old pooled sum.
-var _roOgOPEN_ = { issued: 1, in_production: 1, partial_completed: 1, partial_shipped: 1, partially_shipped: 1, ready_to_ship: 1, confirmed: 1 };
-var _roOgSHUT_ = { draft: 1, completed: 1, shipped: 1, closure: 1, closed: 1, cancelled: 1 };
+// R17 O5 (Owner decision 2026-12-03): the PO status set is the one 42_ recoWsFormalPoLines_ owns (RECO_WS_PO_OG_*), no longer the
+// 872576f1 / 56_ display list. OPEN counts ordered - completed; cancelled header / cancelled line = excluded; draft apart; DONE
+// (completed / closed / shipped / partial_shipped, and a closure without closure_reason) = 0 when nothing is left, otherwise named
+// PO_STATUS_QUANTITY_CONFLICT (uncounted); an audited closure (closure_reason) writes its remainder off with a note (writtenOff).
+var _roOgOPEN_ = { issued: 1, confirmed: 1, in_production: 1, ready_to_ship: 1, partial_completed: 1 };
+var _roOgSHUT_ = { cancelled: 1 };
+var _roOgDONE_ = { completed: 1, closed: 1, shipped: 1, partial_shipped: 1, closure: 1 };
 var _roOgCOLS_ = { KM: 'km_qty', RESUS: 'resus_qty', RESTW: 'restw_qty' };
 function _roOgS_(v) { return String(v == null ? '' : v).trim(); }
 function _roOgU_(v) { return _roOgS_(v).toUpperCase(); }
 function _roOgQ_(v) { var t = _roOgS_(v); return /^-?\d+(\.\d+)?$/.test(t) ? +t : null; }
 function _roOgSite_(c, k, m) { return _roOgU_(c) + '|' + _roOgU_(k) + '|' + _roOgU_(m); }
-function _roOgDead_(l) { return /^(cancell?ed|void|deleted)$/i.test(_roOgS_(l.line_status)); }
+function _roOgDead_(l) { return _roOgS_(l.line_status).toLowerCase() === 'cancelled'; }
 function _roOgSku_(lines, c) {
-  var o = { bySite: {}, unallocated: [], review: [], uncounted: [], draft: { qty: 0, lines: 0 }, total: 0 }, ok = [], ids = {};
+  var o = { bySite: {}, unallocated: [], review: [], uncounted: [], writtenOff: [], draft: { qty: 0, lines: 0 }, total: 0 }, ok = [], ids = {};
   lines.forEach(function (l) { var id = _roOgS_(l.purchase_order_line_id); ids[id] = (ids[id] || 0) + 1; });
   lines.forEach(function (l, i) {
     var id = _roOgS_(l.purchase_order_line_id), name = id || '#' + (i + 1), st = c.statusOf(l), co = _roOgU_(l.company);
@@ -370,7 +406,14 @@ function _roOgSku_(lines, c) {
     if (_roOgDead_(l)) return;
     if (st === '#dup' || st === '#none') { o.uncounted.push({ line: name, reason: st === '#dup' ? 'DUPLICATE_PO_HEADER ' + _roOgS_(l.purchase_order_id) : 'PO_HEADER_MISSING' }); return; }
     if (st === 'draft') { if (u === null) o.uncounted.push({ line: name, reason: 'DRAFT_QTY_UNREADABLE' }); else if (u) { o.draft.qty += u; o.draft.lines++; } return; }
-    if (_roOgOPEN_[st] !== 1) { if (_roOgSHUT_[st] !== 1) o.uncounted.push({ line: name, reason: 'UNKNOWN_PO_STATUS ' + (st || '(blank)') }); return; }
+    if (_roOgOPEN_[st] !== 1) {
+      var rest = q === null || r === null ? null : Math.max(0, q - r), why = c.closureReasonOf ? _roOgS_(c.closureReasonOf(l)) : '';
+      if (_roOgSHUT_[st] === 1) return;
+      if (st === 'closure' && why && rest === null) { o.uncounted.push({ line: name, reason: 'PO_CLOSURE_QTY_UNREADABLE closure' }); return; }   // unknown is never 0
+      if (st === 'closure' && why) { if (rest !== 0) o.writtenOff.push({ line: name, qty: rest, reason: why }); return; }
+      if (_roOgDONE_[st] === 1) { if (rest !== 0) o.uncounted.push({ line: name, reason: 'PO_STATUS_QUANTITY_CONFLICT ' + st + ' ' + (rest === null ? 'quantity unreadable' : rest) }); return; }
+      o.uncounted.push({ line: name, reason: 'UNKNOWN_PO_STATUS ' + (st || '(blank)') }); return;
+    }
     if (u === null) { o.uncounted.push({ line: name, reason: q === null || q < 0 ? 'ORDERED_QTY_UNREADABLE' : r === null || r < 0 ? 'COMPLETED_QTY_UNREADABLE' : 'OVER_RECEIVED ' + (r - q) }); return; }
     if (!u) return;
     o.total += u;
@@ -416,7 +459,7 @@ function _roOgSku_(lines, c) {
 }
 function _roOgRow_(sk, site) {
   var mine = sk.bySite[site] || [], t = 0; mine.forEach(function (x) { t += x.qty; });
-  return { total: t > 0 ? t : null, detail: { site: mine, unallocated: sk.unallocated, review: sk.review, uncounted: sk.uncounted, draft: sk.draft, skuTotal: sk.total } };
+  return { total: t > 0 ? t : null, detail: { site: mine, unallocated: sk.unallocated, review: sk.review, uncounted: sk.uncounted, writtenOff: sk.writtenOff || [], draft: sk.draft, skuTotal: sk.total } };
 }
 
 // Incoming v3 (Owner 2026-10-27): the SAME Ongoing quantity in time - never a second supply. Three parts, each split by
@@ -428,7 +471,7 @@ function _roIncomingProjection_(item) {
   var d = (item && item.ongoingDetail) || null, now = _roMonthWindow(0, 1)[0], next = _roMonthWindow(1, 3), thisKey = _roYmKey(now), lastKey = _roYmKey(next[2]);
   function blank() { return { overdue: 0, thisMonth: 0, next: [0, 0, 0], later: 0, undated: 0, total: 0 }; }
   var out = { ready: !!d, site: blank(), unallocated: blank(), review: blank(), labels: next.map(function (mo) { return mo.label; }), thisLabel: now.label, lastLabel: next[2].label,
-    draft: d ? d.draft : { qty: 0, lines: 0 }, uncounted: d ? d.uncounted.map(function (x) { return x.line + ' ' + x.reason; }) : [], notes: [], skuTotal: d ? d.skuTotal : 0 };
+    draft: d ? d.draft : { qty: 0, lines: 0 }, uncounted: d ? d.uncounted.map(function (x) { return x.line + ' ' + x.reason; }) : [], notes: d ? (d.writtenOff || []).map(function (x) { return x.line + ' CLOSURE_WRITE_OFF ' + x.qty + ' (' + x.reason + ')'; }) : [], skuTotal: d ? d.skuTotal : 0 };
   if (!d) return out;
   function put(b, x) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(x.date || '')), k = m ? m[1] + '-' + m[2] : '';
@@ -517,7 +560,7 @@ function _buildRequestOrderRowsFromDb() {
   var splBySku = {};
   spl.forEach(function(r) { (splBySku[_roUpper(r.sku)] = splBySku[_roUpper(r.sku)] || []).push(r); });
 
-  var next3 = _roNextMonths(3);
+  var next3 = _roOpTierMonths_(3);   // R11 §3.6: canonical T1..T3, the composer's window (was N+1..N+3 after today)
 
   function basicT3(sku, country, marketplace) {
     var rows = fcByKey[_roUpper(sku) + '|' + _roUpper(country) + '|' + _roLower(marketplace)];
@@ -568,7 +611,7 @@ function _buildRequestOrderRowsFromDb() {
   // listed sites, the A2 weight from a KMFSA projection at the PLANNING-CYCLE month (as 56_; not the clock month above).
   var ogSrc = {}, ogUse = {}, ogReg = {}, ogSites = {}, ogBySku = {}, ogProj = {}, ogK = (window.KM && window.KM.factorySiteAllocation) || null;
   var ogKm = window.KMOOP || (window.KM && window.KM.core && window.KM.core.supplyPlanningOngoingOrderProjection) || null;
-  var ogNow = _roTpeNow(), ogMonth = ogNow.year + '-' + ('0' + (ogNow.monthIdx + 1)).slice(-2);
+  var ogMonth = _roOpCycle_().cycle;   // R11 §3.6: the planning-cycle month the composer is given (_opFirstLayerCycle), not today's
   // two headers with one id: no status is read, whatever their order or values ('#dup'); no header at all: '#none' (F2)
   function ogStatus(x) { var id = _roOgS_(x.purchase_order_id), po = poById[id]; return poN[id] > 1 ? '#dup' : !po ? '#none' : _roLower(po.status); }
   ((DB.getRequestOrderLineSources && DB.getRequestOrderLineSources()) || []).forEach(function(s) { var x = s.raw || s, k = _roOgS_(x.request_order_line_id); if (k) (ogSrc[k] = ogSrc[k] || []).push(x); });
@@ -583,6 +626,7 @@ function _buildRequestOrderRowsFromDb() {
     if (!ogBySku[k]) ogBySku[k] = _roOgSku_((poLinesBySku[k] || []).map(function(l) { return l.raw || {}; }), { sku: m.sku, kmoop: ogKm, statusOf: ogStatus, rolUse: ogUse, registered: ogReg, sites: ogSites[k] || {},
       sourcesOf: function(rol) { return ogSrc[rol] || []; },
       poDay: function(x) { var po = poById[_roOgS_(x.purchase_order_id)]; return po ? _roOgS_((po.raw || {}).expected_completion_date) : ''; },
+      closureReasonOf: function(x) { var po = poById[_roOgS_(x.purchase_order_id)]; return po ? _roOgS_((po.raw || {}).closure_reason) : ''; },
       fcBasis: function(s) {
         if (!ogK) return null;
         if (!Object.prototype.hasOwnProperty.call(ogProj, k)) { try { ogProj[k] = ogK.project({ sku: m.sku, factoryRows: factory, warehouses: warehouses, sites: mskus, forecastRows: fc, calculationMonth: ogMonth }); } catch (e) { ogProj[k] = null; } }
@@ -644,7 +688,9 @@ function _opUseFirstLayerComposer() {
 function _opFirstLayerReady() { return !!(window.KM && window.KM.DB && typeof window.KM.DB.getAiPlanFirstLayer === 'function'); }
 // planning_cycle authority (PDR-2): resolve the current Asia/Taipei cycle from the SAME _roTpeNow() the browser window
 // uses (deterministic per request; the server NEVER uses its clock; matches the legacy current-month window → BEFORE==AFTER).
-function _opFirstLayerCycle() { var n = _roTpeNow(); return 'RECO-' + n.year + '-' + String(n.monthIdx + 1).padStart(2, '0'); }
+// R11 §3.6: the cycle is the CANONICAL Order Planning cycle (_roOpCycle_: D-1 Asia/Taipei), not today's month - on the 1st of a
+// month today's month named the NEXT cycle and the composer windowed Basic/Special FC one month ahead of T1..T3. 56_ reads no clock.
+function _opFirstLayerCycle() { return 'RECO-' + _roOpCycle_().cycle; }
 
 var _opFirstLayerSeq = 0;
 var _opFirstLayerRegion = null;
@@ -669,7 +715,8 @@ function _opLoadFirstLayerComposer_(refGate) {
   var el = (typeof document !== 'undefined') ? document.getElementById('ro-scroll-body') : null;
   var hasContent = !!(el && el.querySelector && el.querySelector('.ro-row-wrapper'));
   if (rg) rg.beginLoad(hasContent);
-  Promise.resolve(window.KM.DB.getAiPlanFirstLayer({ planning_cycle: _opFirstLayerCycle() })).then(function (res) {
+  var cycle = _opFirstLayerCycle();
+  _roReadRetryOnce5_(function () { return window.KM.DB.getAiPlanFirstLayer({ planning_cycle: cycle }); }, function () { return my === _opFirstLayerSeq; }).then(function (res) {
     if (my !== _opFirstLayerSeq) return;
     if (res && res.success) {
       requestOrderState.data = (res.data && res.data.rows) || [];
@@ -686,6 +733,27 @@ function _opLoadFirstLayerComposer_(refGate) {
       _opFirstLayerError_((res && res.errors && res.errors[0]) || (res && res.error) || { code: 'READ_FAILED', message: 'AI Plan first-layer read failed' });
     }
   }).catch(function (e) { if (my !== _opFirstLayerSeq) return; _opFirstLayerError_({ code: 'AI_PLAN_READ_FAILED', message: String(e && e.message || e) }); });
+}
+function _roReadRetryOnce5_(read, current) {
+  var retried = false;
+  function transient(error) {
+    var code = String(error && (error.apiCode || error.code) || '');
+    return /^(REQUEST_TIMEOUT|READ_TIMEOUT|TIMEOUT|HTTP_502|HTTP_503|HTTP_504|HTTP_TRANSPORT_ERROR|REQUEST_TIMEOUT_READ)$/.test(code);
+  }
+  function retry(value, rejected) {
+    var error = rejected ? value : value && (value.error || value.errors && value.errors[0]);
+    if (!retried && current() && transient(error)) {
+      retried = true;
+      return new Promise(function (resolve) { setTimeout(resolve, 1200); }).then(function () {
+        if (!current()) return value;
+        return run();
+      });
+    }
+    if (rejected) throw value;
+    return value;
+  }
+  function run() { return Promise.resolve().then(read).then(function (r) { return retry(r, false); }, function (e) { return retry(e, true); }); }
+  return run();
 }
 // F1-7N-FB-4E §F — the safe error field set, from the ONE shared formatter (KM.transport.errorLine). The
 // banner previously showed "<message> [<code>]", which named neither the action, nor the request id, nor
@@ -705,12 +773,12 @@ function _opFirstLayerError_(err) {
   var rg = _opFirstLayerRegion_(); if (rg) rg.set(window.KM.loadState.STATES.ERROR);
   var fixedBody = (typeof document !== 'undefined') ? document.getElementById('ro-fixed-body') : null;
   var scrollBody = (typeof document !== 'undefined') ? document.getElementById('ro-scroll-body') : null;
-  if (fixedBody) fixedBody.innerHTML = '';
   // S4-R7 §8 — the message said "Press Retry" and there was nothing to press. The legacy empty-state
   // branch of renderRequestOrderTable has had a Retry since R6B1; the COMPOSER error path never got
   // one, so the canonical read had no operator recovery at all.
-  if (scrollBody) scrollBody.innerHTML = '<div class="ro-empty-state" role="alert" style="color:#B91C1C;text-align:left;overflow-wrap:break-word;word-break:break-word;">AI Plan read error: ' + _roEsc(_roErrDetail_(err)) +
-    ' <button type="button" class="btn btn-secondary ro-alloc-retry" onclick="roRetryFirstLayer()" style="margin-left:8px;padding:2px 10px;font-size:12px;cursor:pointer;">Retry</button></div>';
+  // R15 §2: this late (async) clear of the same table is held too - a focused Order Qty is never committed / saved by it.
+  _roClearTableBodies_(fixedBody, scrollBody, '<div class="ro-empty-state" role="alert" style="color:#B91C1C;text-align:left;overflow-wrap:break-word;word-break:break-word;">AI Plan read error: ' + _roEsc(_roErrDetail_(err)) +
+    ' <button type="button" class="btn btn-secondary ro-alloc-retry" onclick="roRetryFirstLayer()" style="margin-left:8px;padding:2px 10px;font-size:12px;cursor:pointer;">Retry</button></div>');
 }
 
 // ONE new composer read per press, through the SAME owner the mount uses. The refusal is replaced
@@ -1542,6 +1610,7 @@ function setRequestOrderCategory(cat, btn) {
 
 // Search button (Part 1) — reads the SKU keyword input and re-renders (keyword contains-match; page → 1).
 function handleRequestOrderSearch() {
+  _roOverseasAllocationEpoch_++; _roOverseasReads_ = {}; _roOverseasScopes_ = {};
   const input = document.querySelector('.ro-filter-sku');
   requestOrderState.filters.sku = input ? String(input.value || '').trim() : '';
   requestOrderState.page = 1;
@@ -1619,21 +1688,30 @@ function handleRecalcAllOrderPlanningGap(scopeSpec) {
       .then(function () { refreshFn(); _roAiSupportNotice_('ok', _recalcTitle, 'Recalculation started and the order-planning gap was refreshed.'); restore(); })
       .catch(function (e) { _roAiSupportNotice_('bad', _recalcTitle, 'Could not start the recalculation: ' + String((e && e.message) || e) + '. Nothing was changed.'); restore(); });
   }
+  // R13 §4: from here until a terminal DONE is re-read, the affected sites' quantities are provisional. OP expands a sub-company
+  // request to the whole company; a START the backend refused restores the previous phase (nothing ran).
+  var _runPrev = _opGapRunSnapshot_();
+  _opGapRunSet_('RUNNING', 'IN_FLIGHT', { runId: null, appliedScope: (_scopeMode === 'ALL_SITES' || !(scopeSpec && scopeSpec.company)) ? { mode: 'ALL_SITES' } : { mode: 'CURRENT_COMPANY', company: scopeSpec.company } });
+  _opGapRun_.runId = null;
   return gr.runJob(startFn, statusFn, {
     product: 'ORDER_PLANNING',   // LIVE7 §3 — names the product in the [GapJob] START_ERROR DevTools diagnostic
-    refresh: refreshFn,
-    onRunId: function (rid) { _roActiveRunId = rid; },
+    refresh: function () { _opGapRunOnTerminalRefresh_(); return refreshFn(); },
+    onRunId: function (rid) { _roActiveRunId = rid; _opGapRunSet_('RUNNING', 'IN_FLIGHT', { runId: rid }); },
     isCancelled: function () { return _roCancelRequested; },
     ui: {
       starting: function () { setBtn('Starting…', true); },
-      progress: function (st) { if (!(st && st.status)) return; var n = (st && st.scopesProcessed != null) ? st.scopesProcessed : 0, m = (st && st.scopesTotal != null) ? st.scopesTotal : 0; setBtn((st && st.recovering ? 'Recovering… ' : 'Calculating… ') + n + ' / ' + m, true); _roShowCancel_(true); },   // LIVE10 §11 guard non-status polls; §7 Recovering
+      progress: function (st) { if (!(st && st.status)) return; _opGapRunOnProgress_(st); var n = (st && st.scopesProcessed != null) ? st.scopesProcessed : 0, m = (st && st.scopesTotal != null) ? st.scopesTotal : 0; setBtn((st && st.recovering ? 'Recovering… ' : 'Calculating… ') + n + ' / ' + m, true); _roShowCancel_(true); },   // LIVE10 §11 guard non-status polls; §7 Recovering
       refreshing: function () { _roShowCancel_(false); setBtn('Refreshing…', true); },
       // F1-SMALL-GAP-JOB-DONE-NOTICE-R1: MANUAL runJob done() — fires only on terminal DONE AFTER refresh(); one notice
       // per manual run (keyed to _roActiveRunId). The resume-on-mount done() below does NOT announce (scheduled/resumed
       // jobs stay silent).
       done: function (finalState) { _roShowCancel_(false); setBtn('Completed', true); var _oc = (gr && typeof gr.doneOutcome === 'function') ? gr.doneOutcome('Order Planning', scopeSpec, finalState) : { tone: 'ok' }; _roAiSupportNotice_(_oc.tone, _recalcTitle, (_oc.tone === 'ok' ? 'Recalculation completed. The materialized order-planning gap was refreshed' : _oc.text + ' The gap was refreshed') + '; manual Order Qty was not changed.'); /* R66 AI notice: the actual outcome */ try { if (gr && typeof gr.announceManualDone === 'function') gr.announceManualDone(_roActiveRunId, gr.formatDoneMessage('Order Planning', scopeSpec, finalState)); } catch (e) {} if (typeof setTimeout === 'function') setTimeout(restore, 1500); else restore(); },
       cancelled: function () { _roShowCancel_(false); setBtn('Cancelled — results preserved', true); _roAiSupportNotice_('warn', _recalcTitle, 'Cancelled. The sites already completed keep their results; nothing was rolled back.'); try { console.info('[GapJob] Calculation cancelled. Latest completed results are preserved.'); } catch (e) {} if (typeof setTimeout === 'function') setTimeout(restore, 1500); else restore(); },
-      failed: function (st) { _roAiSupportNotice_('bad', _recalcTitle, _roGapJobFailMsg_('Order Planning', st)); alert(_roGapJobFailMsg_('Order Planning', st)); restore(); }
+      failed: function (st) {
+        // R13 §4: a refused START (named code, no run id, not a transport loss) ran nothing; anything else leaves the rows unconfirmed.
+        if (!_roActiveRunId && st && st.code && !st.transportLost && st.status === 'ERROR') _opGapRunRestore_(_runPrev);
+        else _opGapRunSet_('FAILED', _opGapRunFailCode_(st), st);
+        _roAiSupportNotice_('bad', _recalcTitle, _roGapJobFailMsg_('Order Planning', st)); alert(_roGapJobFailMsg_('Order Planning', st)); restore(); }
     }
   });
 }
@@ -1933,19 +2011,32 @@ function _roResumeGapJobOnMount_() {
   }
   function resReset() { _roRecalcAllBusy = false; _roActiveRunId = null; _roShowCancel_(false); setBtn(label, false); _roAiSupportTriggerIdle_('recalc'); }
   _roCancelRequested = false;
+  // R13 §4: a job MAY be running (the transport's start-owned liveness marker) -> not ready until the status read says otherwise.
+  var _chkPrev = _opGapRunSnapshot_(), _checking = false;
+  if (typeof gr.mayHaveActiveJob === 'function' && gr.mayHaveActiveJob('ORDER_PLANNING') && _opGapRun_.phase !== 'RUNNING') { _checking = true; _opGapRunSet_('CHECKING', 'CHECKING'); }
   return gr.resumeIfRunning(function () { return db.getGapJobStatus('ORDER_PLANNING'); }, {
     product: 'ORDER_PLANNING',   // S4-R3 §7 — no known active job, no status read
-    refresh: function () { if (typeof refreshOrderPlanningGapAfterRecalc_ === 'function') return refreshOrderPlanningGapAfterRecalc_(); },
+    refresh: function () { _opGapRunOnTerminalRefresh_(); if (typeof refreshOrderPlanningGapAfterRecalc_ === 'function') return refreshOrderPlanningGapAfterRecalc_(); },
     isCancelled: function () { return _roCancelRequested; },
     ui: {
-      resume: function (st) { _roRecalcAllBusy = true; if (st && st.runId) _roActiveRunId = st.runId; },
-      progress: function (st) { if (!(st && st.status)) return; if (st && st.runId) _roActiveRunId = st.runId; var n = (st && st.scopesProcessed != null) ? st.scopesProcessed : 0, m = (st && st.scopesTotal != null) ? st.scopesTotal : 0; setBtn((st && st.recovering ? 'Recovering… ' : 'Calculating… ') + n + ' / ' + m, true); _roShowCancel_(true); },
+      resume: function (st) { _roRecalcAllBusy = true; if (st && st.runId) _roActiveRunId = st.runId; _opGapRunSet_('RUNNING', 'IN_FLIGHT', st); },
+      progress: function (st) { if (!(st && st.status)) return; _opGapRunOnProgress_(st); if (st && st.runId) _roActiveRunId = st.runId; var n = (st && st.scopesProcessed != null) ? st.scopesProcessed : 0, m = (st && st.scopesTotal != null) ? st.scopesTotal : 0; setBtn((st && st.recovering ? 'Recovering… ' : 'Calculating… ') + n + ' / ' + m, true); _roShowCancel_(true); },
       refreshing: function () { _roShowCancel_(false); setBtn('Refreshing…', true); },
       done: function () { _roShowCancel_(false); setBtn('Completed', true); if (typeof setTimeout === 'function') setTimeout(resReset, 1500); else resReset(); },
       cancelled: function () { _roShowCancel_(false); setBtn('Cancelled — results preserved', true); if (typeof setTimeout === 'function') setTimeout(resReset, 1500); else resReset(); },
       // §5 a resumed job that ends non-DONE (stalled/failed) must NOT leave the button stuck at Calculating.
-      failed: function (st) { resReset(); if (st && st.status && st.status !== 'DONE') { try { console.warn(_roGapJobFailMsg_('Order Planning', st)); } catch (e) {} } }
+      failed: function (st) { _opGapRunSet_('FAILED', _opGapRunFailCode_(st), st); resReset(); if (st && st.status && st.status !== 'DONE') { try { console.warn(_roGapJobFailMsg_('Order Planning', st)); } catch (e) {} } }
     }
+  }).then(function (res) {
+    // R13 §4: the mount check answered without any callback (NONE / a terminal state / a lifecycle-less leftover).
+    if (_checking && _opGapRun_.phase === 'CHECKING') {
+      var s = res && res.status;
+      if (s === 'NONE') _opGapRunRestore_(_chkPrev);   // no job: the page is where it was (a recorded failed run stays recorded)
+      else if (s === 'CANCELLED') _opGapRunSet_('CANCELLED', 'CANCELLED_PARTIAL', res);
+      else if (s === 'FAILED' || s === 'ERROR' || s === 'BLOCKED' || s === 'STALLED') _opGapRunSet_('FAILED', 'FAILED', res);
+      else _opGapRunSet_('FAILED', 'UNKNOWN_STATUS', res);
+    }
+    return res;
   });
 }
 window._roResumeGapJobOnMount_ = _roResumeGapJobOnMount_;
@@ -2027,6 +2118,16 @@ function _applyRequestOrderFilters(data) {
   return out;
 }
 
+// Mock/demo rows only (never a live-DB placeholder row): the legacy shortage-derived Suggest Order text, unchanged from the
+// inline code it replaces (R11 §2.1 moved it here so the first render and the repaint share one owner, _opSuggestDisplay_).
+function _roLegacyDemoSuggestText_(item) {
+  const t1Order = item.shortageM1 < 0 ? Math.ceil(Math.abs(item.shortageM1) / item.boxSize) * item.boxSize : 0;
+  const t2Order = item.shortageM2 < 0 ? Math.ceil(Math.abs(item.shortageM2) / item.boxSize) * item.boxSize : 0;
+  const t3Order = item.shortageM3 < 0 ? Math.ceil(Math.abs(item.shortageM3) / item.boxSize) * item.boxSize : 0;
+  const totalSuggestedOrder = t1Order + t2Order + t3Order;
+  return totalSuggestedOrder > 0 ? totalSuggestedOrder.toLocaleString() : '0';
+}
+
 function renderRequestOrderTable() {
   // F1-7M-UX explicit-Search gate (SINGLE centralized gate): normal Order Planning result rows are shown ONLY after
   // the user presses Search. Before that — initial mount, or after a Country/Marketplace/Clear scope change — render a
@@ -2037,8 +2138,7 @@ function renderRequestOrderTable() {
   if (!requestOrderState.searched) {
     var psFixed = document.getElementById('ro-fixed-body');
     var psScroll = document.getElementById('ro-scroll-body');
-    if (psFixed) psFixed.innerHTML = '';
-    if (psScroll) psScroll.innerHTML = '<div class="ro-empty-state ro-presearch-state">Select filters and press Search to view results.</div>';
+    _roClearTableBodies_(psFixed, psScroll, '<div class="ro-empty-state ro-presearch-state">Select filters and press Search to view results.</div>');   // R15 §2: held clear
     if (typeof _roRenderPagination === 'function') _roRenderPagination(0, 1, 0, 0);
     return;
   }
@@ -2063,7 +2163,7 @@ function renderRequestOrderTable() {
     }
     else if (_roBaseDataStatus === 'ERROR') { _emptyMsg = '<div class="ro-empty-state ro-error-state">Could not load Request Order data. <button type="button" class="ro-alloc-retry" onclick="initRequestOrderSection()">Retry</button></div>'; _roLastEmptyReason = 'ERROR'; }
     else { _emptyMsg = '<div class="ro-empty-state">No results for the current scope. Adjust filters and press Search.</div>'; _roLastEmptyReason = 'EMPTY_SCOPE'; }
-    if (fixedBody && scrollBody) { fixedBody.innerHTML = ''; scrollBody.innerHTML = _emptyMsg; }
+    if (fixedBody && scrollBody) _roClearTableBodies_(fixedBody, scrollBody, _emptyMsg);   // R15 §2: held clear (data-empty / loading / DB / error)
     return;
   }
 
@@ -2096,8 +2196,7 @@ function renderRequestOrderTable() {
 
   // Filtered-empty state: source data exists but the active filters exclude every row.
   if (!filteredData.length) {
-    fixedBody.innerHTML = '';
-    scrollBody.innerHTML = '<div class="ro-empty-state">No matching SKUs</div>';
+    _roClearTableBodies_(fixedBody, scrollBody, '<div class="ro-empty-state">No matching SKUs</div>');   // R15 §2: held clear
     _roRenderPagination(0, 1, 0, 0);
     return;
   }
@@ -2112,6 +2211,8 @@ function renderRequestOrderTable() {
   const pageData = filteredData.slice(startIdx, startIdx + pageSize);
   _roRenderPagination(totalRows, totalPages, startIdx, pageData.length);
 
+  var _roTyped = _roHoldTypedAllocInput_();   // R14 §4: hold the focused Order Allocation input BEFORE its DOM is replaced
+  try {   // R15 §2: the hold is always released, even if a row fails to render
   fixedBody.innerHTML = pageData.map(item => {
     const rowKey = _roRowKey(item);
     const isExpanded = requestOrderState.expandedRowKey === rowKey;
@@ -2151,17 +2252,8 @@ function renderRequestOrderTable() {
     // t1 + t2 + t3 suggested (T1–T3 are the writable/actionable tiers; T4 is visibility-only, excluded from this
     // total). Read from the materialized cache when it exists (valid 0 → "0"); otherwise the legacy shortage-derived
     // placeholder. No blind T1–T4 sum, no client gap formula.
-    let suggestDisplay = '--';
-    var _matSug = _opMatSuggestedTotal_(item.sku);
-    if (_matSug !== null) {
-      suggestDisplay = _matSug > 0 ? _matSug.toLocaleString() : '0';
-    } else if (!isPh) {
-      const t1Order = item.shortageM1 < 0 ? Math.ceil(Math.abs(item.shortageM1) / item.boxSize) * item.boxSize : 0;
-      const t2Order = item.shortageM2 < 0 ? Math.ceil(Math.abs(item.shortageM2) / item.boxSize) * item.boxSize : 0;
-      const t3Order = item.shortageM3 < 0 ? Math.ceil(Math.abs(item.shortageM3) / item.boxSize) * item.boxSize : 0;
-      const totalSuggestedOrder = t1Order + t2Order + t3Order;
-      suggestDisplay = totalSuggestedOrder > 0 ? totalSuggestedOrder.toLocaleString() : '0';
-    }
+    // R11 §2.1: ONE owner (_opSuggestDisplay_) for the first render AND the in-place repaint, so both say the same thing.
+    var _sd = _opSuggestDisplay_(item), suggestDisplay = _sd.text;
 
     const riskVal = item.risk == null ? '' : item.risk;
     const rowKey = _roRowKey(item);
@@ -2183,7 +2275,7 @@ function renderRequestOrderTable() {
                (2026-07-24 cleanup) Site Stock shows the canonical quantity ONLY — Aging/DOS removed from
                Request Order; that concern lives on the Inventory Replenishment / 貨物庫存表 page. -->
           <div class="scroll-cell ro-group-start">${_roFmt(item.siteStock)}</div>
-          <div class="scroll-cell">${_roFmt(item.thirdPartyStock)}</div>
+          <div class="scroll-cell" data-overseas-allocation>${_roOverseasCell_(item)}</div>
           <div class="scroll-cell">${_roFmt(item.factoryStock)}</div>
           <div class="scroll-cell">${_roOngoingCellHtml(item)}</div>
           <!-- Coverage & Time 欄位 (2個): Remaining 起始群組邊界 (placeholder) / Lead Time (supplier_price_list) -->
@@ -2195,14 +2287,35 @@ function renderRequestOrderTable() {
           <div class="scroll-cell" style="display:none;">${item.shortageM3 < 0 ? Math.abs(item.shortageM3).toFixed(0) : '0'}</div>
           <!-- Decision 欄位 (1個): Suggest Order 起始群組邊界 (Lead Time | Suggest Order); calc placeholder -->
           <div class="scroll-cell ro-request-order-cell ro-group-start">
-            <span class="ro-request-order-value">${suggestDisplay}</span>
+            <span class="ro-request-order-value" data-ro-suggest="${_sd.state}"${_sd.provisional ? ' data-ro-provisional="' + _roEsc(_sd.provisional.code) + '" title="' + _roEsc(_sd.provisional.note) + '"' : ''}>${suggestDisplay}</span>
             <span class="ro-request-order-icon" title="Toggle detail" aria-hidden="true">⚙</span>
           </div>
+          <div class="scroll-cell ro-ai-plan-cell ro-group-start" data-ro-ai-plan>${_roAiPlanCell_(item)}</div>
         </div>
         ${isExpanded ? renderExpandPanel(item) : ''}
       </div>
     `;
   }).join('');
+  } finally {
+  _roRestoreTypedAllocInput_(_roTyped);   // R14 §4: the operator's in-progress Order Qty / Note text and focus survive the redraw
+  try { syncExpandPanelHeights(); } catch (e) {}   // REV22 B: the new panel element is watched (or the watcher released)
+  }
+  _roAutoOverseasAllocation_(pageData);
+}
+// R15 §2 (R14 release gate) - EVERY programmatic clear of the table is held, not only the with-rows replacement. The pre-search,
+// filtered-empty, data-empty / loading / DB-unavailable and load-error branches of renderRequestOrderTable used to set innerHTML
+// directly: removing the focused Order Qty input fired its change event, which committed and SAVED a value the operator never
+// committed. Now the focused allocation input is held before the bodies are cleared (its change / blur during the clear is the
+// redraw, not the operator), and released afterwards. With no row left on screen the typed quantity stays only in that row's own
+// edit state (company / country / marketplace / SKU / tier / month); it is shown again when the row comes back and is saved only
+// when the operator leaves that field. In-memory only: nothing survives a reload or a new tab.
+function _roClearTableBodies_(fixedBody, scrollBody, scrollHtml) {
+  var h = _roHoldTypedAllocInput_();
+  try {
+    if (fixedBody) fixedBody.innerHTML = '';
+    if (scrollBody) scrollBody.innerHTML = scrollHtml;
+  } finally { _roRestoreTypedAllocInput_(h); }
+  if (typeof _roWatchOpenPanel_ === 'function') _roWatchOpenPanel_(null);   // REV22 B: no panel on screen - release the watcher
 }
 
 // Second-layer expand panel — Request Order Mapping v2 (Part 9). Clean v1 structure that works for
@@ -2237,7 +2350,9 @@ function renderExpandPanel(item) {
   var l2 = _roL2Gate_();
 
   var past3 = _roPastMonths(3);
-  var next3 = _roNextMonths(3);
+  // R10 P1-A: every Order Planning tier month in this panel comes from the canonical cycle (D-1, Asia/Taipei), not "after today".
+  var opTiers = _roOpTierMonths_(4);
+  var next3 = opTiers.slice(0, 3);
 
   // This month's preparation (order-planning R3, Owner 2026-10-27): the events whose PREPARATION month is the current month,
   // which the N+1..N+3 window below never shows. DISPLAY ONLY - not added to Basic FC (T3), the forward totals, the gap or
@@ -2258,12 +2373,14 @@ function renderExpandPanel(item) {
   // / FC Qty and is ALWAYS 100% (never × Target%, never summed into Base). No special event that month →
   // the Special region shows "--". Multiple events in a month → one row each (name never lost). Underlying
   // Regular-FC / Special-FC mapping is unchanged; this is display grouping only.
-  var ffRows = next3.map(function (mo) {
+  // R10 P1-C: the months are the cycle's T1-T4 (the same months as the Demand Summary), and a special event sits in its
+  // canonical DEMAND month (KMPD: event start month) with KMPD's prep date (start - 45) - never the old start - 30 prep month.
+  var ffRows = opTiers.map(function (mo) {
     var fcQty = fcForMonth(mo);
     var baseDisp = (fcQty == null) ? '--' : _roFmt(fcQty);
     var _tp = (fcQty == null) ? null : _roTargetPct(item, mo);
     var tgtDisp = (_tp === null) ? '--' : (_tp + '%');      // null = refused, never rendered as a number
-    var evs = _roEventsForPrepMonth(scopedEvents, mo);
+    var evs = _roEventsForDemandMonth(scopedEvents, mo);
     var span = Math.max(1, evs.length);
     var lead = '<td class="ff-month" rowspan="' + span + '">' + _roEsc(mo.label) + '</td>' +
                '<td class="ff-base" rowspan="' + span + '">' + baseDisp + '</td>' +
@@ -2318,7 +2435,7 @@ function renderExpandPanel(item) {
   var box = parseFloat(item.boxSize) || 0;
   var ev = item._engine || null;                 // canonical engine result (demo) — used only for the CMR line
   var firstShort = _roFirstShortageTier(item);
-  var next4b = _roNextMonths(4);
+  var next4b = opTiers;   // R10 P1-A: the canonical cycle's T1-T4 (was _roNextMonths(4), "after today")
 
   // F1-4B-FM3d: when the recommendation workspace is ON, the canonical server monthlyProjection (KMTPP) OWNS the
   // per-tier Gap + Suggested (and the recommendation-aware Demand). These cells render a "…"/existing-authority
@@ -2337,29 +2454,41 @@ function renderExpandPanel(item) {
     var fc = fcForMonth(mo);
     var _bp = (fc == null) ? null : _roTargetPct(item, mo);
     var basic = (fc == null || _bp === null) ? null : Math.round(fc * (_bp / 100));
-    var evs = _roEventsForPrepMonth(scopedEvents, mo);
+    var evs = _roEventsForDemandMonth(scopedEvents, mo);   // R10 P1-C: KMPD demand month (event start month)
     var special = evs.reduce(function (s, e) { return s + (e.qty > 0 ? e.qty : 0); }, 0);
     if (basic == null && !special) return null;
     return (basic || 0) + special;
   }
+  // R10 P1-A: the Demand Summary is a read-only view of ONE calculation, so each tier row carries THAT calculation's own month
+  // (label + data-ro-month); only with no projection does it fall back to the current cycle's month. Numbers and month always
+  // come from the same stored tier - a T1 number is never drawn under another month.
+  // R10 P1-C: Demand is the SAME calculation's demandQty or nothing. The stored order_planning_gap row has no same-run demand,
+  // so it reads "—" (unavailable) - the current page FC is never paired with a stored Gap as if they reconciled.
+  // F1-4B-FM5-R4UI-R5 §6B — Suggested column from the SAME materialized order_planning_gap tier
+  // (t{1..4}_suggested_qty → canonical tier.suggestedOrderQty). All four tiers visible; T4 stays visibility-only
+  // (never writable — this is a read-only display column, no input). No client calculation.
+  var _dsYm = [0, 1, 2, 3].map(function (i) { var ct0 = _roCanonTier('T' + (i + 1)), pm = ct0 ? _opYmOf_(ct0.month) : null; return pm || _roYm(next4b[i]); });
+  function _dsQty(ct, f) { return _opRecoFmtQty(ct ? ct[f] : null, recoLoading); }   // a valid 0 stays 0; missing -> "—"/"…"
+  // R12 (merged production): the batch cell keeps data-ro-suggested-tier (ct.suggestedOrderQty IS the period's production batch) and
+  // is rendered by ONE owner, _roBatchCellText_ (number / 'covered by T1 batch, carry N' / 'batch model unavailable ...'), as are
+  // the use and carry cells. No page-side batch math: every value is the stored / projected ledger.
   var demandRows = ['T1', 'T2', 'T3', 'T4'].map(function (t, i) {
-    var mo = next4b[i];
+    var mo = recoOn ? (_roMoFromYm_(_dsYm[i]) || next4b[i]) : next4b[i], ct = _roCanonTier(t), dm = ' data-ro-month="' + _roYm(mo) + '"';
+    if (recoOn) return '<tr><td data-ro-dsum-label="' + t + '">' + t + ' · ' + mo.label + '</td><td data-ro-demand-tier="' + t + '"' + dm + '>' + _dsQty(ct, 'demandQty') + '</td>' +
+      '<td data-ro-gap-tier="' + t + '"' + dm + '>' + _dsQty(ct, 'remainingGapQty') + '</td>' +
+      '<td data-ro-suggested-tier="' + t + '" data-ro-batch-tier="' + t + '"' + dm + '>' + _roEsc(_roBatchCellText_(recoProj, t, recoLoading)) + '</td>' +
+      '<td data-ro-use-tier="' + t + '"' + dm + '>' + _roEsc(_roLedgerCellText_(recoProj, t, 'periodUseQty', recoLoading)) + '</td>' +
+      '<td data-ro-carry-tier="' + t + '"' + dm + '>' + _roEsc(_roLedgerCellText_(recoProj, t, 'carryOutQty', recoLoading)) + '</td>' +
+      '<td data-ro-timing-tier="' + t + '"' + dm + '>' + _roEsc(_roTimingCellText_(recoProj, t, recoLoading)) + '</td></tr>';
     var d = _roDemandForMonth(mo);
     var legacyStr = (d == null ? '--' : d.toLocaleString());
     if (!recoOn) return '<tr><td>' + t + ' · ' + mo.label + '</td><td>' + legacyStr + '</td></tr>';
-    var ct = _roCanonTier(t);
-    var demStr = (ct && ct.demandQty != null) ? Number(ct.demandQty).toLocaleString() : legacyStr;
-    var gapStr = _opRecoFmtQty(ct ? ct.remainingGapQty : null, recoLoading);
-    // F1-4B-FM5-R4UI-R5 §6B — Suggested column from the SAME materialized order_planning_gap tier
-    // (t{1..4}_suggested_qty → canonical tier.suggestedOrderQty). All four tiers visible; T4 stays visibility-only
-    // (never writable — this is a read-only display column, no input). No client calculation.
-    var sugStr = _opRecoFmtQty(ct ? ct.suggestedOrderQty : null, recoLoading);
-    return '<tr><td>' + t + ' · ' + mo.label + '</td>' +
-      '<td data-ro-demand-tier="' + t + '">' + demStr + '</td>' +
-      '<td data-ro-gap-tier="' + t + '">' + gapStr + '</td>' +
-      '<td data-ro-suggested-tier="' + t + '">' + sugStr + '</td></tr>';
   }).join('');
-  var demandHead = recoOn ? '<th>Tier · Month</th><th>Demand</th><th>Gap</th><th>Suggested</th>' : '<th>Tier · Month</th><th>Demand</th>';
+  // R12: "Production batch" (whole cartons made in that period) is not "used this period" (what the period consumes); a 0 batch
+  // covered by an earlier batch says so. Help text + the basis note (legacy / not recalculated) sit under the table.
+  var demandHead = recoOn ? '<th>Tier · Month</th><th>Demand</th><th>Gap</th><th>Production batch</th><th>Used this period</th><th>Carry →</th><th>Timing</th>' : '<th>Tier · Month</th><th>Demand</th>';
+  // REV22 C: the Production-batch help paragraph is removed (the column headers say it; it was also the 2089px width defect).
+  var cycleNote = recoOn ? (_opRecoCycleNoteHtml_(item) + _roBasisNoteHtml_(item)) : '';
 
   // B — Order Allocation (T1–T3 ONLY). Columns exactly: Tier/Month · Suggested · Order Qty · Carton · Note.
   // No visible Recommended column (the engine gap remains in runtime/audit). Order Qty defaults to Suggested;
@@ -2372,16 +2501,20 @@ function renderExpandPanel(item) {
   var _dis = _editable ? '' : ' disabled';
   var _stCls = (_allocState === 'DRAFT_LOADING') ? ' is-loading' : ((_allocState === 'DRAFT_CONFLICT' || _allocState === 'DRAFT_LOAD_ERROR') ? ' is-invalid' : '');
   var allocRows = ['T1', 'T2', 'T3'].map(function (t, i) {
-    var mo = next3[i];
+    // R10 P1-A: the row's month is the month this tier is WRITTEN and SENT with (_roAllocTierYm_: a persisted draft line's own
+    // request_month, else the current cycle) - so the label, data-month, manual create and the Send intent are one month.
+    var mo = _roMoFromYm_(_roAllocTierYm_(item, t)) || next3[i];
     var sug = _roTierSuggested(item, i);
     if (sug != null) anySuggested = true;
     var e = edits[t] || {};
     var savedTier = _roCanonicalRowFor_(item, t);
-    var noteDis = _dis || (!(savedTier && savedTier.line.request_month) ? ' disabled' : '');
+    var tierTerminal = !!(savedTier && /^(submitted|cancelled)$/.test(savedTier.line.line_status));
+    var qtyDis = tierTerminal ? ' disabled' : _dis;
+    var noteDis = qtyDis || (!(savedTier && savedTier.line.request_month) ? ' disabled' : '');
     // DISPLAY value: a PERSISTED canonical-draft row shows its DB order_qty (reload authority, R4E3-PRE §10);
     // otherwise the frozen effective value. _roEffectiveOrderQty (the Send Request payload owner) is UNCHANGED.
     var eff = _roRowOrderQtyDisplay_(item, i, t, e);
-    var qtyVal = (!_editable || _allocState === 'NO_SAVED_DRAFT' && (e.orderQty == null || e.orderQty === '')) ? '' : ((eff == null) ? '' : eff);
+    var qtyVal = ((!_editable && _allocState !== 'HISTORICAL_DRAFT') || _allocState === 'NO_SAVED_DRAFT' && (e.orderQty == null || e.orderQty === '')) ? '' : ((eff == null) ? '' : eff);
     var cb = _roCartonBreak(qtyVal, box);
     // F1-7N-FA-3C-R6B — Note DISPLAY: a touched local edit wins (so typing/clearing is never clobbered by a re-render);
     // otherwise the PERSISTED canonical-draft note (reload authority). Blank local edit ('') deliberately shows blank.
@@ -2392,14 +2525,19 @@ function renderExpandPanel(item) {
     var cartonHtml = (_editable) ? _roCartonCellHtml(cb, box) : (_allocState === 'DRAFT_LOADING' ? '<span class="ro-muted">…</span>' : '<span class="ro-muted">--</span>');
     // FM3d: Suggested column ← canonical monthlyProjection.suggestedOrderQty when the workspace is ON (server
     // KMCALC carton owner; NO page-side carton math). Legacy page-Suggested only on the workspace-OFF fallback.
+    // R10 P1-A: a stored Suggested is shown here ONLY when the stored tier's month IS this row's month; an older cycle's T1 is
+    // never pasted under this cycle's T1 ("—", and the cycle note above says why).
+    var _ct = _roCanonTier(t), _ctYm = _ct ? _opYmOf_(_ct.month) : null;
     var sugCell = recoOn
-      ? '<td data-ro-suggested-tier="' + t + '">' + _opRecoFmtQty((_roCanonTier(t) ? _roCanonTier(t).suggestedOrderQty : null), recoLoading) + '</td>'
+      ? '<td data-ro-suggested-tier="' + t + '" data-ro-month="' + _roYm(mo) + '">' + _roEsc((_ct && (!_ctYm || _ctYm === _roYm(mo))) ? _roBatchCellText_(recoProj, t, recoLoading) : _opRecoFmtQty(null, recoLoading && !_ct)) + '</td>'
       : '<td>' + (sug == null ? '--' : sug.toLocaleString()) + '</td>';
+    // R12: the persisted suggestion vs the operator's own quantity, only when they differ ("suggested 40 · yours 50").
+    var _vs = _roAllocVsHtml_(savedTier, t);
     return '<tr><td>' + t + ' · ' + mo.label + '</td>' +
       sugCell +
-      '<td><input type="number" min="0" step="1" class="ro-alloc-qty' + _stCls + '" value="' + qtyVal + '"' + _dis + ' ' +
+      '<td><input type="number" min="0" step="1" class="ro-alloc-qty' + _stCls + '" value="' + qtyVal + '"' + qtyDis + ' ' +
         'data-sku="' + _roAttr(sku) + '" data-company="' + _roAttr(item.company || '') + '" data-country="' + _roAttr(country) + '" data-marketplace="' + _roAttr(marketplace) + '" ' +
-        'data-bucket="' + t + '" data-idx="' + i + '" data-box="' + box + '" data-field="qty" data-month="' + _roYm(mo) + '" onchange="_roAllocEdit(this)" oninput="_roRecomputeAllocRow(this)"></td>' +
+        'data-bucket="' + t + '" data-idx="' + i + '" data-box="' + box + '" data-field="qty" data-month="' + _roYm(mo) + '" onblur="_roAllocCommitUncommitted_(this)" onchange="_roAllocEdit(this)" oninput="_roAllocationInput_(this)">' + _vs + '</td>' +
       '<td class="ro-carton-cell" data-cell="carton">' + cartonHtml + '</td>' +
       '<td><input type="text" class="ro-alloc-note' + _stCls + '" value="' + noteVal + '"' + noteDis + ' ' +
         'data-sku="' + _roAttr(sku) + '" data-company="' + _roAttr(item.company || '') + '" data-country="' + _roAttr(country) + '" ' +
@@ -2408,7 +2546,9 @@ function renderExpandPanel(item) {
   }).join('');
   // R6B1 — a compact, non-layout-shifting state banner ROW above the allocation rows for the non-editable states
   // (valid table markup: a colspan row, never a bare <div> between <tr>s).
-  var _bannerTxt = (_allocState === 'DRAFT_LOADING') ? ['ro-alloc-state--loading', 'Loading saved allocation…']
+  var _bannerTxt = (_allocState === 'SUBMITTED') ? ['ro-alloc-state--loading', 'Submitted - this planning request has already been sent.']
+    : (_allocState === 'DRAFT_LOADING') ? ['ro-alloc-state--loading', 'Loading saved allocation…']
+    : (_allocState === 'HISTORICAL_DRAFT') ? ['ro-alloc-state--loading', 'Previous planning period - read only. Other sites can save in the current period.']
     : (_allocState === 'DRAFT_CONFLICT') ? ['ro-alloc-state--conflict', 'Duplicate active draft — review required.']
     : (_allocState === 'DRAFT_SCOPE_UNRESOLVED') ? ['ro-alloc-state--error', 'Saved allocation was not read: these rows carry no company, so no draft scope could be resolved. Nothing was changed. <button type="button" class="ro-alloc-retry" onclick="_roHydratePersistedDraftsForLoadedScopes_()">Retry</button>']
     : (_allocState === 'DRAFT_LOAD_ERROR') ? ['ro-alloc-state--error', (_roMultiScopeRefusal_ && _roMultiScopeRefusal_.code === 'TOO_MANY_SCOPES')
@@ -2465,7 +2605,7 @@ function renderExpandPanel(item) {
           </div>
           <div class="ro-block-sub">
             <div class="ro-fc-metric">Current Month Remaining Demand: <strong>${ev ? Math.round(ev.fcThisMonth).toLocaleString() : '--'}</strong></div>
-            <div class="ro-subtitle">Forward Forecast · Base FC &amp; Special FC (Next 3 Months)</div>
+            <div class="ro-subtitle">Forward Forecast · Base FC &amp; Special FC (T1–T4)</div>
             <table class="ro-expand-table ro-forward-fc-table">
               <thead>
                 <tr>
@@ -2507,12 +2647,14 @@ function renderExpandPanel(item) {
           <div class="ro-expand-card-title">Recommendation Summary ${firstShortBadge}</div>
           <div class="ro-block-sub">
             <div class="ro-subtitle">Demand Summary</div>
-            <table class="ro-expand-table ro-demand-table"><thead><tr>${demandHead}</tr></thead><tbody>${demandRows}</tbody></table>
+            <table class="ro-expand-table ro-demand-table" data-ro-dsum="1"><thead><tr>${demandHead}</tr></thead><tbody>${demandRows}</tbody></table>
+            ${cycleNote}
           </div>
           <div class="ro-block-sub">
             <div class="ro-subtitle">Order Allocation</div>
             ${allocEmpty}
-            <table class="ro-expand-table ro-rec-table"><thead><tr><th>Tier · Month</th><th>Suggested</th><th>Order Qty</th><th>Carton</th><th>Note</th></tr></thead><tbody>${allocRows}</tbody></table>
+            ${_roRecoSnapshotHtml_(item)}
+            <table class="ro-expand-table ro-rec-table"><thead><tr><th>Tier · Month</th><th>Production batch (suggested)</th><th>Order Qty</th><th>Carton</th><th>Note</th></tr></thead><tbody>${allocRows}</tbody></table>
           </div>
           ${typeof _roOverseasSummaryHtml_ === 'function' ? _roOverseasSummaryHtml_(item) : ''}
           ${_opRecoSubsectionHtml(item)}
@@ -2559,10 +2701,86 @@ function _roTargetPct(item, mo) {
 // R4B-R2 §4 - the local edit key was sku|country|marketplace and collided across companies for exactly the
 // same reason the canonical draft map did. It is now the SAME site identity, from the same owner, so an
 // in-memory edit and its persisted draft can never disagree about which row they belong to.
+// R14 §4 - A REDRAW NEVER TAKES THE OPERATOR'S TYPING AWAY, AND NEVER SAVES IT. A late read-back / gap re-read / repaint rebuilds
+// the whole table (renderRequestOrderTable), which replaced the Order Qty input the operator was still typing in (no change event
+// yet): the screen then showed the persisted value while the edit state got the typed one, and the browser's change event fired
+// by removing the focused input committed - and saved - a value the operator never committed. Now the focused allocation input is
+// HELD before the rebuild: while it is held, a change event from it is NOT a commit (nothing written, edit state unchanged); after
+// the rebuild the SAME row (company + country + marketplace + sku + tier + field + month) gets the typed text back, the focus and the
+// caret. Only text the operator changed is carried (value !== the rendered value); a row that is no longer on screen gets nothing
+// (another scope / SKU never receives it). The commit stays the operator's own change / blur / Enter, through the unchanged
+// _roAllocEdit save path. Notes already live in the edit state on every keystroke; they get their focus back the same way.
+var _roTypedHold_ = null;
+function _roHoldTypedAllocInput_() {
+  if (typeof document === 'undefined') return null;
+  var el = document.activeElement;
+  if (!el || !el.classList || !(el.classList.contains('ro-alloc-qty') || el.classList.contains('ro-alloc-note'))) return null;
+  var d = el.dataset || {}, sel = null;
+  try { if (typeof el.selectionStart === 'number') sel = [el.selectionStart, el.selectionEnd]; } catch (e) {}
+  var h = { el: el, field: d.field || (el.classList.contains('ro-alloc-qty') ? 'qty' : 'note'), company: d.company || '', country: d.country || '', marketplace: d.marketplace || '',
+    sku: d.sku || '', bucket: d.bucket || '', month: d.month || '', value: String(el.value), typed: String(el.value) !== String(el.defaultValue), sel: sel };
+  _roTypedHold_ = h;
+  return h;
+}
+function _roRestoreTypedAllocInput_(h) {
+  if (!h) return;
+  try {
+    var cls = h.field === 'note' ? 'ro-alloc-note' : 'ro-alloc-qty', found = null;
+    Array.prototype.forEach.call(document.querySelectorAll('#request-order-section input.' + cls), function (x) {
+      var d = x.dataset || {};
+      if (!found && d.company === h.company && d.country === h.country && d.marketplace === h.marketplace && d.sku === h.sku && d.bucket === h.bucket && (d.month || '') === h.month) found = x;
+    });
+    if (found && !found.disabled) {
+      if (h.typed) {
+        found.value = h.value; if (h.field === 'qty') _roRecomputeAllocRow(found);
+        // the browser no longer sees this text as typed (it was set by the page), so leaving the field commits it explicitly - once
+        if (h.field === 'qty') found.addEventListener('blur', function onLeave() { found.removeEventListener('blur', onLeave);
+          var e = (requestOrderState.allocEdits[_roAllocKey(found.dataset)] || {})[found.dataset.bucket];
+          if (found.isConnected && String(found.value) !== '' && (!e || e.uncommitted || String(e.orderQty) !== String(found.value))) _roAllocEdit(found); });
+      }
+      found.focus();
+      if (h.sel) { try { found.setSelectionRange(h.sel[0], h.sel[1]); } catch (e) {} }
+    } else if (!found && h.typed && h.field === 'qty') {
+      // R15 §2: the row left the screen (pre-search / empty / error / another scope). A valid typed quantity stays ONLY in this row's
+      // own edit state, uncommitted - never written, never moved to another row. An empty or illegal entry is not carried (it was
+      // never a committed value either; the row shows its persisted value when it comes back).
+      var hv = String(h.value), hq = Number(hv);
+      if (hv !== '' && isFinite(hq) && hq >= 0) {
+        var hr = _roAllocEnsure(_roAllocKey(h)); if (!hr[h.bucket]) hr[h.bucket] = {};
+        hr[h.bucket].orderQty = hq; hr[h.bucket].invalidQty = false; hr[h.bucket].uncommitted = true; hr[h.bucket].month = h.month || hr[h.bucket].month || '';
+      }
+    }
+  } finally { if (_roTypedHold_ === h) _roTypedHold_ = null; }
+}
+// R15 §2: an Order Qty input redrawn from an UNCOMMITTED edit (typed, then the row left the screen and came back) shows the typed
+// value as its own value, so the browser fires no change when the operator leaves it. The operator's own leave (blur) commits it
+// through the unchanged _roAllocEdit path - once. A blur caused by a redraw (the input is held) is never a commit.
+function _roAllocCommitUncommitted_(input) {
+  if (!input || _roIsHeldAcrossRedraw_(input) || !input.isConnected) return;
+  var e = (requestOrderState.allocEdits[_roAllocKey(input.dataset)] || {})[input.dataset.bucket];
+  if (e && e.uncommitted) _roAllocEdit(input);
+}
+// true while the given input is the one being carried across a redraw (its change / blur is the rebuild, not the operator).
+function _roIsHeldAcrossRedraw_(input) { return !!(_roTypedHold_ && _roTypedHold_.el === input); }
 function _roAllocKey(item) { return _roDraftKey_(item); }
 function _roAttr(v) { return String(v == null ? '' : v).replace(/"/g, '&quot;'); }
 function _roAllocEnsure(key) { if (!requestOrderState.allocEdits[key]) requestOrderState.allocEdits[key] = {}; return requestOrderState.allocEdits[key]; }
 function _roAllocEdit(input) {
+  var savedTier = _roCanonicalRowFor_(input.dataset, input.dataset.bucket);
+  if (savedTier && /^(submitted|cancelled)$/.test(savedTier.line.line_status)) {
+    _roSetFieldState_(input, 'is-invalid', 'Already submitted. This request cannot be overwritten.');
+    return;
+  }
+  // R14 §4: the input is being redrawn, not committed. The typed quantity is kept in the edit state (so the redraw shows it) and
+  // marked uncommitted; nothing is saved. The operator's own leave (blur) / change of the redrawn input commits it as usual.
+  if (_roIsHeldAcrossRedraw_(input)) {
+    var hv = String(input.value), hq = Number(hv);
+    if (hv !== '' && isFinite(hq) && hq >= 0) { var hr = _roAllocEnsure(_roAllocKey(input.dataset)); if (!hr[input.dataset.bucket]) hr[input.dataset.bucket] = {};
+      hr[input.dataset.bucket].orderQty = hq; hr[input.dataset.bucket].invalidQty = false; hr[input.dataset.bucket].uncommitted = true;
+      hr[input.dataset.bucket].month = input.dataset.month || hr[input.dataset.bucket].month || ''; }
+    return;
+  }
+  var _rc0 = _roAllocEnsure(_roAllocKey(input.dataset)); if (_rc0[input.dataset.bucket]) delete _rc0[input.dataset.bucket].uncommitted;
   var key = _roAllocKey(input.dataset);
   var bucket = input.dataset.bucket;
   var rec = _roAllocEnsure(key);
@@ -2570,7 +2788,7 @@ function _roAllocEdit(input) {
   var v = String(input.value);
   if (v === '') {
     rec[bucket].invalidQty = false;
-    rec[bucket].orderQty = '';                       // cleared → falls back to Suggested default
+    rec[bucket].orderQty = 0;
     input.classList.remove('is-invalid'); input.title = '';
   } else {
     var q = Number(v);
@@ -2580,6 +2798,11 @@ function _roAllocEdit(input) {
       input.title = 'Order Qty must be a number ≥ 0.';
       _roRecomputeAllocRow(input);
       return;
+    } else if (Math.floor(q) !== q) {                     // REV22d: whole units only - refused here, before anything is sent; never retried
+      rec[bucket].invalidQty = true;
+      input.classList.add('is-invalid');
+      input.title = 'Whole units only';
+      return;
     } else {
       rec[bucket].invalidQty = false;
       input.classList.remove('is-invalid'); input.title = '';
@@ -2587,6 +2810,7 @@ function _roAllocEdit(input) {
     }
   }
   rec[bucket].month = input.dataset.month || rec[bucket].month || '';
+  _roPaintAiPlanCells_();
   _roRecomputeAllocRow(input);
   // R4E3-PRE: for a row backed by a PERSISTED canonical draft, persist this committed order_qty incrementally to
   // request_order_allocation_draft_lines via the EXISTING locked decision writer (onchange → one write per committed
@@ -2598,7 +2822,7 @@ function _roAllocEdit(input) {
   var _roUi_ = (typeof _roDraftUiState_ === 'function') ? _roDraftUiState_(input.dataset) : '';
   var _roCanCreate_ = (_roUi_ === 'NO_SAVED_DRAFT' || _roUi_ === 'MANUAL') && Number(rec[bucket].orderQty) > 0;
   if (rec[bucket].orderQty !== '' && rec[bucket].orderQty != null && (_roIsCanonicalDraftSku_(input.dataset) || _roCanCreate_)) {
-    _roSaveOrderQtyToCanonicalDraft_(input.dataset, bucket, rec[bucket].orderQty, input);
+    return _roSaveOrderQtyToCanonicalDraft_(input.dataset, bucket, rec[bucket].orderQty, input);
   }
 }
 // Live in-place refresh of the carton breakdown + partial warning for one Order-Qty row (no full
@@ -2611,6 +2835,39 @@ function _roRecomputeAllocRow(input) {
   if (!tr) return;
   var cartonCell = tr.querySelector('[data-cell="carton"]');
   if (cartonCell) cartonCell.innerHTML = _roCartonCellHtml(cb, box);   // partial warning now lives INSIDE the cell
+}
+function _roAllocationInput_(input) {
+  _roRecomputeAllocRow(input);
+  var rec = _roAllocEnsure(_roAllocKey(input.dataset));
+  var tier = rec[input.dataset.bucket] || (rec[input.dataset.bucket] = {});
+  tier.orderQty = input.value === '' ? 0 : Number(input.value);
+  tier.invalidQty = !isFinite(tier.orderQty) || tier.orderQty < 0 || Math.floor(tier.orderQty) !== tier.orderQty;
+  tier.uncommitted = true;
+  _roPaintAiPlanCells_();
+}
+
+function _roAiPlanStatus_(item) {
+  var key = _roDraftKey_(item), draft = _roCanonicalDraftBySku[key];
+  if (draft && /^(submitted|cancelled)$/.test(draft.status)) draft = null;
+  if (_roDraftIsHistorical_(draft)) return '';
+  var edits = requestOrderState.allocEdits[key] || {};
+  return ['T1', 'T2', 'T3'].some(function (t) {
+    var line = draft && draft.lines && draft.lines[t], e = edits[t];
+    if (line && /^(submitted|cancelled)$/.test(line.line_status)) return false;
+    return !!(e && (e.uncommitted || e.invalidQty || e.noteDirty || Number(e.orderQty) > 0) ||
+      line && (Number(line.order_qty) > 0 || Number(line.recommended_qty) > 0 || line.user_edited));
+  }) ? 'Pending' : '';
+}
+function _roAiPlanCell_(item) {
+  var status = _roAiPlanStatus_(item);
+  return status ? '<span class="ro-plan-status ro-plan-status--' + status.toLowerCase() + '">' + status + '</span>' : '';
+}
+function _roPaintAiPlanCells_() {
+  document.querySelectorAll('#ro-scroll-body [data-rowkey]').forEach(function (row) {
+    var item = (requestOrderState.data || []).find(function (r) { return _roRowKey(r) === row.getAttribute('data-rowkey'); });
+    var cell = row.querySelector('[data-ro-ai-plan]');
+    if (item && cell) cell.innerHTML = _roAiPlanCell_(item);
+  });
 }
 // Carton-cell HTML for a computed breakdown (shared by render + live update). Shows Full Cartons + Loose
 // Units + a Partial badge and the non-blocking warning INLINE (no separate per-row technical prose row).
@@ -2634,18 +2891,30 @@ function _roAllocEditNote(input) {
   var rec = _roAllocEnsure(key);
   if (!rec[bucket]) rec[bucket] = {};
   rec[bucket].note = String(input.value == null ? '' : input.value);   // '' is a real value, not "omitted"
+  rec[bucket].noteDirty = true;
   if (typeof _roIsCanonicalDraftSku_ === 'function' && _roIsCanonicalDraftSku_(input.dataset)) {
-    _roAutosaveDebounce_(input, function () { return _roSaveTierEditToCanonicalDraft_(input.dataset, bucket, { note: rec[bucket].note }, input); });
+    _roAutosaveDebounce_(input, function () { return _roSaveChangedNote_(input, rec[bucket]); });
   }
 }
 function _roAllocNoteFlush(input) {
+  if (_roIsHeldAcrossRedraw_(input)) return;   // R14 §4: a redraw blur is not the operator leaving the note (the debounced autosave is unchanged)
   var key = _roAllocKey(input.dataset);
   var bucket = input.dataset.bucket;
   var rec = _roAllocEnsure(key); if (!rec[bucket]) rec[bucket] = {};
+  if (!rec[bucket].noteDirty) return;
   rec[bucket].note = String(input.value == null ? '' : input.value);
   if (typeof _roIsCanonicalDraftSku_ === 'function' && _roIsCanonicalDraftSku_(input.dataset)) {
-    _roAutosaveFlush_(input, function () { return _roSaveTierEditToCanonicalDraft_(input.dataset, bucket, { note: rec[bucket].note }, input); });
+    _roAutosaveFlush_(input, function () { return _roSaveChangedNote_(input, rec[bucket]); });
   }
+}
+function _roSaveChangedNote_(input, edit) {
+  var value = String(input.value == null ? '' : input.value);
+  if (!edit.noteDirty || edit.noteDispatched === value) return Promise.resolve(null);
+  edit.noteDispatched = value;
+  return Promise.resolve(_roSaveTierEditToCanonicalDraft_(input.dataset, input.dataset.bucket, { note: value }, input)).then(function (result) {
+    if (result && result.ok === true && String(edit.note) === value) edit.noteDirty = false;
+    return result;
+  });
 }
 // PERSISTED note projection for the Order Allocation Note field (reload authority): the canonical-draft tier note, else ''.
 function _roRowNoteDisplay_(item, bucket) {
@@ -2682,7 +2951,7 @@ function _roToggleRowByKey(rowKey) {
   // aborts. Dedupe inside _opLoadRecommendation prevents a duplicate request on a subsequent table re-render.
   if (typeof _opLoadRecommendation === 'function') {
     var _opItem = (typeof _opRecoExpandedItem === 'function') ? _opRecoExpandedItem() : null;
-    if (requestOrderState.expandedRowKey && _opItem) _opLoadRecommendation(_opItem);
+    if (requestOrderState.expandedRowKey && _opItem) { _opLoadRecommendation(_opItem); _roReadOverseasAllocation_(_opItem); }
     else _opRecoInvalidate('DISABLED');
   }
   // Sync heights after render with multiple attempts
@@ -2737,11 +3006,12 @@ function _roBindRowExpandDelegation() {
 }
 
 function syncExpandPanelHeights() {
-  if (!requestOrderState.expandedRowKey) return;
+  if (!requestOrderState.expandedRowKey) { _roWatchOpenPanel_(null); return; }
 
   // Only one row is expanded at a time, so the open panel + its fixed spacer are unique in the DOM.
   const scrollPanel = document.querySelector('.ro-sku-expand-panel.is-open');
   const fixedSpacer = document.querySelector('.ro-fixed-expand-spacer');
+  _roWatchOpenPanel_(scrollPanel && fixedSpacer ? scrollPanel : null);
 
   if (scrollPanel && fixedSpacer) {
     const panelHeight = scrollPanel.offsetHeight;
@@ -2749,6 +3019,21 @@ function syncExpandPanelHeights() {
       fixedSpacer.style.height = panelHeight + 'px';
     }
   }
+}
+
+// REV22 B (2026-12-06) - THE FIXED SKU SPACER FOLLOWS THE OPEN PANEL CONTINUOUSLY. The spacer used to be set only when a row
+// was toggled (plus one retry), so a panel that grew later (hydration, a note, the warnings box) left the next SKU rows
+// beside expanded content. ONE ResizeObserver watches the open panel and calls syncExpandPanelHeights; it is re-pointed on
+// every render (a re-render replaces the panel element) and disconnected on collapse / clear. Never more than one.
+var _roPanelResizeObs_ = null, _roPanelResizeTarget_ = null;
+function _roWatchOpenPanel_(panel) {
+  if (panel && panel === _roPanelResizeTarget_) return;
+  if (_roPanelResizeObs_) { try { _roPanelResizeObs_.disconnect(); } catch (e) {} }
+  _roPanelResizeTarget_ = null;
+  if (!panel || typeof ResizeObserver !== 'function') return;
+  if (!_roPanelResizeObs_) _roPanelResizeObs_ = new ResizeObserver(function () { try { syncExpandPanelHeights(); } catch (e) {} });
+  _roPanelResizeObs_.observe(panel);
+  _roPanelResizeTarget_ = panel;
 }
 
 // ============================================================================
@@ -2816,6 +3101,105 @@ function _opRecoScopeFor(item) {
 }
 function _opRecoKey(scope) { return scope ? JSON.stringify(scope) : null; }
 
+var _roOverseasReads_ = {}, _roOverseasAllocationEpoch_ = 0, _roOverseasScopes_ = {};
+var _roOverseasQueue_ = [], _roOverseasActive_ = 0;
+function _roOverseasKey_(item) {
+  return [item.company, item.country, item.marketplace, item.sku].map(function (v) { return String(v || '').trim().toUpperCase(); }).join('|');
+}
+function _roOverseasCell_(item) {
+  if (!_opGapIsLiveData_(item)) return _roFmt(item.thirdPartyStock);
+  var r = _roOverseasReads_[_roOverseasKey_(item)];
+  if (r && r.state === 'READY' && Date.now() - r.at < 300000) return _roFmt(r.qty);
+  if (!r || r.state === 'LOADING') return 'Calculating...';
+  return '<span title="' + _roEsc(r.error || 'ALLOCATION_NOT_CONFIRMED') + '">Unavailable</span>';
+}
+function roCheckOverseasAllocation(button) {
+  var wrapper = button.closest('[data-rowkey]'), rowKey = wrapper && wrapper.getAttribute('data-rowkey');
+  var item = (requestOrderState.data || []).filter(function (r) { return _roRowKey(r) === rowKey; })[0];
+  if (item) return _roReadOverseasAllocation_(item);
+}
+if (typeof window !== 'undefined') window.roCheckOverseasAllocation = roCheckOverseasAllocation;
+function _roReadOverseasAllocation_(item) {
+  var s = _opRecoScopeFor(item);
+  if (!s) {
+    _roOverseasReads_[_roOverseasKey_(item)] = {state:'ERROR',error:'ALLOCATION_SCOPE_NOT_READY'};
+    return Promise.resolve();
+  }
+  var scope = {company:s.company,country:s.country,marketplace:s.marketplace}, key = JSON.stringify(scope);
+  if (!(window.KM && window.KM.api && window.KM.api.getWorkspace)) {
+    _roOverseasReads_[_roOverseasKey_(item)] = {state:'ERROR',error:'ALLOCATION_API_UNAVAILABLE'};
+    return Promise.resolve();
+  }
+  if (_roOverseasScopes_[key] && _roOverseasScopes_[key].epoch === _roOverseasAllocationEpoch_ && Date.now() - _roOverseasScopes_[key].at < 300000) return _roOverseasScopes_[key].promise;
+  var epoch = _roOverseasAllocationEpoch_, record = {state:'LOADING',epoch:_roOverseasAllocationEpoch_,at:Date.now()};
+  var items = (requestOrderState.data || []).filter(function (r) { return r.company === s.company && r.country === s.country && r.marketplace === s.marketplace; });
+  _roOverseasScopes_[key] = record;
+  items.forEach(function (r) {
+    var k = _roOverseasKey_(r), old = _roOverseasReads_[k];
+    if (!old || old.state !== 'READY' || Date.now() - old.at >= 300000) _roOverseasReads_[k] = {state:'LOADING'};
+  });
+  function repaint() {
+    document.querySelectorAll('[data-rowkey]').forEach(function (wrapper) {
+      var found = (requestOrderState.data || []).filter(function (r) { return _roRowKey(r) === wrapper.getAttribute('data-rowkey'); })[0];
+      var cell = wrapper.querySelector('[data-overseas-allocation]');
+      if (cell && found) cell.innerHTML = _roOverseasCell_(found);
+    });
+  }
+  repaint();
+  function fetchPage(page) { return window.KM.api.getWorkspace('recommendation', {
+    scope:scope, filters:{}, pagination:{page:page,size:100}, include:{diagnostics:true}
+  }); }
+  record.promise = new Promise(function (resolve) { _roOverseasQueue_.push({epoch:epoch,resolve:resolve,run:function () {
+  return Promise.resolve().then(function () { return fetchPage(1); }).then(function (env) {
+    if (typeof _irRecoReadAllPages_ === 'function') return _irRecoReadAllPages_(env,fetchPage,function () { return epoch === _roOverseasAllocationEpoch_; });
+    if (env && env.data && env.data.pagination && env.data.pagination.totalPages > 1) throw Error('ALLOCATION_PAGINATION_UNAVAILABLE');
+    return env;
+  }).then(function (env) {
+    if (epoch !== _roOverseasAllocationEpoch_) return;
+    if (!env || env.success !== true || !env.meta || env.meta.warehouseAllocationVersion !== 'DAILY_3PL_V1') throw Error(env && env.errors && env.errors.map(function (e) { return e.message || e.code; }).join('; ') || 'ALLOCATION_NOT_CONFIRMED');
+    var lines = env.data && env.data.lines || [];
+    lines.forEach(function (line) {
+      var a = line && !line.blocked && line.overseasAllocation;
+      if (!a || a.version !== 'DAILY_3PL_V1' || !Array.isArray(a.siteAllocations)) return;
+      a.siteAllocations.forEach(function (r) {
+        if (r.company !== scope.company || r.country !== scope.country || r.sku !== line.sku ||
+            typeof r.openingQty !== 'number' || !isFinite(r.openingQty) || r.openingQty < 0) return;
+        _roOverseasReads_[_roOverseasKey_(r)] = { state: 'READY', qty: r.openingQty, at: Date.now(), calculationDate: a.calculationDate };
+      });
+    });
+    items.forEach(function (r) {
+      var k = _roOverseasKey_(r); if (_roOverseasReads_[k] && _roOverseasReads_[k].state === 'READY') return;
+      var mine = lines.filter(function (l) { return l.sku === r.sku; });
+      var reasons = mine.filter(function (l) { return l.blocked; }).map(function (l) { return l.blockedReason; });
+      if (mine.length && !reasons.length && mine.every(function (l) { return l.recommendationMode === 'MARKETPLACE_ORDER_NEED'; })) _roOverseasReads_[k] = {state:'READY',qty:0,at:Date.now()};
+      else _roOverseasReads_[k] = {state:'ERROR',error:reasons.join('; ') || 'ALLOCATION_SITE_NOT_CONFIRMED'};
+    });
+    record.state = 'READY';
+  }).catch(function (error) {
+    if (epoch === _roOverseasAllocationEpoch_) items.forEach(function (r) {
+      var k = _roOverseasKey_(r); if (!_roOverseasReads_[k] || _roOverseasReads_[k].state !== 'READY') _roOverseasReads_[k] = {state:'ERROR',error:String(error && error.message || error)};
+    });
+    record.state = 'ERROR';
+  }).then(function () { if (epoch === _roOverseasAllocationEpoch_) repaint(); });
+  }}); });
+  _roDrainOverseasAllocation_();
+  return record.promise;
+}
+function _roDrainOverseasAllocation_() {
+  while (_roOverseasActive_ < 2 && _roOverseasQueue_.length) {
+    var job = _roOverseasQueue_.shift();
+    if (job.epoch !== _roOverseasAllocationEpoch_) { job.resolve(); continue; }
+    _roOverseasActive_++;
+    (function (j) { Promise.resolve().then(j.run).catch(function () {}).then(function () {
+      _roOverseasActive_--; j.resolve(); _roDrainOverseasAllocation_();
+    }); })(job);
+  }
+}
+function _roAutoOverseasAllocation_(items) {
+  if (!requestOrderState.searched || !_roUseDb()) return;
+  (items || []).forEach(function (item) { _roReadOverseasAllocation_(item); });
+}
+
 // Map ONE canonical destination-node API line → the fields the subsection renders (direct passthrough; no ||0).
 function _opRecoMapLine(L) {
   L = L || {};
@@ -2841,7 +3225,12 @@ function _opRecoMapLine(L) {
         openingSupplyQty: _opNumOrNull(t.openingSupplyQty), incomingAddedQty: _opNumOrNull(t.incomingAddedQty),
         demandQty: _opNumOrNull(t.demandQty), coveredQty: _opNumOrNull(t.coveredQty),
         remainingSupplyQty: _opNumOrNull(t.remainingSupplyQty), remainingGapQty: _opNumOrNull(t.remainingGapQty),
-        suggestedOrderQty: _opNumOrNull(t.suggestedOrderQty) };
+        suggestedOrderQty: _opNumOrNull(t.suggestedOrderQty),
+        // R12: the live 42_ projection's merged-production ledger, carried verbatim (KMCALC.planMergedProduction owns it; no page math)
+        productionBasis: (t.productionBasis == null || t.productionBasis === '') ? null : String(t.productionBasis), productionBatchQty: _opNumOrNull(t.productionBatchQty),
+        newProductionNeedQty: _opNumOrNull(t.newProductionNeedQty), periodUseQty: _opNumOrNull(t.periodUseQty), carryInQty: _opNumOrNull(t.carryInQty), carryOutQty: _opNumOrNull(t.carryOutQty),
+        productionTimingStatus: (t.productionTimingStatus == null ? null : String(t.productionTimingStatus)), productionTimingReason: (t.productionTimingReason == null ? null : String(t.productionTimingReason)),
+        productionLatestOrderDate: (t.productionLatestOrderDate == null ? null : String(t.productionLatestOrderDate)) };
     }) : null,
     // D5-V3-R5F FE-WARNINGS - THE EIGHT WARNING FIELDS 42_ PUTS ON EVERY CALCULATED LINE (docs/WARNING_CONTRACT.md).
     // Carried exactly as received, never computed or repaired; an absent field becomes an empty array, which the
@@ -2941,7 +3330,7 @@ function _opMatReadScope_(scope) {
   var mkey = _roScopeKey3_(scope);
   if (_opMatByScope_[mkey]) return Promise.resolve(_opMatByScope_[mkey]);
   if (_opMatInFlight_[mkey]) return _opMatInFlight_[mkey];
-  var myEpoch = _opL2Epoch_;
+  var myEpoch = _opL2Epoch_, myGen = _opGapRun_.gen, mySeq = ++_opGapReadSeq_;   // R13 §4: the run generation the read was DISPATCHED in (R14: + its read ticket)
   var mscope = { company: scope.company, country: scope.country, marketplace: scope.marketplace };
   var flight = Promise.resolve(window.KM.DB.getOrderPlanningGap(mscope)).then(function (res) {
     if (myEpoch !== _opL2Epoch_) return null;                       // STALE_L2_SCOPE_COMMIT refused
@@ -2949,6 +3338,8 @@ function _opMatReadScope_(scope) {
     var rows = (res.data && res.data.rows) || [];
     var bySku = {};
     rows.forEach(function (r) { if (r && r.sku != null) bySku[String(r.sku)] = r; });
+    // R14 §3: a reply older than the site's recorded read never lands (neither its readiness nor its rows)
+    if (!_opGapReadinessRecord_(mscope, res, myGen, mySeq, myEpoch, bySku)) return _opMatByScope_[mkey] || null;
     _opMatByScope_[mkey] = bySku;
     return bySku;
   }).catch(function (err) {
@@ -2994,7 +3385,9 @@ function _opPrefetchL2ForCurrentScopes_() {
   }
   var lanes = [];
   for (var i = 0; i < width; i++) lanes.push(worker());
-  return Promise.all(lanes).then(function () { _opRepaintExpandedPanel_(); return null; });
+  // R11 §2.1: the sites that just landed repaint their own Suggest Order cells - the open panel's reload is deduped when the
+  // open row is another site, so it cannot be relied on to repaint them.
+  return Promise.all(lanes).then(function () { _opRepaintSuggestOrderCells_(); _opRepaintExpandedPanel_(); return null; });
 }
 
 // A panel that was opened before its scope landed repaints itself when it does. It does NOT read.
@@ -3013,6 +3406,7 @@ function _opInvalidateL2Scopes_() {
   _opMatByScope_ = Object.create(null);
   _opMatInFlight_ = Object.create(null);
   _opL2ScopeError_ = null;
+  _opGapReadiness_ = Object.create(null);   // R13 §4: the readiness of rows that are gone goes with them
 }
 
 // §5 — ONE scope-level read per press, never one per SKU. Clearing the recorded refusal first is
@@ -3031,17 +3425,28 @@ if (typeof window !== 'undefined') { window.roRetryL2Scopes = roRetryL2Scopes; }
 // Synthesize the frozen monthlyProjection line shape from ONE stored order_planning_gap row (verbatim; no math).
 function _opMatToLine(row, scope) {
   var tiers = [['T1', 't1'], ['T2', 't2'], ['T3', 't3'], ['T4', 't4']];
-  var mp = tiers.map(function (p) {
-    return { tier: p[0], month: (row[p[1] + '_month'] != null && row[p[1] + '_month'] !== '' ? String(row[p[1] + '_month']) : null),
+  // R10 P1-A: each tier keeps ITS OWN stored month, normalised to Asia/Taipei 'YYYY-MM' (Sheets hands Date cells back as UTC
+  // ISO). demandQty stays null: order_planning_gap stores no same-run demand, so the page must say "unavailable" (P1-C).
+  var ymOf = function (v) { return (typeof _opYmOf_ === 'function') ? _opYmOf_(v) : ((v != null && v !== '') ? String(v) : null); };
+  // R12: the merged-production ledger is read ONCE through KMREC.readProductionLedger (the reader the AI Plan summary and the 47_
+  // draft writer use). A legacy / fenced / broken row has productionBasis null -> every batch cell says "batch model unavailable".
+  var led = _roLedgerOf_(row);
+  var mp = tiers.map(function (p, ix) {
+    var L = led.ok ? led.tiers[ix] : null;
+    return { tier: p[0], month: ymOf(row[p[1] + '_month']),
       openingSupplyQty: null, incomingAddedQty: null, demandQty: null, coveredQty: null, remainingSupplyQty: null,
-      remainingGapQty: _opNumOrNull(row[p[1] + '_gap_qty']), suggestedOrderQty: _opNumOrNull(row[p[1] + '_suggested_qty']) };
+      remainingGapQty: _opNumOrNull(row[p[1] + '_gap_qty']), suggestedOrderQty: _opNumOrNull(row[p[1] + '_suggested_qty']),
+      productionBasis: led.ok ? led.basis : null, productionBatchQty: L ? L.batchQty : null, newProductionNeedQty: L ? L.needQty : null,
+      periodUseQty: L ? L.useQty : null, carryInQty: L ? L.carryInQty : null, carryOutQty: L ? L.carryOutQty : null };
   });
   // DC2-R2 D4: a BLOCKED row (e.g. a refused allocation, RECEIVER_PRIORITY_UNRESOLVED) is shown blocked with its
   // own code; its tiers are blank, never 0.
   var blocked = String(row.calculation_status) === 'BLOCKED';
   return { recommendationMode: 'MARKETPLACE_ORDER_NEED', sku: scope.sku, siteSku: scope.siteSku || null,
     destinationType: 'MARKETPLACE', destinationLabel: 'Order Planning', blocked: blocked,
-    blockedReason: blocked ? (String(row.note || '') || 'BLOCKED') : null, monthlyProjection: mp,
+    // R10 #4: the operator form shows only the blocked reason CODE (the note's head, before any ':' list or ' | ' segment) - the
+    // stored note's shipment ids and CALC identity stay in gapNote / the database, never in the rendered diagnostics.
+    blockedReason: blocked ? ((String(row.note || '').split(' | ')[0].split(':')[0].trim()) || 'BLOCKED') : null, monthlyProjection: mp,
     // FE-WARNINGS: the stored note (43_ writes the warning flags into it) and the row's own calculation identity, carried
     // verbatim so the warnings box can say WHICH calculation they belong to. Display only; nothing reads them for a number.
     gapNote: (row.note == null ? '' : String(row.note)), calculationStatus: String(row.calculation_status == null ? '' : row.calculation_status),
@@ -3084,7 +3489,9 @@ function _opLoadMaterializedGap(item) {
   if (_opMatInFlight_[skey]) {
     _opRecoState = _opRecoBlank('LOADING'); _opRecoState.scopeKey = scopeKey; _opRecoState.sku = scope.sku;
     _opRecoRerender();
-    _opMatInFlight_[skey].then(function () { if (requestOrderState.expandedRowKey) _opLoadMaterializedGap(item); });
+    // R10 P1-B: a LATE answer for this site re-applies only if THIS row is still the open one - otherwise it would take the
+    // single read state away from the row the operator switched to (late response / fast scope switch).
+    _opMatInFlight_[skey].then(function () { if (requestOrderState.expandedRowKey && requestOrderState.expandedRowKey === _roRowKey(item)) _opLoadMaterializedGap(item); });
     return null;
   }
   if (_opL2ScopeError_) {
@@ -3093,7 +3500,7 @@ function _opLoadMaterializedGap(item) {
     _opRecoRerender();
     return null;
   }
-  var my = ++_opRecoSeq;
+  var my = ++_opRecoSeq, myGen = _opGapRun_.gen, mySeq = ++_opGapReadSeq_, myEpoch = _opL2Epoch_;
   _opRecoState = _opRecoBlank('LOADING'); _opRecoState.scopeKey = scopeKey; _opRecoState.sku = scope.sku; _opRecoState.seq = my;
   _opRecoRerender();
   return Promise.resolve(window.KM.DB.getOrderPlanningGap(mscope)).then(function (res) {
@@ -3101,6 +3508,9 @@ function _opLoadMaterializedGap(item) {
     if (!res || !res.success) { _opRecoState = _opRecoBlank('API_ERROR'); _opRecoState.scopeKey = scopeKey; _opRecoState.sku = scope.sku; _opRecoState.errors = [(res && res.error) || { code: 'READ_FAILED', message: 'materialized gap read failed' }]; _opRecoRerender(); return; }
     var rows = (res.data && res.data.rows) || [];
     var bySku = {}; rows.forEach(function (r) { if (r && r.sku != null) bySku[String(r.sku)] = r; });
+    // R14 §3: a reply older than the site's recorded read (or from before an invalidation) does not record; the newer store is used if
+    // there is one, otherwise these rows stay unvouched (Not confirmed) until a read that does record.
+    if (!_opGapReadinessRecord_(mscope, res, myGen, mySeq, myEpoch, bySku) && _opMatByScope_[skey]) bySku = _opMatByScope_[skey];
     _opMatCache = { key: mkey, bySku: bySku };
     applyFromCache();
   }).catch(function (err) {
@@ -3112,27 +3522,347 @@ function _opLoadMaterializedGap(item) {
 // FM5-R4UI-R5 §6A — the top Suggest Order actionable total = materialized t1+t2+t3 suggested (READY only). T4 is
 // visibility-only and excluded. Returns null when the SKU's row is absent / not READY / all three actionable
 // values missing (→ the caller keeps its legacy placeholder). A valid 0+0+0 returns 0 (not null). No client math.
-function _opMatSuggestedTotal_(sku) {
-  var by = (_opMatCache && _opMatCache.bySku) || {}; var row = sku != null ? by[String(sku)] : null;
+// R10 P1-B: the total is bound to the SITE (company + country + marketplace + sku) and to the CURRENT cycle. It used to read
+// the one cached scope by SKU alone, so the open site's 35,840 was painted on every same-SKU site - BLOCKED ones included.
+function _opMatSuggestedTotal_(item) {
+  var row = _opMatRowFor_(item);
   if (!row || String(row.calculation_status) !== 'READY') return null;
+  if (!_opMatRowIsCurrent_(row)) return null;   // an older cycle's total is not this cycle's suggestion
+  // R12: Σ T1-T3 PRODUCTION BATCH of a validated MERGED_BATCH_V1 ledger (KMREC.readProductionLedger - the same reader as the AI Plan
+  // card, the 47_ draft writer and 61_). A legacy / fenced / broken row has no total (null) unless all three stored values are 0 (a
+  // real 0 under either basis, like KMREC's NO_ACTION). Never the per-tier sum of a legacy row (40/40/40 is not 120 to order).
+  var led = _roLedgerOf_(row);
+  if (led.ok) return led.totalBatchT1T3;
   var any = false, total = 0;
   ['t1_suggested_qty', 't2_suggested_qty', 't3_suggested_qty'].forEach(function (k) { var v = _opNumOrNull(row[k]); if (v !== null) { total += v; any = true; } });
-  return any ? total : null;
+  return (any && total === 0) ? 0 : null;
 }
-// Patch the main-table top Suggest Order cells in place from the materialized cache (no full re-render, no calc).
+// R12: is this site's CURRENT READY stored row missing its batch plan (legacy row / columns not added / not recalculated)?
+function _opMatBasisUnavailable_(item) {
+  var row = _opMatRowFor_(item);
+  if (!row || String(row.calculation_status) !== 'READY' || !_opMatRowIsCurrent_(row)) return false;
+  if (_roLedgerOf_(row).ok) return false;
+  return _opMatSuggestedTotal_(item) === null;
+}
+// The ONE resolver from a page row to its stored order_planning_gap row: the per-site store first, else the single cached
+// scope ONLY when that cache is this row's site. A row whose own company/country/marketplace disagree is never returned.
+function _opMatScopeKey_(s) { return [s && s.company, s && s.country, s && s.marketplace].map(function (v) { return String(v == null ? '' : v).trim().toUpperCase(); }).join('|'); }
+// R14 §3: the row STORE a site's rows are read from (the per-site store first, else the single cached scope when it is this site).
+function _opMatStoreFor_(item) {
+  if (!item || typeof item !== 'object') return null;
+  var k = _opMatScopeKey_(item), by = (typeof _opMatByScope_ !== 'undefined' && _opMatByScope_) ? (_opMatByScope_[k] || null) : null;
+  if (!by && _opMatCache && _opMatCache.key) { try { if (_opMatScopeKey_(JSON.parse(_opMatCache.key)) === k) by = _opMatCache.bySku; } catch (e) {} }
+  return by || null;
+}
+function _opMatRowFor_(item) {
+  if (!item || typeof item !== 'object' || item.sku == null) return null;
+  var k = _opMatScopeKey_(item), by = _opMatStoreFor_(item);
+  var row = by ? (by[String(item.sku)] || null) : null;
+  if (row && (row.company != null || row.country != null || row.marketplace != null) && _opMatScopeKey_(row) !== k) return null;
+  return row;
+}
+// The row's calculation cycle (Taipei 'YYYY-MM') and whether it is the page's current Order Planning cycle (_roOpCycle_).
+function _opMatRowCycle_(row) { return row ? _opYmOf_(row.calculation_month) : null; }
+function _opMatRowIsCurrent_(row) {
+  if (typeof _roOpCycle_ !== 'function') return true;
+  var c = _opMatRowCycle_(row); return !!c && c === _roOpCycle_().cycle;
+}
+// Patch the main-table top Suggest Order cells in place from the materialized store (no full re-render, no calc). Each
+// wrapper is resolved to ITS page row by its full row key, never by SKU.
+// R11 §2.1 - THE CELL HAS ONE OWNER. The repaint used to write only when the resolver answered a number, so a row that went
+// READY -> BLOCKED / older cycle / absent / read-failed kept its old READY total (35,840) as if it were current. A null answer
+// now paints the unavailable marker "--" (data-ro-suggest="unavailable") - never 0, never the previous number. A READY total
+// is "ready" (a real 0 stays "0"). Demo (non-placeholder) rows keep their legacy shortage-derived number ("legacy").
+// =================================================================================================================================
+// R13 §4 - A RUN THAT IS NOT PROVABLY COMPLETE IS NOT READY. A recalculation rewrites order_planning_gap slice by slice, so while it
+// runs (or after it FAILED / was cancelled / could not be confirmed) a stored READY row may be the previous run's, a half-written
+// slice, or a slice the run later turns BLOCKED. Such a site's quantities are PROVISIONAL: the main table, the panel and the AI
+// Plan card say "Calculating... / Not confirmed" and show no quantity, and AI Plan does not start a draft job for it. Ready again
+// only after a terminal DONE whose rows were read after it (and from the run's cycle).
+// Two inputs:
+//   1. the server field gap_readiness (GAP_READINESS_V1 on orderPlanningGap.get: { contract, product, state, ready, code, run_id,
+//      cycle_key, job_status, finished_at, lineage }) recorded per site with the read that brought the rows. ready:true counts only
+//      with state PROVEN_ABSENT / DONE, a DONE of the rows' cycle, lineage over those rows with nothing mismatched, and no client
+//      transition since the read. ready:false is never ready.
+//   2. the page's own run signals: the recalc start / progress / resume / refresh / failed callbacks of the real gapRecalc transport.
+// R14 §3 - LIVE DATA NEEDS THE CONTRACT. On the live DB / materialized path a quantity is shown ONLY when (1) proves it. A response
+// with no field (an older server), a malformed field, another contract / version / product, an unknown state, a ready DONE without
+// run_id + 'YYYY-MM' cycle_key, or a ready state whose lineage is missing or does not account for exactly the READY rows of the same
+// response is "Not confirmed" (code READINESS_*): no quantity, and AI Plan starts no draft for that scope. There is no "no run known
+// and no field = as before" fallback any more. Nothing else can lift the fence: a status poll's NONE / no-job only restores the
+// client phase it found, a reply dispatched before a newer recorded read never replaces it (per-site read sequence), a reply from
+// before an invalidation never lands, and draft read-back / AI Plan summaries carry no readiness the page reads. A client-observed
+// FAILED / CANCELLED run is lifted only by a later read whose DONE names another run (PROVEN_ABSENT - the server's "no job" - and the
+// failed run's own id never lift it). Demo rows (no live-DB flag while the DB is not in use) keep the legacy client-only path.
+// The server guard stays the final line (47_/48_ refuse on the same contract); this only stops the page presenting the numbers.
+// Manual Order Qty / Note are never touched: a phase change only repaints the Suggest cells, the panel's read-only cells and the card.
+var RO_GAP_READY_STATES_ = { PROVEN_ABSENT: 1, DONE: 1 };
+var RO_GAP_RUN_MARK_KEY_ = 'km.op.gaprun.unconfirmed';   // a reload must not turn a failed run's partial rows ready (code + run id + scope; no data)
+var _opGapRun_ = { phase: 'IDLE', code: null, runId: null, status: null, scope: null, calcMonth: null, gen: 0 };
+var _opGapReadiness_ = Object.create(null);              // site key -> { g: normalized gap_readiness, gen: run generation at dispatch, seq, rows }
+var _opGapReadSeq_ = 0;                                   // R14 §3: every gap read takes a ticket at DISPATCH; an older ticket never replaces a newer record
+var RO_GAP_READINESS_CONTRACT_ = 'GAP_READINESS_V1';
+var RO_GAP_KNOWN_STATES_ = { PROVEN_ABSENT: 1, DONE: 1, IN_FLIGHT: 1, FAILED: 1, CANCELLED_PARTIAL: 1, UNREADABLE: 1, CORRUPT: 1, UNKNOWN_STATUS: 1, VERSION_UNSUPPORTED: 1, STALE_RUN: 1 };
+function _opGapRunMark_(o) {
+  try {
+    if (o === undefined) { var v = window.localStorage.getItem(RO_GAP_RUN_MARK_KEY_); return v ? JSON.parse(v) : null; }
+    if (o) window.localStorage.setItem(RO_GAP_RUN_MARK_KEY_, JSON.stringify(o)); else window.localStorage.removeItem(RO_GAP_RUN_MARK_KEY_);
+  } catch (e) {}
+  return null;
+}
+(function () { var m = (typeof window !== 'undefined') ? _opGapRunMark_() : null;
+  if (m && m.code) { _opGapRun_.phase = (m.phase === 'CANCELLED') ? 'CANCELLED' : 'FAILED'; _opGapRun_.code = String(m.code); _opGapRun_.runId = m.runId || null; _opGapRun_.scope = m.scope || null; } })();
+function _opGapYm_(v) { var m = /(\d{4})-(\d{2})/.exec(String(v == null ? '' : v)); return m ? (m[1] + '-' + m[2]) : null; }
+// R14 §3 - the ONE parser of the server field, from the orderPlanningGap.get response that brought the rows (data.gap_readiness only;
+// never a summary / read-back copy). Always returns an object: { valid, state, ready, code, runId, cycle, jobStatus, mismatched }.
+// valid:false = not a proven GAP_READINESS_V1 for ORDER_PLANNING (code READINESS_*) -> never ready.
+function _opGapReadinessOf_(res) {
+  var d = res && res.data, g = d ? d.gap_readiness : undefined;
+  var bad = function (code) { return { valid: false, state: 'NOT_CONFIRMED', ready: false, code: code, runId: null, cycle: null, jobStatus: null, mismatched: 0 }; };
+  // whole, non-negative count (written without Math.floor: this block must carry no page-side rounding - F1-4B-FM2 F6 scan)
+  var isCount = function (v) { return typeof v === 'number' && isFinite(v) && v >= 0 && v % 1 === 0; };
+  if (g === undefined || g === null) return bad('READINESS_MISSING');
+  if (typeof g !== 'object' || Array.isArray(g)) return bad('READINESS_MALFORMED');
+  if (g.contract !== RO_GAP_READINESS_CONTRACT_) return bad('READINESS_CONTRACT_UNSUPPORTED');
+  if (g.product !== 'ORDER_PLANNING') return bad('READINESS_PRODUCT_MISMATCH');
+  if (typeof g.state !== 'string' || typeof g.ready !== 'boolean') return bad('READINESS_MALFORMED');
+  var st = g.state.trim().toUpperCase();
+  if (!RO_GAP_KNOWN_STATES_[st]) return bad('READINESS_STATE_UNKNOWN');
+  var ck = (typeof g.cycle_key === 'string' && /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(g.cycle_key)) ? g.cycle_key : null;
+  var out = { valid: true, state: st, ready: false, code: (typeof g.code === 'string' && g.code) ? g.code : null,
+    runId: (typeof g.run_id === 'string' && g.run_id.trim()) ? g.run_id.trim() : null, cycle: ck,
+    jobStatus: (typeof g.job_status === 'string' && g.job_status) ? g.job_status : null, mismatched: 0 };
+  if (g.ready !== true || !RO_GAP_READY_STATES_[st]) return out;   // a known not-ready state names itself (ready:true on IN_FLIGHT is not ready)
+  // ready:true from here - the identity must be complete and must account for exactly the rows of THIS response
+  if (st === 'DONE' && (!out.runId || !ck)) return bad('READINESS_IDENTITY_MISSING');
+  if (g.cycle_key != null && g.cycle_key !== '' && !ck) return bad('READINESS_IDENTITY_MISSING');
+  var lin = g.lineage;
+  if (!lin || typeof lin !== 'object' || Array.isArray(lin) || !isCount(lin.checked) || !isCount(lin.matching) || !isCount(lin.mismatched)) return bad('READINESS_LINEAGE_MISSING');
+  if (lin.mismatched > 0) { out.state = 'STALE_RUN'; out.mismatched = lin.mismatched; return out; }
+  var rows = (d && Array.isArray(d.rows)) ? d.rows : [];
+  var readyRows = rows.filter(function (r) { return r && String(r.calculation_status == null ? '' : r.calculation_status).trim().toUpperCase() === 'READY'; });
+  // R14 integration §3.1 - PROVEN_ABSENT = no run record exists. It can vouch for NO quantity-bearing (READY) row, whatever lineage it
+  // claims (47_ R14 §2 sends STALE_RUN / GAP_ROW_NO_RUN_RECORD for exactly this; an older 47_ sent ready 1/1). Only the empty /
+  // blocked-only scope (no READY row) stays a proven, number-free state.
+  if (st === 'PROVEN_ABSENT' && readyRows.length > 0) { out.state = 'STALE_RUN'; out.code = 'GAP_ROW_NO_RUN_RECORD'; return out; }
+  if (lin.matching !== lin.checked || lin.checked !== readyRows.length) return bad('READINESS_LINEAGE_MISMATCH');
+  out.readyRows = readyRows.length;
+  // a DONE vouches only for rows of its own cycle (checked over the whole response, so a scope-level question - AI Plan - is answered too)
+  if (st === 'DONE' && readyRows.some(function (r) { return _opGapYm_(_opMatRowCycle_(r)) !== ck; })) { out.state = 'STALE_RUN'; return out; }
+  out.ready = true;
+  return out;
+}
+// Record the readiness of a site's read together with the row store it vouches for. Refused (returns false) when a newer read of the
+// site is already recorded (seq) or the read was dispatched before an invalidation (epoch): a late reply never replaces newer evidence.
+function _opGapReadinessRecord_(scope, res, gen, seq, epoch, rows) {
+  var k = _opMatScopeKey_(scope), cur = _opGapReadiness_[k];
+  if (typeof epoch === 'number' && typeof _opL2Epoch_ !== 'undefined' && epoch !== _opL2Epoch_) return false;
+  if (cur && typeof seq === 'number' && typeof cur.seq === 'number' && cur.seq > seq) return false;
+  _opGapReadiness_[k] = { g: _opGapReadinessOf_(res), gen: gen, seq: (typeof seq === 'number') ? seq : null, rows: rows || null };
+  return true;
+}
+// Is this a LIVE-data row? A row built from the DB (the _dbPlaceholder flag the first-layer composer / DB builder set), or any row
+// while the page reads the live DB. Only a row that is neither (demo mode, no DB) keeps the legacy client-only path.
+function _opGapIsLiveData_(item) {
+  if (item && item._dbPlaceholder) return true;
+  try { return typeof _roUseDb === 'function' && !!_roUseDb(); } catch (e) { return true; }   // cannot tell -> treat as live (fail closed)
+}
+// Does the known run touch this site? No scope / ALL_SITES -> every site. OP expands a sub-company request to the whole company.
+function _opGapRunAffects_(item) {
+  var sc = _opGapRun_.scope, U = function (v) { return String(v == null ? '' : v).trim().toUpperCase(); };
+  if (!sc || !sc.company || sc.mode === 'ALL_SITES') return true;
+  if (U(sc.company) !== U(item && item.company)) return false;
+  if (sc.mode === 'CURRENT_COMPANY' || sc.expandedForConservation) return true;
+  if (sc.country && U(sc.country) !== U(item.country)) return false;
+  if (sc.marketplace && U(sc.marketplace) !== U(item.marketplace)) return false;
+  return true;
+}
+// REV22 C: SHORT business states (data not ready / failed / not confirmed). The code stays in data-ro-provisional-note and the
+// debug log; it is never written on screen. Real states stay visible - nothing here pretends a figure is valid.
+var RO_GAP_NOTE_NOT_CONFIRMED_ = 'Figures not confirmed — recalculate before using them.';
+var RO_GAP_PROV_NOTE_ = {
+  IN_FLIGHT: 'Calculating — figures not confirmed yet.',
+  CHECKING: 'Checking — figures not confirmed yet.',
+  FAILED: 'Last recalculation failed — figures not confirmed. Recalculate before using them.',
+  CANCELLED_PARTIAL: 'Last recalculation was cancelled — figures not confirmed. Recalculate before using them.',
+  UNREADABLE: RO_GAP_NOTE_NOT_CONFIRMED_,
+  CORRUPT: RO_GAP_NOTE_NOT_CONFIRMED_,
+  STALE_RUN: RO_GAP_NOTE_NOT_CONFIRMED_,
+  RESULT_UNCONFIRMED: RO_GAP_NOTE_NOT_CONFIRMED_,
+  READINESS_MISSING: RO_GAP_NOTE_NOT_CONFIRMED_,
+  READINESS_MALFORMED: RO_GAP_NOTE_NOT_CONFIRMED_,
+  READINESS_CONTRACT_UNSUPPORTED: 'Figures not confirmed — reload the page.',
+  READINESS_PRODUCT_MISMATCH: RO_GAP_NOTE_NOT_CONFIRMED_,
+  READINESS_STATE_UNKNOWN: 'Figures not confirmed — reload the page.',
+  READINESS_IDENTITY_MISSING: RO_GAP_NOTE_NOT_CONFIRMED_,
+  READINESS_LINEAGE_MISSING: RO_GAP_NOTE_NOT_CONFIRMED_,
+  READINESS_LINEAGE_MISMATCH: RO_GAP_NOTE_NOT_CONFIRMED_,
+  READINESS_NOT_LOADED: 'Data not ready yet — figures not confirmed.'
+};
+function _opGapProv_(code, running) {
+  code = String(code || 'UNKNOWN_STATUS');
+  if (!RO_GAP_PROV_NOTE_[code]) _roDiagLog_('calculation state', code);
+  return { code: code, running: !!running, text: running ? 'Calculating…' : 'Not confirmed',
+    note: RO_GAP_PROV_NOTE_[code] || 'Figures not confirmed.' };
+}
+// REV22 C - the SAFE diagnostics log: console.debug only. REV22 review F4: an ALLOW-LIST, not a redaction deny-list. Only
+// short codes are ever written: a status / code is UPPER_SNAKE (A-Z 0-9 _), a request id is [A-Za-z0-9_-], an HTTP status is
+// a 3-digit number. Anything else - an e.message, free text, a URL, a key=value pair, HTML - is replaced by '[omitted]' and
+// never reaches the console. `detail` is either one code (string) or an object of allowed fields { status, code, codes[],
+// request_id, http_status }; every other field is ignored. The tag must be plain lower-case words. Self-contained on purpose.
+function _roDiagLog_(tag, detail) {
+  try {
+    if (typeof console === 'undefined' || typeof console.debug !== 'function') return;
+    var CODE_RE = /^[A-Z][A-Z0-9_]{1,63}$/, RID_RE = /^[A-Za-z0-9_-]{4,80}$/;
+    var T = String(tag || ''); if (!/^[a-z][a-z ]{0,39}$/.test(T)) T = 'event';
+    var code = function (v) { v = String(v == null ? '' : v); return CODE_RE.test(v) ? v : '[omitted]'; };
+    var parts = [];
+    if (detail == null || typeof detail !== 'object') parts.push(code(detail));
+    else {
+      if (detail.status != null) parts.push('status=' + code(detail.status));
+      if (detail.code != null) parts.push('code=' + code(detail.code));
+      if (Array.isArray(detail.codes) && detail.codes.length) parts.push('codes=' + detail.codes.slice(0, 10).map(code).join(','));
+      if (detail.request_id != null) parts.push('request_id=' + (RID_RE.test(String(detail.request_id)) ? String(detail.request_id) : '[omitted]'));
+      if (detail.http_status != null) parts.push('http_status=' + (/^[1-5][0-9]{2}$/.test(String(detail.http_status)) ? String(detail.http_status) : '[omitted]'));
+    }
+    console.debug('[ro-diag] ' + T + ': ' + parts.join(' '));
+  } catch (e) {}
+}
+// REV22 review F4: the recommendation read is logged as SHORT CODES only (status, error code, request id, the lines' blocked
+// reason codes) and only when that summary CHANGES - never the rendered recommendation text, never on every render.
+var _roRecoDiagLast_ = '';
+function _roRecoDiagNote_(item) {
+  try {
+    var st = _opRecoState || {}, e = (st.errors && st.errors[0]) || null, codes = [];
+    (st.lines || []).forEach(function (l) {
+      String((l && l.blockedReason) || '').split(/[^A-Z0-9_]+/).forEach(function (c) { if (/^[A-Z][A-Z0-9_]{1,63}$/.test(c) && codes.indexOf(c) < 0) codes.push(c); });
+    });
+    if (st.status === 'DISABLED' || st.status === 'LOADING') return;   // nothing settled yet - no log line
+    var f = { status: st.status || 'UNKNOWN' };
+    if (e && e.code) f.code = e.code;
+    if (codes.length) f.codes = codes;
+    if (st.requestId) f.request_id = st.requestId;
+    var sig = JSON.stringify([item ? _roRowKey(item) : '', f]);
+    if (sig === _roRecoDiagLast_) return;
+    _roRecoDiagLast_ = sig;
+    _roDiagLog_('recommendation', f);
+  } catch (x) {}
+}
+// null = presentable as ready (subject to the existing READY / cycle / ledger rules); else { code, running, text, note }.
+function _opGapProvisionalFor_(item) {
+  if (!item) return null;
+  var run = _opGapRun_, aff = _opGapRunAffects_(item), phase = run.phase;
+  if (phase === 'IDLE' && typeof _roRecalcAllBusy !== 'undefined' && _roRecalcAllBusy) phase = 'RUNNING';   // a run the callbacks have not named yet
+  if (aff && (phase === 'RUNNING' || phase === 'CHECKING')) return _opGapProv_(phase === 'CHECKING' ? 'CHECKING' : 'IN_FLIGHT', true);
+  var rec = _opGapReadiness_[_opMatScopeKey_(item)], g = rec ? rec.g : null;
+  var row = (item.sku != null && typeof _opMatRowFor_ === 'function') ? _opMatRowFor_(item) : null, rc = row ? _opGapYm_(_opMatRowCycle_(row)) : null;
+  if (_opGapIsLiveData_(item)) {
+    // R14 §3 - live data: the contract is required. No record = nothing proven (a row with no stored row has no figure to qualify).
+    if (!g) return (item.sku != null && !row) ? null : _opGapProv_('READINESS_NOT_LOADED');
+    var store = (typeof _opMatStoreFor_ === 'function') ? _opMatStoreFor_(item) : null;
+    if (store && rec.rows && store !== rec.rows) return _opGapProv_('RESULT_UNCONFIRMED');   // these rows are not the ones the readiness vouched for
+    if (!g.valid) return _opGapProv_(g.code);
+    if (!(g.ready && RO_GAP_READY_STATES_[g.state])) return _opGapProv_(g.state, g.state === 'IN_FLIGHT');
+    if (g.mismatched > 0) return _opGapProv_('STALE_RUN');
+    if (g.state === 'DONE' && rc && g.cycle !== rc) return _opGapProv_('STALE_RUN');
+    if (g.state === 'DONE' && aff && phase === 'DONE' && run.runId && g.runId !== run.runId) return _opGapProv_('STALE_RUN');
+    if (aff && phase === 'DONE' && run.calcMonth && rc && rc !== run.calcMonth) return _opGapProv_('STALE_RUN');   // the run this page saw finish is of another month
+    if (aff && (phase === 'FAILED' || phase === 'CANCELLED')) {
+      // a run this page saw fail stays the fence until a read dispatched after it names ANOTHER completed run
+      var lifts = g.state === 'DONE' && rec.gen === run.gen && !(run.runId && g.runId === run.runId);
+      return lifts ? null : _opGapProv_(run.code || 'FAILED');
+    }
+    if (rec.gen === run.gen) return null;   // the server proved this read ready, and nothing happened on the page since
+    if (aff && phase === 'DONE') return _opGapProv_('RESULT_UNCONFIRMED');   // rows read before the run completed
+    return null;                            // only a phase change that ran nothing (back to IDLE) separates the read from now
+  }
+  // demo rows (no live DB): the client run signals only
+  if (!aff) return null;
+  if (phase === 'FAILED' || phase === 'CANCELLED') return _opGapProv_(run.code || 'FAILED');
+  if (phase === 'DONE') {
+    if (rec && rec.gen !== run.gen) return _opGapProv_('RESULT_UNCONFIRMED');   // rows read before the run completed
+    if (run.calcMonth && rc && rc !== run.calcMonth) return _opGapProv_('STALE_RUN');
+  }
+  return null;
+}
+// The one writer of the client run phase. Every change bumps the generation (so reads dispatched before it are known as older),
+// persists / clears the failed-run marker, and repaints the read-only surfaces (never the Order Qty / Note inputs).
+function _opGapRunSet_(phase, code, st) {
+  var rid = (st && st.runId) ? String(st.runId) : _opGapRun_.runId;
+  if (phase !== _opGapRun_.phase || (code || null) !== _opGapRun_.code || rid !== _opGapRun_.runId) _opGapRun_.gen++;
+  _opGapRun_.phase = phase; _opGapRun_.code = code || null; _opGapRun_.runId = rid || null;
+  if (st && st.status) _opGapRun_.status = String(st.status);
+  if (st && st.appliedScope) _opGapRun_.scope = st.appliedScope;
+  if (st && st.calculationMonth) _opGapRun_.calcMonth = _opGapYm_(st.calculationMonth);
+  if (phase === 'FAILED' || phase === 'CANCELLED') {
+    var sc = _opGapRun_.scope;
+    _opGapRunMark_({ phase: phase, code: _opGapRun_.code, runId: _opGapRun_.runId, scope: sc ? { mode: sc.mode || null, company: sc.company || null, country: sc.country || null, marketplace: sc.marketplace || null, expandedForConservation: !!sc.expandedForConservation } : null });
+  } else if (phase === 'DONE') _opGapRunMark_(null);
+  try { _opRepaintSuggestOrderCells_(); if (typeof _opRecoRerender === 'function') _opRecoRerender(); } catch (e) {}
+}
+function _opGapRunSnapshot_() { return { phase: _opGapRun_.phase, code: _opGapRun_.code, runId: _opGapRun_.runId, scope: _opGapRun_.scope }; }
+function _opGapRunRestore_(s) { _opGapRun_.scope = s.scope; _opGapRunSet_(s.phase, s.code, { runId: s.runId }); }
+// Transport callback adapters shared by the manual run and the mount resume.
+function _opGapRunOnProgress_(st) {
+  var s = st && st.status;
+  if (s === 'PENDING' || s === 'RUNNING') _opGapRunSet_('RUNNING', 'IN_FLIGHT', st);
+  else if (s) _opGapRun_.status = String(s);   // a terminal status is decided by refresh / failed / cancelled
+}
+// Called by the transport only on DONE / CANCELLED, before the re-read: rows read from now on belong to the finished run.
+function _opGapRunOnTerminalRefresh_() {
+  if (_opGapRun_.status === 'CANCELLED' || (typeof _roCancelRequested !== 'undefined' && _roCancelRequested)) _opGapRunSet_('CANCELLED', 'CANCELLED_PARTIAL');
+  else _opGapRunSet_('DONE', null);
+}
+function _opGapRunFailCode_(st) {
+  var s = st && st.status;
+  if (s === 'CANCELLED') return 'CANCELLED_PARTIAL';
+  if (st && (st.transportLost || s === 'POLL_TIMEOUT' || s === 'READBACK_FAILED')) return 'UNREADABLE';
+  return 'FAILED';   // FAILED / ERROR / BLOCKED / STALLED (the server reports a persisted STALLED as FAILED too)
+}
+if (typeof window !== 'undefined') { window._opGapProvisionalFor_ = _opGapProvisionalFor_; }
+function _opSuggestDisplay_(item) {
+  var live = _opGapIsLiveData_(item);   // R14 §3: what selects the demo path - a live-DB row (or any row while the DB is in use) never takes it
+  var prov = (item && live) ? _opGapProvisionalFor_(item) : null;
+  if (prov) return { text: prov.text, state: 'provisional', provisional: prov };
+  var t = _opMatSuggestedTotal_(item);
+  if (t !== null) return { text: t > 0 ? t.toLocaleString() : '0', state: 'ready' };
+  // R12: a READY current row without a batch plan says so (visible fail-closed), never "--" as if nothing was calculated.
+  if (_opMatBasisUnavailable_(item)) return { text: 'Recalc needed', state: 'basis-unavailable' };
+  if (item && !live && typeof _roLegacyDemoSuggestText_ === 'function') return { text: _roLegacyDemoSuggestText_(item), state: 'legacy' };
+  return { text: '--', state: 'unavailable' };
+}
 function _opRepaintSuggestOrderCells_() {
   if (typeof document === 'undefined' || !document.querySelectorAll) return;
-  var wraps = document.querySelectorAll('.ro-row-wrapper[data-ro-sku]');
+  var byKey = {};
+  ((typeof requestOrderState !== 'undefined' && requestOrderState.data) || []).forEach(function (it) { byKey[_roRowKey(it)] = it; });
+  var wraps = document.querySelectorAll('.ro-row-wrapper[data-rowkey]');
   Array.prototype.forEach.call(wraps, function (w) {
     var cell = w.querySelector('.ro-request-order-value'); if (!cell) return;
-    var t = _opMatSuggestedTotal_(w.getAttribute('data-ro-sku'));
-    if (t !== null) cell.textContent = t > 0 ? t.toLocaleString() : '0';
+    var it = byKey[w.getAttribute('data-rowkey')]; if (!it) return;
+    var d = _opSuggestDisplay_(it);
+    if (cell.textContent !== d.text) cell.textContent = d.text;
+    if (cell.setAttribute) cell.setAttribute('data-ro-suggest', d.state);
+    if (d.provisional && cell.setAttribute) { cell.setAttribute('data-ro-provisional', d.provisional.code); cell.setAttribute('title', d.provisional.note); }
+    else if (cell.removeAttribute && cell.hasAttribute && cell.hasAttribute('data-ro-provisional')) { cell.removeAttribute('data-ro-provisional'); cell.removeAttribute('title'); }
   });
+  // R11 §2.1 - the open panel's AI Plan card is actionable state built from the row it was generated from. It is re-drawn
+  // from the CURRENT stored row with the same owner the full render uses, so a READY card (35,840) cannot outlive its row.
+  var open = (typeof requestOrderState !== 'undefined') ? byKey[requestOrderState.expandedRowKey] : null;
+  if (open && typeof _roRecoActionHtml === 'function') {
+    var panel = document.getElementById ? document.getElementById(_roPanelId(_roRowKey(open))) : null;
+    var card = panel && panel.querySelector ? panel.querySelector('.ro-reco-action') : null;
+    if (card && card.parentNode) {
+      var html = _roRecoActionHtml(open);
+      if (html && typeof card.insertAdjacentHTML === 'function') card.insertAdjacentHTML('afterend', html);
+      card.parentNode.removeChild(card);
+    }
+  }
 }
 // S4-R7 §6 — the recalculation job is one of the two invalidation owners, so it clears the per-scope
 // store as well as the current one. Leaving the store behind would answer the next expand from rows
 // the recalculation has just replaced.
-function refreshOrderPlanningGapAfterRecalc_() { _opMatCache = { key: null, bySku: {} }; _opInvalidateL2Scopes_(); _opRecoInvalidate('LOADING'); var item = _opRecoExpandedItem(); if (item) _opLoadMaterializedGap(item); if (typeof _opPrefetchL2ForCurrentScopes_ === 'function') { try { _opPrefetchL2ForCurrentScopes_(); } catch (e) {} } }
+// R11 §2.1: the cells are repainted at the invalidation itself - until the re-read lands the old totals are not current.
+function refreshOrderPlanningGapAfterRecalc_() { _roOverseasReads_ = {}; _roOverseasAllocationEpoch_++; _opMatCache = { key: null, bySku: {} }; _opInvalidateL2Scopes_(); _opRecoInvalidate('LOADING'); _opRepaintSuggestOrderCells_(); var item = _opRecoExpandedItem(); if (item) { _opLoadMaterializedGap(item); _roReadOverseasAllocation_(item); } if (typeof _opPrefetchL2ForCurrentScopes_ === 'function') { try { _opPrefetchL2ForCurrentScopes_(); } catch (e) {} } }
 if (typeof window !== 'undefined') { window.refreshOrderPlanningGapAfterRecalc_ = refreshOrderPlanningGapAfterRecalc_; }
 
 // The read: at most ONE scope-only recommendation.workspace.get per expanded row. Deduped, stale-guarded.
@@ -3235,6 +3965,8 @@ function _opRecoInner(item) {
   var st = _opRecoState;
   if (st.scopeKey !== _opRecoKey(scope)) return wrap('op-reco--loading', 'Calculating recommendation…');
   if (st.status === 'LOADING') return wrap('op-reco--loading', 'Calculating recommendation…');
+  var _prov = _opGapProvisionalFor_(item);   // R13 §4
+  if (_prov && st.status === 'READY') return wrap('op-reco--info', _roEsc(_prov.note) + ' <code>' + _roEsc(_prov.code) + '</code>');
   if (st.status === 'CONFIG_NOT_READY') {
     var ce = (st.errors && st.errors[0]) || { code: 'RECOMMENDATION_CALCULATION_MONTH_NOT_CONFIGURED' };
     var crid = st.requestId ? (' <span class="op-reco__reqid">[' + _roEsc(st.requestId) + ']</span>') : '';
@@ -3278,7 +4010,7 @@ function _opRecoScopeMatches(item) { var s = _opRecoScopeFor(item); return !!(s 
 // server's (the materialized order_planning_gap note written by 43_, or - on the live fallback - the canonical monthlyProjection fields
 // overseasCoveredQty / factoryShipQty / factoryShipFromStockQty / newPurchaseQty). No page-side math beyond listing the tiers.
 function _roOverseasSummaryHtml_(item) {
-  if (typeof _opRecoScopeMatches !== 'function' || !_opRecoScopeMatches(item)) return '';
+  if (typeof _opRecoScopeMatches !== 'function' || !_opRecoScopeMatches(item) || _opGapProvisionalFor_(item)) return '';
   var st = _opRecoState; if (!st || st.status !== 'READY' || !Array.isArray(st.lines)) return '';
   var ls = st.lines.filter(function (l) { return l && Array.isArray(l.monthlyProjection) && l.monthlyProjection.length; }); if (ls.length !== 1) return '';
   var L = ls[0], note = String(L.gapNote == null ? '' : L.gapNote);
@@ -3299,8 +4031,9 @@ function _roOverseasSummaryHtml_(item) {
   return '<div class="ro-block-sub ro-overseas-sub"><div class="ro-subtitle">補貨來源分層（Order Planning）</div>'
     + '<table class="ro-expand-table ro-overseas-table"><thead><tr><th>項目</th><th>數量（依 Tier）</th><th>說明</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
 }
-function _opRecoPrimaryProjectionFor(item) { return _opRecoScopeMatches(item) ? _opRecoPrimaryProjection() : null; }
-function _opRecoIsLoadingFor(item) { return !_opRecoScopeMatches(item) || _opRecoState.status === 'LOADING'; }
+// R13 §4: a provisional site has no projection to show (its cells say "…" while a run is in flight, "—" once it is unconfirmed).
+function _opRecoPrimaryProjectionFor(item) { return (_opRecoScopeMatches(item) && !_opGapProvisionalFor_(item)) ? _opRecoPrimaryProjection() : null; }
+function _opRecoIsLoadingFor(item) { var p = _opGapProvisionalFor_(item); return !_opRecoScopeMatches(item) || _opRecoState.status === 'LOADING' || !!(p && p.running); }
 function _opRecoTierIn(proj, tier) { if (!proj) return null; for (var i = 0; i < proj.length; i++) { if (proj[i].tier === tier) return proj[i]; } return null; }
 // Canonical qty formatter: a finite number (INCLUDING 0) renders as-is; null/undefined → "…" while still loading,
 // "—" once settled/unavailable. NEVER fabricates a 0, NEVER turns a 0 into a dash (FM3d §10 valid-zero contract).
@@ -3310,23 +4043,162 @@ function _opRecoFmtQty(v, loading) {
 }
 // DOM patch (READ-ONLY presentation): rewrite ONLY the canonical Demand / Gap / Suggested cells in the expanded
 // panel from the current read state. NEVER touches the Order Qty / Carton / Note inputs (user-owned; no reset,
-// no focus loss). Demand is patched to the canonical value only when present (else the existing-authority value
-// rendered at expand stays visible — FM3d §9). Keyed by tier identity (data-ro-*-tier), never row index.
+// no focus loss). Keyed by tier identity (data-ro-*-tier), never row index.
+// R10 P1-A/P1-C: tier AND month. The Demand Summary row takes the calculation's own month (label + data-ro-month); every other
+// tier cell (the Order Allocation Suggested) is filled only when the stored tier's month equals the cell's data-ro-month, else
+// "—" - a value is never pasted under a different month. Demand is the calculation's own demandQty or "—"/"…" (never page FC).
+// Cells without a data-ro-month (older markup) keep the tier-only behaviour.
 function _opRecoPatchCanonicalCells(item) {
   if (typeof document === 'undefined' || !document.getElementById || !_opRecoEnabled()) return;
   var panel = document.getElementById(_roPanelId(_roRowKey(item)));
   if (!panel || typeof panel.querySelector !== 'function') return;
   var loading = _opRecoIsLoadingFor(item);
   var proj = _opRecoPrimaryProjectionFor(item);
+  function all(sel) { return (typeof panel.querySelectorAll === 'function') ? Array.prototype.slice.call(panel.querySelectorAll(sel)) : [panel.querySelector(sel)].filter(Boolean); }
+  function monthOf(el) { return (el && typeof el.getAttribute === 'function') ? el.getAttribute('data-ro-month') : null; }
   ['T1', 'T2', 'T3', 'T4'].forEach(function (tier) {
-    var pt = _opRecoTierIn(proj, tier);
-    var gap = panel.querySelector('[data-ro-gap-tier="' + tier + '"]');
-    if (gap) gap.innerHTML = _opRecoFmtQty(pt ? pt.remainingGapQty : null, loading);
-    var sug = panel.querySelector('[data-ro-suggested-tier="' + tier + '"]');
-    if (sug) sug.innerHTML = _opRecoFmtQty(pt ? pt.suggestedOrderQty : null, loading);
-    var dem = panel.querySelector('[data-ro-demand-tier="' + tier + '"]');
-    if (dem && pt && pt.demandQty != null) dem.innerHTML = Number(pt.demandQty).toLocaleString();
+    var pt = _opRecoTierIn(proj, tier), pm = pt ? _opYmOf_(pt.month) : null;
+    var lab = panel.querySelector('[data-ro-dsum-label="' + tier + '"]');
+    if (lab && pm) {
+      lab.textContent = tier + ' · ' + parseInt(pm.slice(5, 7), 10) + '/' + pm.slice(0, 4);
+      var tr = lab.parentNode;
+      if (tr && typeof tr.querySelectorAll === 'function') Array.prototype.forEach.call(tr.querySelectorAll('[data-ro-month]'), function (c) { c.setAttribute('data-ro-month', pm); });
+    }
+    function put(sel, field) {
+      all(sel).forEach(function (el) {
+        var cm = monthOf(el), same = !!pt && (!cm || !pm || cm === pm);
+        el.innerHTML = _opRecoFmtQty(same ? pt[field] : null, loading && !pt);
+      });
+    }
+    put('[data-ro-gap-tier="' + tier + '"]', 'remainingGapQty');
+    // R12: the batch (data-ro-suggested-tier) / use / carry cells are rendered by their one owner, month-checked like the others.
+    function putText(sel, fn) {
+      all(sel).forEach(function (el) {
+        var cm = monthOf(el), same = !!pt && (!cm || !pm || cm === pm);
+        el.innerHTML = _roEsc(same ? fn() : _opRecoFmtQty(null, loading && !pt));
+      });
+    }
+    putText('[data-ro-suggested-tier="' + tier + '"]', function () { return _roBatchCellText_(proj, tier, loading); });
+    putText('[data-ro-use-tier="' + tier + '"]', function () { return _roLedgerCellText_(proj, tier, 'periodUseQty', loading); });
+    putText('[data-ro-carry-tier="' + tier + '"]', function () { return _roLedgerCellText_(proj, tier, 'carryOutQty', loading); });
+    putText('[data-ro-timing-tier="' + tier + '"]', function () { return _roTimingCellText_(proj, tier, loading); });
+    put('[data-ro-demand-tier="' + tier + '"]', 'demandQty');
   });
+  var bnote = panel.querySelector('[data-ro-basis-note]');
+  if (bnote) { var bt = _roBasisNoteText_(item); bnote.textContent = bt; if (bt) bnote.removeAttribute('hidden'); else bnote.setAttribute('hidden', ''); }
+  var note = panel.querySelector('[data-ro-cycle-note]');
+  if (note) { var nt = _opRecoCycleNoteText_(item); note.textContent = nt; if (nt) note.removeAttribute('hidden'); else note.setAttribute('hidden', ''); }
+  var pnote = panel.querySelector('[data-ro-provisional-note]');
+  if (pnote) { var pv = _opGapProvisionalFor_(item); pnote.textContent = pv ? pv.note : ''; pnote.setAttribute('data-ro-provisional-note', pv ? pv.code : ''); if (pv) pnote.removeAttribute('hidden'); else pnote.setAttribute('hidden', ''); }
+}
+// R10 P1-A: say it when the loaded calculation is not the current Order Planning cycle (stored T1 month vs the cycle's T1).
+function _opRecoCycleNoteText_(item) {
+  var proj = _opRecoPrimaryProjectionFor(item), t1 = _opRecoTierIn(proj, 'T1'), pm = t1 ? _opYmOf_(t1.month) : null;
+  if (!pm || typeof _roOpCycle_ !== 'function') return '';
+  var c = _roOpCycle_().tiers[0], cm = c.year + '-' + String(c.idx + 1).padStart(2, '0');
+  if (pm === cm) return '';
+  // REV22 C: a short business line (the month is kept; no calculation internals).
+  return (pm < cm ? 'Suggestion is from an earlier planning cycle' : 'Suggestion is for a different planning cycle')
+    + ' (' + pm + '; current ' + cm + ') — not updated. Recalculate before using it.';
+}
+// ---- R12 (integration): MERGED PRODUCTION presentation. PRESENTATION ONLY - no batch / carry arithmetic on the page. -------
+// The one reader of a stored row's ledger is KMREC.readProductionLedger (same as the AI Plan card, 47_ writer, 61_ summary);
+// the live 42_ projection carries the same fields per tier (productionBasis / productionBatchQty / periodUseQty / carry*).
+var RO_PRODUCTION_BASIS_V1_ = 'MERGED_BATCH_V1';
+// REV22 C: short business text in the cell (was 'batch model unavailable — recalculation needed'); the help paragraph is gone.
+var RO_BATCH_UNAVAILABLE_TEXT_ = 'not ready — recalculate';
+function _roLedgerOf_(row) {
+  try {
+    var K = (typeof window !== 'undefined' && window.KMREC) ? window.KMREC : null;
+    if (!row || !K || typeof K.readProductionLedger !== 'function') return { ok: false, reason: 'RECOMMENDATION_OWNER_UNAVAILABLE' };
+    return K.readProductionLedger(row);
+  } catch (e) { return { ok: false, reason: 'PRODUCTION_LEDGER_UNREADABLE' }; }
+}
+function _roTierHasBatchPlan_(pt) { return !!pt && pt.productionBasis === RO_PRODUCTION_BASIS_V1_ && typeof pt.productionBatchQty === 'number' && isFinite(pt.productionBatchQty); }
+// The batch cell: a number when the period produces; "covered by Tk batch, carry N" when an earlier batch covers a real need;
+// "0" only when the period has no need; "batch model unavailable - recalculation needed" for a calculated tier with no batch plan.
+function _roBatchCellText_(proj, tier, loading) {
+  var pt = _opRecoTierIn(proj, tier);
+  if (!pt) return _opRecoFmtQty(null, loading);
+  if (!_roTierHasBatchPlan_(pt)) return (pt.suggestedOrderQty == null && pt.remainingGapQty == null) ? _opRecoFmtQty(null, false) : RO_BATCH_UNAVAILABLE_TEXT_;
+  var b = pt.productionBatchQty, need = pt.newProductionNeedQty;
+  if (b > 0) return b.toLocaleString();
+  if (typeof need === 'number' && need > 0) {
+    var src = null;
+    for (var i = 0; i < (proj || []).length; i++) { var q = proj[i]; if (q && q.tier === tier) break; if (_roTierHasBatchPlan_(q) && q.productionBatchQty > 0) src = q.tier; }
+    var cin = (typeof pt.carryInQty === 'number' && isFinite(pt.carryInQty)) ? pt.carryInQty.toLocaleString() : '—';
+    return 'covered by ' + (src || 'an earlier') + ' batch, carry ' + cin;
+  }
+  return '0';
+}
+function _roLedgerCellText_(proj, tier, field, loading) {
+  var pt = _opRecoTierIn(proj, tier);
+  if (!pt) return _opRecoFmtQty(null, loading);
+  return _roTierHasBatchPlan_(pt) ? _opRecoFmtQty(pt[field], false) : '—';
+}
+// R12 §5 (ai-qty c110ac4c): production TIMING is separate from quantity. Live 42_ tiers carry productionTimingStatus; a stored row has
+// no timing columns (proposal only), so a period that uses new production reads "timing unverified" - never "on time" by default.
+var RO_TIMING_TEXT_ = { ON_TIME: 'on time', TIMING_LATE: 'LATE — not available by this period', TIMING_UNVERIFIED: 'timing unverified', NO_NEW_PRODUCTION: '—' };
+function _roTimingCellText_(proj, tier, loading) {
+  var pt = _opRecoTierIn(proj, tier);
+  if (!pt) return _opRecoFmtQty(null, loading);
+  if (!_roTierHasBatchPlan_(pt)) return '—';
+  var st = pt.productionTimingStatus ? String(pt.productionTimingStatus) : ((typeof pt.periodUseQty === 'number' && pt.periodUseQty > 0) ? 'TIMING_UNVERIFIED' : 'NO_NEW_PRODUCTION');
+  var txt = RO_TIMING_TEXT_[st] || ('timing ' + st);
+  if (st === 'TIMING_LATE' && pt.productionLatestOrderDate) txt += ' (latest order date ' + pt.productionLatestOrderDate + ')';
+  return txt;
+}
+// A calculated (non-blocked) projection whose tiers carry no batch plan: legacy row, columns not added, not recalculated.
+function _roBasisNoteText_(item) {
+  var proj = _opRecoPrimaryProjectionFor(item);
+  if (!proj || !proj.length) return '';
+  var calculated = proj.some(function (q) { return q && (q.suggestedOrderQty != null || q.remainingGapQty != null); });
+  if (!calculated || proj.some(_roTierHasBatchPlan_)) return '';
+  // REV22 C: short business text (was the internal batch-model explanation).
+  return 'Production plan not ready — recalculate. AI Plan will not create new-production drafts from it, and no batch number is shown.';
+}
+function _roBasisNoteHtml_(item) {
+  var t = _roBasisNoteText_(item);
+  return '<div class="ro-op-cycle-note ro-op-basis-note" role="status" data-ro-basis-note="1"' + (t ? '' : ' hidden') + '>' + _roEsc(t) + '</div>';
+}
+// "suggested X · yours Y" from the persisted draft tier (recommended_qty vs order_qty), only when both are numbers and differ.
+function _roAllocVsHtml_(savedTier, tier) {
+  var l = savedTier && savedTier.line; if (!l) return '';
+  var rec = _opNumOrNull(l.recommended_qty), mine = _opNumOrNull(l.order_qty);
+  if (rec === null || mine === null || rec === mine) return '';
+  return '<div class="ro-muted ro-alloc-vs" data-ro-alloc-vs="' + _roEsc(tier) + '">suggested ' + rec.toLocaleString() + ' · yours ' + mine.toLocaleString() + '</div>';
+}
+// The draft's recommendedSnapshot (47_ readback, never auto-refreshed): visible for every status; an unknown status is shown by its code.
+// RECOMMENDED_SNAPSHOT_V2 (47_ P1-C): "matches the latest calculation" ONLY when the readback says isCurrent === true.
+// REV22 C: short business states only (the status code stays in data-ro-reco-snapshot and goes to the debug log, never on screen).
+var RO_SNAPSHOT_TEXT_ = {
+  CURRENT: 'Suggestion is up to date.',
+  NEWER_CALCULATION_AVAILABLE: 'Suggestion changed since this draft was made',
+  CALCULATION_MISMATCH: 'Suggestion changed since this draft was made',
+  RECOMMENDATION_CONFLICT: 'Suggestion not confirmed — review before sending.',
+  LATEST_CALCULATION_CONFLICT: 'Suggestion not confirmed — recalculate or run AI Plan before relying on it.',
+  LATEST_CALCULATION_UNAVAILABLE: 'Suggestion not confirmed — recalculate or run AI Plan before relying on it.',
+  PRODUCTION_BASIS_UNAVAILABLE: 'Production plan not ready — recalculate.',
+  PLANNING_CYCLE_MISMATCH: 'Suggestion is for another planning cycle — not confirmed. Recalculate before relying on it.',
+  UNITS_PER_CARTON_CHANGED: 'Units per carton changed — recalculate before relying on the suggestion.',
+  SOURCE_NOT_COMPARABLE: 'Suggestion not confirmed — recalculate or run AI Plan before relying on it.'
+};
+function _roRecoSnapshotHtml_(item) {
+  var d = (typeof _roCanonicalDraftBySku !== 'undefined') ? _roCanonicalDraftBySku[_roDraftKey_(item)] : null;
+  var s = d && !d.conflict ? d.recommendedSnapshot : null;
+  if (!s || typeof s !== 'object') return '';
+  var st = String(s.status || 'UNKNOWN'), txt = RO_SNAPSHOT_TEXT_[st];
+  if (st === 'CURRENT' && s.isCurrent === false) txt = null;   // never claim "matches" unless the readback says isCurrent
+  var fmt = function (a) { return Array.isArray(a) ? a.map(function (v) { return (v == null || !isFinite(Number(v))) ? '—' : Number(v).toLocaleString(); }).join('/') : '—'; };
+  if ((st === 'NEWER_CALCULATION_AVAILABLE' || st === 'CALCULATION_MISMATCH') && txt) txt += ': ' + fmt(s.draftRecommendedByTier) + ' → ' + fmt(s.latestRecommendedByTier) + '. Your quantities and notes are kept; run AI Plan to refresh the suggestion.';
+  if (!txt) { txt = 'Suggestion not confirmed.'; _roDiagLog_('suggestion status', st); }   // REV22 C: the code is not shown
+  return '<div class="ro-op-cycle-note ro-reco-snapshot" role="status" data-ro-reco-snapshot="' + _roEsc(st) + '">' + _roEsc(txt) + '</div>';
+}
+function _opRecoCycleNoteHtml_(item) {
+  var t = _opRecoCycleNoteText_(item), p = _opGapProvisionalFor_(item);
+  // R13 §4: the run-readiness note sits with the cycle note and is patched by the same owner (_opRecoPatchCanonicalCells).
+  return '<div class="ro-op-cycle-note ro-op-provisional-note" role="status" data-ro-provisional-note="' + (p ? _roEsc(p.code) : '') + '"' + (p ? '' : ' hidden') + '>' + (p ? _roEsc(p.note) : '') + '</div>'
+    + '<div class="ro-op-cycle-note" role="status" data-ro-cycle-note="1"' + (t ? '' : ' hidden') + '>' + _roEsc(t) + '</div>';
 }
 // The Block-3 subsection markup. Returns '' when the feature is OFF → the legacy panel is byte-unchanged.
 // D5-V3-R5F FE-WARNINGS - THE PLANNING WARNINGS A NORMAL USER MUST SEE ON ORDER PLANNING (docs/WARNING_CONTRACT.md).
@@ -3516,6 +4388,12 @@ function _opTpeTs_(v) {
   var t = new Date(ms + 480 * 60000).toISOString();
   return { day: t.slice(0, 10), ts: t.slice(0, 19), month: t.slice(0, 7) };
 }
+// R10 P1-A - a stored month / calculation_month in any form it arrives in -> Asia/Taipei 'YYYY-MM', or null (unreadable).
+function _opYmOf_(v) {
+  if (v === null || v === undefined || v === '') return null;
+  var t = _opTpeTs_(typeof v === 'string' ? v.trim() : v);
+  return (t && /^\d{4}-\d{2}$/.test(String(t.month))) ? String(t.month) : null;
+}
 // WHICH calculation the warnings belong to, shown next to them, never "current" without proof (review F2). The identity is the
 // note's own CALC segment (contract delta 9, LAST segment only); the row's values are NORMALISED to Asia/Taipei first (review r2
 // M1). order_planning_gap rows carry calculation_month and calculated_at (no calculation_date). A stored row is STALE when:
@@ -3571,12 +4449,22 @@ function _opWarnBoxHtml_(item) {
     if (its.length && !first) first = L;
     its.forEach(function (w) { rows.push({ code: w.code, kind: w.kind, text: (many ? ((L.destinationLabel || L.warehouseId || '?') + ': ') : '') + w.text }); });
   });
-  if (!rows.length) return '';
+  // R10 #4 (Owner, R9 §5.2) - THE EXPANDED TECHNICAL BLOCK IS GONE FROM THE OPERATOR FORM. Shipment / warehouse / incoming ids,
+  // pool reason codes and the CALC identity are no longer written into the page at all (not hidden by CSS). The backend
+  // evidence (order_planning_gap.note, the 42_ line fields) is untouched, and so are the guards: the same items and the same
+  // _opWarnAsOf_ verdict decide what is said. What remains is one short business line - "Data to confirm (n)" plus the
+  // calculation date, and "Suggestion not updated" when the calculation is STALE (a STALE / UNKNOWN identity is never shown as
+  // current). Reconciliation-only ('info') items are not a problem to confirm and do not raise the line.
+  var warnN = rows.filter(function (w) { return w.kind !== 'info'; }).length;
   var asof = _opWarnAsOf_(st, first);
-  return '<div class="ro-l2-state" role="status" data-op-warnings="1">'
-    + '<div data-op-warn-asof="' + (asof.stale ? 'stale' : 'current') + '"' + (asof.reason ? (' data-op-warn-stale-reason="' + _roEsc(asof.reason) + '"') : '') + '>' + (asof.stale ? '⚠ ' : '') + _roEsc(asof.text) + '</div>'
-    + rows.map(function (w) { return '<div data-op-warn="' + _roEsc(w.code) + '">' + (w.kind === 'info' ? '' : '⚠ ') + _roEsc(w.text) + '</div>'; }).join('')
-    + '</div>';
+  if (!warnN && !asof.stale) return '';
+  var calcDate = '';
+  if (first && first.gapNote !== undefined) { var idp = _opNoteParse_(first.gapNote).identity; calcDate = (idp && idp.d && idp.d !== '-') ? idp.d : ''; }
+  else calcDate = (st.calculationDate == null) ? '' : String(st.calculationDate);
+  var text = (asof.stale ? 'Suggestion not updated — data to confirm' : 'Data to confirm') + (warnN ? (' (' + warnN + ')') : '')
+    + (calcDate ? (' · calculated ' + calcDate) : ' · calculation date unknown');
+  return '<div class="ro-op-status" role="status" data-op-status="' + (asof.stale ? 'stale' : 'review') + '"'
+    + (asof.reason ? (' data-op-status-reason="' + _roEsc(asof.reason) + '"') : '') + '>' + (asof.stale ? '⚠ ' : '') + _roEsc(text) + '</div>';
 }
 function _opRecoHostId(item) { return 'op-reco-' + _roPanelId(_roRowKey(item)); }
 function _opRecoSubsectionHtml(item) {
@@ -3586,9 +4474,29 @@ function _opRecoSubsectionHtml(item) {
   // detail (status / recommended / blockedReason / requestId / cycle) is preserved ONLY as a COLLAPSED
   // diagnostics area — it is no longer the business-facing surface (that is now Demand Summary Gap + Order
   // Allocation Suggested, driven by monthlyProjection). Host id retained so the async re-render still patches it.
-  return _opWarnBoxHtml_(item) + '<details class="ro-block-sub op-reco-block op-reco-diag">' +
-    '<summary class="ro-subtitle op-reco-diag__summary">Recommendation diagnostics</summary>' +
-    '<div class="op-reco-host" id="' + _roEsc(_opRecoHostId(item)) + '">' + _opRecoInner(item) + '</div></details>';
+  // REV22 C: the 'Recommendation diagnostics' disclosure is removed from the main UI; the per-destination technical detail
+  // (_opRecoInner) is no longer rendered. REV22 review F1: a real non-READY read state is never hidden - the host shows ONE
+  // short business line for it (_opRecoStateLineHtml_); the host is hidden and empty only when there is nothing to say
+  // (READY / loading). Short codes go to the safe debug log (_roRecoDiagNote_), never on screen.
+  _roRecoDiagNote_(item);
+  var line = _opRecoStateLineHtml_(item);
+  return _opWarnBoxHtml_(item) + '<div class="op-reco-host" id="' + _roEsc(_opRecoHostId(item)) + '"' + (line ? '' : ' hidden') + '>' + line + '</div>';
+}
+// REV22 review F1 - the short business line for a recommendation read that is NOT ready. One line per state, no codes.
+var RO_RECO_STATE_TEXT_ = {
+  API_ERROR: 'Recommendation could not be loaded — reopen the row or search again to retry.',
+  NOT_CALCULATED: 'Not calculated yet — run Recalculate All Sites.',
+  CONFIG_NOT_READY: 'Recommendation settings are incomplete — ask an administrator.',
+  NO_LINE: 'No recommendation for this SKU on this site.',
+  EMPTY: 'No recommendation for this site yet.'
+};
+function _opRecoStateLineHtml_(item) {
+  var st = _opRecoState, scope = _opRecoScopeFor(item), txt = '', kind = 'info';
+  if (!scope) txt = 'Recommendation not available — company, country, marketplace or SKU is missing.';
+  else if (st.scopeKey !== _opRecoKey(scope) || st.status === 'LOADING' || st.status === 'READY') return '';
+  else if (RO_RECO_STATE_TEXT_[st.status]) { txt = RO_RECO_STATE_TEXT_[st.status]; kind = (st.status === 'API_ERROR' || st.status === 'CONFIG_NOT_READY') ? 'error' : 'info'; }
+  else txt = 'Recommendation not loaded — reopen the row or search again to retry.';
+  return '<div class="op-reco-state op-reco-state--' + kind + '" role="status" aria-live="polite" data-op-reco-state="' + _roEsc(scope ? st.status : 'CONTEXT_NOT_READY') + '">' + _roEsc(txt) + '</div>';
 }
 // The currently-expanded row item (only one row expands at a time), resolved from state.
 function _opRecoExpandedItem() {
@@ -3603,13 +4511,17 @@ function _opRecoRerender() {
   if (typeof document === 'undefined' || !document.getElementById) return;
   var item = _opRecoExpandedItem(); if (!item) return;
   var host = document.getElementById(_opRecoHostId(item));
-  if (host) host.innerHTML = _opRecoInner(item);
+  if (host) {   // REV22 review F1: the short business line for a non-READY read (hidden + empty otherwise); codes -> debug log only
+    var stLine = _opRecoStateLineHtml_(item);
+    host.innerHTML = stLine; host.hidden = !stLine;
+    _roRecoDiagNote_(item);
+  }
   _opRecoPatchCanonicalCells(item);   // FM3d: patch Demand Summary Gap + Order Allocation Suggested from monthlyProjection
   // FE-WARNINGS: the open warnings box follows the read state - replaced, added where the full render puts it (right after
   // the Order Allocation block) or removed. No box before and none now -> the DOM is not touched.
   var panel = document.getElementById(_roPanelId(_roRowKey(item)));
   if (panel && typeof panel.querySelector === 'function') {
-    var wOld = panel.querySelector('[data-op-warnings]'), wHtml = _opWarnBoxHtml_(item);
+    var wOld = panel.querySelector('[data-op-status]'), wHtml = _opWarnBoxHtml_(item);   // R10 #4: the short status line
     if (wOld && wOld.parentNode) wOld.parentNode.removeChild(wOld);
     var alloc = wHtml ? panel.querySelector('.ro-rec-table') : null, sub = alloc && alloc.parentNode;
     if (sub && typeof sub.insertAdjacentHTML === 'function') sub.insertAdjacentHTML('afterend', wHtml);
@@ -3816,7 +4728,7 @@ function _roSaveFc(item, edits) {
 function handleEditTargetPct(sku, country, marketplace) {
   if (!_roUseDb()) { _roOpenModal('Edit Target %', '<p class="ro-modal-note">Target % editing requires the live Operation DB (Demo mode is read-only here).</p>'); return; }
   var item = _roFindItem(sku, country, marketplace);
-  var next3 = _roNextMonths(3);
+  var next3 = _roOpTierMonths_(3);   // R11 §3.6: the canonical cycle's T1..T3 (was the 3 months after today)
   var rowsHtml = next3.map(function(mo, i) {
     var cur = _roTargetPct(item, mo);   // null when the resolver refuses
     return '<tr><td>' + mo.label + '</td><td>' + cur + '%</td><td><input type="number" min="0" step="1" class="ro-edit-input" id="ro-tgt-new-' + i + '" value="' + cur + '" aria-label="New Target % for ' + _roEsc(mo.label) + '"></td></tr>';
@@ -3843,7 +4755,7 @@ function handleFcUpdate(sku, country, marketplace) {
       (!r.country || !country || _roUpper(r.country) === _roUpper(country)) &&
       (!r.marketplace || !marketplace || _roLower(r.marketplace) === _roLower(marketplace));
   });
-  var next3 = _roNextMonths(3);
+  var next3 = _roOpTierMonths_(3);   // R11 §3.6: the canonical cycle's T1..T3 (was the 3 months after today)
   var rowsHtml = next3.map(function(mo, i) {
     var row = fcRows.filter(function(r) { return String(r.year) === String(mo.year); })[0];
     var v = row ? parseFloat(row[mo.key]) : NaN;
@@ -3932,7 +4844,8 @@ function openConfirmSiteModal() {
   var defMarketplace = mf.length === 1 ? mf[0] : 'All';
 
   // Buckets T1/T2/T3 = next 1/2/3 months. value = bucket; data-month carries the YYYY-MM it maps to.
-  var fm = _roFutureMonthValues(3);
+  // R10 P1-A: the current Order Planning cycle's T1-T3 (was _roFutureMonthValues - the BROWSER-local clock).
+  var fm = _roOpTierMonths_(3).map(_roYmKey);
   var bucketDefs = [{ b: 'T1', m: fm[0] }, { b: 'T2', m: fm[1] }, { b: 'T3', m: fm[2] }];
   var bucketChecks = bucketDefs.map(function(x) {
     return '<label class="ro-cs-month-item"><input type="checkbox" class="ro-cs-bucket" value="' + x.b +
@@ -4110,11 +5023,20 @@ function _roBucketsForType(t) {
   return ['T1', 'T2', 'T3'];
 }
 
-// Bucket → its planning month object (T1 = next month … T3 = +3). Uses the same _roNextMonths(3) as the
-// second-layer Order Allocation so month/bucket stay consistent between the table and the drafts.
+// Bucket → its planning month object in the CURRENT Order Planning cycle (R10 P1-A: _roOpTierMonths_, D-1 Asia/Taipei - the
+// same months as the second-layer Order Allocation, so month/bucket stay consistent between the table and the drafts).
 function _roBucketMonthObj(bucket) {
-  var n3 = _roNextMonths(3);
+  var n3 = _roOpTierMonths_(3);
   return { T1: n3[0], T2: n3[1], T3: n3[2] }[bucket] || null;
+}
+// R10 P1-A - THE ONE MONTH A TIER IS SHOWN, WRITTEN AND SENT WITH. A persisted draft line answers with its own request_month
+// (that is what the server will prove the Send against); otherwise the current cycle's month for the bucket. 'YYYY-MM' or ''.
+function _roAllocTierYm_(item, bucket) {
+  var ref = (typeof _roCanonicalRowFor_ === 'function') ? _roCanonicalRowFor_(item, bucket) : null;
+  var m = (ref && ref.line && ref.line.request_month != null) ? String(ref.line.request_month).trim() : '';
+  if (/^\d{4}-\d{2}$/.test(m)) return m;
+  var mo = _roBucketMonthObj(bucket);
+  return mo ? _roYmKey(mo) : '';
 }
 // fc_regular_forecast for item + a given month (same source/priority as the second-layer Basic FC).
 function _roFcForItemMonth(item, mo) {
@@ -4248,6 +5170,7 @@ window._roSendUnits_ = function () { return RO_SEND_UNITS_.slice(); };
 // write automatically is only safe with an explicit server-side idempotency contract. Both are reported, not
 // improvised.
 var _roSendState = { busy: false, mountSeq: 0, requestId: '', startedAt: 0 };
+var _roSendStateSeq_ = 0;
 function _roSendBtn_() {
   return (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('ro-send-request-btn') : null;
 }
@@ -4274,9 +5197,11 @@ function _roEsc2_(v) {
 }
 // state: IDLE | LOADING | SUCCESS | ERROR. Every path ends in one of the last three — never in LOADING.
 function _roSetSendState_(state, text) {
+  _roSendStateSeq_++;   // REV19: lets the single-flight wrapper tell whether the flow set its own end state
   var btn = _roSendBtn_();
   if (btn) {
     btn.disabled = (state === 'LOADING');
+    btn.textContent = state === 'LOADING' ? 'Sending...' : 'Send Request';
     btn.classList.remove('is-loading', 'is-success', 'is-error');
     if (state === 'LOADING') btn.classList.add('is-loading');
     else if (state === 'SUCCESS') btn.classList.add('is-success');
@@ -4285,10 +5210,28 @@ function _roSetSendState_(state, text) {
   }
   var el = _roSendStatusHost_();
   if (!el) return;
-  if (state === 'IDLE') { el.style.display = 'none'; el.innerHTML = ''; return; }
+  if (state === 'IDLE' || state === 'LOADING') { el.style.display = 'none'; el.innerHTML = ''; return; }
   var color = state === 'ERROR' ? '#B91C1C' : (state === 'SUCCESS' ? '#166534' : '#64748B');
-  el.innerHTML = '<span style="color:' + color + ';">' + _roEsc2_(text || '') + '</span>';
+  el.innerHTML = '<span style="color:' + color + ';">' + _roEsc2_(_roSendStatusText_(state, text)) + '</span>';
   el.style.display = '';
+}
+// REV22 D (2026-12-06) - THE STATUS BESIDE THE BUTTON IS SHORT: Saving… / Sending… / Done / Not completed — <actionable reason>.
+// Progress counts, drafts, checksums, journal phases and verified-header tallies stay in the trace (console), never here. An
+// ERROR is never hidden and never reads as success. The Production timeout line (the REV20 A5 Sandbox split) is kept byte for
+// byte. Pure presentation: callers still pass their own text, which the trace and the single-flight wrapper see unchanged.
+function _roSendStatusText_(state, text) {
+  var t = String(text == null ? '' : text);
+  if (state === 'LOADING') {   // REV22 review F6: a running Send says so; an unsafe-to-close phase says to keep the page open
+    if (t.indexOf('A Send is already running') === 0) return 'A Send is already running — please wait.';
+    if (t.slice(0, 6).toLowerCase() === 'saving') return 'Saving…';
+    return /do not close this page/i.test(t) ? 'Sending… — keep this page open' : 'Sending…';
+  }
+  if (state === 'SUCCESS') return t.indexOf('Done') === 0 ? t : 'Done';
+  if (state === 'ERROR') {
+    if (t.indexOf('No answer arrived in time.') === 0) return t;   // Production timeout text (Sandbox split exists): unchanged
+    return (t.indexOf('Not completed') === 0 || t.indexOf('Not confirmed') === 0 || t.indexOf('A Send is already running') === 0) ? t : ('Not completed — ' + t);
+  }
+  return t;
 }
 // F1-7N-FB-3A §E — the FB-3 _roSendProgress_ helper is REMOVED. Its caller passed a SKU-row count under the
 // label 'allocation drafts', which is exactly how '0/234 allocation drafts' was printed for a table that never
@@ -4421,6 +5364,16 @@ function _roBuildSendIntents_(rows, buckets) {
   });
   return intents;
 }
+function _roBuildSendDraftIds_(drafts) {
+  var ids = {};
+  (drafts || []).forEach(function (entry) {
+    if (!(entry.lines || []).length) return;
+    var draft = _roCanonicalDraftBySku[_roDraftKey_(entry.item)];
+    if (!draft || !draft.draftId || /^(submitted|cancelled)$/.test(draft.status)) throw new Error('SEND_DRAFT_IDENTITY_NOT_SAVED');
+    ids[String(draft.draftId)] = true;
+  });
+  return Object.keys(ids).sort();
+}
 
 // §D/§J — THE PROGRESS LINE. FB-3A's "allocation drafts 0/234" was a label defect (a SKU-row count printed as a
 // draft count) and it must never come back, so this renderer names every unit explicitly and takes every number
@@ -4534,16 +5487,40 @@ async function _roSendRunToCompletion_(basePayload, checksum, plan, sendMount) {
   var maxLoops = 40;                 // matches the server's ROS_MAX_CONTINUATIONS_; the server refuses beyond it
   var continuation = 0;
   var lastPartial = null;
+  // REV22 review (Send text): the ROs already reported by EARLIER continuations travel with every not-done return, so a later
+  // refusal / unknown answer can never be reported as "nothing written" (see _roSendWrittenSoFar_).
+  var written = { created: [], reused: [] };
   for (var i = 0; i < maxLoops; i++) {
     var payload = Object.assign({}, basePayload, { mode: 'execute', confirmed_checksum: checksum, continuation: continuation });
     var res = await DB.sendRequestOrderOrchestration(payload);
-    if (!res || res.success !== true) return { done: false, res: res, continuation: continuation };
+    if (!res || res.success !== true) {
+      // An expired socket does not cancel Apps Script. Check the journal, never repeat the write.
+      var timeout = res && res.error && /REQUEST_TIMEOUT|HTTP_TRANSPORT_ERROR/.test(String(res.error.code || ''));
+      if (timeout && typeof DB.getRequestOrderSendStatus === 'function') {
+        _roSetSendState_('LOADING', 'Checking Send result...');
+        var checked;
+        try { checked = await DB.getRequestOrderSendStatus(Object.assign({}, basePayload, { orchestration_key: plan.orchestration_key })); } catch (eCheck) {}
+        var status = checked && checked.success === true && checked.data;
+        if (status && status.status === 'COMPLETED' && status.result && /^(COMPLETED|ALREADY_COMPLETED)$/.test(status.result.status))
+          return { done: true, res: checked, data: status.result, continuation: continuation, confirmedByReadback: true };
+        if (status) {
+          written = _roSendWrittenSoFar_(written, { request_orders_reused: status.request_orders || [] });
+          res.error.details = Object.assign({}, res.error.details || {}, { read_only_status: status.status, lease_held: status.lease_held });
+        }
+      }
+      return { done: false, res: res, continuation: continuation, lastPartial: lastPartial, written: written };
+    }
     var d = res.data || {};
-    if (d.status !== 'PARTIAL_RESUMABLE') return { done: true, res: res, data: d, continuation: continuation };
+    // REV22: only a COMPLETED / ALREADY_COMPLETED answer is success; any other final status (a mixed Send that wrote
+    // some ROs and refused one, an unknown status) is NOT completed and must never reach the success summary.
+    if (d.status !== 'PARTIAL_RESUMABLE') return (d.status === 'COMPLETED' || d.status === 'ALREADY_COMPLETED')
+      ? { done: true, res: res, data: d, continuation: continuation }
+      : { done: false, incomplete: true, res: res, data: d, continuation: continuation, lastPartial: lastPartial, written: written };
 
     // A voluntary slice boundary. Report it, then continue automatically — the operator is not asked to press
     // anything, and the label says a continuation is running rather than pretending it is one long request.
     lastPartial = d;
+    written = _roSendWrittenSoFar_(written, d);
     continuation = Number(d.continuation || continuation) + 1;
     _roSendTrace_({ phase: 'continuation', continuation: continuation, series_done: d.series_done,
       series_remaining: d.series_remaining, verified_headers: d.verified_headers, verified_lines: d.verified_lines,
@@ -4554,7 +5531,36 @@ async function _roSendRunToCompletion_(basePayload, checksum, plan, sendMount) {
         continuation: continuation, safe_to_close: d.safe_to_close === true }));
     }
   }
-  return { done: false, exhausted: true, res: null, lastPartial: lastPartial, continuation: continuation };
+  return { done: false, exhausted: true, res: null, lastPartial: lastPartial, continuation: continuation, written: written };
+}
+// REV22 review (Send text): the union (by RO id / number) of the created / reused Request Orders reported so far plus those in
+// one more answer payload (res.data, or res.error.details - db-api _kmCmdErr_ puts a refusal's payload there with data:null).
+// REV22 re-review B1 / N3 - the ONLY proof that a refused execute call wrote nothing further: db-api's own
+// error.details.zero_write === true (_kmZeroWriteProven_), or a refusal code that is decided BEFORE any write (the gate /
+// credential / transport-config refusals, the deploy-contract refusal and the server's pre-write Send checks). A success answer,
+// an unknown code, no code or no answer proves nothing. _roSendOrchestrationErrorMessage_ keeps an identical inline copy (suites
+// extract it alone); rev22-op-ui-review-fixes checks both surfaces agree.
+var RO_SEND_PREWRITE_REFUSALS_ = ['SANDBOX_WRITE_NOT_ALLOWED', 'SANDBOX_ACTION_NOT_ALLOWED', 'CALLER_CREDENTIAL_REQUIRED', 'CALLER_CREDENTIAL_NOT_CONFIGURED',
+  'TRANSPORT_NOT_CONFIGURED', 'AUTH_REQUIRED', 'DEPLOYMENT_CONTRACT_MISMATCH', 'QUANTITY_VERIFICATION_FAILED', 'MISSING_UNITS_PER_CARTON', 'SEND_WORKSET_DRIFT'];
+function _roSendRefusalProvesNoWrite_(res) {
+  if (!res || res.success === true || !res.error) return false;
+  var e = res.error;
+  return !!(e.details && e.details.zero_write === true) || RO_SEND_PREWRITE_REFUSALS_.indexOf(String(e.code || '')) >= 0;
+}
+// REV22 final nit F-2: an answer that reports only COUNTS (verified_headers / series_done, no RO list) is evidence of an earlier
+// write too - headers / series keep the largest count seen, so a later refusal never says "Nothing was written".
+function _roSendWrittenSoFar_(acc, payload) {
+  acc = acc || { created: [], reused: [] };
+  var out = { created: (acc.created || []).slice(), reused: (acc.reused || []).slice(), headers: Number(acc.headers) || 0, series: Number(acc.series) || 0 };
+  if (payload && typeof payload === 'object') {
+    var vh = Number(payload.verified_headers), sd = Number(payload.series_done);
+    if (isFinite(vh) && vh > out.headers) out.headers = vh;
+    if (isFinite(sd) && sd > out.series) out.series = sd;
+  }
+  var key = function (x) { return (x && (x.request_order_id || x.request_order_no)) ? String(x.request_order_id || x.request_order_no) : JSON.stringify(x); };
+  var add = function (list, items) { (Array.isArray(items) ? items : []).forEach(function (x) { var k = key(x); if (!list.some(function (y) { return key(y) === k; })) list.push(x); }); };
+  if (payload && typeof payload === 'object') { add(out.created, payload.request_orders_created); add(out.reused, payload.request_orders_reused); }
+  return out;
 }
 
 function _roAllocationEditsBlockSend_() {
@@ -4582,12 +5588,34 @@ function _roTrackAllocationSave_(promise) {
   tracked.then(done, done); return tracked;
 }
 async function _roDrainAllocationSaves_() {
+  // Commit the focused value even when the browser has not emitted change/blur yet.
+  document.querySelectorAll('#request-order-section .ro-alloc-qty').forEach(function (input) {
+    if (input.disabled) return;
+    var edit = (requestOrderState.allocEdits[_roAllocKey(input.dataset)] || {})[input.dataset.bucket];
+    var intended = input.value === '' ? 0 : Number(input.value);
+    if (edit && edit.uncommitted || String(input.value) !== String(input.defaultValue) && (!edit || Number(edit.orderQty) !== intended)) _roAllocEdit(input);
+  });
+  // Send is an explicit save boundary for typed values whose expanded row left the DOM.
+  Object.keys(requestOrderState.allocEdits || {}).forEach(function (key) {
+    var item = (requestOrderState.data || []).find(function (r) { return _roDraftKey_(r) === key; });
+    if (!item) return;
+    ['T1', 'T2', 'T3'].forEach(function (bucket) {
+      var edit = requestOrderState.allocEdits[key][bucket];
+      if (!edit || !edit.uncommitted || edit.invalidQty) return;
+      var input = { value: String(edit.orderQty == null ? '' : edit.orderQty), dataset: Object.assign({}, item, { bucket: bucket, month: edit.month || _roAllocTierYm_(item, bucket) }),
+        classList: { add: function () {}, remove: function () {}, toggle: function () {} } };
+      _roAllocEdit(input);
+    });
+  });
   _roFlushPendingAutosaveOnUnmount_();
   var timer;
   try {
     return await Promise.race([
-      Promise.all(_roActiveAllocationSaves_.slice().map(function (p) { return p.catch(function () {}); })).then(function () { return true; }),
-      new Promise(function (resolve) { timer = setTimeout(function () { resolve(false); }, 15000); })
+      (async function () {
+        while (_roActiveAllocationSaves_.length) await Promise.all(_roActiveAllocationSaves_.slice().map(function (p) { return p.catch(function () {}); }));
+        return true;
+      })(),
+      new Promise(function (resolve) { timer = setTimeout(function () { resolve(false); }, 90000); })
     ]);
   } finally { clearTimeout(timer); }
 }
@@ -4595,6 +5623,8 @@ async function handleSendRequest() {
   // SINGLE-FLIGHT. A second click while an orchestration is running is refused outright.
   if (_roSendState.busy) { _roSetSendState_('LOADING', 'A Send is already running — please wait for it to finish.'); return; }
   if (_roSendDraining_) return;
+  if (_roHydrationFlight_) await _roHydrationFlight_;
+  if (_roHydrationStatus === 'ERROR') { _roSetSendState_('ERROR', 'Saved allocations could not be read. Nothing was sent; retry loading the saved drafts.'); return; }
   _roSendDraining_ = true;
   try {
     var waitingForEdits = _roActiveAllocationSaves_.length || Object.keys(_roAutosavePending_).length;
@@ -4640,9 +5670,10 @@ async function handleSendRequest() {
     no_positive_tier_qty: 0
   };
   rows.forEach(function(item) {
+    if (_roDraftIsHistorical_((_roCanonicalDraftBySku || {})[_roDraftKey_(item)])) return;
     // R4E5B §14/§18 — an already-executed (terminal submitted) SKU is never re-executed. The SERVER re-checks
     // this against the persisted status; this count exists so the dialog can explain the page-vs-server delta.
-    if (typeof _roIsSubmittedSku_ === 'function' && _roIsSubmittedSku_(item)) { _roExcluded.already_submitted_sku++; return; }
+    // Old submitted orders are immutable history, not a ban on the next request.
     const edits = requestOrderState.allocEdits[_roAllocKey(item)] || {};
     const upc = parseFloat(item.boxSize) || 0;
     const lines = [];
@@ -4657,8 +5688,9 @@ async function handleSendRequest() {
       const cb = _roCartonBreak(q, upc);
       if (cb.isValid && cb.isPartial) partialCount++;    // NON-blocking manual partial carton
       const mo = _roBucketMonthObj(b);
-      const moYm = mo ? (mo.year + '-' + String(mo.idx + 1).padStart(2, '0')) : '';
-      lines.push({ bucket: b, month: e.month || moYm, orderQty: q });
+      // R10 P1-A: the intent month is the SAME month the row shows and the draft carries (_roAllocTierYm_).
+      const moYm = (typeof _roAllocTierYm_ === 'function') ? _roAllocTierYm_(item, b) : (mo ? (mo.year + '-' + String(mo.idx + 1).padStart(2, '0')) : '');
+      lines.push({ bucket: b, month: moYm || e.month || '', orderQty: q });
     });
     var isCanon = (typeof _roIsCanonicalDraftSku_ === 'function') && _roIsCanonicalDraftSku_(item);
     if (lines.length) drafts.push({ item: item, lines: lines, isCanonical: isCanon });
@@ -4687,7 +5719,7 @@ async function handleSendRequest() {
   if (_roAllocationEditsBlockSend_()) return;
   const planningCycle = _roSendPlanningCycle_();
   if (!planningCycle) {
-    _roSetSendState_('ERROR', 'The current planning cycle could not be resolved.');
+    _roSetSendState_('ERROR', 'The planning month could not be determined. Nothing was sent; run Search or AI Plan first.');
     alert('Send Request 已停止：無法判斷目前的 planning cycle（YYYY-MM）。\n\nNothing was sent. Run AI Plan / Search first so the current cycle is established.');
     return;
   }
@@ -4696,7 +5728,8 @@ async function handleSendRequest() {
   // interrupted under the previous client converges on the SAME Request Order rather than creating a second one.
   const executionCycle = String(new Date().getFullYear());
   const basePayload = { tier_scope: tierScope, planning_cycle: planningCycle,
-    execution_planning_cycle: executionCycle, intents: intents, actor: 'request-order' };
+    execution_planning_cycle: executionCycle, intents: intents, actor: 'request-order',
+    allocation_draft_ids: _roBuildSendDraftIds_(drafts) };
 
   // Demo mode: no DB — never reaches the orchestration.
   if (!_roUseDb()) {
@@ -4709,7 +5742,7 @@ async function handleSendRequest() {
     return;
   }
   if (typeof DB.sendRequestOrderOrchestration !== 'function') {
-    _roSetSendState_('ERROR', 'This build cannot reach the Send orchestration.');
+    _roSetSendState_('ERROR', 'Send is not available on this page version. Nothing was sent; reload the page.');
     alert('Send Request 無法執行：前端未載入 Send orchestration 傳輸層。\n\nNothing was sent. Reload the page; if it persists, the frontend deploy is incomplete.');
     return;
   }
@@ -4721,7 +5754,7 @@ async function handleSendRequest() {
   const pv = await DB.sendRequestOrderOrchestration(Object.assign({ mode: 'preview' }, basePayload));
   if (!pv || pv.success !== true) {
     _roSetSendState_('ERROR', 'Send could not be prepared. Nothing was written.');
-    alert(_roSendOrchestrationErrorMessage_(pv, false));
+    alert(_roSendOrchestrationErrorMessage_(pv, false, 'preview'));   // REV22 F5: a preview writes no business row
     return;
   }
   const plan = pv.data || {};
@@ -4734,16 +5767,13 @@ async function handleSendRequest() {
         'Nothing was written.' + _roSendOngoingText_(plan));
       return;
     }
-    alert('No eligible PERSISTED allocation to send (NO_ELIGIBLE_PERSISTED_ALLOCATION) — ' + typeLabel + '.\n\n' +
-      'The page shows ' + _roWorkset.sku_rows_with_positive_tier + ' SKU row(s) with a positive tier quantity, but the database holds no ' +
-      'active persisted allocation draft carrying one for this planning cycle and tier scope.\n\n' +
-      'Enter or re-enter an Order Qty on a SKU — a deliberate quantity edit now SAVES a canonical allocation draft ' +
-      'by itself — or run AI Plan, then Send again. Nothing was written.' + _roSendOngoingText_(plan));   // ok:false check text, if any
+    _roSetSendState_('IDLE', '');
+    alert('No draft orders to send.');
     return;
   }
   const frozenChecksum = String(plan.confirm_with_checksum || plan.workset_checksum || '');
   if (!frozenChecksum) {
-    _roSetSendState_('ERROR', 'The server did not return a frozen source checksum. Nothing was written.');
+    _roSetSendState_('ERROR', 'The server did not confirm what to send. Nothing was written; reload and try again.');
     alert('Send Request 已停止：伺服器未回傳凍結後的來源檢查碼（workset checksum）。\n\nNothing was written. Reload and try again; if it persists, the Apps Script deploy is incomplete.');
     return;
   }
@@ -4769,25 +5799,67 @@ async function handleSendRequest() {
     if (run.exhausted) {
       _roSendTrace_({ phase: 'continuation_exhausted', continuation: run.continuation, verdict: 'PARTIAL' });
       if (_sendMount === _roSendState.mountSeq) {
-        _roSetSendState_('ERROR', 'Send is still incomplete after ' + run.continuation + ' continuations. It remains resumable.');
-        alert('Send Request 尚未完成（已達本頁的自動續行上限）\n\n' +
+        // REV22 D: a Send that stopped part-way is NOT a pure timeout - on a guard-verified Sandbox page it is STOP + a read-only
+        // readback (REV21 U1; reconcile is denied there). Production keeps its resumable text (alert byte-identical).
+        var _roSbxX = false;
+        try { _roSbxX = /^sandbox:[0-9a-f]{12}$/.test(String(window.KM.DB.envId() || '')); } catch (_e) { _roSbxX = false; }
+        _roSetSendState_('ERROR', 'Send stopped part-way and is not finished. ' + (_roSbxX ? 'Stop; ask for a read-only request_orders / allocation readback; do not resend and do not run reconcile.' : 'Press Send again to continue the same Send.'));
+        alert(_roSbxX ? ('Send Request 尚未完成（已達本頁的自動續行上限）\n\nStop; ask for a read-only request_orders / allocation readback; do not resend and do not run reconcile.\n\nExecution key: ' + (plan.orchestration_key || '(unknown)')) : ('Send Request 尚未完成（已達本頁的自動續行上限）\n\n' +
           'The Send is RESUMABLE and nothing is lost: the server journal owns the progress. Press Send again to ' +
           'continue the SAME execution — completed Series are skipped by execution key, so nothing is duplicated.\n\n' +
-          'Execution key: ' + (plan.orchestration_key || '(unknown)'));
+          'Execution key: ' + (plan.orchestration_key || '(unknown)')));
+        // REV22 review F6: the short Sandbox alert above keeps the execution key too (the read-only readback is by key).
       }
       return;
     }
     if (!run.done) {
       const res = run.res, err = (res && res.error) || {};
       const indeterminate = /REQUEST_TIMEOUT/.test(String(err.code || ''));
-      _roSendTrace_({ phase: 'error', code: String(err.code || ''), indeterminate: indeterminate,
+      // REV22 review F5: no readable answer after dispatch (transport failure / unreadable answer / no code; db-api ACK_UNKNOWN)
+      // is an UNKNOWN outcome - never "nothing written". REV22 (ORDER): a not-completed final status, or a refusal that still
+      // reports written ROs, is NOT completed and names the written count.
+      const unknownOutcome = !indeterminate && !run.incomplete && !(res && res.success === true) &&
+        (!res || /^(HTTP_TRANSPORT_ERROR|NON_JSON_RESPONSE|TRANSPORT_NON_JSON_RESPONSE|HTTP_NOT_FOUND_HTML|NO_RESULT|)$/.test(String(err.code || '')));
+      const _roRd = (res && res.data) || (res && res.error && res.error.details) || {};
+      const _roW = _roSendWrittenSoFar_(run.written, _roRd);
+      // REV22 final nit F-2: the count shown is the RO list or the verified header count, whichever is larger; evidence of an earlier
+      // write (series_done > 0) without any count reads "some Request Orders".
+      const _roWrote = Math.max(_roW.created.length + _roW.reused.length, _roW.headers || 0);
+      const _roAny = _roWrote > 0 || (_roW.series || 0) > 0;
+      const _roWhat = _roWrote > 0 ? (_roWrote + ' Request Order(s)') : 'some Request Orders';
+      _roSendTrace_({ phase: 'error', code: String(err.code || ''), indeterminate: indeterminate, unknown_outcome: unknownOutcome,
+        status: run.incomplete ? String(_roRd.status || '') : undefined, request_orders_written: _roWrote,
         continuation: run.continuation, elapsed_ms: Date.now() - _roSendState.startedAt,
-        verdict: indeterminate ? 'RESUMABLE' : 'FAILED' });
+        verdict: indeterminate ? 'RESUMABLE' : (unknownOutcome ? 'INDETERMINATE' : ((run.incomplete || _roAny) ? 'PARTIAL' : 'FAILED')) });
       if (_sendMount === _roSendState.mountSeq) {
+        // REV20 A5 nit F: the same guard-verified Sandbox switch as the alert (_roSendUnexpectedMessage_); Production unchanged.
+        var _roSbx = false;
+        try { _roSbx = /^sandbox:[0-9a-f]{12}$/.test(String(window.KM.DB.envId() || '')); } catch (_e) { _roSbx = false; }
+        // REV22 D: the Sandbox line is short (a pure timeout may still offer the same Send); Production stays byte-identical.
+        var _roTimeoutState = 'Not confirmed - no answer in time. Do not resend. Check Request Orders and the saved Send status first.';
+        // REV22 D: a refused Send names a short actionable reason; an OUTPUT-UNKNOWN refusal is never 'nothing written'.
+        // REV22 re-review B1 / N3: "nothing (further) written" / "the rest were not" ONLY when the refusal PROVES no further write
+        // (_roSendRefusalProvesNoWrite_: db-api details.zero_write === true, or a known pre-write refusal code). Every other
+        // outcome - unproven, in progress, timed out, transport, no code, an unknown success status - is NOT CONFIRMED.
+        var _roProven = _roSendRefusalProvesNoWrite_(res);
+        var _roAct = _roSbx ? 'Ask for a read-only request_orders / allocation readback; do not resend and do not run reconcile.' : 'Run the interrupted-Send reconciliation before any retry.';
+        var _roSoFar = 'Not confirmed — ' + _roWhat + ' written so far; the rest could not be confirmed. Stop; check Request Orders before sending again. ' + _roAct;
+        if (_roAny && !_roProven) _roTimeoutState = _roSoFar;   // a timeout after reported writes: the same not-confirmed line
+        var _roCode = String(err.code || ''), _roStop = 'Send was stopped; nothing further was written. Your inputs are kept — see the message for the reason.';
+        if (_roAny && !_roProven) _roStop = _roSoFar;
+        else if (run.incomplete) _roStop = 'Not confirmed — the server did not report this Send as completed. Stop; check Request Orders before sending again. ' + _roAct;
+        else if (unknownOutcome) _roStop = 'Not confirmed — stop; check Request Orders before sending again. ' + _roAct;
+        else if (_roAny) _roStop = 'Not completed — ' + _roWhat + ' written; the rest were not. ' + (_roSbx ? 'Stop; ask for a read-only request_orders / allocation readback; do not resend and do not run reconcile.' : 'Run the interrupted-Send reconciliation before any retry.');
+        else if (_roCode === 'REQUEST_ORDER_OUTPUT_UNPROVEN' || _roCode === 'ALLOCATION_TRANSITION_FAILED') _roStop = 'Not confirmed — the result could not be confirmed. ' + (_roSbx ? 'Stop; ask for a read-only request_orders / allocation readback; do not resend and do not run reconcile.' : 'Run the interrupted-Send reconciliation before any retry.');
+        else if (_roCode === 'SOURCE_CHANGED_SINCE_INTERRUPTION') _roStop = 'The saved allocation changed since the interruption. Nothing was written. ' + (_roSbx ? 'Stop; ask for a read-only request_orders / allocation readback; do not run reconcile.' : 'Run the interrupted-Send reconciliation first.');
+        else if (_roCode === 'QUANTITY_VERIFICATION_FAILED') _roStop = 'Quantities do not match the saved allocation. Nothing was written; re-enter them, then Send again.';
+        else if (_roCode === 'MISSING_UNITS_PER_CARTON') _roStop = 'A SKU has no units per carton. Nothing was written; set it in SKU Details, then Send again.';
+        else if (_roCode === 'SEND_IN_PROGRESS_SAME_KEY') _roStop = 'A Send is already running — please wait. Do not retry.';
+        else if (!_roProven) _roStop = 'Not confirmed — the server refused this Send without proving that no Request Order was written. Stop; check Request Orders before sending again. ' + _roAct;
         _roSetSendState_('ERROR', indeterminate
-          ? 'No answer arrived in time. The Send is RESUMABLE by execution key — do not press Send again until you have reconciled.'
-          : 'Send stopped. Nothing further was written; your inputs are kept.');
-        alert(_roSendOrchestrationErrorMessage_(res, indeterminate));
+          ? _roTimeoutState
+          : _roStop);
+        alert(_roSendOrchestrationErrorMessage_(res, indeterminate, 'execute', _roW));
       }
       return;
     }
@@ -4799,14 +5871,22 @@ async function handleSendRequest() {
         elapsed_ms: Date.now() - _roSendState.startedAt, verdict: 'SUCCESS' });
       return;
     }
-    if (typeof _roLoadCanonicalDraftsForScope_ === 'function') { _roLoadCanonicalDraftsForScope_(_roCanonicalScope_()); }
+    if (!(d.unverified_transitions || []).length) _roClearSentAllocationEdits_(intents);
+    if (typeof _roHydratePersistedDraftsForLoadedScopes_ === 'function') { await _roHydratePersistedDraftsForLoadedScopes_(); }
     _roSendTrace_({ phase: 'success', status: d.status, request_orders: d.request_order_count,
       verified_headers: d.verified_headers, verified_lines: d.verified_lines,
       drafts_advanced: d.allocation_drafts_advanced, continuations: run.continuation,
       elapsed_ms: Date.now() - _roSendState.startedAt, verdict: 'SUCCESS' });
     const reusedCount = (d.request_orders_reused || []).length;
-    _roSetSendState_('SUCCESS', 'Sent — ' + (d.verified_headers || 0) + ' verified Request Order(s), ' +
-      (d.verified_lines || 0) + ' verified line(s).');
+    // REV20 A5: on a guard-verified Sandbox page the reconcile action is DENIED - stop and ask for a read-only readback.
+    var _roSbxOk = false;
+    try { _roSbxOk = /^sandbox:[0-9a-f]{12}$/.test(String(window.KM.DB.envId() || '')); } catch (_e) { _roSbxOk = false; }
+    var _roUnverifiedNote = (d.unverified_transitions || []).length ? ('\n\n⚠ ' + d.unverified_transitions.length + ' lifecycle row(s) could not be re-read — ' + (_roSbxOk ? 'stop; ask for a read-only request_orders / allocation readback; do not run reconcile.' : 'run the interrupted-Send reconciliation.')) : '';
+    // REV22 D: 'Done' only when every status update was re-read; otherwise the line says it is NOT confirmed (never success).
+    // REV22 review F6: the count is the VERIFIED header count (read back); request_order_count only when no verified count came.
+    var _roDoneN = (d.verified_headers != null && isFinite(Number(d.verified_headers))) ? Number(d.verified_headers) : Number(d.request_order_count || 0);
+    if ((d.unverified_transitions || []).length) _roSetSendState_('ERROR', 'Not confirmed — ' + _roDoneN + ' Request Order(s) created, but some status updates could not be re-read. ' + (_roSbxOk ? 'Stop; ask for a read-only request_orders / allocation readback; do not run reconcile.' : 'Run the interrupted-Send reconciliation.'));
+    else _roSetSendState_('SUCCESS', 'Done — ' + _roDoneN + ' Request Order(s).');
     alert('✅ Send Request 完成\n\n' + typeLabel +
       '\nRequest Order headers  : ' + d.request_order_count + (reusedCount ? ('（其中 ' + reusedCount + ' 筆為既有訂單，未重複建立）') : '') +
       '\nVERIFIED headers       : ' + (d.verified_headers || 0) +
@@ -4815,7 +5895,7 @@ async function handleSendRequest() {
       '\nAllocation drafts advanced : ' + d.allocation_drafts_advanced +
       (run.continuation ? ('\nServer continuations   : ' + run.continuation) : '') +
       ((d.request_orders_created || []).length ? ('\n\n' + (d.request_orders_created || []).map(function (x) { return x.request_order_no; }).join(', ')) : '') +
-      ((d.unverified_transitions || []).length ? ('\n\n⚠ ' + d.unverified_transitions.length + ' lifecycle row(s) could not be re-read — run the interrupted-Send reconciliation.') : '') +
+      _roUnverifiedNote +
       '\n\nEvery line above was read back and matched field by field (quantity, tier, month, SKU, Series and source draft) before any allocation was marked sent.' +
       '\n\n' + d.next_action);
     renderRequestOrderTable();
@@ -4825,9 +5905,10 @@ async function handleSendRequest() {
     var _msg = String((err && err.message) || err || '');
     _roSendTrace_({ phase: 'error', unexpected: true, elapsed_ms: Date.now() - _roSendState.startedAt, verdict: 'INDETERMINATE' });
     if (_sendMount === _roSendState.mountSeq) {
-      _roSetSendState_('ERROR', 'Send ended unexpectedly. Verify before retrying.');
-      alert('Send Request 發生非預期錯誤，且無法確認伺服器是否已寫入。\n\n' +
-        '請勿直接重試：先執行 interrupted-Send reconciliation（system.requestOrderSendReconcile）確認狀態。\n\n▸ Technical: ' + _msg);
+      var _roSbxU = false;   // REV22 D: status unknown - Sandbox STOP + read-only readback (REV21 U1); Production: verify first
+      try { _roSbxU = /^sandbox:[0-9a-f]{12}$/.test(String(window.KM.DB.envId() || '')); } catch (_e) { _roSbxU = false; }
+      _roSetSendState_('ERROR', 'Not completed — result unknown. ' + (_roSbxU ? 'Stop; ask for a read-only request_orders / allocation readback; do not resend and do not run reconcile.' : 'Verify before retrying.'));
+      alert(_roSendUnexpectedMessage_(_msg));
     }
   } finally {
     // ALWAYS terminal: the latch is released whatever happened. There is no write batch to close — the whole
@@ -4844,6 +5925,11 @@ async function handleSendRequest() {
 // else the Asia/Taipei current cycle the AI-Plan read already resolves) — never from the server's clock and
 // never invented here. A blank result BLOCKS the Send rather than guessing a cycle.
 function _roSendPlanningCycle_() {
+  // The current page owns the run. A historical draft on another site cannot select the Send month.
+  try {
+    var current = typeof _roOpCycle_ === 'function' ? String(_roOpCycle_().cycle || '') : '';
+    if (/^\d{4}-\d{2}$/.test(current)) return current;
+  } catch (eCurrent) {}
   // 1. Prefer the cycle the PERSISTED drafts are actually keyed by (from the hydrated flat read-back), so the
   //    Send targets the same run the page is displaying rather than a computed guess.
   try {
@@ -4853,11 +5939,13 @@ function _roSendPlanningCycle_() {
       if (/^\d{4}-\d{2}$/.test(pc)) return pc;
     }
   } catch (e) {}
-  // 2. Else the SAME Asia/Taipei cycle authority the AI-Plan first-layer read already uses (_opFirstLayerCycle
-  //    -> 'RECO-YYYY-MM'). No second clock, no server clock, no invented cycle.
+  // 2. Else the Order Planning cycle by its canonical owner's rule (R10 P1-A: _roOpCycle_ mirrors 43_ gapCalcContextForJob_
+  //    ('ORDER_PLANNING'), D-1 Asia/Taipei) - the cycle AI Plan drafts are keyed by (48_ threads the gap row's calculation_month).
+  //    The first-layer read's cycle (_opFirstLayerCycle, today's month) differs on the 1st of a month and is not used here.
+  //    No server clock, no invented cycle.
   try {
-    if (typeof _opFirstLayerCycle === 'function') {
-      var c = String(_opFirstLayerCycle() || '').replace(/^RECO-/, '');
+    if (typeof _roOpCycle_ === 'function') {
+      var c = String(_roOpCycle_().cycle || '');
       if (/^\d{4}-\d{2}$/.test(c)) return c;
     }
   } catch (e2) {}
@@ -4894,17 +5982,96 @@ function _roConflictText_(v, max) {
   return out.length > max ? (out.slice(0, max - 1) + String.fromCharCode(8230)) : out;
 }
 
-function _roSendOrchestrationErrorMessage_(res, indeterminate) {
+// REV20 A5 · the unknown-outcome recovery text. On a guard-verified SANDBOX page (KM.DB.envId() = 'sandbox:<12 hex>', the
+// same binding db-api and the shipment gate use; never a new flag) system.requestOrderSendReconcile is DENIED by the
+// Sandbox gate (its write behaviour is unverified), so the page must not send the operator there. REV21 U1: this is a
+// STATUS-UNKNOWN outcome (not a pure timeout with unchanged input), so the Sandbox text is STOP + a read-only readback:
+// no resend, no reconcile, no requestOrder.send.status (it may self-heal and write). Only the pure-timeout text in
+// _roSendOrchestrationErrorMessage_ may offer reload + the same Send.
+// Production (and any unverified / refused Sandbox) keeps the existing text byte for byte. Self-contained on purpose:
+// suites extract these functions alone. No retry is started here - the operator decides (REV19 no-auto-retry).
+function _roSendUnexpectedMessage_(msg) {
+  var sbx = false;
+  try { sbx = /^sandbox:[0-9a-f]{12}$/.test(String(window.KM.DB.envId() || '')); } catch (_e) { sbx = false; }
+  if (sbx) {
+    return 'Send Request 發生非預期錯誤，且無法確認伺服器是否已寫入。\n\n' +
+      'Stop; ask for a read-only request_orders / allocation readback; do not resend and do not run reconcile.\n\n▸ Technical: ' + msg;
+  }
+  return 'Send Request 發生非預期錯誤，且無法確認伺服器是否已寫入。\n\n' +
+    '請勿直接重試：先執行 interrupted-Send reconciliation（system.requestOrderSendReconcile）確認狀態。\n\n▸ Technical: ' + msg;
+}
+
+function _roSendOrchestrationErrorMessage_(res, indeterminate, phase, prior) {
   var e = (res && res.error) || {};
   var det = e.details || {};
   var code = String(e.code || 'SEND_ORCHESTRATION_FAILED');
+  // REV22 review F5: an execute call that got NO readable answer once sent (a transport failure, an unreadable / non-JSON
+  // answer, no answer object, no code) is an UNKNOWN outcome - db-api records it as ACK_UNKNOWN. It is never "nothing written"
+  // and never invites a blind resend. A preview (zero business writes) keeps its own text. Self-contained (suites extract it).
+  var unknownOutcome = !indeterminate && phase !== 'preview' && !(res && res.success === true) &&
+    (!res || /^(HTTP_TRANSPORT_ERROR|NON_JSON_RESPONSE|TRANSPORT_NON_JSON_RESPONSE|HTTP_NOT_FOUND_HTML|NO_RESULT|)$/.test(String(e.code || '')));
+  // REV22 re-review B1 / N3: the ONLY proof that nothing further was written is db-api's details.zero_write === true or a
+  // pre-write refusal code (same list as RO_SEND_PREWRITE_REFUSALS_; inline because suites extract this function alone). A
+  // preview writes no business row, so its refusal is proven too.
+  var PREWRITE = ['SANDBOX_WRITE_NOT_ALLOWED', 'SANDBOX_ACTION_NOT_ALLOWED', 'CALLER_CREDENTIAL_REQUIRED', 'CALLER_CREDENTIAL_NOT_CONFIGURED',
+    'TRANSPORT_NOT_CONFIGURED', 'AUTH_REQUIRED', 'DEPLOYMENT_CONTRACT_MISMATCH', 'QUANTITY_VERIFICATION_FAILED', 'MISSING_UNITS_PER_CARTON', 'SEND_WORKSET_DRIFT'];
+  var proven = phase === 'preview' || (!!res && res.success !== true && !!res.error &&
+    ((det && det.zero_write === true) || PREWRITE.indexOf(String(e.code || '')) >= 0));
+  // REV22 review (Send text): a refusal's payload is in res.error.details (db-api _kmCmdErr_ returns data:null); ROs written by
+  // EARLIER continuations arrive in `prior` ({ created, reused }). Union by RO id / number.
+  var dd = (res && res.data) || (res && res.error && res.error.details) || {};
+  var _wk = function (x) { return (x && (x.request_order_id || x.request_order_no)) ? String(x.request_order_id || x.request_order_no) : JSON.stringify(x); };
+  var _ws = {};
+  [(prior && prior.created) || [], (prior && prior.reused) || [], dd.request_orders_created || [], dd.request_orders_reused || []].forEach(function (l) {
+    (Array.isArray(l) ? l : []).forEach(function (x) { _ws[_wk(x)] = 1; });
+  });
+  // REV22 final nit F-2: counts-only evidence (verified_headers / series_done of earlier continuations or of this answer) counts too.
+  var _num = function (v) { v = Number(v); return isFinite(v) && v > 0 ? v : 0; };
+  var wrote = Math.max(Object.keys(_ws).length, _num(prior && prior.headers), _num(dd.verified_headers));
+  var any = wrote > 0 || _num(prior && prior.series) > 0 || _num(dd.series_done) > 0;
+  var wroteTxt = wrote > 0 ? (wrote + ' Request Order(s)') : 'some Request Orders';
+  var sbx = false;   // REV20 A5: see _roSendUnexpectedMessage_ (guard-verified Sandbox only; Production text unchanged)
+  try { sbx = /^sandbox:[0-9a-f]{12}$/.test(String(window.KM.DB.envId() || '')); } catch (_e) { sbx = false; }
+  var stopAct = sbx ? 'Stop; check Request Orders before sending again: ask for a read-only request_orders / allocation readback; do not resend and do not run reconcile.'
+    : 'Stop; check Request Orders before sending again: run the interrupted-Send reconciliation before any retry; do not press Send again.';
   if (indeterminate) {
+    var soFar = any ? ('\n\nNot confirmed — ' + wroteTxt + ' written so far; the rest could not be confirmed.') : '';
+    if (sbx) {
+      return 'Send Request 未取得伺服器回應（逾時）。\n\n' +
+        'The orchestration may still be running or may already have committed. The same execution key returns the existing ' +
+        'Request Order, so a repeated Send never creates a duplicate.\n\n' +
+        'Stop; ask for a read-only request_orders / allocation readback. Do not resend and do not run reconcile.' + soFar + '\n\n' +
+        '▸ Technical: ' + code;
+    }
     return 'Send Request 未取得伺服器回應（逾時）。\n\n' +
       'The orchestration may still be running or may already have committed. It is RESUMABLE BY EXECUTION KEY, ' +
       'so do NOT press Send again — a blind retry is what creates duplicates.\n\n' +
       '1. Run the interrupted-Send reconciliation (system.requestOrderSendReconcile) for this planning cycle.\n' +
-      '2. If it reports retry_safe, re-run the SAME Send: completed Series are skipped by execution key.\n\n' +
+      '2. If it reports retry_safe, re-run the SAME Send: completed Series are skipped by execution key.' + soFar + '\n\n' +
       '▸ Technical: ' + code;
+  }
+  var what = (res && res.success === true) ? 'status ' + String(dd.status || '(none)') : code;
+  if (any && !proven) {   // REV22 re-review B1: some ROs reported, the rest NOT proven -> not confirmed, never "the rest were not"
+    return 'Send Request 結果未確認 — ' + what + '\n\n' +
+      'Not confirmed — ' + wroteTxt + ' written so far; the rest could not be confirmed.' +
+      (e.message ? '\n\n' + String(e.message) : '') + '\n\n' + stopAct + '\n\n▸ Technical: ' + what;
+  }
+  if (unknownOutcome) {   // REV22 review F5: not confirmed - STOP, check Request Orders read-only before any resend
+    return 'Send Request 結果未確認 — 伺服器的回應遺失或無法讀取。\n\n' +
+      'Not confirmed — the Send was sent but its answer did not arrive or could not be read. The server may already have written Request Orders.\n\n' +
+      stopAct + '\n\n▸ Technical: ' + code;
+  }
+  if (res && res.success === true) {   // REV22: a success answer with a non-COMPLETED status is not completed - and not confirmed
+    return 'Send Request 結果未確認 — ' + what + '\n\n' +
+      'Not confirmed — the server did not report this Send as completed. It may already have written Request Orders.\n\n' + stopAct + '\n\n▸ Technical: ' + what;
+  }
+  // REV22: a PROVEN refusal that still reports written ROs: those were written, nothing further was (never "nothing written").
+  if (any) {
+    return 'Send Request 未完成 — ' + what + '\n\n' +
+      wroteTxt + ' were reported written or reused; the rest were not.' +
+      (e.message ? '\n\n' + String(e.message) : '') + '\n\n' +
+      (sbx ? 'Stop; ask for a read-only request_orders readback by execution key before any rerun; do not run reconcile.' : 'Run the interrupted-Send reconciliation before any retry.') +
+      '\n\n▸ Technical: ' + what;
   }
   if (code === 'QUANTITY_VERIFICATION_FAILED') {
     var f = (det.failures || []).slice(0, 8).map(function (x) {
@@ -4921,9 +6088,16 @@ function _roSendOrchestrationErrorMessage_(res, indeterminate) {
     return 'Send Request 已在執行中（同一個 execution key）。\n\nDo not retry — read back by execution key, or wait for it to finish.\n\n▸ ' + String(e.message || '');
   }
   if (code === 'SOURCE_CHANGED_SINCE_INTERRUPTION') {
+    if (sbx) {   // REV20 A5: not a plain unknown outcome - no Send-again advice; reconcile is denied on Sandbox
+      return 'Send Request 無法續行：自上次中斷後，已保存的配額內容已變更。\n\nStop; ask for a read-only request_orders / allocation readback; do not run reconcile. Nothing was written.\n\n▸ ' + String(e.message || '');
+    }
     return 'Send Request 無法續行：自上次中斷後，已保存的配額內容已變更。\n\nRun the interrupted-Send reconciliation first, then start a fresh Send. Nothing was written.\n\n▸ ' + String(e.message || '');
   }
   if (code === 'REQUEST_ORDER_OUTPUT_UNPROVEN' || code === 'ALLOCATION_TRANSITION_FAILED') {
+    if (sbx) {   // REV20 A5: not a plain unknown outcome - no Send-again advice; reconcile is denied on Sandbox
+      return 'Send Request 未完成 — ' + code + '\n\n' + String(e.message || '') +
+        '\n\nStop; ask for a read-only request_orders / allocation readback; do not run reconcile.\n\n▸ Technical: ' + code;
+    }
     return 'Send Request 未完成 — ' + code + '\n\n' + String(e.message || '') +
       '\n\nRun the interrupted-Send reconciliation before any retry.\n\n▸ Technical: ' + code;
   }
@@ -4964,6 +6138,10 @@ function _roSendOrchestrationErrorMessage_(res, indeterminate) {
     return String(e.message || 'The deployed Apps Script is out of date.') +
       '\n\nNothing was read and nothing was written. Retrying cannot help — a new deployment version must be published.';
   }
+  if (!proven) {   // REV22 re-review N3: a refusal WITHOUT proof (no zero_write, no pre-write code) is not confirmed, never 'nothing written'
+    return 'Send Request 結果未確認 — ' + code + '\n\n' +
+      'Not confirmed — the server refused this Send but did not prove that no Request Order was written.' + (e.message ? '\n\n' + String(e.message) : '') + '\n\n' + stopAct + '\n\n▸ Technical: ' + code;
+  }
   return 'Send Request 失敗（未寫入任何 Request Order）。\n\n' + String(e.message || code) + '\n\n▸ Technical: ' + code;
 }
 window._roSendOrchestrationErrorMessage_ = _roSendOrchestrationErrorMessage_;
@@ -4978,7 +6156,12 @@ window._roSendOrchestrationErrorMessage_ = _roSendOrchestrationErrorMessage_;
 // KMREC generator. It recalculates NO gap, runs NO allocation, writes NOTHING, and NEVER touches the manual
 // Order Qty inputs. The stored T1–T4 suggested quantities are surfaced per tier; a single TOTAL is intentionally
 // NOT auto-summed (ORDER_RECOMMENDATION_TOTAL_AUTHORITY_NOT_FROZEN — independent per-tier carton rounding).
-var _roRecoByKey = {};   // sku → KMREC order-planning recommendation DTO (Phase-1 page state; regenerated by AI Plan)
+var _roRecoByKey = {};   // COMPANY|COUNTRY|MARKETPLACE|sku → KMREC order-planning recommendation DTO (Phase-1 page state; regenerated by AI Plan)
+// R10 P1-B: the DTO key is the full site + SKU (it was the SKU alone, so one site's card appeared on every same-SKU site).
+function _roRecoKeyOf_(scope, sku) {
+  return [scope && scope.company, scope && scope.country, scope && scope.marketplace].map(function (v) { return String(v == null ? '' : v).trim().toUpperCase(); }).join('|')
+    + '|' + String(sku == null ? '' : sku).trim();
+}
 
 // S5-R5 — PRESENTATION ONLY. KMREC owns the verdict and the evidence; these two maps own the words. The
 // canonical enum values are never renamed to match copy, and no display string is ever read back as
@@ -5013,11 +6196,37 @@ var RO_RECO_ACTION_SUMMARY = {
   MANUAL_REVIEW: 'The stored values do not determine an action — review this SKU.'
 };
 function _roRecoFmtQty(n) { try { return (typeof n === 'number' && isFinite(n)) ? n.toLocaleString() : '—'; } catch (e) { return String(n); } }
+// R12: KMREC's ledger refusal reasons, in words (the card never shows a number for them).
+var RO_RECO_LEDGER_NOTE_ = {
+  PRODUCTION_BATCH_BASIS_UNAVAILABLE: 'Batch model unavailable — recalculation needed (this calculation has no merged production plan). No order quantity is suggested.',
+  PRODUCTION_LEDGER_VALUE_MISSING: 'Batch model unavailable — the stored production batch / use / carry values are incomplete; recalculation needed.',
+  PRODUCTION_LEDGER_INCONSISTENT: 'Batch model unavailable — the stored production batch / use / carry values do not reconcile; recalculation needed.',
+  UNITS_PER_CARTON_CHANGED_SINCE_CALCULATION: 'Batch model unavailable — units per carton changed since the calculation; recalculation needed.'
+};
 function _roRecoActionHtml(item) {
+  // REV22 review F7: a stored row's calculation_status in short business words - never the raw code on screen.
+  function _roCalcStatusWords_(status) {   // inner on purpose: suites lift _roRecoActionHtml alone
+    var s = String(status == null ? '' : status).toUpperCase();
+    if (s === 'BLOCKED') return 'blocked';
+    if (s === 'FAILED' || s === 'ERROR') return 'failed';
+    if (s === 'STALE' || s === 'OUTDATED') return 'out of date';
+    if (s === 'IN_FLIGHT' || s === 'RUNNING' || s === 'CALCULATING' || s === 'PENDING' || s === 'QUEUED') return 'being recalculated';
+    if (!s) return 'not available';
+    if (typeof _roDiagLog_ === 'function') _roDiagLog_('calculation status', s);
+    return 'not ready';
+  }
   if (!item || typeof window === 'undefined' || !window.KMREC) return '';
-  var dto = _roRecoByKey[String(item.sku)];
+  var dto = _roRecoByKey[_roRecoKeyOf_(item, item.sku)];   // R10 P1-B: this SITE's DTO, never a same-SKU DTO of another site
   if (!dto) return '';
-  var row = (typeof _opMatCache !== 'undefined' && _opMatCache && _opMatCache.bySku) ? _opMatCache.bySku[String(item.sku)] : null;
+  // R13 §4: a card built from a run that is not provably complete is not the latest suggestion - no quantity, no action.
+  var _prov = (typeof _opGapProvisionalFor_ === 'function') ? _opGapProvisionalFor_(item) : null;
+  if (_prov) return '<div class="ro-reco-action ro-reco-action--stale" data-ro-provisional="' + _roEsc(_prov.code) + '">⚠ Recommendation not confirmed — ' + _roEsc(_prov.note) + ' Run AI Plan again once the recalculation has completed.</div>';
+  var row = (typeof _opMatRowFor_ === 'function') ? _opMatRowFor_(item) : null;
+  // R11 §2.1: a card is only actionable against the stored row it was built from. No stored row for this site now (absent,
+  // read failed, re-read in flight) or a row that is no longer READY under a non-BLOCKED card -> a non-actionable note.
+  if (!row) return '<div class="ro-reco-action ro-reco-action--stale">⚠ Recommendation not ready — data not loaded yet. Run AI Plan again once it is.</div>';   // REV22 C
+  if (String(row.calculation_status) !== 'READY' && String(dto.status) !== 'BLOCKED') return '<div class="ro-reco-action ro-reco-action--stale" data-ro-calc-status="' + _roEsc(String(row.calculation_status || '')) + '">⚠ Recommendation outdated — this site\'s calculation is now ' + _roEsc(_roCalcStatusWords_(row.calculation_status)) + '. Run AI Plan to refresh.</div>';   // REV22 review F7: business words, the code stays in the attribute
+  if (row && typeof _opMatRowIsCurrent_ === 'function' && !_opMatRowIsCurrent_(row)) return '<div class="ro-reco-action ro-reco-action--stale">⚠ Recommendation is from an earlier planning cycle — recalculate, then run AI Plan.</div>';
   if (row && window.KMREC.isStale(dto, row)) return '<div class="ro-reco-action ro-reco-action--stale">⚠ Recommendation outdated — run AI Plan to refresh.</div>';
   // S5-R5 — THE ACTION IS THE HEADLINE, AND IT IS KMREC'S. The two branches that used to live here read
   // dto.status, which is a READINESS state (READY / NO_ACTION / BLOCKED) and not the decision. That was
@@ -5036,8 +6245,8 @@ function _roRecoActionHtml(item) {
   // Evidence lives in the page's own collapsed-diagnostics idiom, not as a raw array in the operator's face.
   var reasonItems = tokens.map(function (t) {
     var text = RO_RECO_TOKEN_TEXT[t];
-    return text ? ('<li><span class="ro-reco-reason__text">' + _roEsc(text) + '</span>'
-      + '<code class="ro-reco-reason__token">' + _roEsc(t) + '</code></li>') : '';
+    // REV22 C: the reason code is kept as data (data-ro-token) and is no longer printed beside the business text.
+    return text ? ('<li data-ro-token="' + _roEsc(t) + '"><span class="ro-reco-reason__text">' + _roEsc(text) + '</span></li>') : '';
   }).join('');
   var reasonHtml = reasonItems
     ? ('<details class="ro-reco-reason"><summary class="ro-reco-reason__summary">Why this recommendation</summary>'
@@ -5067,8 +6276,10 @@ function _roRecoActionHtml(item) {
 
   if (action === 'NO_ACTION' || action === 'MANUAL_REVIEW') {
     var cls = (action === 'NO_ACTION') ? 'ro-reco-action--none' : 'ro-reco-action--blocked';
+    // R12: a ledger refusal (legacy row / broken ledger / UPC changed) is named, never a silent blank.
+    var ledNote = RO_RECO_LEDGER_NOTE_[dto.totalUnavailableReason] ? '<div class="ro-reco-action__note" data-ro-ledger-reason="' + _roEsc(dto.totalUnavailableReason) + '">' + _roEsc(RO_RECO_LEDGER_NOTE_[dto.totalUnavailableReason]) + '</div>' : '';
     return '<div class="ro-reco-action ' + cls + '"><div class="ro-reco-action__title">Recommended Action</div>'
-      + actionHtml + qtyHtml + reasonHtml + '</div>';
+      + actionHtml + qtyHtml + ledNote + reasonHtml + '</div>';
   }
   var tiers = (dto.tiers || []).map(function (t) {
     var vis = (t.tier === 'T4') ? ' ro-reco-tier--visibility' : '';
@@ -5079,12 +6290,18 @@ function _roRecoActionHtml(item) {
   var totalHtml = (typeof dto.totalRecommendedQty === 'number' && isFinite(dto.totalRecommendedQty))
     ? '<span class="ro-reco-action__total-qty">' + _roRecoFmtQty(dto.totalRecommendedQty) + '</span>'
     : '<span class="ro-reco-action__total-qty ro-reco-action__total-qty--na">—</span>';
+  // R10 (coordinator): the note names the authority KMREC actually used, read from the DTO's own totalAuthority - the
+  // stored-Suggested sum (what the drafts write) once the R10 KMREC lands, the legacy raw-gap basis until then. Never guessed.
   var totalNote = (typeof dto.totalRecommendedQty === 'number' && isFinite(dto.totalRecommendedQty))
-    ? 'Based on T1–T3 raw gaps, cartonized once. T4 is forward visibility only. Manual Order Qty is unchanged.'
-    : 'Actionable total pending — units-per-carton unavailable for this SKU. Per-tier values above are display only; Manual Order Qty is unchanged.';
+    ? (dto.totalAuthority === 'SUM_T1_T3_PRODUCTION_BATCH'
+      ? 'Sum of the T1–T3 production batches the draft will carry (whole cartons; one batch can cover later periods — see Used this period / Carry). T4 is forward visibility only. Manual Order Qty is unchanged.'
+      : dto.totalAuthority === 'SUM_T1_T3_STORED_SUGGESTED'
+      ? 'Sum of the T1–T3 suggested orders the draft will carry (new production after overseas/factory supply). T4 is forward visibility only. Manual Order Qty is unchanged.'
+      : 'Based on T1–T3 raw gaps, cartonized once. T4 is forward visibility only. Manual Order Qty is unchanged.')
+    : (RO_RECO_LEDGER_NOTE_[dto.totalUnavailableReason] || 'Actionable total pending — units-per-carton unavailable for this SKU. Per-tier values above are display only; Manual Order Qty is unchanged.');
   return '<div class="ro-reco-action ro-reco-action--ready"><div class="ro-reco-action__title">Recommended Action</div>'
     + actionHtml + qtyHtml + reasonHtml
-    + '<div class="ro-reco-action__title ro-reco-action__title--sub">Recommended Order (per tier)</div>'
+    + '<div class="ro-reco-action__title ro-reco-action__title--sub">' + (dto.totalAuthority === 'SUM_T1_T3_PRODUCTION_BATCH' ? 'Production batch (per tier)' : 'Recommended Order (per tier)') + '</div>'
     + '<div class="ro-reco-action__tiers">' + tiers + '</div>'
     + '<div class="ro-reco-action__total"><span class="ro-reco-action__total-label">Actionable Total (T1–T3)</span>' + totalHtml + '</div>'
     + '<div class="ro-reco-action__note">' + totalNote + '</div></div>';
@@ -5092,6 +6309,17 @@ function _roRecoActionHtml(item) {
 function handleRequestOrderAiPlan(scope) {
   var btn = document.getElementById('ro-ai-plan-btn');
   if (btn && btn.disabled) return;
+  // R13 §4: no draft job for a scope whose calculation is running / failed / not confirmed. The 47_ guard refuses too (final line);
+  // this only spares the operator a job that cannot produce a current plan. Nothing is written, nothing re-rendered.
+  var _provScope = (scope && scope.company && scope.country && scope.marketplace) ? scope : (typeof _roCanonicalScope_ === 'function' ? _roCanonicalScope_() : null);
+  var _prov = (_provScope && typeof _opGapProvisionalFor_ === 'function') ? _opGapProvisionalFor_({ company: _provScope.company, country: _provScope.country, marketplace: _provScope.marketplace }) : null;
+  if (_prov) { _roAiSupportNotice_('warn', 'AI Plan', 'AI Plan was not started. ' + _prov.note + ' Nothing was written.'); return; }
+  // R14 integration §3.1: a live scope whose proven readiness covers NO ready row (nothing calculated / blocked only) has nothing to
+  // plan - no draft job is started for it (the 47_ generator would find no READY row either).
+  if (_provScope && typeof _opGapIsLiveData_ === 'function' && _opGapIsLiveData_({ company: _provScope.company, country: _provScope.country, marketplace: _provScope.marketplace })) {
+    var _gRec = _opGapReadiness_[_opMatScopeKey_(_provScope)], _gr = _gRec ? _gRec.g : null;
+    if (_gr && _gr.valid && _gr.ready && _gr.readyRows === 0) { _roAiSupportNotice_('warn', 'AI Plan', 'AI Plan was not started. This site has no calculated row ready to plan (nothing stored, or blocked only). Nothing was written.'); return; }
+  }
   // F1-AI-SUPPORT-SCOPE-R1: capture the user-chosen { company, country, marketplace, marketplaceId } DTO when the
   // scope modal supplied one. HONEST BOUNDARY: the canonical page-level AI Plan generator (window.KMREC) is not yet
   // FM6-R4 scope-parameterized — it deterministically derives from the MATERIALIZED gap rows already loaded for the
@@ -5113,7 +6341,9 @@ function handleRequestOrderAiPlan(scope) {
       var upcBySku = {};
       try { (requestOrderState.data || []).forEach(function (it) { var u = parseFloat(it && it.boxSize); if (it && it.sku != null && isFinite(u) && u > 0) upcBySku[String(it.sku)] = u; }); } catch (e) {}
       _roRecoByKey = {};
-      Object.keys(_opMatCache.bySku).forEach(function (sku) { var dto = window.KMREC.generateOrderPlanningRecommendation(_opMatCache.bySku[sku], { now: now, unitsPerCarton: upcBySku[String(sku)] }); if (dto) _roRecoByKey[String(sku)] = dto; });
+      var _recoScope = null; try { _recoScope = _opMatCache.key ? JSON.parse(_opMatCache.key) : null; } catch (eK) { _recoScope = null; }
+      // R10 P1-B: keyed by the cached scope + SKU; a cache with no readable scope produces no card at all.
+      if (_recoScope) Object.keys(_opMatCache.bySku).forEach(function (sku) { var dto = window.KMREC.generateOrderPlanningRecommendation(_opMatCache.bySku[sku], { now: now, unitsPerCarton: upcBySku[String(sku)] }); if (dto) _roRecoByKey[_roRecoKeyOf_(_recoScope, sku)] = dto; });
     }
     renderRequestOrderTable();   // re-render surfaces the Recommended Action note — NOT Send Request / Confirm Site
     if (btn) { btn.classList.remove('is-loading'); btn.classList.add('is-success'); setTimeout(function () { if (btn) btn.classList.remove('is-success'); }, 1200); }
@@ -5150,17 +6380,53 @@ window.setRequestOrderSeries = setRequestOrderSeries;
 window.setRequestOrderCategory = setRequestOrderCategory;
 window.handleRequestOrderSearch = handleRequestOrderSearch;
 window.setRequestOrderShowMode = setRequestOrderShowMode;
-window.handleSendRequest = handleSendRequest;
+// REV19 4.2 · single-flight from the FIRST click. handleSendRequest latches only from its commit step (after the edit
+// drain, the bounded table load, the flush, the preview and the confirmation), so a second click inside that window
+// started a second preview / confirmation / commit. The page entry now holds ONE Send flight per page: the button is
+// disabled with aria-busy at once ("Preparing…"); a click while a flight is running sends nothing; when the flight
+// ends without naming its own end state (an alert return), the button is restored. The orchestration, its request
+// id and the server's idempotency are unchanged.
+var _roSendFlight_ = null;
+var _roHandleSendRequestImpl_ = handleSendRequest;   // the global name is re-bound below: keep the real controller
+window.handleSendRequest = function () {
+  if (_roSendFlight_) return _roSendFlight_;
+  _roSetSendState_('LOADING', 'Preparing…');
+  var seq = _roSendStateSeq_;
+  var flight;
+  try { flight = Promise.resolve(_roHandleSendRequestImpl_()); } catch (e) { flight = Promise.reject(e); }
+  _roSendFlight_ = flight.then(null, function (e) { try { console.warn('[ro-send] Send ended with an unexpected error', e); } catch (e2) {} })
+    .then(function () { _roSendFlight_ = null; if (_roSendStateSeq_ === seq) _roSetSendState_('IDLE', ''); });
+  return _roSendFlight_;
+};
 window.handleRequestOrderAiPlan = handleRequestOrderAiPlan;
 window.roPrevPage = roPrevPage;
 window.roNextPage = roNextPage;
 window.openConfirmSiteModal = openConfirmSiteModal;
-window.saveConfirmSite = saveConfirmSite;
+// REV19 4.2 · Confirm Site: ONE save in flight. The dialog's Save is disabled at once with "Saving…" / aria-busy and a
+// stable width; a second press sends nothing; the button is restored when the save ends (the dialog closes on success).
+// The dialog's Cancel only closes the dialog.
+var _roConfirmSiteFlight_ = null;
+var _roSaveConfirmSiteImpl_ = saveConfirmSite;   // the global name is re-bound below: keep the real save
+window.saveConfirmSite = function () {
+  if (_roConfirmSiteFlight_) return _roConfirmSiteFlight_;
+  var btn = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('.ro-modal-actions .ro-btn--primary') : null;
+  var prev = btn ? { label: btn.textContent, disabled: btn.disabled, width: btn.style.width } : null;
+  if (btn) { if (btn.offsetWidth) btn.style.width = btn.offsetWidth + 'px'; btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Saving…'; }
+  var flight;
+  try { flight = Promise.resolve(_roSaveConfirmSiteImpl_()); } catch (e) { flight = Promise.reject(e); }
+  _roConfirmSiteFlight_ = flight.then(null, function (e) { try { console.warn('[ro-confirm-site] Confirm Site ended with an unexpected error', e); } catch (e2) {} })
+    .then(function () {
+      _roConfirmSiteFlight_ = null;
+      if (btn && prev) { try { btn.textContent = prev.label; btn.disabled = prev.disabled; btn.style.width = prev.width; btn.removeAttribute('aria-busy'); } catch (e3) {} }
+    });
+  return _roConfirmSiteFlight_;
+};
 window.initRequestOrderSection = initRequestOrderSection;
 window.toggleRequestOrderSkuExpand = toggleRequestOrderSkuExpand;
 window._roAllocEdit = _roAllocEdit;
 window._roAllocEditNote = _roAllocEditNote;
 window._roAllocNoteFlush = _roAllocNoteFlush;   // F1-7N-FA-3C-R6B — inline note blur/Enter flush
+window._roAllocCommitUncommitted_ = _roAllocCommitUncommitted_;   // R15 §2 — operator's leave of a redrawn uncommitted Order Qty
 window.handleEditTargetPct = handleEditTargetPct;
 window.handleFcUpdate = handleFcUpdate;
 window._roCloseModal = _roCloseModal;
@@ -5263,7 +6529,7 @@ function _ensureRequestOrderMarkup() {
     }
     if (window.KM && window.KM.partialLoader && window.KM.partialLoader.loadPartial) {
         return window.KM.partialLoader
-            .loadPartial('request-order', 'assets/html/pages/request-order.html', '#request-order-mount')
+            .loadPartial('request-order', 'assets/html/pages/request-order.html?v=po-main-release-20261209-v1', '#request-order-mount')
             .then(function() {
                 if (!document.getElementById('request-order-section')) {
                     console.warn('[RequestOrder] partial loaded but #request-order-section not found');
@@ -5315,6 +6581,8 @@ if (window.KM && window.KM.lifecycle) {
             // targets the Draft by id, not the DOM). Navigation is never frozen. Blur/Enter already flush on a real click;
             // this covers a programmatic nav with no blur.
             if (typeof _roFlushPendingAutosaveOnUnmount_ === 'function') { try { _roFlushPendingAutosaveOnUnmount_(); } catch (e) {} }
+            // REV22 review F3: leaving the page releases the open-panel ResizeObserver (no observer outlives the page).
+            if (typeof _roWatchOpenPanel_ === 'function') { try { _roWatchOpenPanel_(null); } catch (e) {} }
         }
     });
 }
@@ -5335,12 +6603,15 @@ var _roNoDraftSkus = {};           // §12 — sku(UPPER) → true for SKUs the 
 // ERROR. Per-scope confirmed-DTO cache (session) dedupes identical scopes and lets Search/expand render immediately.
 var _roHydrationStatus = 'IDLE';
 var _roDraftDtoCache = {};         // scopeKey → { drafts:{sku→dto}, noDraft:{sku→true}, submitted:{sku→true} } (confirmed, session)
+var _roCreationBaseBySku_ = {};
 function _roScopeKey3_(s) { return [String((s && s.company) || '').trim().toUpperCase(), String((s && s.country) || '').trim().toUpperCase(), String((s && s.marketplace) || '').trim().toUpperCase()].join('|'); }
 // LOADED uses saved quantities. NO_SAVED_DRAFT permits an explicit manual quantity, initially blank.
 // Conflicts, errors and unresolved/loading reads stay locked. No state change itself writes a draft.
 function _roDraftUiState_(ref) {
   var k = _roDraftKey_(ref), d = _roCanonicalDraftBySku[k];
   if (d && d.conflict) return 'DRAFT_CONFLICT';
+  if (_roIsSubmittedSku_(ref) && !d) return 'NO_SAVED_DRAFT';
+  if (_roDraftIsHistorical_(d)) return 'HISTORICAL_DRAFT';
   if (d && d.draftId) return 'DRAFT_LOADED';
   if (_roNoDraftSkus[k]) return 'NO_SAVED_DRAFT';
   if (_roHydrationStatus === 'LOADING') return 'DRAFT_LOADING';
@@ -5502,11 +6773,17 @@ function _roCanonicalScope_() {
 // Is this SKU an ACTIVE persisted-draft execution authority (edits go to the canonical writer, not in-memory only)?
 function _roIsCanonicalDraftSku_(ref) {
   var d = _roCanonicalDraftBySku[_roDraftKey_(ref)];
-  return !!(d && d.draftId && !d.conflict);
+  return !!(d && d.draftId && !d.conflict && !/^(submitted|cancelled)$/.test(d.status) && !_roDraftIsHistorical_(d));
+}
+function _roDraftIsHistorical_(draft) {
+  if (!draft || !draft.planningCycle) return false;
+  var current = '';
+  try { current = typeof _roOpCycle_ === 'function' ? String(_roOpCycle_().cycle || '') : ''; } catch (e) {}
+  return /^\d{4}-\d{2}$/.test(current) && String(draft.planningCycle).replace(/^RECO-/, '') !== current;
 }
 function _roCanonicalRowFor_(ref, bucket) {
   var d = _roCanonicalDraftBySku[_roDraftKey_(ref)];
-  if (!d || d.conflict || !d.lines) return null;
+  if (!d || d.conflict || !d.lines || /^(submitted|cancelled)$/.test(d.status)) return null;
   var l = d.lines[String(bucket)];
   return l ? { draft: d, line: l } : null;
 }
@@ -5634,7 +6911,8 @@ function _roV2NormalizeFlatDraft_(d) {
     // F1-7N-FB-3B §C — the PERSISTED planning cycle is carried through: it is the Send's current-run authority
     // (_roSendPlanningCycle_ prefers it over any computed cycle, so a Send targets the run the page is showing).
     planningCycle: (d.planningCycle == null ? '' : String(d.planningCycle)),
-    expectedToken: null, status: d.status, conflict: false, model: 'flat_v2', lines: lines
+    expectedToken: null, status: d.status, conflict: false, model: 'flat_v2', lines: lines,
+    recommendedSnapshot: (d.recommendedSnapshot && typeof d.recommendedSnapshot === 'object') ? d.recommendedSnapshot : null   // R12: 47_ readback status, display only
   };
 }
 // PURE Send-line builder from the flat DTO — delegates the eligible-tier authority to KMRDV2 (window.KM.requestDraftV2)
@@ -5688,6 +6966,11 @@ function _roDebugSnapshot_() {
 function _roApplyScopeReadbackData_(scope, data, accDrafts, accNoDraft, accSubmitted, accDropped) {
   data = data || {};
     var reqKey = _roScopeKey3_(scope);
+    (data.creationBases || []).forEach(function (base) {
+      if (String(base.planning_cycle) !== _roSendPlanningCycle_()) return;
+      var key = _roDraftKey_(Object.assign({}, scope, { sku: base.sku }));
+      if (key && key !== _RO_KEY_AMBIGUOUS_) _roCreationBaseBySku_[key] = String(base.creation_base_id || '');
+    });
     accDropped = accDropped || {};
     function keyFromDtoScope(sc, sku) {
       var k = _roDraftKey_({ company: sc && sc.company, country: sc && sc.country, marketplace: sc && sc.marketplace, sku: sku });
@@ -5699,7 +6982,11 @@ function _roApplyScopeReadbackData_(scope, data, accDrafts, accNoDraft, accSubmi
       if (_roV2IsFlatDraft_(d)) {
         var fv = _roV2NormalizeFlatDraft_(d);
         var fk = keyFromDtoScope(d.scope, fv.sku);
-        if (fk) { fv.company = d.scope.company; fv.country = d.scope.country; fv.marketplace = d.scope.marketplace; accDrafts[fk] = fv; }
+        if (fk) {
+          if (_roDraftIsHistorical_(fv)) { accNoDraft[fk] = true; return; }
+          if (/^(submitted|cancelled)$/.test(fv.status)) { accNoDraft[fk] = true; return; }
+          fv.company = d.scope.company; fv.country = d.scope.country; fv.marketplace = d.scope.marketplace; accDrafts[fk] = fv;
+        }
         return;
       }
       var h = d.header || {};
@@ -5720,7 +7007,9 @@ function _roReadActiveDraftsForScope_(scope, accDrafts, accNoDraft, accSubmitted
   var db = window.KM && window.KM.DB;
   if (!db || typeof db.getActiveRequestOrderDrafts !== 'function' || !scope || !scope.company) return Promise.resolve(null);
   _roHydrateReqCount++;   // one getActive per unique scope (scope-based, NEVER per SKU)
-  return Promise.resolve(db.getActiveRequestOrderDrafts(scope)).then(function (res) {
+  var cycle = _roSendPlanningCycle_();
+  if (!/^\d{4}-\d{2}$/.test(cycle)) return Promise.resolve(null);
+  return _roReadRetryOnce5_(function () { return db.getActiveRequestOrderDrafts(Object.assign({}, scope, { planningCycle: cycle })); }, function () { return cycle === _roSendPlanningCycle_(); }).then(function (res) {
     if (!res || res.success !== true) return null;
     var data = (res && res.data) || {};
     _roApplyScopeReadbackData_(scope, data, accDrafts, accNoDraft, accSubmitted, accDropped);
@@ -5728,14 +7017,25 @@ function _roReadActiveDraftsForScope_(scope, accDrafts, accNoDraft, accSubmitted
   }).catch(function () { return null; });
 }
 // Populate _roCanonicalDraftBySku from ONE scope-level getActive read (used by the AI Plan DONE path — REPLACES the
-// map for that scope). Best-effort; never creates a draft; re-renders so the persisted Draft shows immediately.
+// entries OF THAT SCOPE). Best-effort; never creates a draft; re-renders so the persisted Draft shows immediately.
+// R10 (G2): only the read scope's keys (COMPANY|COUNTRY|MARKETPLACE|…) are replaced; every other scope's drafts / no-draft /
+// submitted entries are kept, so a late DONE for scope A cannot erase the drafts of scope B that is on screen.
+// R10 (G1): a FAILED read-back resolves to { ok:false, reason:'READBACK_FAILED' } (not null), so the caller can tell
+// "nothing read" from "superseded" and never announce a failed read-back as a usable success. The maps are left untouched.
 function _roLoadCanonicalDraftsForScope_(scope) {
   if (!scope || !scope.company) return Promise.resolve(null);
   var mySeq = ++_roHydrateSeq, drafts = {}, noDraft = {}, submitted = {};
   return Promise.resolve(_roReadActiveDraftsForScope_(scope, drafts, noDraft, submitted)).then(function (data) {
-    if (data == null) return null;
+    if (data == null) return { ok: false, reason: 'READBACK_FAILED' };
     if (mySeq !== _roHydrateSeq) return null;   // a newer hydration/edit started → drop this late response
-    _roCanonicalDraftBySku = drafts; _roNoDraftSkus = noDraft; _roSubmittedSkus = submitted;
+    var prefix = _roScopeKey3_(scope) + '|';
+    function merged(prev, fresh) {
+      var out = {};
+      Object.keys(prev || {}).forEach(function (k) { if (k.indexOf(prefix) !== 0) out[k] = prev[k]; });   // other scopes kept
+      Object.keys(fresh || {}).forEach(function (k) { out[k] = fresh[k]; });
+      return out;
+    }
+    _roCanonicalDraftBySku = merged(_roCanonicalDraftBySku, drafts); _roNoDraftSkus = merged(_roNoDraftSkus, noDraft); _roSubmittedSkus = merged(_roSubmittedSkus, submitted);
     if (typeof renderRequestOrderTable === 'function') { try { renderRequestOrderTable(); } catch (e) {} }
     return drafts;
   });
@@ -5743,7 +7043,30 @@ function _roLoadCanonicalDraftsForScope_(scope) {
 // F1-7N-FA-3C-R6B — hydrate the persisted flat Draft for EVERY concrete scope currently on screen (survives a refresh;
 // requires NO AI Plan run). Read-only: zero Draft writes, zero version change, zero updated_at change, never opens the
 // AI Plan Result popup. Accumulates across scopes, then applies under the seq guard.
+var _roHydrationFlight_ = null, _roHydrationFlightKey_ = '';
+var _roDraftWriteRevisions_ = {};
+function _roRecordDraftSave_(key) { _roDraftWriteRevisions_[key] = (_roDraftWriteRevisions_[key] || 0) + 1; }
+function _roClearSentAllocationEdits_(intents) {
+  (intents || []).forEach(function (intent) {
+    var key = _roDraftKey_(intent), edits = requestOrderState.allocEdits[key];
+    if (!edits) return;
+    Object.keys(intent.tiers || {}).forEach(function (tier) {
+      var edit = edits[tier], sent = intent.tiers[tier];
+      if (edit && !edit.uncommitted && Number(edit.orderQty) === Number(sent.order_qty)) delete edits[tier];
+    });
+    if (!Object.keys(edits).length) delete requestOrderState.allocEdits[key];
+  });
+}
 function _roHydratePersistedDraftsForLoadedScopes_() {
+  var key = _roSendPlanningCycle_() + ':' + _roScopesFromLoadedData_().map(_roScopeKey3_).sort().join(';');
+  if (_roHydrationFlight_ && _roHydrationFlightKey_ === key) return _roHydrationFlight_;
+  _roHydrationFlightKey_ = key;
+  var run = _roHydratePersistedDraftsCore_();
+  var flight = Promise.resolve(run).finally(function () { if (_roHydrationFlight_ === flight) { _roHydrationFlight_ = null; _roHydrationFlightKey_ = ''; } });
+  _roHydrationFlight_ = flight;
+  return flight;
+}
+function _roHydratePersistedDraftsCore_() {
   // F1-7N-FA-3C-R6B1 — dedupe identical scopes (scope-based, NEVER one request per SKU); run the reads in parallel (no
   // serial per-scope chain); a session cache lets a re-entry render the confirmed DTO immediately while a fresh read
   // refreshes in the background. Sets the LOADING/LOADED/ERROR status so the render shows a skeleton (never a blank
@@ -5764,7 +7087,7 @@ function _roHydratePersistedDraftsForLoadedScopes_() {
     return Promise.resolve(null);
   }
   _roMultiScopeRefusal_ = null;
-  var mySeq = ++_roHydrateSeq, anyError = false;
+  var mySeq = ++_roHydrateSeq, anyError = false, revisions = Object.assign({}, _roDraftWriteRevisions_);
   // INSTANT DISPLAY seed from the session cache (so a re-entry shows confirmed DTOs immediately). This seeds only the
   // rendered view — the FINAL applied state is rebuilt from the FRESH reads below, so a re-read that returns FEWER
   // drafts (a draft consumed/removed) correctly drops the stale cached row (never a merge-only stale keep).
@@ -5793,8 +7116,21 @@ function _roHydratePersistedDraftsForLoadedScopes_() {
       });
   return _readAll.then(function (results) {
     if (mySeq !== _roHydrateSeq) return null;   // a newer hydration/edit superseded this run → drop the late result
+    // A failed read is not evidence that every persisted draft disappeared.
+    if (anyError) { _roHydrationStatus = 'ERROR'; if (typeof renderRequestOrderTable === 'function') renderRequestOrderTable(); return null; }
     var drafts = {}, noDraft = {}, submitted = {};   // FINAL = the fresh reads ONLY (authoritative; drops removed drafts)
     results.forEach(function (r) { if (!r) return; Object.keys(r.d).forEach(function (k) { drafts[k] = r.d[k]; }); Object.keys(r.n).forEach(function (k) { noDraft[k] = r.n[k]; }); Object.keys(r.sub).forEach(function (k) { submitted[k] = r.sub[k]; }); });
+    Object.keys(drafts).forEach(function (k) {
+      var local = _roCanonicalDraftBySku[k], fresh = drafts[k];
+      if (local && fresh && local.draftId === fresh.draftId && Number(local.draftVersion) > Number(fresh.draftVersion)) drafts[k] = local;
+    });
+    Object.keys(_roDraftWriteRevisions_).forEach(function (k) {
+      if (_roDraftWriteRevisions_[k] !== revisions[k] && _roCanonicalDraftBySku[k]) { drafts[k] = _roCanonicalDraftBySku[k]; delete noDraft[k]; }
+    });
+    Object.keys(submitted).forEach(function (k) {
+      if (drafts[k]) return;
+      noDraft[k] = true;
+    });
     _roCanonicalDraftBySku = drafts; _roNoDraftSkus = noDraft; _roSubmittedSkus = submitted;
     _roHydrationStatus = (anyError && !Object.keys(drafts).length && !Object.keys(noDraft).length) ? 'ERROR' : 'LOADED';
     if (typeof renderRequestOrderTable === 'function') { try { renderRequestOrderTable(); } catch (e) {} }
@@ -5817,13 +7153,17 @@ function _roReadActiveDraftsForScopes_(scopes) {
   }
   _roHydrateReqCount++;   // ONE request for the whole All-level view
   var payload = scopes.map(function (s) { return { company: s.company, country: s.country, marketplace: s.marketplace }; });
-  return Promise.resolve(db.getActiveRequestOrderDraftsForScopes(payload)).then(function (res) {
+  var cycle = _roSendPlanningCycle_();
+  if (!/^\d{4}-\d{2}$/.test(cycle)) return Promise.resolve(null);
+  return _roReadRetryOnce5_(function () { return db.getActiveRequestOrderDraftsForScopes(payload, cycle); }, function () { return cycle === _roSendPlanningCycle_(); }).then(function (res) {
     if (!res || res.success === false) {
       var e = (res && (res.error || (res.errors && res.errors[0]))) || { code: 'READ_FAILED' };
       return { error: { code: e.code || e || 'READ_FAILED' } };
     }
     var data = (res && res.data) || {};
     var out = [];
+    var requested = scopes.map(_roScopeKey3_).sort(), received = (data.results || []).map(function (r) { return _roScopeKey3_(r.scope); }).sort();
+    if (requested.join(';') !== received.join(';')) return { error: { code: 'INCOMPLETE_SCOPE_READBACK' } };
     (data.results || []).forEach(function (r) {
       var scope = r.scope || {};
       var d = {}, n = {}, sub = {}, dropped = {};
@@ -5917,37 +7257,137 @@ function _roSaveTierEditToCanonicalDraft_(ref, bucket, patch, input) {
   // tell them apart) resolves to a key that matches nothing. That yields no canonical row, so the edit takes the
   // in-memory path rather than writing into whichever company's draft happened to be looked up first.
   var ref0 = _roCanonicalRowFor_(ref, bucket);
+  if (ref0 && _roDraftIsHistorical_(ref0.draft)) {
+    _roSetFieldState_(input, 'is-invalid', 'Historical draft is read-only on this page. Nothing was saved.');
+    return Promise.resolve({ ok: false, reason: 'HISTORICAL_DRAFT' });
+  }
   var sku = _roDraftSku_(ref);
   if (!ref0 || !ref0.line.request_month) {
     var hasQty = patch && Object.prototype.hasOwnProperty.call(patch, 'order_qty')
       && patch.order_qty != null && patch.order_qty !== '';
     if (!hasQty) return Promise.resolve(null);   // note-only on a draft-less SKU → unchanged in-memory behavior
-    return _roTrackAllocationSave_(_roCreateCanonicalDraftFromEdit_(ref, bucket, Number(patch.order_qty), patch, input));
+    // REV22: one create per site at a time. Two quick commits on a draft-less row used to dispatch two creates in parallel, and the
+    // one the server finished LAST won (40 then 80 could persist 40 while the screen said 80). A queued commit re-checks when it
+    // runs: once the first create was adopted it takes the ordinary update path, so the last value typed is the last value written.
+    var ck = 'SITE|' + _roDraftKey_(ref);
+    // REV22 F5: each commit for this site gets a number; a failed create re-arms its retry only while it is still the newest one.
+    // R2-1: numbered per site + TIER, so a T2 commit never makes a failed T1 'not the newest' (creates still run one at a time per site)
+    var sk = ck + '|' + String(bucket);
+    var seqs = window._roNewSeq_ || (window._roNewSeq_ = {}), mySeq = (seqs[sk] || 0) + 1;
+    seqs[sk] = mySeq;
+    var isLatest = function () { return (window._roNewSeq_ || {})[sk] === mySeq; };
+    var goC = function () {
+      var r1 = _roCanonicalRowFor_(ref, bucket);
+      return (r1 && r1.line.request_month) ? _roSaveTierEditCore_(ref, bucket, patch, input)
+        : _roCreateCanonicalDraftFromEdit_(ref, bucket, Number(patch.order_qty), patch, input, isLatest);
+    };
+    var runC = (_roDraftEditQueue_[ck] || Promise.resolve()).then(goC, goC);
+    var tailC = runC.catch(function () {});
+    _roDraftEditQueue_[ck] = tailC;
+    tailC.then(function () { if (_roDraftEditQueue_[ck] === tailC) delete _roDraftEditQueue_[ck]; });   // nothing newer queued: drop the entry
+    return _roTrackAllocationSave_(runC);
   }
-  var qk = String(ref0.draft.draftId);
-  var prior = _roDraftEditQueue_[qk] || Promise.resolve();
-  var run = prior.then(function () { return _roSaveTierEditCore_(ref, bucket, patch, input); }, function () { return _roSaveTierEditCore_(ref, bucket, patch, input); });
-  _roDraftEditQueue_[qk] = run.catch(function () {});   // the NEXT edit for this draft chains after this one settles (success or failure)
-  return _roTrackAllocationSave_(run);
+  return _roTrackAllocationSave_(queueEdit(ref0));
+  function queueEdit(r0) {   // kept inside this function: suites extract it alone
+    var qk = 'SITE|' + _roDraftKey_(ref);
+    var prior = _roDraftEditQueue_[qk] || Promise.resolve();
+    var run = prior.then(function () { return _roSaveTierEditCore_(ref, bucket, patch, input); }, function () { return _roSaveTierEditCore_(ref, bucket, patch, input); });
+    _roDraftEditQueue_[qk] = run.catch(function () {});   // the NEXT edit for this draft chains after this one settles (success or failure)
+    return run;
+  }
+}
+// REV22: a failed save says WHY on the field (the server's / the guard's code), keeps the typed value, and lets the operator retry
+// by leaving the field again - re-entering the same number fires no change event, so without this the only retry was a different value.
+// retry === true only where a retry IS armed (the operator's leave saves again); everywhere else the text promises no retry.
+function _roSaveFailTitle_(code, msg, retry) {
+  var m = ((typeof _roConflictText_ === 'function') ? _roConflictText_(msg || '', 260) : String(msg || '').slice(0, 260)).replace(/[.\s]+$/, '');
+  return 'Not saved — ' + String(code || 'ALLOCATION_DRAFT_CREATE_FAILED') + (m ? ': ' + m : '') + '. Your value is kept; Send stays blocked' +
+    (retry === true ? ' until it saves (leave the field to save again).' : '.');
+}
+// Only for a PROVEN zero-write (the guard refusal, or a server answer with zero_write === true): an unknown outcome is never re-armed.
+function _roArmSaveRetryOnLeave_(input, qty, isLatest) {
+  if (!input || typeof input.addEventListener !== 'function') return;
+  // REV22 F2: armed in a NEW task, so the leave (change + blur) that sent this save has fully finished and can never fire the retry.
+  setTimeout(function () {
+    if (qty != null && String(input.value) !== String(qty)) return;      // F5: a newer value was typed; it has its own save
+    if (typeof isLatest === 'function' && !isLatest()) return;           // F5: a newer commit for this site is queued
+    // a redraw replaces this element: the R15 uncommitted mark makes the redrawn input commit on the operator's leave (never by itself)
+    try { var _rr = _roAllocEnsure(_roAllocKey(input.dataset)), _rb = input.dataset.bucket; if (!_rr[_rb]) _rr[_rb] = {}; _rr[_rb].uncommitted = true; } catch (eU) {}
+    if (input.__roRetryArmed) return;
+    input.__roRetryArmed = true;
+    input.addEventListener('blur', function once() {
+      input.removeEventListener('blur', once); input.__roRetryArmed = false;
+      _roAllocCommitUncommitted_(input);   // commits only while the value is still the unsaved one (a successful save clears the mark)
+    });
+  }, 0);
 }
 // §B.2 — create the canonical Flat-V2 draft DURING the edit/save, persist the user quantity, read it back and
 // adopt the returned internal id into the page's canonical map so the row behaves like any other persisted
 // draft from this point on (including being visible to Send). Failure leaves the field visibly UNSAVED, which
 // is what blocks Send — never a silent local-only value.
-function _roCreateCanonicalDraftFromEdit_(siteRef, bucket, orderQty, patch, input) {
+function _roCreateCanonicalDraftFromEdit_(siteRef, bucket, orderQty, patch, input, isLatest) {
+  var failTitle = (typeof _roSaveFailTitle_ === 'function') ? _roSaveFailTitle_ : function (c) { return 'Not saved — ' + c; };   // suites extract this function alone
+  var armRetry = (typeof _roArmSaveRetryOnLeave_ === 'function') ? _roArmSaveRetryOnLeave_ : function () {};
   var db = window.KM && window.KM.DB;
-  if (!db || typeof db.ensureAndEditAllocationDraft !== 'function') return Promise.resolve(null);
-  if (!_roAllocationWriteReady_(input)) return Promise.resolve({ ok: false, reason: 'PRODUCTION_ALLOCATION_EDIT_BACKEND_UPDATE_REQUIRED' });
+  if (!db || typeof db.ensureAndEditAllocationDraft !== 'function') { _roSetFieldState_(input, 'is-invalid', failTitle('ALLOCATION_DRAFT_CREATE_UNAVAILABLE', 'this page build has no create writer', false)); _roLastAutosaveOutcome = 'FAILED'; return Promise.resolve({ ok: false, reason: 'ALLOCATION_DRAFT_CREATE_UNAVAILABLE' }); }
+  if (!_roAllocationWriteReady_(input, 'requestOrder.allocationDraft.ensureAndEdit')) { if (!(window.KM_SANDBOX_GUARD_ && window.KM_SANDBOX_GUARD_.verdict)) armRetry(input, orderQty, isLatest); return Promise.resolve({ ok: false, reason: window._roWriteBlockReason_ || 'PRODUCTION_ALLOCATION_EDIT_BACKEND_UPDATE_REQUIRED' }); }
   var sku = _roDraftSku_(siteRef);
   var item = _roFindRowForRef_(siteRef);
-  if (!item) return Promise.resolve(null);
-  var cycle = (typeof _roSendPlanningCycle_ === 'function') ? _roSendPlanningCycle_() : '';
-  if (!cycle) { _roSetFieldState_(input, 'is-invalid', 'No planning cycle — press Search first'); _roLastAutosaveOutcome = 'FAILED'; return Promise.resolve(null); }
+  if (!item) { _roSetFieldState_(input, 'is-invalid', failTitle('ALLOCATION_SITE_UNRESOLVED', 'this row does not name exactly one company / country / marketplace', false)); _roLastAutosaveOutcome = 'FAILED'; return Promise.resolve({ ok: false, reason: 'ALLOCATION_SITE_UNRESOLVED' }); }
+  // REV22 F4: a NEW draft is keyed by the current Order Planning cycle (_roOpCycle_), never by another site's loaded draft. If a
+  // loaded draft carries a different cycle the page shows an older run: refuse on the field (nothing sent) instead of guessing.
+  var cycle = '';
+  try { cycle = (typeof _roOpCycle_ === 'function') ? String(_roOpCycle_().cycle || '') : ''; } catch (eC) { cycle = ''; }
+  if (!/^\d{4}-\d{2}$/.test(cycle)) { _roSetFieldState_(input, 'is-invalid', 'Not saved — no Order Planning cycle could be computed, so nothing was sent; reload the page.'); _roLastAutosaveOutcome = 'FAILED'; return Promise.resolve(null); }
+  // ensureAndEdit uses the explicit cycle in its canonical key; unrelated historical drafts stay untouched.
+  // REV22 F2: an answer that does not PROVE zero writes (timeout, transport, unverified create/readback, a thrown error) is an UNKNOWN
+  // outcome: stop, run ONE read-only check of this scope, show what the database holds, and never resend by itself.
+  var checkUnknown = function (code, msg) {
+    _roSetFieldState_(input, 'is-conflict', 'Outcome unknown — ' + code + ': checking the database (read-only). Nothing is resent.');
+    _roLastAutosaveOutcome = 'UNKNOWN';
+    var key = _roDraftKey_(item);
+    var live = function () {   // a read-back re-renders the table and replaces this input
+      if (input && input.isConnected) return input;
+      var all = document.querySelectorAll('.ro-alloc-qty');
+      for (var i = 0; i < all.length; i++) if (_roDraftKey_(all[i].dataset) === key && all[i].dataset.bucket === String(bucket)) return all[i];
+      return input;
+    };
+    var chk = (typeof _roLoadCanonicalDraftsForScope_ === 'function')
+      ? _roLoadCanonicalDraftsForScope_({ company: item.company || '', country: item.country || '', marketplace: item.marketplace || '' }) : null;
+    return Promise.resolve(chk).then(function (r) {
+      var el = live(), e = (_roCanonicalDraftBySku || {})[key], line = e && e.lines && e.lines[String(bucket)];
+      if (!r || r.ok === false) {
+        _roSetFieldState_(el, 'is-conflict', 'Outcome unknown — ' + code + '. The read-only check did not complete; do not re-enter the value — reload the page to see what was saved. Send stays blocked.');
+        return { ok: false, reason: code, unknown: true };
+      }
+      if (e && e.conflict) {   // BLOCKED_CONFLICT: the scope has two active drafts - a business decision, never retried here
+        _roSetFieldState_(el, 'is-conflict', 'Not saved — ' + code + '. Two drafts exist for this site — ask an administrator. Your value is kept; Send stays blocked.');
+        return { ok: false, reason: code, conflict: true };
+      }
+      if (line && Number(line.order_qty) === Number(orderQty)) {
+        try { var ee = (requestOrderState.allocEdits[key] || {})[String(bucket)]; if (ee) delete ee.uncommitted; } catch (eE) {}
+        _roSetFieldState_(el, 'is-saved', 'Saved — confirmed by a read-only check after ' + code);
+        _roLastAutosaveOutcome = 'SAVED';
+        return { ok: true, reason: 'CONFIRMED_BY_READBACK', draftId: String(e.draftId || '') };
+      }
+      if (line) {
+        // R3-1: another value is stored for this tier (someone else saved meanwhile). A leave must never overwrite it: nothing is armed;
+        // only a CHANGED value (a deliberate edit) writes. Send stays blocked by the dirty gate until the value changes or the page reloads.
+        _roSetFieldState_(el, 'is-conflict', 'Not saved — ' + code + '. The database holds ' + Number(line.order_qty) + ' (changed elsewhere). Change the value to overwrite it. Your value is kept; Send stays blocked.');
+        return { ok: false, reason: code, checked: true, changedElsewhere: true };
+      }
+      _roSetFieldState_(el, 'is-conflict', 'Not saved — ' + code + (msg ? ': ' + ((typeof _roConflictText_ === 'function') ? _roConflictText_(msg, 160) : String(msg).slice(0, 160)).replace(/[.\s]+$/, '') : '') +
+        '. A read-only check shows no draft line for this tier. Your value is kept and Send stays blocked; leave the field to save again.');
+      armRetry(el, orderQty, isLatest);   // R2-2 / R3-1: the check completed and found NO line for this tier, so arming is not blind
+      return { ok: false, reason: code, checked: true };
+    });
+  };
   var mo = (typeof _roBucketMonthObj === 'function') ? _roBucketMonthObj(bucket) : null;
   var month = mo ? (mo.year + '-' + String(mo.idx + 1).padStart(2, '0')) : cycle;
   _roSetFieldState_(input, 'is-saving', 'Saving…');
   return Promise.resolve(db.ensureAndEditAllocationDraft({ payload: {
     planning_cycle: cycle,
+    creation_base_id: _roCreationBaseBySku_[_roDraftKey_(item)] || '',
     scope: { company: item.company || '', country: item.country || '', marketplace: item.marketplace || '',
       sku: sku, draft_purpose: 'regular' },
     tier: bucket, request_month: month, order_qty: Number(orderQty),
@@ -5957,9 +7397,19 @@ function _roCreateCanonicalDraftFromEdit_(siteRef, bucket, orderQty, patch, inpu
   } })).then(function (res) {
     var d = (res && res.data) || {};
     if (!res || res.success !== true || !d.request_allocation_draft_id || d.verified !== true) {
-      _roSetFieldState_(input, 'is-invalid', 'Save failed — retry');
+      var _fe = (res && res.error) || {}, _fc = String((typeof _fe === 'object' ? _fe.code : '') || (res && res.code) || (res && res.success === true ? 'ALLOCATION_DRAFT_CREATE_UNVERIFIED' : 'ALLOCATION_DRAFT_CREATE_FAILED'));
+      var _fm = typeof _fe === 'object' ? (_fe.message || '') : String(_fe);
+      // REV22d: the served Sandbox guard throws BEFORE dispatch (db-api then reports HTTP_TRANSPORT_ERROR "Network error: SANDBOX_..."):
+      // nothing left the page, so that is a proven zero write, not an unknown outcome.
+      var _guardCode = _fc === 'HTTP_TRANSPORT_ERROR' && /Network error:\s*(SANDBOX_DRAFT_EDIT_REFUSED|SANDBOX_WRITE_NOT_ALLOWED|PRODUCTION_PO_BACKEND_UPDATE_REQUIRED|PRODUCTION_ACTION_NOT_ENABLED)\b/.exec(String(_fm));
+      var _guardRefused = !!_guardCode;
+      if (_guardCode && /^PRODUCTION_/.test(_guardCode[1])) { _fc = _guardCode[1]; _fm = 'Production backend update required; nothing was sent or written'; }
+      var _zero = _guardRefused || !!(res && res.success !== true && ((typeof _fe === 'object' && _fe.details && _fe.details.zero_write === true) || res.zero_write === true));
+      if (!_zero) return checkUnknown(_fc, _fm);
+      _roSetFieldState_(input, 'is-invalid', failTitle(_fc, _fm, true));
       _roLastAutosaveOutcome = 'FAILED';
-      return { ok: false, reason: String((res && res.error && res.error.code) || 'ALLOCATION_DRAFT_CREATE_FAILED') };
+      armRetry(input, orderQty, isLatest);
+      return { ok: false, reason: _fc };
     }
     // §B.5 — the wire carries the proof; refuse to adopt a non-canonical identity even if one were returned.
     if (d.canonical_identity !== true) {
@@ -5982,18 +7432,23 @@ function _roCreateCanonicalDraftFromEdit_(siteRef, bucket, orderQty, patch, inpu
     entry.lines[String(bucket)] = { request_bucket: String(bucket), request_month: month,
       order_qty: Number(d.persisted_order_qty), recommended_qty: '', line_status: 'draft', user_edited: true };
     _roCanonicalDraftBySku[k] = entry;
+    _roRecordDraftSave_(k);
     if (_roNoDraftSkus && _roNoDraftSkus[k]) delete _roNoDraftSkus[k];
     var allocationRow = input && input.closest ? input.closest('tr') : null;
     var noteInput = allocationRow && allocationRow.querySelector('.ro-alloc-note');
     if (noteInput) noteInput.disabled = false;
+    // REV22 F5: this value is saved, so a retry mark left by an earlier failed commit of the same value must not write it again
+    try { var _ue = (requestOrderState.allocEdits[k] || {})[String(bucket)]; if (_ue && _ue.uncommitted && Number(_ue.orderQty) === Number(d.persisted_order_qty)) delete _ue.uncommitted; } catch (eU2) {}
     _roSetFieldState_(input, 'is-saved', 'Saved');
     _roLastAutosaveOutcome = 'SAVED';
     return { ok: true, reason: d.created ? 'CREATED' : 'UPDATED', draftId: entry.draftId,
       sendable_tier: d.sendable_tier === true };
-  }).catch(function () {
-    _roSetFieldState_(input, 'is-invalid', 'Save failed — retry');
+  }, function (err) {   // a thrown dispatch is an unknown outcome too (F2): check, never re-arm
+    return checkUnknown('ALLOCATION_DRAFT_SAVE_ERROR', err && err.message ? String(err.message) : '');
+  }).catch(function (err) {
+    _roSetFieldState_(input, 'is-conflict', 'Outcome unknown — ALLOCATION_DRAFT_SAVE_ERROR' + (err && err.message ? ': ' + String(err.message).slice(0, 160) : '') + '. Do not re-enter the value — reload the page to see what was saved.');
     _roLastAutosaveOutcome = 'ERROR';
-    return { ok: false, reason: 'ERROR' };
+    return { ok: false, reason: 'ERROR', unknown: true };
   });
 }
 // Locate the loaded page row for a draft reference (the scope fields for the canonical draft identity come from
@@ -6039,6 +7494,7 @@ function _roSaveTierEditCore_(siteRef, bucket, patch, input) {
         if (Object.prototype.hasOwnProperty.call(patch, 'note')) ref.line.note = String(patch.note == null ? '' : patch.note);   // blank persists as ''
         if (cls.draftVersion != null) ref.draft.draftVersion = cls.draftVersion;   // adopt the confirmed advanced version (when supplied)
         ref.draft.expectedToken = cls.nextToken || null;   // adopt the next token if returned; else null → next edit re-fetches
+        _roRecordDraftSave_(_roDraftKey_(siteRef));
         _roSetFieldState_(input, 'is-saved', 'Saved'); _roLastAutosaveOutcome = 'SAVED';
       } else if (cls.committedUnverified) {
         // R5C truthful semantics — the row committed but its post-write readback failed. NEVER a clean "Saved". Adopt the
@@ -6064,7 +7520,7 @@ function _roSaveTierEditCore_(siteRef, bucket, patch, input) {
 // F1-7N-FA-3C-R6B — per-input debounce (avoid one write per keystroke) + immediate flush on blur/Enter. The debounced
 // callback always sends the LATEST intended value (the closure reads the input live at fire time).
 var _roAutosaveTimers_ = {};
-function _roAutosaveKey_(input) { return [input && input.dataset && input.dataset.sku, input && input.dataset && input.dataset.bucket, input && input.dataset && input.dataset.field].join('|'); }
+function _roAutosaveKey_(input) { return [_roDraftKey_(input && input.dataset), input && input.dataset && input.dataset.bucket, input && input.dataset && input.dataset.field].join('|'); }
 function _roAutosaveDebounce_(input, fn, ms) {
   var k = _roAutosaveKey_(input);
   if (_roAutosaveTimers_[k]) { clearTimeout(_roAutosaveTimers_[k]); }
@@ -6240,7 +7696,11 @@ function _roSetAiPlanResult_(kind, disp, scope) {
     reasonCounts: (disp && disp.reasonCounts && typeof disp.reasonCounts === 'object') ? disp.reasonCounts : {},
     reasonSamples: (disp && disp.reasonSamples && typeof disp.reasonSamples === 'object') ? disp.reasonSamples : {},
     code: (disp && disp.code) || null,
-    scopeKey: _roAiPlanScopeKey_(scope)
+    scopeKey: _roAiPlanScopeKey_(scope),
+    // R11 §2.2 - the job's DONE is the BACKEND fact; whether the page could read the saved drafts back is a second fact.
+    // PENDING until the getActive read-back answers, then OK / FAILED / SUPERSEDED. Only DONE carries a read-back.
+    readback: (kind === 'DONE') ? 'PENDING' : null,
+    scope: scope ? { company: scope.company, country: scope.country, marketplace: scope.marketplace } : null
   };
   _roRenderAiPlanResult_();
 }
@@ -6301,7 +7761,17 @@ function _roRenderAiPlanResult_() {
   if (tone === 'bad') { primary = (c.committedUnverified > 0) ? ('Reconciliation required — ' + c.committedUnverified + ' draft(s) committed but unverified.') : (c.failed + ' failed — no partial result was applied.'); }
   else if (c.notReady > 0 && success === 0 && c.needsConfirmation === 0 && c.blockedConflict === 0) { primary = _roAiPlanReasonLabel_('NON_ACTIONABLE_ZERO_RECOMMENDATION'); }
   else if (c.notReady > 0) { primary = c.notReady + ' with no order needed (recommended quantity 0).'; }
+  // R11 §2.2 - THE OVERALL RESULT IS NOT THE JOB STATUS. A DONE job whose saved drafts could not be read back is shown as
+  // "drafts not confirmed": the job's DONE and its reported counts stay visible as facts, the tone is an alert, and the only
+  // action offered is a READ (getActive) the operator presses - never a job re-run or a resend.
+  var overall = (typeof _roAiPlanOverall_ === 'function') ? _roAiPlanOverall_(r) : String(r.kind || ''), unconfirmed = (overall === 'DRAFTS_UNCONFIRMED');
+  if (unconfirmed) {
+    tone = 'bad';
+    primary = 'Drafts not confirmed — read-back failed. The AI Plan job finished (DONE) and reported ' + success + ' draft(s) saved, but the page could not read them back'
+      + (r.readback === 'SUPERSEDED' ? ' (a newer read replaced this one)' : '') + '. Order Allocation was NOT updated from them; check before sending.';
+  }
   if (primary) html += '<div class="ro-ai-plan-result__msg">' + esc(primary) + '</div>';
+  if (unconfirmed) html += '<div class="ro-ai-plan-result__actions"><button type="button" class="btn btn-secondary ro-ai-plan-result__readback" onclick="_roAiPlanRetryReadback_()">Read drafts again</button></div>';
   // technical tokens stay in a COLLAPSED optional section (diagnostics only) — never the primary message.
   var reasons = (r.reasonCounts && typeof r.reasonCounts === 'object') ? Object.keys(r.reasonCounts) : [];
   if (reasons.length) {
@@ -6316,8 +7786,36 @@ function _roRenderAiPlanResult_() {
   el.className = 'ro-ai-plan-result ro-ai-plan-result--' + tone;
   el.setAttribute('role', tone === 'bad' ? 'alert' : 'status');            // error → assertive; success/info/warn → polite status
   el.setAttribute('aria-live', tone === 'bad' ? 'assertive' : 'polite');
+  el.setAttribute('data-ai-plan-overall', overall);
   el.innerHTML = html; el.hidden = false;
 }
+// PURE (R11 §2.2): the page's overall AI Plan result. DONE -> READING (read-back pending) / CONFIRMED (read back) /
+// DRAFTS_UNCONFIRMED (read-back failed or superseded). Any other terminal kind is its own overall result.
+function _roAiPlanOverall_(r) {
+  if (!r) return '';
+  if (r.kind !== 'DONE') return String(r.kind || '');
+  if (r.readback === 'OK') return 'CONFIRMED';
+  if (r.readback === 'FAILED' || r.readback === 'SUPERSEDED') return 'DRAFTS_UNCONFIRMED';
+  if (r.readback === 'PENDING') return 'READING';
+  return 'CONFIRMED';   // a result recorded without a read-back state (older shape) keeps its prior meaning
+}
+// Record the read-back answer on the result it belongs to (the same object; a newer run's result is never touched).
+// `res`: the _roLoadCanonicalDraftsForScope_ answer - { ok:false } failed, null superseded/no scope, a map = read back.
+function _roAiPlanRecordReadback_(result, res, threw) {
+  if (!result || result !== _roAiPlanResult || result.kind !== 'DONE') return;
+  result.readback = threw ? 'FAILED' : (res && res.ok === false) ? 'FAILED' : (res == null) ? 'SUPERSEDED' : 'OK';
+}
+// The ONE recovery the unconfirmed result offers: ONE scope getActive read-back for the result's own scope. It never starts,
+// continues or re-runs the job and never writes; a press while a read is pending is ignored.
+function _roAiPlanRetryReadback_() {
+  var r = _roAiPlanResult;
+  if (!r || r.kind !== 'DONE' || _roAiPlanOverall_(r) !== 'DRAFTS_UNCONFIRMED' || !r.scope) return Promise.resolve(null);
+  r.readback = 'PENDING'; _roRenderAiPlanResult_();
+  return Promise.resolve(_roLoadCanonicalDraftsForScope_(r.scope)).then(function (res) {
+    _roAiPlanRecordReadback_(r, res, false); _roRenderAiPlanResult_(); return res;
+  }).catch(function () { _roAiPlanRecordReadback_(r, null, true); _roRenderAiPlanResult_(); return null; });
+}
+if (typeof window !== 'undefined') { window._roAiPlanRetryReadback_ = _roAiPlanRetryReadback_; }
 
 // --- the driver: START (once) → CONTINUE loop (one at a time) → DONE → getActive (once) → render ---------------
 function _roAiPlanDelay_(fn, ms) { if (typeof setTimeout === 'function') setTimeout(fn, ms); else fn(); }
@@ -6369,9 +7867,14 @@ function _roAiPlanFinishDone_(scope, disp, ctx) {
   var show = _roAiPlanShouldShowResult_(ctx);   // F1-7N-FA-3C-R5D — popup/toast ONLY for a manual, current-session run
   var msg = _roAiPlanDoneMsg_(disp && disp.counts);
   if (show) _roSetAiPlanResult_('DONE', disp, scope);   // manual only — durable popup (set BEFORE read-back so it survives the re-render)
-  return Promise.resolve(_roLoadCanonicalDraftsForScope_(scope)).then(function () {
+  var result = show ? _roAiPlanResult : null;            // R11 §2.2: the read-back answer is recorded on THIS run's result only
+  return Promise.resolve(_roLoadCanonicalDraftsForScope_(scope)).then(function (res) {
+    // R10 (G1): job DONE is not "Order Allocation has been updated" unless the read-back actually landed. A failed (or thrown)
+    // read-back says so: the job saved drafts, the page could not read them back, reload - never the success line.
+    if (res && res.ok === false) msg = 'AI Plan finished, but the saved drafts could not be read back — Order Allocation was NOT updated. Reload the page to see them.';
+    if (typeof _roAiPlanRecordReadback_ === 'function') _roAiPlanRecordReadback_(result, res, false);   // R11 §2.2: the persistent result says it too (DRAFTS_UNCONFIRMED), not only the toast
     _roAiPlanResetUi_(); if (show) { _roRenderAiPlanResult_(); _roNotify_(msg); }   // SYSTEM_RESUME/AUTOMATION → read-back only, no popup, no toast
-  }).catch(function () { _roAiPlanResetUi_(); if (show) { _roRenderAiPlanResult_(); _roNotify_(msg); } });
+  }).catch(function () { if (typeof _roAiPlanRecordReadback_ === 'function') _roAiPlanRecordReadback_(result, null, true); _roAiPlanResetUi_(); if (show) { _roRenderAiPlanResult_(); _roNotify_('AI Plan finished, but the saved drafts could not be read back — Order Allocation was NOT updated. Reload the page to see them.'); } });
 }
 // §18 — CANCELLED is NOT a failure: stop polling, reload the canonical drafts already created (preserved), notify once.
 function _roAiPlanFinishCancelled_(scope, announce) {

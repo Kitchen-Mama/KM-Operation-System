@@ -402,7 +402,7 @@ var SYS_DEPLOYMENT_RELEASE_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71';
 
 
 
-var SYS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-R15F2-R15G-S2-TAX1-DOC1-CP1-CP2-CP2A-CP2B-CP2C-PFI2-WDL1-SBX-PA1-SSK1-R2-AF1-FCA1-SC1R2-SC2-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-ND3";
+var SYS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-R15F2-R15G-S2-TAX1-DOC1-CP1-CP2-CP2A-CP2B-CP2C-PFI2-WDL1-SBX-PA1-SSK1-R2-AF1-FCA1-SC1R2-SC2-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-ND3-PO-MAIN-20261209-V1";
 
 
 
@@ -749,13 +749,31 @@ try { return typeof sysGlobalOwn_(name) === 'function'; } catch (e) { return fal
 
 
 var SYS_MODULE_BUILD_STAMPS_ = [
-  {"file":"33_party_authority_handlers.gs","symbol":"PARTY_BUILD_VERSION_","expected":"PARTY-WAREHOUSE-DESTINATION-20261126-V1","owns":"Shared destination fallback to an exact active warehouse master; optional consignee contacts","optional":false},
-  {"file":"02_core_sheet_db.gs","symbol":"CORE_DB_BUILD_VERSION_","expected":"CORE-DB-RATE-VERSION-20261126","owns":"Generic carrier rate read preserves exact opaque optimistic version","optional":false},
-  {"file":"17b_carrier_rate_card_maintenance.gs","symbol":"CRC_QUICK_BUILD_VERSION_","expected":"CRC-QUICK-V2-20261126","owns":"Carrier quick-maintenance fingerprint version check, without date truncation","optional":false},
+  {
+    "file": "33_party_authority_handlers.gs",
+    "symbol": "PARTY_BUILD_VERSION_",
+    "expected": "PARTY-WAREHOUSE-DESTINATION-20261126-V1",
+    "owns": "Shared destination fallback to an exact active warehouse master; optional consignee contacts",
+    "optional": false
+  },
+  {
+    "file": "02_core_sheet_db.gs",
+    "symbol": "CORE_DB_BUILD_VERSION_",
+    "expected": "CORE-DB-RATE-VERSION-20261126",
+    "owns": "Generic carrier rate read preserves exact opaque optimistic version",
+    "optional": false
+  },
+  {
+    "file": "17b_carrier_rate_card_maintenance.gs",
+    "symbol": "CRC_QUICK_BUILD_VERSION_",
+    "expected": "CRC-QUICK-V2-20261126",
+    "owns": "Carrier quick-maintenance fingerprint version check, without date truncation",
+    "optional": false
+  },
   {
     "file": "15_request_allocation_handlers.gs",
     "symbol": "RAEE_BUILD_VERSION_",
-    "expected": "MANUAL-ALLOCATION-20261124",
+    "expected": "PO-MAIN-20261209-15-V1",
     "owns": "Manual monthly allocation create, tier-month binding and verified flat-row readback"
   },
   {
@@ -773,7 +791,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "43_api_v1_gap_materialization.gs",
     "symbol": "GAP_MAT_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B",
+    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209",
     "owns": "gap materialization (43_): D5-V3 r5h (V3 gap lines, token flags); joint-r6 R72 pin (Owner pinsAll 2026-11-18)"
   },
   {
@@ -863,7 +881,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "63_api_v1_system_health.gs",
     "symbol": "SYS_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-R15F2-R15G-S2-TAX1-DOC1-CP1-CP2-CP2A-CP2B-CP2C-PFI2-WDL1-SBX-PA1-SSK1-R2-AF1-FCA1-SC1R2-SC2-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-ND3",
+    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-R15F2-R15G-S2-TAX1-DOC1-CP1-CP2-CP2A-CP2B-CP2C-PFI2-WDL1-SBX-PA1-SSK1-R2-AF1-FCA1-SC1R2-SC2-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-ND3-PO-MAIN-20261209-V1",
     "owns": "this module: deployment identity, health and local PFI2/WDL1 dependency stamps"
   },
   {
@@ -923,7 +941,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "66_api_v1_request_order_send.gs",
     "symbol": "ROS_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R64",
+    "expected": "PO-MAIN-20261209-66-V1",
     "owns": "Request Order Send orchestration + planning-cycle authority"
   },
   {
@@ -995,7 +1013,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "13_procurement_handlers.gs",
     "symbol": "PROC_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-R15G-SC1R2-SC2-PG12R3-JR4-SO8-AD3",
+    "expected": "PO-MAIN-20261209-13-V1",
     "owns": "PO receipt factory-stock handoff + the typed PO_RECEIPT_EXCEEDS_REMAINING_QTY refusal (no silent clamp) + the procurement forecast’s per-month Target Rule delegation to the shared KMPD resolver (no local matcher). R56: the receipt dedupe is read in the lock and its content verified (D3), only an issued PO receives (D6), and a PO from Send carries its factory warehouse (D2)."
   },
   {
@@ -1031,13 +1049,13 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "42_api_v1_recommendation_workspace.gs",
     "symbol": "RECO_WS_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B",
+    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209",
     "owns": "the recommendation workspace READ transport: two Sheets v4 calls for the twelve tables whose date columns 60_ has proven, the per-sheet reader for the rest, the named refusals for a malformed batch reply, the capped non-silent fallback, and the bounded canonicalRead diagnostic. It owns NO formula and NO line shape - RECO_WS_HANDLER_VERSION_ names that contract and did not move. R56: the day horizons take incoming to their own cutoff (F7, answer dc2-r2-f7) and the read echoes its source revision."
   },
   {
     "file": "90_generated_supply_planning_bundle.gs",
     "symbol": "KM_BUNDLE_CONTENT_HASH_",
-    "expected": "a2899f18b09e16b24292dc49718b1b2003e726fbe85fa88741eb73e8efc81518",
+    "expected": "3c220631b6ed6962abd75f97abd1a13ed96df506c87663cb4869b48c13e61e3e",
     "owns": "the generated shared-core bundle (63 UMD modules), including mixed-carton packing, Site Inventory daily warehouse allocation and calendar-30 sales policy; identified by content hash"
   },
   {
@@ -1049,7 +1067,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "01_router.gs",
     "symbol": "RTR_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1F-R15F2-R15G-CP2C-PFI2-PA1-SSK1-R1-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2",
+    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1F-R15F2-R15G-CP2C-PFI2-PA1-SSK1-R1-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-PO-MAIN-20261209-V1",
     "owns": "doGet/doPost action routing (incl. the GET read table + cancelShipmentDraft) + typed handler/method response identity + the R6-R5 per-execution entry stamp handlers report as server evidence. R41 adds factoryStockGuard.get to the GET read table, the last approved read that still travelled on POST. It ADDS NO ACTION - the action already existed on the POST chain and keeps it - so the action-contract version stays at 18. R41 exists rather than R40 absorbing it because R40 was cut against a tree in which this file had not changed. R51 ADDS FOUR ACTIONS (the Overseas Allocation Preview job: start/status/result/cancel), which is why the action-contract version moves 18 -> 19 in this release. R52 ADDS ONE MORE - marketplace.allocationPriority.set - moving the action contract 19 -> 20; a project holding a pre-R52 router cannot route a priority write at all, and because upsertMarketplace simultaneously stops accepting the field, that is a total loss of the capability rather than a degraded one. R56 adds system.sourceRevision (contract 21 -> 22) and moves KM_SOURCE_REVISION after every non-read POST."
   },
   {
@@ -1061,7 +1079,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "47_api_v1_recommendation_generation.gs",
     "symbol": "RECGEN_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R57",
+    "expected": "PO-MAIN-20261209-47-V1",
     "owns": "recommendation generation + the bounded multi-scope order-draft readback. R56: both scheduled runs move the source revision after they run."
   },
   {
@@ -1100,6 +1118,36 @@ var SYS_MODULE_BUILD_STAMPS_ = [
     "symbol": "DFO_BUILD_VERSION_",
     "expected": "DW2-RENDERER-20261122",
     "owns": "Drive renderer: workbook preflight, fill, PDF and read-only probe diagnostics"
+  },
+  {
+    "file": "24_recommendation_orchestrator.gs",
+    "symbol": "RPO_BUILD_VERSION_",
+    "owns": "Canonical Request Order creation",
+    "expected": "PO-MAIN-20261209-24-V1"
+  },
+  {
+    "file": "46_api_v1_gap_materialization_job.gs",
+    "symbol": "GAP_JOB_BUILD_VERSION_",
+    "owns": "Checked Gap job state dependency",
+    "expected": "PO-MAIN-20261209-R13-CHECKED-STATE"
+  },
+  {
+    "file": "51_api_v1_request_order_workspace.gs",
+    "symbol": "RO_WS_BUILD_VERSION_",
+    "owns": "Request Order calendar date read DTO",
+    "expected": "PO-MAIN-20261209-51-V1"
+  },
+  {
+    "file": "68_request_generation_lifecycle.gs",
+    "symbol": "RA10_BUILD_VERSION_",
+    "owns": "Canonical request generation lifecycle and date read normalization",
+    "expected": "PO-MAIN-20261209-68-V1"
+  },
+  {
+    "file": "95_po_main_install.gs",
+    "symbol": "PO_MAIN_INSTALL_BUILD_",
+    "owns": "Explicit production PO schema installation; no business writes",
+    "expected": "PO-MAIN-20261209-V1"
   }
 ];
 
