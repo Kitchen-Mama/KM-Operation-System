@@ -5,6 +5,7 @@ const runtime=path.resolve(root,process.env.SHIPMENT_ON_WAY_SOURCE||'assets/js/c
 const code=fs.readFileSync(runtime,'utf8');
 const apiCode=fs.readFileSync(path.join(root,'assets/js/api/operation-system-db-api.js'),'utf8').replace(/\r\n/g,'\n');
 const irCode=fs.readFileSync(path.join(root,'assets/js/pages/inventory-replenishment.js'),'utf8');
+const workspaceCode=fs.readFileSync(path.join(root,'assets/specs/active/apps-script/60_api_v1_inventory_replenishment_workspace.gs'),'utf8');
 function part(source,name){const a=source.indexOf('function '+name+'('),b=source.indexOf('\nfunction ',a+10);assert(a>=0&&b>a,name);return source.slice(a,b);}
 const adapter=/window\.KM\.DB\.adaptInventoryReplenishmentWorkspace = function\(data\) \{[\s\S]*?\n\};/.exec(apiCode);assert(adapter);
 function context(){
@@ -31,6 +32,48 @@ function parity(c,d,s=scope){
   return totals;
 }
 function plain(x){return JSON.parse(JSON.stringify(x));}
+function combinedFixture(){
+  const d=base(),sites=[scope,{...scope,marketplace:'Shopify'},{...scope,company:'OTHER'},{...scope,country:'CA'}];
+  d.shipments.push({shipment_id:'COMBINED',company:'KM',country:'US',marketplace:'MULTI',status:'partially_received',destination_warehouse_id:'3PL-US'});
+  const quantities=[[100,20],[200,50],[900,0],[700,0],[40,10]];
+  quantities.forEach(([qty,received],i)=>{
+    const site=sites[i%4],pid='P'+i,plid='PL'+i;
+    d.shipping_plans.push({shipping_plan_id:pid,...site});
+    d.shipping_plan_lines.push({shipping_plan_line_id:plid,shipping_plan_id:pid,sku:'SKU-A',approved_qty:qty,marketplace:'IGNORED-LINE-TEXT'});
+    d.shipment_lines.push({shipment_line_id:'SL'+i,shipment_id:'COMBINED',shipping_plan_line_id:plid,sku:'SKU-A',shipment_qty:qty,shipment_received_qty:received});
+  });return {d,sites};
+}
+
+test('actual scoped backend retains one combined 3PL header and attributes same SKU to four original site scopes with IR parity',async()=>{
+  const c=context(),{d,sites}=combinedFixture();vm.runInContext(part(workspaceCode,'sirWsSiteScopeClosure_'),c);
+  let reads=0;const reader=c.window.KM.shipmentOnWay.createReader({api:{getWorkspace:async(name,payload)=>{
+    reads++;const data=c.sirWsSiteScopeClosure_(d,payload.siteScope);
+    assert.equal(data.shipments.length,1);assert.equal(data.shipments[0].marketplace,'MULTI');
+    return {success:true,data:{...data,capped:d.capped,requestEcho:{only:tables,siteScope:payload.siteScope}}};
+  }},adapt:x=>adapt(c,x)});
+  const expected=[110,150,900,700],actual=[];
+  for(let i=0;i<sites.length;i++){
+    const result=await reader.read(sites[i]);assert.equal(result.state,'READY');
+    assert.equal(result.totals['sku-a'],expected[i]);assert.deepEqual(plain(result.totals),parity(c,d,sites[i]));actual.push(result.totals['sku-a']);
+  }
+  assert.equal(reads,4);assert.equal(actual.reduce((a,b)=>a+b,0),1860);
+  assert.equal(d.shipment_lines.reduce((n,l)=>n+l.shipment_qty-l.shipment_received_qty,0),1860);
+  const m=adapt(c,d),parents=new Map(m.getShippingPlans.map(p=>[p.shippingPlanId,p]));
+  const receivers=Object.fromEntries(m.getShippingPlanLines.map(l=>[l.shippingPlanLineId,parents.get(l.shippingPlanId)]));
+  const inventory=c._irBuildShipmentDisplayByReceiver(m.getShipments,m.getShipmentLines,Date.UTC(2026,11,9),receivers,{'3PL-US':'3PL'});
+  assert.equal(inventory['km|us|amazon|sku-a'].ovs.unknown,110);
+  assert.equal(inventory['km|us|amazon|sku-a'].at_3pl,110);
+});
+
+test('receipts on a combined shipment line change only the original owning site; fully received and cancelled contribute zero',()=>{
+  const c=context(),{d,sites}=combinedFixture();d.shipment_lines[1].shipment_received_qty=200;
+  for(let i=0;i<sites.length;i++){
+    const result=c.window.KM.shipmentOnWay.project(adapt(c,d),sites[i]);assert.equal(result.state,'READY');
+    assert.equal(result.totals['sku-a']||0,[110,0,900,700][i]);assert.deepEqual(plain(result.totals),parity(c,d,sites[i]));
+  }
+  d.shipments[0].status='cancelled';
+  for(const site of sites)assert.deepEqual(plain(c.window.KM.shipmentOnWay.project(adapt(c,d),site).totals),{});
+});
 test('real adapter getter contract and partial receipts; no plan requested quantity is added',()=>{
   const c=context(),d=base();add(d,{qty:12,received:4});d.shipping_plans.push({shipping_plan_id:'P',...scope});d.shipping_plan_lines.push({shipping_plan_line_id:'PL',shipping_plan_id:'P',sku:'SKU-A',requested_qty:9999});
   const m=adapt(c,d);assert(Array.isArray(m.getShipments));assert.equal(m.shipments,undefined);

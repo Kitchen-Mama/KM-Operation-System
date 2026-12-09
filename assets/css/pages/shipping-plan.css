@@ -123,7 +123,7 @@
 }
 
 #shippingplan-section .sp-recovery-banner { flex-basis: 100%; order: 2; }
-#shippingplan-section .sp-details-grid > .sp-section { min-width: 0; overflow-x: auto; }
+#shippingplan-section .sp-details-grid > .sp-section { min-width: 0; overflow-wrap: anywhere; }
 #shippingplan-section .sp-svc label { min-width: 0; }
 #shippingplan-section .sp-svc select { min-width: 0; }
 
@@ -172,6 +172,7 @@
 #shippingplan-section .sp-card-details {
     display: none;
     padding: var(--space-lg);
+    container: shipping-details / inline-size;
 }
 
 #shippingplan-section .sp-card.is-expanded .sp-card-details {
@@ -180,11 +181,11 @@
 
 #shippingplan-section .sp-details-grid {
     display: grid;
-    grid-template-columns: 2fr 1fr 1fr;
+    grid-template-columns: minmax(0, 3.2fr) minmax(0, 1fr) minmax(0, 1.1fr);
     gap: var(--space-lg);
 }
 
-@media (max-width: 1800px) {
+@container shipping-details (max-width: 1200px) {
     #shippingplan-section .sp-details-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #shippingplan-section .sp-details-grid > .sp-section:first-child { grid-column: 1 / -1; }
 }
@@ -200,14 +201,32 @@
     font-weight: 600;
     margin-bottom: var(--space-md);
     color: var(--text-primary);
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
 #shippingplan-section .sp-sku-table {
     width: 100%;
-    min-width: 760px;
+    min-width: 0;
+    table-layout: fixed;
     border-collapse: collapse;
     font-size: 13px;
 }
+
+#shippingplan-section .sp-sku-table th,
+#shippingplan-section .sp-sku-table td {
+    min-width: 0;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+#shippingplan-section .sp-sku-table th:nth-child(1) { width: 18%; }
+#shippingplan-section .sp-sku-table th:nth-child(2) { width: 13%; }
+#shippingplan-section .sp-sku-table th:nth-child(3) { width: 12%; }
+#shippingplan-section .sp-sku-table th:nth-child(4) { width: 15%; }
+#shippingplan-section .sp-sku-table th:nth-child(5) { width: 14%; }
+#shippingplan-section .sp-sku-table th:nth-child(6) { width: 17%; }
+#shippingplan-section .sp-sku-table th:nth-child(7) { width: 11%; }
 
 #shippingplan-section .sp-sku-table th {
     background: var(--table-header-bg);
@@ -236,7 +255,7 @@
     border-left: 2px solid #93c5fd;
 }
 #shippingplan-section .sp-sku-table tfoot .sp-shipping-qty { text-align: left; }
-#shippingplan-section .sp-onway-cell { text-align: left; white-space: nowrap; }
+#shippingplan-section .sp-onway-cell { text-align: left; }
 #shippingplan-section .sp-onway-retry {
     padding: 3px 7px; border: 1px solid #cbd5e1; border-radius: 4px;
     background: #fff; color: #334155; cursor: pointer;
@@ -244,6 +263,9 @@
 
 #shippingplan-section .sp-sku-table input[type="number"] {
     width: 80px;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
     padding: 4px 8px;
     border: 1px solid var(--border-light);
     border-radius: 4px;
@@ -274,6 +296,8 @@
 
 #shippingplan-section .sp-cost-label {
     color: var(--text-muted);
+    min-width: 0;
+    flex: 0 1 42%;
 }
 
 #shippingplan-section .sp-cost-value {
@@ -282,6 +306,36 @@
     min-width: 0;
     overflow-wrap: anywhere;
     text-align: right;
+    flex: 1;
+}
+
+/* Reflow fields instead of shrinking seven columns into unreadable phone text. */
+@container shipping-details (max-width: 680px) {
+    #shippingplan-section .sp-details-grid { grid-template-columns: minmax(0, 1fr); }
+    #shippingplan-section .sp-sku-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    #shippingplan-section .sp-sku-table tbody,
+    #shippingplan-section .sp-sku-table tfoot { display: block; width: 100%; }
+    #shippingplan-section .sp-sku-table tbody tr,
+    #shippingplan-section .sp-sku-table tfoot tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #shippingplan-section .sp-sku-table td { display: block; }
+    #shippingplan-section .sp-sku-table td:first-child,
+    #shippingplan-section .sp-sku-table td[colspan] { grid-column: 1 / -1; }
+    #shippingplan-section .sp-sku-table tbody td:first-child { font-weight: 600; border-top: 2px solid var(--border-light); }
+    #shippingplan-section .sp-sku-table td::before { display: block; font-weight: 500; margin-bottom: 4px; }
+    #shippingplan-section .sp-sku-table tbody td:nth-child(2):not([colspan])::before { content: 'Current Stock'; }
+    #shippingplan-section .sp-sku-table tbody td:nth-child(3)::before { content: 'Avg. Sales'; }
+    #shippingplan-section .sp-sku-table tbody td:nth-child(4)::before { content: 'Days of Supply'; }
+    #shippingplan-section .sp-sku-table tbody td:nth-child(5)::before { content: 'On the way'; }
+    #shippingplan-section .sp-sku-table .sp-shipping-qty::before { content: 'Shipping Qty'; }
+    #shippingplan-section .sp-sku-table .sp-shipping-cartons::before { content: 'Cartons'; }
+    #shippingplan-section .sp-sku-table .sp-mixed-row td[rowspan]::before { content: 'Cartons (shared)'; }
+    #shippingplan-section .sp-sku-table tfoot td:nth-child(n+2):nth-child(-n+5) { display: none; }
 }
 
 /* Keep the five-column, two-row metadata order; narrow screens scroll the summary locally. */
@@ -292,8 +346,7 @@
     #shippingplan-section .sp-card-header { flex-direction: column; gap: var(--space-sm); }
     #shippingplan-section .sp-card-summary { width: 100%; box-sizing: border-box; }
     #shippingplan-section .sp-card-actions { flex-wrap: wrap; margin-left: 0; }
-    #shippingplan-section .sp-details-grid { grid-template-columns: minmax(0, 1fr); }
-    #shippingplan-section .sp-section { min-width: 0; overflow-x: auto; }
+    #shippingplan-section .sp-section { min-width: 0; }
 }
 #shippingplan-section .sp-sku-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .sp-sku-editor { position:fixed; inset:0; margin:auto; width:600px; max-width:calc(100% - 32px); max-height:calc(100% - 32px); overflow:auto; box-sizing:border-box; padding:24px; border:1px solid #CBD5E1; border-radius:8px; color:#1E293B; background:#FFFFFF; box-shadow:0 16px 48px rgba(15,23,42,.2); font:14px/1.5 Arial,sans-serif; }
