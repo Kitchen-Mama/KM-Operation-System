@@ -28,7 +28,8 @@ test('manual priority and displayed queue position agree',()=>{
 test('short remaining budget checkpoints dispatch; continuation never dispatches again',()=>{
  const w=world();w.install();w.c.handleShipmentConfirmAccept_(w.request());
  const dispatch=w.c.handleConfirmShipmentAndDispatch_;w.c.handleConfirmShipmentAndDispatch_=(...a)=>{const r=dispatch(...a);w.now.value+=130000;return r;};
- assert.equal(w.c.scjRunWorker_().processed[0].outcome,'DOCUMENTS_PENDING');assert.equal(w.counts.docs,0);
+ assert.equal(w.c.scjRunWorker_().processed[0].outcome,'DOCUMENTS_WAITING');assert.equal(w.counts.docs,0);
+ w.now.value+=w.c.SCJ_BUSY_WAIT_MS_+1;
  w.c.scjRunWorker_();assert.equal(w.counts.dispatch,1);assert.equal(w.counts.docs,1);
 });
 test('deferred document batch continues for free with bounded options',()=>{

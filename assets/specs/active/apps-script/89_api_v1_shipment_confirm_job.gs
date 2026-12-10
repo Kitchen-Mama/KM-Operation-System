@@ -164,7 +164,11 @@ function scjRows_(led) {
 }
 function scjFind_(led, jobId) { var hit = scjRows_(led).filter(function (o) { return scjStr_(o.job_id) === jobId; }); return hit.length === 1 ? hit[0] : null; }
 function scjPatch_(led, rowNo, patch) {
-  Object.keys(patch).forEach(function (k) { var c = led.head.indexOf(k); if (c >= 0) led.sheet.getRange(rowNo, c + 1).setValue(patch[k]); });
+  var cols = Object.keys(patch).map(function(k){return led.head.indexOf(k);}).filter(function(c){return c>=0;}).sort(function(a,b){return a-b;});
+  if (!cols.length) return;
+  // Every ledger patch is protected by the existing script lock; append-only acceptance never edits this row.
+  var first=cols[0],range=led.sheet.getRange(rowNo,first+1,1,cols[cols.length-1]-first+1),values=range.getValues()[0];
+  cols.forEach(function(c){values[c-first]=patch[led.head[c]];});range.setValues([values]);
 }
 function scjDocs_(o) { try { var d = JSON.parse(scjStr_(o.documents_json) || '[]'); return Array.isArray(d) ? d : []; } catch (e) { return []; } }
 function scjUiState_(o) {
@@ -195,6 +199,36 @@ function scjJobDto_(o, rows) {
     dispatch_outcome: scjStr_(o.dispatch_outcome), attempts: scjInt_(o.attempts), max_attempts: SCJ_MAX_ATTEMPTS_, documents: scjDocs_(o),
     last_error: scjStr_(o.last_error_code) ? { code: scjStr_(o.last_error_code), stage: scjStr_(o.last_error_stage), at: scjStr_(o.last_error_at), message: scjStr_(o.last_error_message) } : null,
     accepted_at: scjStr_(o.accepted_at), updated_at: scjStr_(o.updated_at), completed_at: scjStr_(o.completed_at) };
+}
+function scjActiveDocumentJob_(ss, sid) {
+  var led=scjLedger_(ss),env=scjEnvironmentId_();
+  return led && env ? scjRows_(led).filter(function(j){return scjStr_(j.shipment_id)===sid && scjStr_(j.environment_id)===env && SCJ_ACTIVE_[scjStr_(j.state)];})[0] || null : null;
+}
+function scjQueueDocuments_(ss, sid, actor) {
+  var gate=lcmGate_(),env=scjEnvironmentId_(),led=scjLedger_(ss);
+  if(gate || !env || !led)return {success:false,code:gate || 'DOCUMENT_QUEUE_UNAVAILABLE',zero_write:true};
+  if(typeof rtrProductionTargetCheck_==='function'){var target=rtrProductionTargetCheck_();if(target)return {success:false,code:target.code,zero_write:true};}
+  var result=scjLocked_(function(){
+    var ship=scjShipment_(ss,sid);
+    if(!ship.ok || !csdIsDispatchedStatus_(ship.sc('status').toLowerCase()))return {code:'SHIPMENT_NOT_DISPATCHED'};
+    var active=scjActiveDocumentJob_(ss,sid);if(active)return {job:active,existing:true};
+    var now=scjNowMs_(),stamp=scjIso_(now),id='DOCS-'+Utilities.getUuid().replace(/-/g,'').slice(0,16);
+    var fresh={job_id:'SCJ-'+Utilities.getUuid().replace(/-/g,'').slice(0,12).toUpperCase(),request_key:scjSha_(env+'|'+sid+'|'+id),request_id:id,
+      environment_id:env,shipment_id:sid,accepted_revision:editTok_(ship.raw('updated_at')),input_fingerprint:'DOCUMENTS_ONLY',source:'MANUAL',
+      state:'DOCUMENTS_PENDING',stage:'DOCUMENTS',attempts:0,generation:0,next_eligible_ms:now,wait_count:0,dispatch_outcome:'ALREADY_DISPATCHED',
+      documents_json:'[]',accepted_by:actor,accepted_at:stamp,updated_at:stamp,contract_version:SCJ_CONTRACT_};
+    // Prove a wake before writing; a lost append must not be presented as an accepted request.
+    var wake=scjEnsureWakeNoLock_();if(!wake.ok)return {code:'WORKER_UNSCHEDULABLE'};
+    try{led.sheet.appendRow(led.head.map(function(h){return fresh[h]===undefined?'':fresh[h];}));SpreadsheetApp.flush();}
+    catch(e){var back=scjByRequest_(scjRows_(led),id);if(!back)return {code:'DOCUMENT_QUEUE_OUTCOME_UNKNOWN',unknown:true};return {job:back};}
+    var back=scjByRequest_(scjRows_(led),id);return back?{job:back}:{code:'DOCUMENT_QUEUE_OUTCOME_UNKNOWN',unknown:true};
+  });
+  if(!result.ok)return {success:false,code:result.code,zero_write:null};
+  var value=result.value;
+  if(!value.job)return {success:false,code:value.code,zero_write:value.unknown?null:true,outcome_unknown:!!value.unknown};
+  var wake=scjEnsureWakeNoLock_();
+  return {success:true,accepted:true,retried:true,existing:!!value.existing,request_id:scjStr_(value.job.request_id),
+    job:scjJobDto_(value.job,scjRows_(led)),warning:wake.ok?null:{code:'WORKER_WAKE_UNPROVEN'}};
 }
 function scjNewest_(rows) { return rows.slice().sort(function (a, b) { return scjStr_(b.accepted_at) < scjStr_(a.accepted_at) ? -1 : scjStr_(b.accepted_at) > scjStr_(a.accepted_at) ? 1 : b.__row - a.__row; })[0] || null; }
 // F-QUEUE: a racing lock-free acceptance can leave a later twin row; the worker marks it SUPERSEDED (last_error_message = the winner's job id).
@@ -378,7 +412,7 @@ function scjRunWorker_(options) {
       scan: scjScanSummary_(result && result.scan), business_outcome: scjWorkerOutcome_(result) });
   }
 }
-var SCJ_PROGRESS_PATCH_ = 'LIVE-SHIPMENT-PROGRESS-20261210-V3';
+var SCJ_PROGRESS_PATCH_ = 'LIVE-SHIPMENT-PROGRESS-20261210-V4';
 function scjScanSummary_(scan) {
   var r = scan && scan.run;
   return r ? { run_key: r.run_key, scanned: r.scanned || 0, accepted: r.accepted || 0, existing: r.existing || 0,
@@ -546,7 +580,7 @@ function scjProcess_(ss, led, c, deadline) {
   }
   var documentWait = lcmDocumentDueInMs_(j);
   if (documentWait === null || documentWait > 0) return scjC_(led, c, { state: 'DOCUMENTS_PENDING', lease_owner: '', lease_until_ms: '', next_eligible_ms: scjNowMs_() }, 'DOCUMENTS_PENDING');
-  if (scjNowMs_() + 120000 >= deadline) return scjC_(led, c, { state: 'DOCUMENTS_PENDING', lease_owner: '', lease_until_ms: '', next_eligible_ms: scjNowMs_() }, 'DOCUMENTS_PENDING');
+  if (scjNowMs_() + 120000 >= deadline) return scjWait_(led, c, 'DOCUMENTS', 'DOCUMENT_BUDGET_WAIT_EXHAUSTED');
   var r;
   try { r = dgsGenerateShipmentDocuments_(ss, sid, scjStr_(j.accepted_by) || 'operation-system', { deadline_ms: deadline - 15000, max_new_documents: 1 }) || {}; }
   finally { lcmInvalidateDocuments_(); }

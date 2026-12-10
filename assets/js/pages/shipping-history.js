@@ -3708,6 +3708,13 @@ function shRetryDocument(entityType, entityId, btnEl) {
     var flight = Promise.resolve().then(function () { return db.retryDocumentGeneration(type, id); }).then(function (res) {
         if (!res || res.stage === 'network' || res.outcome_unknown === true) throw new Error('DOCUMENT_RETRY_OUTCOME_UNKNOWN');
         if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Retry'; }
+        if (res && res.accepted && res.job && type === 'shipment') {
+            _shLivePut_(id, { request_id: res.request_id || '', job_id: res.job.job_id, sent_at: Date.now() });
+            _shLiveShowProgress_(id, res.job, _shLiveStageText_(res.job));
+            _shLiveSchedule_(id, _shLiveGet_(id));
+            if (typeof SH_DOC_REFRESH_[type] === 'function') return SH_DOC_REFRESH_[type](id);
+            return;
+        }
         var result = res && res.result || {};
         if (res && res.success && !result.failed && !result.configuration_required) {
             // No registered refresh → say so rather than leave the operator with a silently stale screen.
@@ -4785,8 +4792,10 @@ function _shLiveShowProgress_(sid, job, text) {
         if (el.id === 'sh-exec-' + sid) box = el;
         if (el.id === 'sh-live-progress-' + sid) panel = el;
     });
+    if (!box) { if (panel && panel.parentNode) panel.parentNode.removeChild(panel); return; }
+    if (panel && panel.parentNode !== box) box.insertBefore(panel, box.firstChild);
     if (!panel) {
-        var host = box || active;
+        var host = box;
         if (!host) { _shNote_(sid, text); return; }
         panel = document.createElement('div'); panel.id = 'sh-live-progress-' + sid; panel.className = 'sh-live-progress';
         panel.style.cssText = 'padding:10px 0;margin-bottom:10px;border-bottom:1px solid #CBD5E1;font-size:12px;overflow-wrap:anywhere;';

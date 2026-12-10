@@ -1556,11 +1556,15 @@ message: 'Documents are generated after the dispatch transaction commits.' };
 }
 
 
+// A final snapshot is already the idempotent outcome of sfoFinalizeWith_; avoid taking its global lock again.
+var snap = docReadSnapshot_(ss, shipmentId);
+if (!snap || dgsStr_(snap.header && snap.header.shipment_id) !== dgsStr_(shipmentId) || dgsLc_(snap.header && snap.header.status) !== 'final') {
 var snapRes = sfoFinalizeWith_({ shipment_id: shipmentId, actor: actor }, opts.prebuilt || null);
 var snapOut = {}; try { snapOut = JSON.parse(snapRes.getContent()); } catch (e) {}
 if (!snapOut.success) return { ok: false, reason: 'SNAPSHOT_PREREQUISITE_INVALID', shipment_id: dgsStr_(shipmentId), detail: snapOut };
-var snap = docReadSnapshot_(ss, shipmentId);
+snap = docReadSnapshot_(ss, shipmentId);
 if (!snap) return { ok: false, reason: 'SNAPSHOT_PREREQUISITE_INVALID', shipment_id: dgsStr_(shipmentId) };
+}
 
 var manifest = dgsShipmentManifest_(dgsTemplates_(ss), sc.ctx);
 if (!manifest.ok) return { ok: false, reason: manifest.errors[0].reason, shipment_id: dgsStr_(shipmentId), errors: manifest.errors };
@@ -1970,6 +1974,8 @@ var state = dgsBatchState_(live, { expected: expected, entity_committed: !!(expe
 if (!live.length && dgsLc_(entityType) === 'shipment') {
   var context = dgsShipmentContext_(ss, entityId);
   var missing = context.ok ? dgsMissingShipmentDocuments_(context.row) : null;
+  if (missing && typeof scjActiveDocumentJob_ === 'function' && scjActiveDocumentJob_(ss, entityId))
+    return { documents: [], documentFolderUrl: '', documentGenerationStatus: 'PENDING', documentGenerationError: null, canRetryDocuments: false };
   if (missing) return missing;
 }
 var firstErr = null;
@@ -2308,10 +2314,10 @@ var context = dgsShipmentContext_(ss, entityId);
 if (!context.ok || !SFO_DISPATCHED_STATUS_[context.status]) return jsonResponse_({ success: false, code: 'SHIPMENT_NOT_DISPATCHED', zero_write: true });
 if(context.ctx.documents_not_required)return jsonResponse_({success:true,retried:false,result:dgsNoShipmentDocuments_(entityId),zero_write:true});
 var frozen = docReadSnapshot_(ss, entityId);
-if (!frozen || dgsStr_(frozen.header.shipment_id) !== entityId || dgsLc_(frozen.header.status) !== 'final') return jsonResponse_({ success: false, code: 'FROZEN_SNAPSHOT_REQUIRED', zero_write: true });
-// Generation reuses READY documents and the existing snapshot; dispatch is never invoked.
-var res = dgsGenerateShipmentDocuments_(ss, entityId, actor, {});
-return jsonResponse_({ success: !!res.ok, retried: true, result: res });
+if ((!frozen || dgsStr_(frozen.header.shipment_id) !== entityId || dgsLc_(frozen.header.status) !== 'final') && !dgsStr_(context.row && context.row.final_output_validated_digest)) return jsonResponse_({ success: false, code: 'FROZEN_SNAPSHOT_REQUIRED', zero_write: true });
+// Rejoin an active job or enqueue a DOCUMENTS-only job; never run a second synchronous renderer.
+if (typeof scjQueueDocuments_ !== 'function') return jsonResponse_({success:false,code:'DOCUMENT_QUEUE_UPDATE_REQUIRED',zero_write:true});
+return jsonResponse_(scjQueueDocuments_(ss, entityId, actor));
 } catch (err) {
 return jsonResponse_({ success: false, error: 'DOCUMENT_RETRY_FAILED: ' + (err && err.message ? err.message : err), related_entity_id: entityId });
 }

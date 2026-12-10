@@ -111,8 +111,10 @@ function _shLiveShowProgress_(sid, job, text) {
         if (el.id === 'sh-exec-' + sid) box = el;
         if (el.id === 'sh-live-progress-' + sid) panel = el;
     });
+    if (!box) { if (panel && panel.parentNode) panel.parentNode.removeChild(panel); return; }
+    if (panel && panel.parentNode !== box) box.insertBefore(panel, box.firstChild);
     if (!panel) {
-        var host = box || active;
+        var host = box;
         if (!host) { _shNote_(sid, text); return; }
         panel = document.createElement('div'); panel.id = 'sh-live-progress-' + sid; panel.className = 'sh-live-progress';
         panel.style.cssText = 'padding:10px 0;margin-bottom:10px;border-bottom:1px solid #CBD5E1;font-size:12px;overflow-wrap:anywhere;';
