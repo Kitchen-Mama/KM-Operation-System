@@ -7,8 +7,8 @@
     "94_live_confirm_install_schedule.gs": "9e77a484"
   },
   "normalized_sha256": {
-    "39_document_runtime_service.gs": "7a6b88ba4b7d601c8116e6d0d653af05a6a0e7235df9be3a6892375adbcca9b2",
-    "89_api_v1_shipment_confirm_job.gs": "3e5c123f06345b11299cd24093bb3ff1a458dd6d9499a26ca9fd1f8a6f6973a3",
+    "39_document_runtime_service.gs": "245d39ed2b5cfcad59ed38f4c09769968b47c1a521d42363e2fa294e9ff9a933",
+    "89_api_v1_shipment_confirm_job.gs": "c98f0a922681439798d0f41aec86b6729e491465349c2e225b48506a3f2c9ff0",
     "94_live_confirm_install_schedule.gs": "309110da287ba53c9fc32a2fdd3e9a48c7648a32e5ecbe33753daca4c83973bd"
   },
   "cloud_installation": "OWNER_MANUAL_PENDING",

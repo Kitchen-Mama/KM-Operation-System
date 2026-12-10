@@ -545,7 +545,11 @@ function scjProcess_(ss, led, c, deadline) {
   var busy = res.filter(function (x) { return x.status === 'FAILED_RETRYABLE' && WAITR[x.reason]; }), otherRetry = res.filter(function (x) { return x.status === 'FAILED_RETRYABLE' && !WAITR[x.reason]; });
   if (busy.length && !otherRetry.length) return scjWait_(led, c, 'DOCUMENTS', 'DOCUMENT_WAIT_EXHAUSTED', docs);
   if ((hit = any('FAILED_RETRYABLE'))) return scjFinish_(led, c, 'RETRY', 'DOCUMENTS', scjStr_(hit.reason) || 'DOCUMENT_FAILED_RETRYABLE', hit.class_key, docs);
-  if (any('DEFERRED')) return scjC_(led, c, { state: 'DOCUMENTS_PENDING', lease_owner: '', lease_until_ms: '', next_eligible_ms: scjNowMs_(), documents_json: JSON.stringify(docs.slice(0, 20)) }, 'DOCUMENTS_PENDING');
+  if (any('DEFERRED')) {
+    // Expensive prerequisite reads must not produce an unlimited, silent zero-progress loop.
+    if (!scjInt_(r.generated)) return scjWait_(led, c, 'DOCUMENTS', 'DOCUMENT_BUDGET_WAIT_EXHAUSTED', docs);
+    return scjC_(led, c, { state: 'DOCUMENTS_PENDING', lease_owner: '', lease_until_ms: '', next_eligible_ms: scjNowMs_(), documents_json: JSON.stringify(docs.slice(0, 20)) }, 'DOCUMENTS_PENDING');
+  }
   return scjC_(led, c, { state: 'COMPLETED', stage: 'DONE', lease_owner: '', lease_until_ms: '', documents_json: JSON.stringify(docs.slice(0, 20)), completed_at: scjIso_(scjNowMs_()) }, 'COMPLETED');
 }
 // 12.4 F: waiting (lock / lease contention) never consumes an attempt. The increment this claim made is refunded and the job goes back to the
@@ -555,7 +559,7 @@ function scjWait_(led, c, stage, exhaustedCode, docs) {
   var j = c.job, waits = scjInt_(j.wait_count), now = scjNowMs_(), refund = (c.inc > 0 && (c.prevState === 'ACCEPTED' || c.prevState === 'RETRY_PENDING')) ? c.inc : 0;
   var patch = { attempts: scjInt_(j.attempts) - refund, lease_owner: '', lease_until_ms: '' };
   if (docs) patch.documents_json = JSON.stringify(docs.slice(0, 20));
-  if (waits >= SCJ_MAX_WAITS_) { patch.state = 'NEEDS_MANUAL'; patch.last_error_code = exhaustedCode; patch.last_error_stage = stage; patch.last_error_at = scjIso_(now); patch.last_error_message = 'Waited ' + waits + ' times for a busy lock or document lease; no work attempt was used.'; return scjC_(led, c, patch, 'NEEDS_MANUAL'); }
+  if (waits >= SCJ_MAX_WAITS_) { patch.state = 'NEEDS_MANUAL'; patch.last_error_code = exhaustedCode; patch.last_error_stage = stage; patch.last_error_at = scjIso_(now); patch.last_error_message = 'Waited ' + waits + ' times for ' + (exhaustedCode === 'DOCUMENT_BUDGET_WAIT_EXHAUSTED' ? 'a safe document rendering budget' : 'a busy lock or document lease') + '; no work attempt was used.'; return scjC_(led, c, patch, 'NEEDS_MANUAL'); }
   patch.state = refund ? c.prevState : 'DOCUMENTS_PENDING'; patch.next_eligible_ms = now + SCJ_BUSY_WAIT_MS_; patch.wait_count = waits + 1;
   return scjC_(led, c, patch, stage === 'DISPATCH' ? 'DISPATCH_WAITING' : 'DOCUMENTS_WAITING');
 }

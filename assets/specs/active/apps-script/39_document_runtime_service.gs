@@ -1599,7 +1599,7 @@ var LEASE = 10 * 60 * 1000, io = dfoDefaultIo_();
 function lease(r) { var m = /DGS_LEASE=(\d+)/.exec(dgsStr_(r.note)); return dgsDecodeNote_(r.note).reason === DGS_PO_RESERVED_ && m ? +m[1] : 0; }
 plan.todo.forEach(function (item) {
 // Only the background worker opts into bounded batches. Untouched classes reserve no registry row or lease.
-if ((opts.max_new_documents > 0 && started >= opts.max_new_documents) || (opts.deadline_ms > 0 && Date.now() + 120000 >= opts.deadline_ms)) {
+if ((opts.max_new_documents > 0 && started >= opts.max_new_documents) || (opts.deadline_ms > 0 && Date.now() + 60000 >= opts.deadline_ms)) {
 deferred++; results.push({ class_key: item.entry.class_key, status: 'DEFERRED', reason: 'DOCUMENT_BATCH_CONTINUATION' }); return;
 }
 var entry = item.entry, model, did = dgsNewDocId_(), tag = ' [' + did + ']', st = '', cur = null, prior = [], found = [], one;

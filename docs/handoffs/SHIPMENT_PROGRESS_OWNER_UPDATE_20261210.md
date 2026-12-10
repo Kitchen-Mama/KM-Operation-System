@@ -37,7 +37,7 @@ The two user-reported shipments have completed MANUAL jobs and READY outputs. Th
 
 Regression coverage includes real in-memory Request Save -> Submit -> Approve -> PO conversion with 37 units at 10/carton (4 cartons, still 37 units), duplicate conversion reuse, lease/fencing/unknown-outcome recovery, partial document continuation, and offline desktop/mobile browser checks. No real Confirm/Generate is used as a test.
 
-Verified: 175 focused Node regressions, 18 document recovery checks, 4 date/busy/partial-carton browser tests, 50 warehouse browser checks and 20 progress browser checks. Two older S7 document/boot-audit suites remain incompatible with the current source anchors/boot census; their failures were reproduced against baseline `81d4821` in memory and were not hidden or reclassified as passing.
+Verified: 176 focused Node regressions, 18 document recovery checks, 4 date/busy/partial-carton browser tests, 50 warehouse browser checks and 20 progress browser checks. Two older S7 document/boot-audit suites remain incompatible with the current source anchors/boot census; their failures were reproduced against baseline `81d4821` in memory and were not hidden or reclassified as passing.
 
 Hashes: [shipment-progress-20261210.json](../../assets/tests/fixtures/shipment-progress-20261210.json)
 

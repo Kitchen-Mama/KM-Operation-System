@@ -33,9 +33,15 @@ test('short remaining budget checkpoints dispatch; continuation never dispatches
 });
 test('deferred document batch continues for free with bounded options',()=>{
  const w=world();w.install();w.c.handleShipmentConfirmAccept_(w.request());let calls=0;
- w.c.dgsGenerateShipmentDocuments_=(_,__,___,opts)=>{assert.equal(opts.max_new_documents,1);assert(opts.deadline_ms>w.now.value);calls++;return {ok:true,results:[{status:calls===1?'DEFERRED':'READY',class_key:'DETAIL'}]};};
+ w.c.dgsGenerateShipmentDocuments_=(_,__,___,opts)=>{assert.equal(opts.max_new_documents,1);assert(opts.deadline_ms>w.now.value);calls++;return {ok:true,generated:1,results:[{status:'READY',class_key:'DETAIL'},...(calls===1?[{status:'DEFERRED',class_key:'BOOKING'}]:[])]};};
  w.c.scjRunWorker_();w.c.scjRunWorker_();const job=w.c.scjRows_(w.c.scjLedger_(w.ss))[0];
  assert.equal(job.state,'COMPLETED');assert.equal(job.attempts,1);assert.equal(w.counts.dispatch,1);assert.equal(calls,2);
+});
+test('repeated zero-progress document budget deferrals back off and become visible review, never an endless loop',()=>{
+ const w=world();w.install();w.c.handleShipmentConfirmAccept_(w.request());
+ w.c.dgsGenerateShipmentDocuments_=()=>({ok:true,generated:0,results:[{status:'READY',class_key:'DETAIL',reused:true},{status:'DEFERRED',class_key:'BOOKING'}]});
+ for(let i=0;i<=w.c.SCJ_MAX_WAITS_;i++){w.c.scjRunWorker_();w.now.value+=w.c.SCJ_BUSY_WAIT_MS_+1;}
+ const j=w.c.scjRows_(w.c.scjLedger_(w.ss))[0];assert.equal(j.state,'NEEDS_MANUAL');assert.equal(j.last_error_code,'DOCUMENT_BUDGET_WAIT_EXHAUSTED');assert.equal(w.counts.dispatch,1);
 });
 test('scan status is read-only and excludes manual jobs from scheduler results',()=>{
  const w=world();w.install();w.c.handleShipmentConfirmAccept_(w.request());w.c.scjRunWorker_();
