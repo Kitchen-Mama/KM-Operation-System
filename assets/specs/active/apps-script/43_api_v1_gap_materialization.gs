@@ -285,6 +285,7 @@ if (!lines || !lines.length) { base.calculation_status = 'BLOCKED'; base.note = 
 var fsr = null; for (var fx = 0; fx < lines.length; fx++) { if (lines[fx] && lines[fx].factorySurplusReallocation) { fsr = lines[fx].factorySurplusReallocation; break; } }
 var tiers = { T1: { m: '', g: 0, s: 0, seen: false }, T2: { m: '', g: 0, s: 0, seen: false }, T3: { m: '', g: 0, s: 0, seen: false }, T4: { m: '', g: 0, s: 0, seen: false } };
 var mpl = { T1: { n: 0, u: 0, c: 0, ok: true }, T2: { n: 0, u: 0, c: 0, ok: true }, T3: { n: 0, u: 0, c: 0, ok: true }, T4: { n: 0, u: 0, c: 0, ok: true } };   // R11 merged-production ledger
+var demand = { T1: 0, T2: 0, T3: 0, T4: 0 }, demandKnown = { T1: true, T2: true, T3: true, T4: true };
 var mpBasis = null, mpUpc = null, mpOk = true;
 var blockedReason = null;
 for (var i = 0; i < lines.length && !blockedReason; i++) {
@@ -298,6 +299,7 @@ var row = mp[t], k = row && row.tier;
 if (!k || !tiers[k]) continue;
 if (!gapIsFiniteNum_(row.remainingGapQty) || !gapIsFiniteNum_(row.suggestedOrderQty)) { blockedReason = 'TIER_VALUE_MISSING:' + k; break; }
 tiers[k].m = gapStr_(row.month); tiers[k].g += row.remainingGapQty; tiers[k].s += row.suggestedOrderQty; tiers[k].seen = true;
+if (gapIsFiniteNum_(row.demandQty) && row.demandQty >= 0) demand[k] += row.demandQty; else demandKnown[k] = false;
 // R11: each LINE was batched on its own (one carton group) by 42_/KMCALC; lines are summed here, never re-rounded or merged.
 if (gapIsFiniteNum_(row.newProductionNeedQty) && gapIsFiniteNum_(row.periodUseQty) && gapIsFiniteNum_(row.carryOutQty)) { mpl[k].n += row.newProductionNeedQty; mpl[k].u += row.periodUseQty; mpl[k].c += row.carryOutQty; } else mpl[k].ok = false;
 var lb = gapStr_(row.productionBasis), lu = gapIsFiniteNum_(row.productionUnitsPerCarton) ? row.productionUnitsPerCarton : null;
@@ -317,6 +319,7 @@ var mpAll = mpOk && mpBasis !== null && GAP_OP_TIERS_.every(function (tk) { retu
 base.production_basis = mpAll ? mpBasis : '';
 base.production_units_per_carton = mpAll ? mpUpc : null;
 GAP_OP_TIERS_.forEach(function (tk) { var lc = tk.toLowerCase(), o = mpl[tk];
+base[lc + '_demand_qty'] = demandKnown[tk] ? demand[tk] : null;
 base[lc + '_new_production_need_qty'] = o.ok ? o.n : null; base[lc + '_period_use_qty'] = o.ok ? o.u : null; base[lc + '_carry_out_qty'] = o.ok ? o.c : null; });
 var anyGap = tiers.T1.g > 0 || tiers.T2.g > 0 || tiers.T3.g > 0 || tiers.T4.g > 0;
 base.note = anyGap ? 'Order need' : 'No order need';
@@ -1274,7 +1277,8 @@ var OP_GAP_PRODUCTION_BASIS_NOTE_ = 'PRODUCTION_BASIS: MERGED_BATCH_V1';
 
 var OP_GAP_MERGED_PRODUCTION_COLS_ = ['production_basis', 'production_units_per_carton',
 't1_new_production_need_qty', 't1_period_use_qty', 't1_carry_out_qty', 't2_new_production_need_qty', 't2_period_use_qty', 't2_carry_out_qty',
-'t3_new_production_need_qty', 't3_period_use_qty', 't3_carry_out_qty', 't4_new_production_need_qty', 't4_period_use_qty', 't4_carry_out_qty'];
+'t3_new_production_need_qty', 't3_period_use_qty', 't3_carry_out_qty', 't4_new_production_need_qty', 't4_period_use_qty', 't4_carry_out_qty',
+'t1_demand_qty', 't2_demand_qty', 't3_demand_qty', 't4_demand_qty'];
 
 function gapOpMergedSchemaPreflight_(headerRow) {
 var seen = {}, dup = [];

@@ -803,6 +803,7 @@
             return Promise.resolve(loadAndRender()).then(function (ok) { return !!ok; }, function () { return false; });
         }
         alert(what + ' failed: ' + msg + (e && e.kmNotSent ? NL + 'Nothing was sent.' : ''));
+        if (what === 'Submit' && e && e.code === 'PO_LOCK_UNAVAILABLE' && e.zero_write === true) return Promise.resolve(true);
         return e && e.kmNotSent ? Promise.resolve(true) : Promise.resolve(loadAndRender());
     }
     function _roRun_(entity, cmd, label, work, after) {
@@ -975,7 +976,7 @@
         return null;
     }
 
-    function collectDraftLineEdits(id) {
+    function collectDraftLineEdits(id, changedOnly) {
         var card = document.getElementById('ro-card-' + id);
         if (!card) return [];
         var byLine = {};
@@ -1008,7 +1009,26 @@
                 if (sched.supplier_expected_ready_date !== undefined) byLine[k.key].supplier_expected_ready_date = sched.supplier_expected_ready_date;
             });
         });
-        return Object.keys(byLine).map(function (k) { return byLine[k]; });
+        return Object.keys(byLine).map(function (k) { return byLine[k]; }).filter(function (edit) {
+            if (!changedOnly || edit.new_line) return true;
+            var original = (roLinesCache[id] || []).filter(function (line) { return line.requestOrderLineId === edit.request_order_line_id; });
+            if (original.length !== 1) return true;
+            var line = original[0], dates = { inspection_date: 'inspectionDate', expected_ready_date: 'expectedReadyDate', expected_ship_date: 'expectedShipDate', supplier_expected_ready_date: 'supplierExpectedReadyDate' };
+            if (Number(edit.approved_qty) !== Number(line.approvedQty)) return true;
+            return Object.keys(dates).some(function (field) { return edit[field] !== undefined && edit[field] !== _roDateInputValue_(line[dates[field]]).value; });
+        });
+    }
+
+    function _roSubmitWrite_(fn, payload, ctx, attempt) {
+        return _roSend_(fn, payload).catch(function (e) {
+            // Only this typed refusal proves the lock was never acquired and no write began.
+            if (!e || e.code !== 'PO_LOCK_UNAVAILABLE' || e.zero_write !== true || attempt >= 2) throw e;
+            ctx.setLabel('Waiting for lock...');
+            return new Promise(function (resolve) { setTimeout(resolve, 1000 * (attempt + 1)); }).then(function () {
+                ctx.setLabel('Submitting...');
+                return _roSubmitWrite_(fn, payload, ctx, attempt + 1);
+            });
+        });
     }
 
     function saveDraft(id) {
@@ -1072,12 +1092,12 @@
         var bad = validateCard(id);
         bad = bad.concat(_roDateProblems_(id));   // REV19
         if (bad.length) { alert('Fix quantity, company allocation or date errors before Submit:' + NL + NL + bad.join(NL)); return; }
-        var lines = collectDraftLineEdits(id);
+        var lines = collectDraftLineEdits(id, true);
         var sent = _roDirtySnapshot_(id);   // REV19
         // REV19: ONE command covers save-before-submit, the submit and the readback.
         return _roCmd_(id, 'submit', lines.length ? 'Saving…' : 'Submitting…', function (ctx) {
-            var saved = lines.length ? _roSend_(window.KM.DB.updateRequestOrderLineQty, { lines: lines }) : Promise.resolve();
-            return saved.then(function () { _roDirtyClear_(sent); ctx.setLabel('Submitting…'); return transition(id, 'submit'); })
+            var saved = lines.length ? _roSubmitWrite_(window.KM.DB.updateRequestOrderLineQty, { lines: lines }, ctx, 0) : Promise.resolve();
+            return saved.then(function () { _roDirtyClear_(sent); ctx.setLabel('Submitting…'); return _roSubmitWrite_(window.KM.DB.updateRequestOrderStatus, { request_order_id: id, transition: 'submit', actor: 'operation-system' }, ctx, 0); })
                 .then(function () { return loadAndRender(); }, function (e) { return _roFail_('ro:' + id, 'Submit', e); });
         });
     }

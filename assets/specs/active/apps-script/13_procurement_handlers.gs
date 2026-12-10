@@ -142,6 +142,29 @@ return isNaN(d.getTime()) ? s : Utilities.formatDate(d, Session.getScriptTimeZon
 
 function procurementNum_(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
 
+// Request submission is the order-date authority for Request-derived POs, not conversion/issue time.
+function poRequestSubmissionDate_(value) {
+if (value === '' || value == null) return '';
+var day = '';
+if (Object.prototype.toString.call(value) === '[object Date]' || /(?:Z|[+-]\d{2}:?\d{2})$/.test(String(value))) {
+var instant = new Date(value); if (isNaN(instant.getTime())) return '';
+day = Utilities.formatDate(instant, 'Asia/Taipei', 'yyyy-MM-dd');
+} else day = String(value).trim().slice(0, 10);
+if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return '';
+var parsed = new Date(day + 'T00:00:00Z');
+return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day ? day : '';
+}
+function poLinkedRequestDate_(ss, ref) {
+var c = ref.col('request_order_id'), id = c < 0 ? '' : String(ref.vals[c] || '').trim();
+if (!id) return '';
+var sheet = ss.getSheetByName('request_orders'); if (!sheet) return '';
+var grid = sheet.getDataRange().getValues(), headers = (grid[0] || []).map(function (v) { return String(v).trim(); });
+var idCol = headers.indexOf('request_order_id'), dateCol = headers.indexOf('submitted_at');
+if (idCol < 0 || dateCol < 0) return '';
+var matches = grid.slice(1).filter(function (row) { return String(row[idCol] || '').trim() === id; });
+return matches.length === 1 ? poRequestSubmissionDate_(matches[0][dateCol]) : '';
+}
+
 
 var RO_COMPANIES_ = ['KM', 'ResUS', 'ResTW'];
 function procurementCompanyQty_(company, qty) {
@@ -1882,6 +1905,7 @@ warehouseId = poWh.warehouse_id; factoryId = warehouseId;
 var fw = procurementFactoryMap_(ss)[warehouseId.toLowerCase()];
 var ctx = { tx: tx, rolSheet: rolSheet, poLineIdBackCol: poLineIdBackCol, data: data, lc: lc,
 now: now, today: today, roId: roId, actor: actor, company: company, supplierId: supplierId,
+requestOrderDate: poRequestSubmissionDate_(roVal('submitted_at')),
 supplierName: supplierName, warehouseId: warehouseId, factoryId: factoryId, currency: currency,
 factoryWh: (fw && fw.isFactory && fw.isActive) ? fw.warehouseId : '' };
 if (body && body.purchase_setup !== undefined) {
@@ -2099,7 +2123,7 @@ km_po_no: kmPoNo,
 warehouse_id: ctx.warehouseId,
 supplier_name: ctx.supplierName,
 order_status: 'draft',
-order_date: '',
+order_date: ctx.requestOrderDate || '',
 deposit_due_date: '',
 inspection_date: hdrInspection,
 expected_completion_date: hdrCompletion,
@@ -2567,7 +2591,12 @@ if (transition === 'issue') {
 
 
 
-poOrderDate = procurementToday_();
+poOrderDate = recoveryPo && recoveryPo.col('order_date') >= 0 ? procurementDateOnly_(recoveryPo.vals[recoveryPo.col('order_date')]) : '';
+if (!poOrderDate && recoveryPo) poOrderDate = poLinkedRequestDate_(ss, recoveryPo);
+if (!poOrderDate && recoveryPo && recoveryPo.col('request_order_id') >= 0 && String(recoveryPo.vals[recoveryPo.col('request_order_id')] || '').trim()) {
+return jsonResponse_({ success: false, code: 'PO_REQUEST_SUBMISSION_DATE_MISSING', error: 'The linked Request submission date is missing; order date was not guessed.', zero_write: true });
+}
+if (!poOrderDate) poOrderDate = procurementToday_(); // standalone/manual PO retains its existing issue-date rule
 poDepositDue = procurementAddBusinessDays_(poOrderDate, 5);
 poIssueLock = LockService.getScriptLock();
 
@@ -2751,42 +2780,68 @@ function handleUpdatePurchaseOrderHeader_(body) { return procLocked_(function ()
 function poHeaderEdit_(body) {
 var poId = String((body && body.purchase_order_id) || '').trim();
 var actor = String((body && body.actor) || 'operation-system').trim();
-if (!poId) return jsonResponse_({ success: false, error: 'Missing purchase_order_id' });
-
+function refuse(code, message) { return jsonResponse_({ success: false, code: code, error: message || code, zero_write: true }); }
+if (!poId) return refuse('PO_ID_REQUIRED');
 var ss = SpreadsheetApp.getActiveSpreadsheet();
 var sheet = ss.getSheetByName('purchase_orders');
-if (!sheet) return jsonResponse_({ success: false, error: 'purchase_orders sheet not found' });
-
-sheetEnsureColumns_(sheet, ['inspection_date', 'expected_completion_date', 'expected_ship_date', 'deposit_due_date', 'note',
-'deposit_amount', 'balance_amount', 'paid_amount', 'payment_status', 'updated_by', 'updated_at']);
-
+if (!sheet) return refuse('PO_HEADER_SHEET_MISSING');
 var ref = procurementFindRow_(sheet, 'purchase_order_id', poId);
-if (!ref) return jsonResponse_({ success: false, error: 'Purchase order not found: ' + poId });
+if (!ref) return refuse('PO_NOT_FOUND');
 var col = ref.col;
+var dates = ['inspection_date', 'expected_completion_date', 'expected_ship_date', 'supplier_expected_ready_date', 'deposit_due_date'];
+var money = ['deposit_amount', 'balance_amount', 'paid_amount'], text = ['payment_status', 'note', 'po_no'];
+var supported = dates.concat(money, text), patch = {}, invalid = '';
+var unknown = Object.keys(body).filter(function (key) { return supported.indexOf(key) < 0 && ['action', 'purchase_order_id', 'actor'].indexOf(key) < 0; });
+if (unknown.length) return refuse('PO_HEADER_FIELD_UNSUPPORTED', 'Unsupported PO header field: ' + unknown.join(', '));
+dates.forEach(function (key) {
+if (body[key] === undefined) return;
+var raw = body[key], day = raw === '' || raw == null ? '' : poRequestSubmissionDate_(raw);
+if (raw !== '' && raw != null && !day) invalid = 'Invalid date: ' + key;
+patch[key] = day;
+});
+money.forEach(function (key) {
+if (body[key] === undefined) return;
+var raw = body[key], value = raw === '' || raw == null ? '' : Number(raw);
+if (value !== '' && ((typeof raw !== 'number' && typeof raw !== 'string') || String(raw).trim() === '' || !isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER)) invalid = 'Invalid amount: ' + key;
+patch[key] = value;
+});
+text.forEach(function (key) {
+if (body[key] === undefined) return;
+patch[key] = String(body[key] == null ? '' : body[key]).trim();
+});
+if (patch.po_no !== undefined && (!patch.po_no || patch.po_no.length > 120 || /^[=]/.test(patch.po_no) || /[\r\n]/.test(patch.po_no))) invalid = 'Factory PO No must be nonempty text, at most 120 characters.';
+if (patch.payment_status && ['unpaid', 'partial', 'paid'].indexOf(patch.payment_status) < 0 &&
+patch.payment_status !== String(col('payment_status') < 0 ? '' : ref.vals[col('payment_status')]).trim()) invalid = 'Invalid payment status.';
+if (invalid) return refuse('PO_HEADER_VALUE_INVALID', invalid);
+var applied = Object.keys(patch);
+if (!applied.length) return refuse('PO_HEADER_FIELDS_REQUIRED');
+if (col('order_date') >= 0 && !String(ref.vals[col('order_date')] || '').trim()) {
+var submissionDate = poLinkedRequestDate_(ss, ref);
+if (submissionDate) { patch.order_date = submissionDate; applied.push('order_date'); }
+}
+var missing = applied.concat(['updated_by', 'updated_at']).filter(function (key) { return col(key) < 0; });
+if (missing.length) return refuse('PO_HEADER_SCHEMA_MISSING', 'Missing PO columns: ' + missing.join(', '));
 var blk6h_ = poRcvHeaderWriteBlock_(ss, poId, col('updated_at') === -1 ? '' : ref.vals[col('updated_at')]);   // R71 small-6: a header edit never washes out a pending receipt
 if (blk6h_) return jsonResponse_(blk6h_);
-var now = procurementTimestamp_();
-function setCell(name, value) { var c = col(name); if (c !== -1) sheet.getRange(ref.row, c + 1).setValue(value); }
-function numOrBlank(v) { if (v === '' || v == null) return ''; var n = parseFloat(v); return isNaN(n) ? '' : n; }
-
-var applied = [];
-
-['inspection_date', 'expected_completion_date', 'expected_ship_date', 'deposit_due_date'].forEach(function (f) {
-if (body[f] !== undefined) { setCell(f, procurementDateOnly_(body[f])); applied.push(f); }
+patch.updated_by = actor; patch.updated_at = procurementTimestamp_();
+var before = {}, attempted = [];
+Object.keys(patch).forEach(function (key) {
+var range = sheet.getRange(ref.row, col(key) + 1), formulas = typeof range.getFormulas === 'function' ? range.getFormulas() : null;
+before[key] = { value: ref.vals[col(key)], formula: formulas && formulas[0] && formulas[0][0] || '' };
 });
-
-['deposit_amount', 'balance_amount', 'paid_amount'].forEach(function (f) {
-if (body[f] !== undefined) { setCell(f, numOrBlank(body[f])); applied.push(f); }
+try {
+Object.keys(patch).forEach(function (key) { attempted.push(key); sheet.getRange(ref.row, col(key) + 1).setValue(patch[key]); });
+} catch (e) {
+var restored = true;
+attempted.reverse().forEach(function (key) {
+try { sheet.getRange(ref.row, col(key) + 1).setValue(before[key].formula || before[key].value); } catch (rollbackError) { restored = false; }
 });
-
-if (body.payment_status !== undefined) { setCell('payment_status', String(body.payment_status || '').trim()); applied.push('payment_status'); }
-if (body.note !== undefined) { setCell('note', String(body.note || '').trim()); applied.push('note'); }
-
-if (!applied.length) return jsonResponse_({ success: false, error: 'No supported header fields provided' });
-
-setCell('updated_by', actor);
-setCell('updated_at', now);
-
+attempted.forEach(function (key) {
+try { if (!roTxCellSame_(sheet.getRange(ref.row, col(key) + 1).getValues()[0][0], before[key].value)) restored = false; } catch (readError) { restored = false; }
+});
+return jsonResponse_({ success: false, code: restored ? 'PO_HEADER_EDIT_ROLLED_BACK' : 'PO_HEADER_EDIT_REVIEW_REQUIRED',
+error: 'PO header edit could not be completed. ' + String(e && e.message || e), rollback_verified: restored, requires_owner_review: !restored });
+}
 return jsonResponse_({ success: true, data: { purchase_order_id: poId, updated_fields: applied } });
 }
 

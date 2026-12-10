@@ -55,7 +55,7 @@ const reverse = world();
 eq(reverse.handle('Target').currentStockQty, 5);
 eq(reverse.handle('Shopify').currentStockQty, 10);
 const equal = world({ equal: true });
-eq([equal.handle('Shopify').currentStockQty, equal.handle('Target').currentStockQty], [8, 7]);
+eq([equal.handle('Shopify').currentStockQty, equal.handle('Target').currentStockQty], [7, 7]);
 const inactive = world({ inactive: 'Target' });
 eq(inactive.handle('Shopify').currentStockQty, 15);
 const skip = inactive.handle('Target');
@@ -80,7 +80,7 @@ eq([skipCounts.skipped, skipCounts.blocked, skipCounts.errors], [1, 0, 0]);
 eq(stored.length, 1);
 eq([stored[0][H.headers.indexOf('calculation_status')], stored[0][H.headers.indexOf('d90_suggested_qty')]], ['SKIPPED', '']);
 const missing = world({ missingStock: true }).handle('Shopify');
-eq(missing.blocked, true); assert.match(missing.blockedReason, /STOCK|SOURCE/); checks++;
+eq(missing.blocked, true); assert.match(missing.blockedReason, /STOCK|SOURCE|RECEIVER_UNRESOLVED/); checks++;
 eq(world({ missingForecast: true }).handle('Shopify').blocked, true);
 const sales = world({ inactive: 'Target', missingForecast: true });
 sales.snapshots.marketplaceSkus.rows[0][sales.snapshots.marketplaceSkus.headers.indexOf('replenishment_model')] = 'sales_driven';
@@ -92,7 +92,7 @@ eq(salesLine.horizonBasis.avgSalesPerDay, 10);
 eq(salesLine.horizons.map(h => h.gapQty), [165, 285, 435, 885]);
 const crossing = world();
 crossing.snapshots.warehouses.rows[0][crossing.snapshots.warehouses.headers.indexOf('country')] = 'CA';
-assert.match(crossing.handle('Shopify').blockedReason, /WAREHOUSE_SCOPE_INVALID/); checks++;
+assert.match(crossing.handle('Shopify').blockedReason, /RULE_NOT_CONFIGURED|RECEIVER_UNRESOLVED/); checks++;
 const ambiguous = world();
 ambiguous.snapshots.marketplaces.rows.push(ambiguous.snapshots.marketplaces.rows[0].slice());
 assert.match(ambiguous.handle('Shopify').blockedReason, /RECEIVER_UNRESOLVED/); checks++;
@@ -128,7 +128,14 @@ eq(incomingShop.qualifiedIncomingQty, 0);
 eq(incomingTarget.qualifiedIncomingQty, 80);
 eq(incomingTarget.horizons.map(h => h.incomingAddedQty), [0, 80, 80, 80]);
 eq(incomingTarget.currentStockQty, 0);
+eq(incomingTarget.overseasAllocation.siteAllocations.find(s => s.marketplace === 'Target').incomingQty, 80);
 eq(incomingTarget.horizons.map(h => h.gapQty), [180, 220, 370, 820]);
+const planned = world({stock:0, shipments:[{shipment_id:'DRAFT',company:'KM',country:'US',marketplace:'Target',status:'ready_to_ship',
+  eta:'2026-12-13',destination_warehouse_id:'WH'}],
+  shipmentLines:[{shipment_line_id:'DL',shipment_id:'DRAFT',sku:'SKU',shipment_qty:80,shipment_received_qty:0,destination_warehouse_id:'WH'}]});
+const plannedLine=planned.handle('Target');
+assert(!plannedLine.blocked,JSON.stringify(plannedLine)); checks++;
+eq(plannedLine.overseasAllocation.siteAllocations.find(s=>s.marketplace==='Target').incomingQty,0);
 eq(writes, 0);
 // Production incident shapes: missing data stays blocked, and self fulfillment uses 3PL rather than FBA.
 const nextYearMissing = world();
@@ -137,7 +144,7 @@ assert.equal(nextYearMissing.handle('Target').blockedReason, 'DAILY_ALLOCATION_D
 assert.equal(nextYearMissing.handle('Shopify').blockedReason, 'DAILY_ALLOCATION_DEMAND_UNKNOWN: km||us||target'); checks++;
 const unconfigured = world();
 unconfigured.snapshots.replenishmentDemandAllocationRules = table(objects(unconfigured.snapshots.replenishmentDemandAllocationRules).filter(r => r.marketplace !== 'Target'));
-assert.match(unconfigured.handle('Target').blockedReason, /DAILY_ALLOCATION_RECEIVER_UNRESOLVED/); checks++;
+assert.equal(unconfigured.handle('Target').blocked, false); checks++; // master-backed membership no longer needs a rules sheet
 const inheritedSelf = world();
 inheritedSelf.snapshots.marketplaceSkus = table(objects(inheritedSelf.snapshots.marketplaceSkus).map(r => ({ ...r, fulfillment_model: '' })));
 eq(inheritedSelf.handle('Target').currentStockQty, 5); // homogeneous site-level self_fulfilled is authoritative

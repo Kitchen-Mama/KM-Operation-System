@@ -1604,6 +1604,7 @@ function setRequestOrderCategory(cat, btn) {
 
 // Search button (Part 1) — reads the SKU keyword input and re-renders (keyword contains-match; page → 1).
 function handleRequestOrderSearch() {
+  _roSiteOnWayReader_ = null;
   _roOverseasAllocationEpoch_++; _roOverseasReads_ = {}; _roOverseasScopes_ = {};
   const input = document.querySelector('.ro-filter-sku');
   requestOrderState.filters.sku = input ? String(input.value || '').trim() : '';
@@ -2268,7 +2269,7 @@ function renderRequestOrderTable() {
           <!-- Inventory & Ongoing 欄位 (4個) — Site Stock 起始群組邊界；Site Stock 與 3rd Party 永遠分開顯示.
                (2026-07-24 cleanup) Site Stock shows the canonical quantity ONLY — Aging/DOS removed from
                Request Order; that concern lives on the Inventory Replenishment / 貨物庫存表 page. -->
-          <div class="scroll-cell ro-group-start">${_roFmt(item.siteStock)}</div>
+          <div class="scroll-cell ro-group-start" data-ro-site-stock="${_roEsc(_roOverseasKey_(item))}">${_roSiteInventoryCell_(item)}</div>
           <div class="scroll-cell" data-overseas-allocation>${_roOverseasCell_(item)}</div>
           <div class="scroll-cell">${_roFmt(item.factoryStock)}</div>
           <div class="scroll-cell">${_roOngoingCellHtml(item)}</div>
@@ -2481,6 +2482,7 @@ function renderExpandPanel(item) {
   // R12: "Production batch" (whole cartons made in that period) is not "used this period" (what the period consumes); a 0 batch
   // covered by an earlier batch says so. Help text + the basis note (legacy / not recalculated) sit under the table.
   var demandHead = recoOn ? '<th>Tier · Month</th><th>Demand</th><th>Gap</th><th>Production batch</th><th>Used this period</th><th>Carry →</th><th>Timing</th>' : '<th>Tier · Month</th><th>Demand</th>';
+  if (recoOn) demandRows += '<tr><th colspan="3">Total (T1-T3)</th><td data-ro-batch-total>' + _roFmt(_opMatSuggestedTotal_(item)) + '</td><td colspan="3"></td></tr>';
   // REV22 C: the Production-batch help paragraph is removed (the column headers say it; it was also the 2089px width defect).
   var cycleNote = recoOn ? (_opRecoCycleNoteHtml_(item) + _roBasisNoteHtml_(item)) : '';
 
@@ -3097,13 +3099,75 @@ function _opRecoKey(scope) { return scope ? JSON.stringify(scope) : null; }
 
 var _roOverseasReads_ = {}, _roOverseasAllocationEpoch_ = 0, _roOverseasScopes_ = {};
 var _roOverseasQueue_ = [], _roOverseasActive_ = 0;
+var _roSiteOnWayReader_ = null;
+function _roFulfillment_(item) {
+  var model = String(item.fulfillmentModel || '').toLowerCase();
+  if (model === 'self_fulfilled' || model === 'platform_fulfilled') return model;
+  var sites = _roMarketplaceUniverse().filter(function (s) { return _opMatScopeKey_(s) === _opMatScopeKey_(item); });
+  return sites.length === 1 ? String(sites[0].fulfillmentModel || '').toLowerCase() : '';
+}
+function _roSiteReader_() {
+  var km = window.KM || {}, db = km.DB || {};
+  if (!_roSiteOnWayReader_ && km.shipmentOnWay && km.api && typeof db.adaptInventoryReplenishmentWorkspace === 'function') {
+    _roSiteOnWayReader_ = km.shipmentOnWay.createReader({ api: km.api, adapt: db.adaptInventoryReplenishmentWorkspace, dispatchedOnly: true });
+  }
+  return _roSiteOnWayReader_;
+}
+function _roSiteInventoryCell_(item) {
+  if (!_opGapIsLiveData_(item) || _roFulfillment_(item) !== 'platform_fulfilled') return _roFmt(item.siteStock);
+  var reader = _roSiteReader_(), result = reader && reader.peek(item), stock = _opNumOrNull(item.siteStock);
+  if (stock === null || stock < 0) return '<span title="Site stock unavailable">Unavailable</span>';
+  if (!result || result.state === 'NOT_LOADED' || result.state === 'LOADING') return 'Calculating...';
+  if (result.state !== 'READY') return '<span title="' + _roEsc(result.code || 'SHIPMENT_READ_FAILED') + '">Unavailable</span>';
+  var incoming = result.totals[String(item.sku || '').trim().toLowerCase()] || 0;
+  return '<span title="' + _roEsc('Site stock ' + stock + ' + shipment on the way ' + incoming) + '">' + _roFmt(stock + incoming) + '</span>';
+}
+function _roRefreshSiteInventory_(items) {
+  var reader = _roSiteReader_(), epoch = _roOverseasAllocationEpoch_, seen = {};
+  if (!reader) return;
+  (items || []).filter(function (item) { return _opGapIsLiveData_(item) && _roFulfillment_(item) === 'platform_fulfilled'; }).forEach(function (item) {
+    var key = _opMatScopeKey_(item); if (seen[key]) return; seen[key] = true;
+    reader.read(item).then(function () {
+      if (epoch !== _roOverseasAllocationEpoch_) return;
+      document.querySelectorAll('[data-ro-site-stock]').forEach(function (cell) {
+        var match = (requestOrderState.data || []).filter(function (r) { return _roOverseasKey_(r) === cell.getAttribute('data-ro-site-stock'); })[0];
+        if (match) cell.innerHTML = _roSiteInventoryCell_(match);
+      });
+    });
+  });
+}
+// Owned by this page, not a lazily loaded Inventory page. Reject partial or mixed-version answers.
+function _roAllocationPages_(first, fetchPage, scope, valid) {
+  var lines = [], seen = {}, version, total, pages;
+  function accept(env, page) {
+    if (!valid()) throw Error('ALLOCATION_SUPERSEDED');
+    var d = env && env.data, p = d && d.pagination, s = d && d.scope;
+    if (!env || env.success !== true || !env.meta || env.meta.warehouseAllocationVersion !== 'DAILY_3PL_V1' || !d || !Array.isArray(d.lines) || !p || !s) throw Error('ALLOCATION_RESPONSE_INCOMPLETE');
+    if (['company','country','marketplace'].some(function (k) { return s[k] !== scope[k]; })) throw Error('ALLOCATION_SCOPE_MISMATCH');
+    var v = JSON.stringify([d.dataVersion, env.meta.calculationDate]);
+    if (page === 1) { version = v; total = p.total; pages = p.totalPages; }
+    if (p.page !== page || !Number.isSafeInteger(total) || total < 0 || !Number.isSafeInteger(pages) || pages < 0 || pages > 100 || p.total !== total || p.totalPages !== pages || version !== v) throw Error('ALLOCATION_PAGINATION_CHANGED');
+    d.lines.forEach(function (line) {
+      var id = line.recommendationLineId;
+      if (!id || seen[id]) throw Error('ALLOCATION_LINE_ID_INVALID');
+      seen[id] = true; lines.push(line);
+    });
+  }
+  accept(first, 1);
+  var chain = Promise.resolve();
+  for (var page = 2; page <= pages; page++) (function (n) { chain = chain.then(function () { return fetchPage(n); }).then(function (env) { accept(env, n); }); })(page);
+  return chain.then(function () {
+    if (lines.length !== total) throw Error('ALLOCATION_ROWS_INCOMPLETE');
+    return Object.assign({}, first, { data: Object.assign({}, first.data, { lines: lines }) });
+  });
+}
 function _roOverseasKey_(item) {
   return [item.company, item.country, item.marketplace, item.sku].map(function (v) { return String(v || '').trim().toUpperCase(); }).join('|');
 }
 function _roOverseasCell_(item) {
   if (!_opGapIsLiveData_(item)) return _roFmt(item.thirdPartyStock);
   var r = _roOverseasReads_[_roOverseasKey_(item)];
-  if (r && r.state === 'READY' && Date.now() - r.at < 300000) return _roFmt(r.qty);
+  if (r && r.state === 'READY' && Date.now() - r.at < 300000) return '<span title="' + _roEsc('Allocated overseas stock ' + r.qty + ' + allocated on the way ' + (r.incoming || 0)) + '">' + _roFmt(r.qty + (r.incoming || 0)) + '</span>';
   if (!r || r.state === 'LOADING') return 'Calculating...';
   return '<span title="' + _roEsc(r.error || 'ALLOCATION_NOT_CONFIRMED') + '">Unavailable</span>';
 }
@@ -3145,9 +3209,7 @@ function _roReadOverseasAllocation_(item) {
   }); }
   record.promise = new Promise(function (resolve) { _roOverseasQueue_.push({epoch:epoch,resolve:resolve,run:function () {
   return Promise.resolve().then(function () { return fetchPage(1); }).then(function (env) {
-    if (typeof _irRecoReadAllPages_ === 'function') return _irRecoReadAllPages_(env,fetchPage,function () { return epoch === _roOverseasAllocationEpoch_; });
-    if (env && env.data && env.data.pagination && env.data.pagination.totalPages > 1) throw Error('ALLOCATION_PAGINATION_UNAVAILABLE');
-    return env;
+    return _roAllocationPages_(env, fetchPage, scope, function () { return epoch === _roOverseasAllocationEpoch_; });
   }).then(function (env) {
     if (epoch !== _roOverseasAllocationEpoch_) return;
     if (!env || env.success !== true || !env.meta || env.meta.warehouseAllocationVersion !== 'DAILY_3PL_V1') throw Error(env && env.errors && env.errors.map(function (e) { return e.message || e.code; }).join('; ') || 'ALLOCATION_NOT_CONFIRMED');
@@ -3157,8 +3219,10 @@ function _roReadOverseasAllocation_(item) {
       if (!a || a.version !== 'DAILY_3PL_V1' || !Array.isArray(a.siteAllocations)) return;
       a.siteAllocations.forEach(function (r) {
         if (r.company !== scope.company || r.country !== scope.country || r.sku !== line.sku ||
-            typeof r.openingQty !== 'number' || !isFinite(r.openingQty) || r.openingQty < 0) return;
-        _roOverseasReads_[_roOverseasKey_(r)] = { state: 'READY', qty: r.openingQty, at: Date.now(), calculationDate: a.calculationDate };
+            r.marketplace !== scope.marketplace || r.fulfillmentModel !== 'self_fulfilled' ||
+            typeof r.openingQty !== 'number' || !isFinite(r.openingQty) || r.openingQty < 0 ||
+            typeof r.incomingQty !== 'number' || !isFinite(r.incomingQty) || r.incomingQty < 0) return;
+        _roOverseasReads_[_roOverseasKey_(r)] = { state: 'READY', qty: r.openingQty, incoming: r.incomingQty, at: Date.now(), calculationDate: a.calculationDate };
       });
     });
     items.forEach(function (r) {
@@ -3191,6 +3255,7 @@ function _roDrainOverseasAllocation_() {
 }
 function _roAutoOverseasAllocation_(items) {
   if (!requestOrderState.searched || !_roUseDb()) return;
+  _roRefreshSiteInventory_(items);
   (items || []).forEach(function (item) { _roReadOverseasAllocation_(item); });
 }
 
@@ -3428,7 +3493,7 @@ function _opMatToLine(row, scope) {
   var mp = tiers.map(function (p, ix) {
     var L = led.ok ? led.tiers[ix] : null;
     return { tier: p[0], month: ymOf(row[p[1] + '_month']),
-      openingSupplyQty: null, incomingAddedQty: null, demandQty: null, coveredQty: null, remainingSupplyQty: null,
+      openingSupplyQty: null, incomingAddedQty: null, demandQty: _opNumOrNull(row[p[1] + '_demand_qty']), coveredQty: null, remainingSupplyQty: null,
       remainingGapQty: _opNumOrNull(row[p[1] + '_gap_qty']), suggestedOrderQty: _opNumOrNull(row[p[1] + '_suggested_qty']),
       productionBasis: led.ok ? led.basis : null, productionBatchQty: L ? L.batchQty : null, newProductionNeedQty: L ? L.needQty : null,
       periodUseQty: L ? L.useQty : null, carryInQty: L ? L.carryInQty : null, carryOutQty: L ? L.carryOutQty : null };
@@ -4079,6 +4144,8 @@ function _opRecoPatchCanonicalCells(item) {
     put('[data-ro-demand-tier="' + tier + '"]', 'demandQty');
   });
   var bnote = panel.querySelector('[data-ro-basis-note]');
+  var totalCell = panel.querySelector('[data-ro-batch-total]');
+  if (totalCell) totalCell.innerHTML = _roFmt(_opMatSuggestedTotal_(item));
   if (bnote) { var bt = _roBasisNoteText_(item); bnote.textContent = bt; if (bt) bnote.removeAttribute('hidden'); else bnote.setAttribute('hidden', ''); }
   var note = panel.querySelector('[data-ro-cycle-note]');
   if (note) { var nt = _opRecoCycleNoteText_(item); note.textContent = nt; if (nt) note.removeAttribute('hidden'); else note.setAttribute('hidden', ''); }

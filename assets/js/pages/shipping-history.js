@@ -4250,6 +4250,9 @@ function shWarehouseSearch(input) {
     });
     var status = picker.querySelector('.sh-wh-search-status');
     if (status) status.textContent = query && !matches.length ? 'No matching warehouse' : '';
+    // A size of one is a closed native picker, even for a unique match.
+    sel.size = query && matches.length ? Math.max(2, Math.min(matches.length + 1, 7)) : 1;
+    input.setAttribute('aria-expanded', sel.size > 1 ? 'true' : 'false');
 }
 function shWarehouseSearchKey(event, input) {
     if (event.key === 'Enter') {
@@ -4265,6 +4268,9 @@ function shWarehousePick(shipmentId) {
     var sel = box.querySelector('select[data-field="warehouse_id"]');
     var hidden = document.getElementById('sh-whcode-' + shipmentId);
     if (!sel || !hidden) return;
+    sel.size = 1;
+    var search = sel.closest('.sh-wh-picker').querySelector('.sh-wh-search');
+    if (search) search.setAttribute('aria-expanded', 'false');
     var opt = sel.options[sel.selectedIndex];
     hidden.value = opt ? (opt.getAttribute('data-code') || '') : '';
     var picker = sel.closest('.sh-wh-picker'), note = picker && picker.querySelector('.sh-wh-note');

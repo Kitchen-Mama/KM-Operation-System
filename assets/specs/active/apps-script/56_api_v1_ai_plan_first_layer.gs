@@ -222,6 +222,7 @@ function aplBuild_(tables, payload) {
     rows.push({
       sku: sku, country: country, marketplace: marketplace, marketplaceId: aplStr_(m.marketplace_id),
       category: aplStr_(dd.category), series: aplStr_(dd.series), company: company,
+      fulfillmentModel: aplStr_(m.fulfillment_model),
       basicFcT3: basicFcT3,
       specialEventsFc: specialEventsFc,
       siteStock: siteStock,

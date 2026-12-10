@@ -1,6 +1,36 @@
 // Explicit production schema setup only. Never called by routing, reads or normal order writes.
 var PO_MAIN_INSTALL_BUILD_ = 'PO-MAIN-20261209-V1';
 
+// Owner-only repair: preview first; fill BLANK order dates only from a unique linked Request submission.
+function kmPoOrderDatesPreview20261210() {
+var plan = poMainSchemaPlan_(), sheet = plan.ss.getSheetByName('purchase_orders'), grid = sheet.getDataRange().getValues();
+var headers = grid[0].map(function (v) { return String(v).trim(); }), ids = {}, ready = [], skipped = [];
+var idCol = headers.indexOf('purchase_order_id'), dateCol = headers.indexOf('order_date'), numberCol = headers.indexOf('po_no');
+if (idCol < 0 || dateCol < 0 || numberCol < 0 || grid.length > 10000) throw new Error('PO_ORDER_DATE_REPAIR_SCHEMA_OR_LIMIT');
+grid.slice(1).forEach(function (row) { var id = String(row[idCol] || '').trim(); ids[id] = (ids[id] || 0) + 1; });
+grid.slice(1).forEach(function (row, index) {
+var id = String(row[idCol] || '').trim(); if (!id || String(row[dateCol] || '').trim()) return;
+var ref = { row: index + 2, vals: row, col: function (name) { return headers.indexOf(name); } };
+var date = poLinkedRequestDate_(plan.ss, ref), number = String(row[numberCol] || '').trim();
+if (ids[id] !== 1 || !date || !number) skipped.push({ purchase_order_id: id, reason: ids[id] !== 1 ? 'PO_ID_AMBIGUOUS' : !date ? 'REQUEST_SUBMISSION_DATE_MISSING' : 'PO_NUMBER_MISSING' });
+else ready.push({ purchase_order_id: id, po_no: number, order_date: date });
+});
+return { read_only: true, candidates: ready, skipped: skipped, business_writes: 0 };
+}
+function kmPoOrderDatesApply20261210() {
+var lock = LockService.getScriptLock(); if (!lock.tryLock(30000)) throw new Error('PO_ORDER_DATE_REPAIR_BUSY');
+try {
+var plan = kmPoOrderDatesPreview20261210(), results = [];
+plan.candidates.forEach(function (entry) {
+// Reuses the receipt fence, lock, validation and rollback of the normal header writer.
+var response = poHeaderEdit_({ purchase_order_id: entry.purchase_order_id, po_no: entry.po_no, actor: 'owner-order-date-repair' });
+var data = response && typeof response.getContent === 'function' ? JSON.parse(response.getContent()) : response;
+results.push({ purchase_order_id: entry.purchase_order_id, success: !!(data && data.success), code: data && data.code || null });
+});
+return { owner_explicit_run: true, results: results, skipped: plan.skipped, existing_dates_overwritten: 0, inventory_writes: 0 };
+} finally { lock.releaseLock(); }
+}
+
 function poMainSchemaPlan_() {
   if (typeof RTR_PRODUCTION_PROFILE_ === 'undefined' || RTR_PRODUCTION_PROFILE_.environment !== 'KM_PRODUCTION') throw new Error('PRODUCTION_PROFILE_REQUIRED');
   var gate = rtrProductionTargetCheck_();

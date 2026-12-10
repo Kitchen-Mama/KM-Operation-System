@@ -255,3 +255,51 @@ test('missing line status schema cannot trigger automatic header creation on rej
   const before = snapshot(h), writes = h.writes(), r = status(h, id, 'reject', { rejected_reason: 'fixture rejection' });
   assert.equal(r.code, 'REQUEST_MUTATION_PRECHECK_FAILED'); assert.equal(snapshot(h), before); assert.equal(h.writes(), writes);
 });
+
+test('PO header edit persists Factory PO No and Supplier Expected Ready; quantities and status stay fixed', () => {
+  const h=host(),id=approved(h);convert(h,id);const po=h.rows('purchase_orders')[0];
+  const lines=JSON.stringify(h.tables.purchase_order_lines.grid),beforeStatus=po.order_status;
+  const r=h.c.handleUpdatePurchaseOrderHeader_({purchase_order_id:po.purchase_order_id,po_no:'RCKM261201',
+    supplier_expected_ready_date:'2027-01-05',inspection_date:'2027-01-04',payment_status:'partial',deposit_amount:'12.50',note:'Factory update'});
+  assert.equal(r.success,true,JSON.stringify(r));
+  const saved=h.rows('purchase_orders')[0];
+  assert.equal(saved.po_no,'RCKM261201');assert.equal(saved.supplier_expected_ready_date,'2027-01-05');
+  assert.equal(saved.deposit_amount,12.5);assert.equal(saved.note,'Factory update');assert.equal(saved.order_status,beforeStatus);
+  assert.equal(JSON.stringify(h.tables.purchase_order_lines.grid),lines);
+  assert(r.data.updated_fields.includes('po_no'));assert(r.data.updated_fields.includes('supplier_expected_ready_date'));
+});
+for(const field of [{po_no:'=1+1'},{supplier_expected_ready_date:'2027-02-30'},{deposit_amount:-1},{unsupported_field:'x'}])
+test('invalid PO header patch is refused before any write '+JSON.stringify(field),()=>{
+  const h=host(),id=approved(h);convert(h,id);const po=h.rows('purchase_orders')[0],before=snapshot(h),writes=h.writes();
+  const r=h.c.handleUpdatePurchaseOrderHeader_({purchase_order_id:po.purchase_order_id,inspection_date:'2027-01-04',...field});
+  assert.equal(r.success,false);assert.equal(r.zero_write,true);assert.equal(h.writes(),writes);assert.equal(snapshot(h),before);
+});
+for(const after of [false,true])test('PO header write fault '+(after?'after':'before')+' landing restores the whole edit',()=>{
+  const h=host(),id=approved(h);convert(h,id);const po=h.rows('purchase_orders')[0],before=snapshot(h);
+  const col=h.tables.purchase_orders.grid[0].indexOf('po_no')+1;
+  fail(h,'purchase_orders','setValue',e=>e.col===col,after);
+  const r=h.c.handleUpdatePurchaseOrderHeader_({purchase_order_id:po.purchase_order_id,inspection_date:'2027-01-04',po_no:'NEW-NUMBER'});
+  assert.equal(r.success,false);assert.equal(r.rollback_verified,true,JSON.stringify(r));assert.equal(snapshot(h),before);
+});
+test('PO order date comes from Request submission, not next-day conversion or Send PO',()=>{
+  const h=host(),id=request(h);
+  h.c.procurementTimestamp_=()=> '2026-12-09 23:59:59';status(h,id,'submit');status(h,id,'approve');
+  h.c.procurementTimestamp_=()=> '2026-12-10 12:00:00';h.c.procurementToday_=()=> '2026-12-10';
+  convert(h,id);const po=h.rows('purchase_orders')[0];assert.equal(po.order_date,'2026-12-09');
+  let candidate;
+  h.c.pcPoPrepareForIssue_=(_ss,_id,_actor,date)=>{candidate=date;return {ok:false,reason:'OFFLINE_DOCUMENT_STOP'};};
+  h.c.handleUpdatePurchaseOrderStatus_({purchase_order_id:po.purchase_order_id,transition:'issue'});
+  assert.equal(candidate,'2026-12-09');assert.equal(h.rows('purchase_orders')[0].order_date,'2026-12-09');
+  assert.equal(h.c.poRequestSubmissionDate_('2026-12-09T18:00:00Z'),'2026-12-10');
+  assert.equal(h.c.poRequestSubmissionDate_('not-a-date'),'');
+});
+test('owner Order Date repair previews zero-write, fills only known blank dates, and is idempotent',()=>{
+  const h=host(),id=approved(h);convert(h,id);const po=h.rows('purchase_orders')[0],sh=h.tables.purchase_orders;
+  const at=sh.grid[0].indexOf('order_date');sh.grid[1][at]='';
+  vm.runInContext(read(gs+'95_po_main_install.gs'),h.c);h.c.poMainSchemaPlan_=()=>({ss:h.ss});
+  const count=h.writes(),preview=h.c.kmPoOrderDatesPreview20261210();
+  assert.equal(preview.candidates.length,1);assert.equal(h.writes(),count);
+  assert.equal(h.c.kmPoOrderDatesApply20261210().results[0].success,true);
+  const date=h.rows('purchase_orders')[0].order_date;assert.match(date,/^\d{4}-\d{2}-\d{2}$/);
+  const writes=h.writes();assert.equal(h.c.kmPoOrderDatesApply20261210().results.length,0);assert.equal(h.writes(),writes);
+});

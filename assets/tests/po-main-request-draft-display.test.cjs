@@ -129,9 +129,8 @@ for (const width of [1440, 1024, 390]) test('Partial-carton Save and Submit reta
         await page.evaluate(() => window.saveResolve({}));
         await finishRead();
         await submit.click();
-        await state('submit', 'Saving\u2026');
-        await page.evaluate(() => window.saveResolve({}));
         busy = await state('submit', 'Submitting\u2026');
+        assert.deepEqual(await page.evaluate(() => window.events.map(e => e.kind)), ['save', 'read', 'submit']);
         assert.deepEqual(busy.a.map(b => b.width), initial.map(r => r.width));
         await page.screenshot({ path: path.join(out, 'submit-' + width + '.png'), fullPage: true });
         await page.evaluate(() => window.submitResolve({}));

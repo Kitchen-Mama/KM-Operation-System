@@ -6902,7 +6902,7 @@ window.KM.DB.updateRequestOrderLineQty = async function(payload) {
     });
     if (!resp.ok) throw new Error('API returned ' + resp.status);
     var json = await resp.json();
-    if (!json.success) throw new Error(json.error || 'Update request order line qty failed');
+    if (!json.success) { var rqlE = new Error(json.error || 'Update request order line qty failed'); rqlE.kmServerAnswered = true; rqlE.code = json.code || null; rqlE.zero_write = json.zero_write === true; throw rqlE; }
     await _kmWriterPostWrite_();
     return json.data;
 };
@@ -7008,15 +7008,15 @@ window.KM.DB.updatePurchaseOrderHeader = async function(payload) {
         console.warn('[KM.DB] API not configured, updatePurchaseOrderHeader skipped');
         return { success: false, error: 'API not configured' };
     }
-    var resp = await fetch(OP_DB_API_BASE_URL, {
+    var resp = await _kmFetchBounded_(OP_DB_API_BASE_URL, {
         method: 'POST',
         cache: 'no-store',
         headers: { 'Content-Type': 'text/plain' },
         body: JSON.stringify(Object.assign({ action: 'updatePurchaseOrderHeader' }, payload))
-    });
+    }, 'write', 'updatePurchaseOrderHeader');
     if (!resp.ok) throw new Error('API returned ' + resp.status);
     var json = await resp.json();
-    if (!json.success) { var pohE = new Error(json.error || 'Update purchase order header failed'); pohE.serverCode = json.code || null; pohE.data = json.data || null; pohE.kmServerAnswered = true; throw pohE; }   // R71-FE-3
+    if (!json.success) { var pohE = new Error(json.error || 'Update purchase order header failed'); pohE.serverCode = pohE.code = json.code || null; pohE.data = json.data || null; pohE.zero_write = json.zero_write === true; pohE.kmServerAnswered = true; throw pohE; }   // R71-FE-3
     await _kmWriterPostWrite_();
     return json.data;
 };

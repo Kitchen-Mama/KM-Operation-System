@@ -33,7 +33,7 @@
     }
     return [number(line.shipmentQty, false), number(line.shipmentReceivedQty, true)];
   }
-  function project(model, scope) {
+  function project(model, scope, options) {
     var site = scopeOf(scope); if (!site) return fail('SCOPE_INVALID');
     try {
       if (!model || GETTERS.some(function (g) { return !Array.isArray(model[g]); })) reject('MODEL_INCOMPLETE');
@@ -53,6 +53,11 @@
           if (!receiver || !scopeOf(receiver)) reject('LINEAGE_UNRESOLVED');
         }
         var resolved = scopeOf(receiver); if (!resolved || scopeKey(resolved) !== wanted) return;
+        if (options && options.dispatchedOnly) {
+          var status = key(shipment.status);
+          if (/^(draft|ready_to_ship|approved|pending)$/.test(status)) return;
+          if (!/^(shipped|in_transit|arrived|partial_received|partially_received|stuck)$/.test(status)) reject('SHIPMENT_STATUS_UNKNOWN');
+        }
         var sku = key(line.sku); if (!sku) reject('SKU_MISSING');
         var total = (totals[sku] || 0) + remaining;
         if (!isFinite(total) || total > Number.MAX_SAFE_INTEGER) reject('QUANTITY_INVALID');
@@ -80,7 +85,7 @@
       }).then(function (env) {
         var raw = validate(env, site), model = opts.adapt(raw);
         if (!model || GETTERS.some(function (g, i) { return !Array.isArray(model[g]) || model[g].length !== raw[TABLES[i]].length; })) reject('ADAPTER_DATA_UNVERIFIED');
-        return project(model, site);
+        return project(model, site, opts);
       }).catch(function (e) { return fail(e && e.onWayCode || 'READ_FAILED'); }).then(function (result) {
         if (cache.get(id) !== entry) return fail('READ_SUPERSEDED');
         entry.result = result; return result;

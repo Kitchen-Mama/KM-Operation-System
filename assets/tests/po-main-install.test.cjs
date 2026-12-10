@@ -34,10 +34,10 @@ function host(options={}) {
   return {c,sheets,writes:()=>writes,expansions:()=>expansions,locked:()=>locked};
 }
 test('PO read-only preflight reports missing schema without any writes',()=>{const h=host();const r=h.c.kmPoMainReadOnly20261209();assert.equal(r.schema_ready,false);assert.equal(h.writes(),0);});
-test('explicit installer appends only date and 14 merged-ledger headers, preserves business rows, and is idempotent',()=>{
+test('explicit installer appends only date and 18 ledger/demand headers, preserves business rows, and is idempotent',()=>{
   const h=host();const before=JSON.stringify(Object.values(h.sheets).map(s=>s.values.slice(1)));
   const r=h.c.kmPoMainInstall20261209();assert.equal(r.installed,true);assert.equal(h.writes(),3);assert.equal(h.locked(),false);
-  assert.deepEqual(h.sheets.order_planning_gap.values[0],['id','extra',...merged]);assert.equal(merged.length,14);
+  assert.deepEqual(h.sheets.order_planning_gap.values[0],['id','extra',...merged]);assert.equal(merged.length,18);
   assert.equal(JSON.stringify(Object.values(h.sheets).map(s=>s.values.slice(1))),before);
   assert.equal(h.c.kmPoMainReadOnly20261209().schema_ready,true);h.c.kmPoMainInstall20261209();assert.equal(h.writes(),3);
 });

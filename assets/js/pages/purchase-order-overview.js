@@ -1010,6 +1010,20 @@
         });
         return out;
     }
+    function _poEditReadbackMatches_(id, payload) {
+        var m = modelById(id), raw = m && m.o && m.o.raw;
+        if (!raw) return false;
+        return Object.keys(payload).filter(function (k) { return k !== 'purchase_order_id' && k !== 'actor'; }).every(function (k) {
+            if (!Object.prototype.hasOwnProperty.call(raw, k)) return false;
+            var actual = String(raw[k] == null ? '' : raw[k]).trim(), wanted = String(payload[k]).trim();
+            if (/_date$/.test(k)) return wanted ? toYMD(raw[k]) === toYMD(payload[k]) : actual === '';
+            if (/_amount$/.test(k)) return !actual || !wanted ? actual === wanted : Number(raw[k]) === Number(payload[k]);
+            return String(raw[k] == null ? '' : raw[k]).trim() === String(payload[k]).trim();
+        });
+    }
+    function _poEditUnverified_(message) {
+        var error = new Error(message); error.code = 'PO_HEADER_SAVE_UNVERIFIED'; error.kmServerAnswered = true; return error;
+    }
     function confirmEdit(id) {
         var overlay = document.getElementById('po-modal');
         if (!overlay) return;
@@ -1024,12 +1038,20 @@
         if (!any) { alert('Nothing to save.'); return; }
         var btn = overlay.querySelector('.pc-btn--primary'), key = id + ':edit';
         if (!_poBeginCmd(key, btn)) return;   // in-flight → suppress the duplicate write
-        window.KM.DB.updatePurchaseOrderHeader(payload)
+        return Promise.resolve().then(function () { return window.KM.DB.updatePurchaseOrderHeader(payload); })
             // F1-7M-B2-3: confirmEdit is STATUS-INVARIANT (edits dates/payment/note only, never order_status) → the PO
             // keeps its group/section/position, so a bounded single-PO readback + in-place merge is coherent. sendPo/
             // receive/cancel stay on the full loadAndRender readback (section-move / removal → not single-PO reconcilable).
             // REV19: the PO stays locked until the bounded readback has rendered (it was released before the readback).
-            .then(function () { closeModal(); return _poBoundedReadback_(id).then(function () { _poEndCmd(key, btn); }); })
+            .then(function (result) {
+                var fields = result && result.updated_fields || [];
+                var missing = Object.keys(payload).filter(function (f) { return f !== 'purchase_order_id' && f !== 'actor' && fields.indexOf(f) < 0; });
+                if (missing.length) throw _poEditUnverified_('Backend did not confirm these fields: ' + missing.join(', ') + '. Update the PO backend before retrying.');
+                return _poBoundedReadback_(id).then(function () {
+                    if (!_poEditReadbackMatches_(id, payload)) throw _poEditUnverified_('The saved PO could not be verified from the database. Check Status before retrying.');
+                    closeModal(); _poEndCmd(key, btn);
+                });
+            })
             .catch(function (e) { if (_poUnknown_(id, e, 'Save')) { closeModal(); _poEndCmd(key, btn); return; } if (_poHeaderGate_(id, e, 'edit')) { closeModal(); _poEndCmd(key, btn); return; } _poEndCmd(key, btn); alert('Save failed: ' + (e && e.message ? e.message : e)); });   // R71-FE-3
     }
 

@@ -313,12 +313,16 @@
     var allocated = lots.map(function () { return {}; }), floorBySite = {}, exactBySite = {}, cells = [], floorTotal = 0, exactTotal = 0;
     lots.forEach(function (l, i) {
       Object.keys(exactByLot[i]).sort().forEach(function (key) {
-        var q = exactByLot[i][key], whole = Math.floor(q + EPS);
+        var q = exactByLot[i][key];
+        // Repair only accumulated IEEE-754 dust (not business fractions) before flooring.
+        var dust = Math.min(1e-9, 2.220446049250313e-16 * Math.max(1, Math.abs(q)) * 1024);
+        var whole = Math.floor(q + (input.roundingPolicy === 'FLOOR_PER_WAREHOUSE' ? dust : EPS));
         allocated[i][key] = whole; floorTotal += whole; exactTotal += q;
         floorBySite[key] = (floorBySite[key] || 0) + whole; exactBySite[key] = (exactBySite[key] || 0) + q;
         if (q - whole > EPS) cells.push({ i: i, key: key, fraction: q - whole });
       });
     });
+    if (input.roundingPolicy !== 'FLOOR_PER_WAREHOUSE') {
     var net = network(lots.length + receivers.length + 2), sink = lots.length + receivers.length + 1;
     lots.forEach(function (l, i) {
       var used = 0; Object.keys(allocated[i]).forEach(function (key) { used += allocated[i][key]; });
@@ -333,6 +337,7 @@
     var extra = Math.max(0, Math.round(exactTotal + EPS) - floorTotal), sent = net.flow(0, sink, extra);
     if (Math.abs(sent - extra) > EPS) return fail('ALLOCATION_ROUNDING_INFEASIBLE');
     cells.forEach(function (c) { if (c.edge.cap < 0.5) allocated[c.i][c.key]++; });
+    }
     var bySite = {}, reconciliation = [];
     receivers.forEach(function (r) { bySite[r.key] = { openingQty: 0, incoming: [], warehouses: {}, exactQty: exactBySite[r.key] || 0, allocatedQty: 0 }; });
     lots.forEach(function (l, i) {
@@ -346,7 +351,7 @@
       });
       reconciliation.push({ lotId: l.id, warehouseId: l.warehouseId, poolQty: l.qty, allocatedQty: used, unallocatedQty: l.qty - used, perSite: perSite });
     });
-    return { ready: true, version: VERSION, bySite: bySite, reconciliation: reconciliation, sourceRepairs: repairs, issues: [] };
+    return { ready: true, version: VERSION, roundingPolicy: input.roundingPolicy === 'FLOOR_PER_WAREHOUSE' ? 'FLOOR_PER_WAREHOUSE' : 'BALANCED_REMAINDER', bySite: bySite, reconciliation: reconciliation, sourceRepairs: repairs, issues: [] };
   }
   return { allocate: allocate, VERSION: VERSION };
 });

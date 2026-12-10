@@ -1792,7 +1792,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "KM_BUNDLE_CONTENT_HASH_",
-      "expected": "3c220631b6ed6962abd75f97abd1a13ed96df506c87663cb4869b48c13e61e3e",
+      "expected": "24bec8fec9d4e0045e6e50426c89905fd60445cbd8693459fddcce3a2306e19f",
       "optional": false
     },
     {
@@ -1902,7 +1902,7 @@ var RTR_PRODUCTION_PROFILE_ = {
       "ROUTE_INIT"
     ]
   },
-  "policy_sha256": "8aac751653ca700d872af7ca4b9a6292676cef1335882bb36ba3bd5850332b2c"
+  "policy_sha256": "15f0db93f0b62ce682259fe919a9e59fabbd01136f834fcffa819cf0323cedc8"
 };
 function rtrProductionRequestBody_(e) {
   var p = e && e.parameter || {};
