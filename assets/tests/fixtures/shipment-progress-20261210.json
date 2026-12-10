@@ -1,5 +1,5 @@
 {
-  "release": "LIVE-SHIPMENT-PROGRESS-20261210-V1",
+  "release": "LIVE-SHIPMENT-PROGRESS-20261210-V2",
   "baseline": "81d4821c5ac605b807e739a2382f63a73ee8dec8",
   "cloud_baseline_normalized_fnv1a": {
     "39_document_runtime_service.gs": "0ffeff02",
@@ -8,8 +8,8 @@
   },
   "normalized_sha256": {
     "39_document_runtime_service.gs": "245d39ed2b5cfcad59ed38f4c09769968b47c1a521d42363e2fa294e9ff9a933",
-    "89_api_v1_shipment_confirm_job.gs": "c98f0a922681439798d0f41aec86b6729e491465349c2e225b48506a3f2c9ff0",
-    "94_live_confirm_install_schedule.gs": "309110da287ba53c9fc32a2fdd3e9a48c7648a32e5ecbe33753daca4c83973bd"
+    "89_api_v1_shipment_confirm_job.gs": "a50f7f29a8a3c20558f81d0c90dd09d4688d7391fb726c911b4a0cec456fb339",
+    "94_live_confirm_install_schedule.gs": "77d19060373d0157942a898b53cd7dc9e57e8ae252cec42b4f780ea92d711c7a"
   },
   "cloud_installation": "OWNER_MANUAL_PENDING",
   "security_policy_unchanged": true

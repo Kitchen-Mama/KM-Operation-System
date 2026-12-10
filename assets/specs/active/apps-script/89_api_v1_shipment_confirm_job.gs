@@ -364,28 +364,44 @@ function handleShipmentConfirmJobStatus_(body) {
 
 // ---- worker ------------------------------------------------------------------------------------------------------
 function continueShipmentConfirmJobs() { return scjRunWorker_(); }
-function scjRunWorker_() {
+function scjRunWorker_(options) {
   var gate = lcmGate_(); if (gate) return { stopped_reason: gate, processed: [] };
   var start = scjNowMs_(), result;
   scjAudit_('worker', { phase: 'START', started_at: scjIso_(start) });
-  try { result = scjRunWorkerBody_(); return result; }
+  try { result = scjRunWorkerBody_(options); return result; }
   catch (e) { result = { stopped_reason: 'WORKER_EXCEPTION', processed: [], error: String(e && e.message || e).slice(0, 300) }; throw e; }
   finally {
     var p = result && result.processed || [], failures = p.filter(function (x) { return SCJ_FAILED_STATES_[x.outcome] || x.outcome === 'NEEDS_MANUAL'; }).length;
     scjAudit_('worker', { phase: 'END', started_at: scjIso_(start), finished_at: scjIso_(scjNowMs_()), duration_ms: scjNowMs_() - start,
       processed: p.length, pending: result && result.pending, completed: p.filter(function (x) { return x.outcome === 'COMPLETED'; }).length, failed: failures,
       stopped_reason: result && result.stopped_reason || '', error: result && result.error || '',
-      business_outcome: result && result.stopped_reason ? 'STOPPED' : failures ? 'PARTIAL_FAILURE' : result && result.pending ? 'PENDING' : p.length ? 'COMPLETED' : 'ZERO_ELIGIBLE' });
+      scan: scjScanSummary_(result && result.scan), business_outcome: scjWorkerOutcome_(result) });
   }
 }
-var SCJ_PROGRESS_PATCH_ = 'LIVE-SHIPMENT-PROGRESS-20261210-V1';
+var SCJ_PROGRESS_PATCH_ = 'LIVE-SHIPMENT-PROGRESS-20261210-V2';
+function scjScanSummary_(scan) {
+  var r = scan && scan.run;
+  return r ? { run_key: r.run_key, scanned: r.scanned || 0, accepted: r.accepted || 0, existing: r.existing || 0,
+    skipped: r.skipped || 0, failed: r.failed || 0, stopped_reason: r.stopped_reason || '', finished_at: r.finished_at || '' } : null;
+}
+function scjWorkerOutcome_(result) {
+  if (!result) return 'UNVERIFIED';
+  if (result.stopped_reason) return 'STOPPED';
+  var scan = result.scan, run = scan && scan.run, p = result.processed || [];
+  if (scan && scan.success === false) return 'SCAN_FAILED';
+  if (run && (!run.finished_at || run.stopped_reason)) return 'SCAN_INCOMPLETE';
+  if ((run && run.failed) || p.some(function (x) { return SCJ_FAILED_STATES_[x.outcome] || x.outcome === 'NEEDS_MANUAL'; })) return 'PARTIAL_FAILURE';
+  if (result.pending) return 'PENDING';
+  if (p.some(function (x) { return x.outcome !== 'COMPLETED'; })) return 'UNVERIFIED';
+  return p.length ? 'COMPLETED' : run ? 'SCAN_COMPLETE' : 'ZERO_QUEUED';
+}
 function scjAudit_(kind, summary) {
   var entry = Object.assign({ patch: SCJ_PROGRESS_PATCH_, kind: kind }, summary);
   try { console.log(JSON.stringify(entry)); } catch (e) {}
   if (entry.phase === 'END') try { PropertiesService.getScriptProperties().setProperty('SCJ_LAST_' + kind.toUpperCase() + '_V1', JSON.stringify(entry).slice(0, 8000)); } catch (eP) { scjLog_('SUMMARY_STORE_FAILED', kind); }
 }
 function scjManualActive_(led) { return scjRows_(led).some(function (o) { return scjStr_(o.source) === 'MANUAL' && SCJ_ACTIVE_[scjStr_(o.state)]; }); }
-function scjRunWorkerBody_() {
+function scjRunWorkerBody_(options) {
   var gate = lcmGate_(); if (gate) return { stopped_reason: gate, processed: [] };
   var start = scjNowMs_(), deadline = start + SCJ_WORKER_BUDGET_MS_, owner = 'W-' + Utilities.getUuid().replace(/-/g, '').slice(0, 10), out = { run_id: owner, processed: [], stopped_reason: '' };
   var ss = SpreadsheetApp.getActiveSpreadsheet(), led = scjLedger_(ss);
@@ -409,7 +425,7 @@ function scjRunWorkerBody_() {
     if (r === 'LOCK_BUSY') { if (!c.committingFailure) scjLockBusyNote_(scjStr_(c.job.job_id), c.gen);   /* final review: a failure commit (incl. a failed real 22_ call) blocked by the lock still counts on reclaim; only provable progress continues free */ out.stopped_reason = 'CONFIRM_JOB_LOCK_UNAVAILABLE'; break; }
   }
   // A scan can consume the execution budget. Drain accepted work first; never scan over a live manual lease.
-  if (!out.stopped_reason && !out.processed.length && !scjManualActive_(led) && scjNowMs_() - start < SCJ_DISPATCH_START_LIMIT_MS_ && scjScanDueInMs_() === 0) {
+  if (!(options && options.allowScan === false) && !out.stopped_reason && !out.processed.length && !scjManualActive_(led) && scjNowMs_() - start < SCJ_DISPATCH_START_LIMIT_MS_ && scjScanDueInMs_() === 0) {
     try { out.scan = scjScan_({ manual: false }); } catch (eS) { out.scan = { success: false, reason: 'SCAN_EXCEPTION' }; out.stopped_reason = 'SCAN_EXCEPTION'; }
   }
   var fin = scjLocked_(function () { var w = scjNextWake_(led); if (w !== null && out.stopped_reason) w = Math.max(w, out.stopped_reason === 'CONFIRM_JOB_LOCK_UNAVAILABLE' ? SCJ_LOCK_BACKOFF_MS_ : SCJ_BACKOFF_MS_);

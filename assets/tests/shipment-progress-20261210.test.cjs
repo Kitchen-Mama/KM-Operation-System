@@ -53,6 +53,36 @@ test('scan audit distinguishes skipped from scanned zero candidates',()=>{
  w.config('shipmentConfirmScan');w.tables.shipments.data[1][1]='shipped';const r=w.c.runDailyShipmentConfirmScan();
  assert.equal(r.run.scanned,0);assert.equal(r.run.accepted,0);assert(r.run.finished_at);
 });
+
+test('budget-exhausted scan cannot report zero eligible and retains resumable scan evidence',()=>{
+ const w=world();w.install();w.config('shipmentConfirmScan');
+ w.c.scjScan_=()=>({success:true,ran:true,run:{run_key:'2026-12-08',scanned:8,accepted:0,existing:0,skipped:8,failed:0,stopped_reason:'SCAN_BUDGET_EXHAUSTED',finished_at:''}});
+ w.c.scjRunWorker_();const a=JSON.parse(w.props.get('SCJ_LAST_WORKER_V1'));
+ assert.equal(a.business_outcome,'SCAN_INCOMPLETE');assert.equal(a.scan.stopped_reason,'SCAN_BUDGET_EXHAUSTED');assert.equal(a.scan.scanned,8);assert.equal(a.scan.finished_at,'');
+ assert.equal(w.counts.dispatch,0);assert.equal(w.counts.docs,0);
+});
+
+test('document entry skips opportunistic scan but default worker still scans and preserves scheduling',()=>{
+ const w=world();w.install();w.config('shipmentConfirmScan');w.config('shipmentDocumentGeneration');let scans=0;
+ w.c.scjScan_=()=>{scans++;return {success:true,run:{finished_at:'2026-12-08 18:00:00'}};};
+ w.c.runDailyShipmentDocumentGeneration();assert.equal(scans,0);
+ const a=JSON.parse(w.props.get('SCJ_LAST_DOCUMENT_V1'));assert.equal(a.business_outcome,'ZERO_QUEUED');assert.equal(a.pending,0);
+ assert(w.triggers.some(t=>t.getHandlerFunction()==='continueShipmentConfirmJobs'));
+ w.c.scjRunWorker_();assert.equal(scans,1);
+});
+
+test('document entry continues accepted manual work without replay or scan',()=>{
+ const w=world();w.install();w.config('shipmentConfirmScan');w.config('shipmentDocumentGeneration');w.c.handleShipmentConfirmAccept_(w.request());
+ w.c.scjScan_=()=>{throw Error('must not scan');};w.c.runDailyShipmentDocumentGeneration();w.c.runDailyShipmentDocumentGeneration();
+ assert.equal(w.counts.dispatch,1);assert.equal(w.counts.docs,1);
+});
+
+test('worker audit does not label failed or incomplete scans as successful completed runs',()=>{
+ const w=world();
+ for(const [result,outcome] of [[{scan:{success:false}},'SCAN_FAILED'],[{scan:{run:{finished_at:'done',failed:1}}},'PARTIAL_FAILURE'],
+  [{scan:{run:{finished_at:'done'}},pending:1},'PENDING'],[{processed:[{outcome:'DOCUMENTS_PENDING'}]},'UNVERIFIED'],
+  [{scan:{run:{finished_at:'done'}}},'SCAN_COMPLETE']])assert.equal(w.c.scjWorkerOutcome_(result),outcome);
+});
 function browser(){
  const events=[],storage=new Map(),timers=new Map();let seq=0,response={success:true,found:true,job:{queue_state:'RUNNING',stage:'DISPATCH'}};
  const db={envId:()=> 'LIVE',getShipmentConfirmJob:async q=>{events.push(['status',q]);return response;},acceptShipmentConfirm:()=>{throw Error('WRITE FORBIDDEN');}};

@@ -990,6 +990,13 @@
               if (_clientRefusals) _clientRefusals.add(refusal);   // identity, not the descriptive policy_refusal field
               return refusal;
             }
+            if (err && typeof err.productionCode === 'string' && /^PRODUCTION_(MODULE_MISMATCH|TARGET_MISMATCH|TARGET_UNAVAILABLE|FLAT_V2_REQUIRED|CONFIGURATION_REQUIRED|IDENTITY_MISMATCH|IDENTITY_UNAVAILABLE)$/.test(err.productionCode)) {
+              return fail(PHASE.DISPATCH, err.productionCode, str(err.message || err.productionCode),
+                { action: action, request_id: requestId || null, zero_write: true, retryable: false,
+                  modules: Array.isArray(err.modules) ? err.modules.filter(function (name) {
+                    return typeof name === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,95}$/.test(name);
+                  }).slice(0, 64) : [] }, t);
+            }
             return fail(PHASE.DISPATCH, CODES.HTTP_TRANSPORT_ERROR,
               'The request could not reach the API: ' + str((err && err.message) || err),
               { action: action, request_id: requestId || null, zero_write: (kind !== 'write'), httpStatus: null, retryable: (kind === 'read') }, t);

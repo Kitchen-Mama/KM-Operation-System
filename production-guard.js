@@ -23,7 +23,16 @@
     var preDispatchStatusPolicy = "a4acb5a8e7716df04346f11d1f5c170e58aea1fbb5189b49230fa04b7f2132bf";
     var preScopedDispatchPolicy = "b3399adbda1363a7c9fda69a65c584c10bfb4c767419a96a62e9b5b71a2ac136";
     window.KM_PRODUCTION_GUARD_ = G;
-    function fail(code) { G.verdict = code; G.identity = null; return new Error(code); }
+    function fail(code, response) {
+        G.verdict = code; G.identity = null;
+        var modules = response && Array.isArray(response.modules) ? response.modules.filter(function (name) {
+            return typeof name === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,95}$/.test(name);
+        }).slice(0, 64) : [];
+        G.modules = modules;
+        var e = new Error(code + (modules.length ? ': ' + modules.join(', ') : ''));
+        e.productionCode = code; e.modules = modules;
+        return e;
+    }
     function endpoint(url) { return url.origin + url.pathname === C.endpoint; }
     var preLiveConfirmPolicy = "c90ab7ff3b0ab63f8e0630a529275fab4a7661cd120a2b564ea88b4a7313dfb5";
     var liveActions = ["shipment.confirm.accept","shipment.confirm.job.status","shipment.confirm.scan.status","automationSchedule.update"];
@@ -43,11 +52,11 @@
         if (!C || !/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}\/exec$/.test(C.endpoint)) return Promise.reject(fail('PRODUCTION_CONFIGURATION_REQUIRED'));
         flight = nativeFetch(C.endpoint + '?action=getClientCapabilities', { method: 'GET', cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (r) {
             var p = r && r.production_gate;
-            if (r && r.success === false && /^PRODUCTION_(MODULE_MISMATCH|TARGET_MISMATCH|TARGET_UNAVAILABLE|FLAT_V2_REQUIRED)$/.test(r.code || '')) throw fail(r.code);
+            if (r && r.success === false && /^PRODUCTION_(MODULE_MISMATCH|TARGET_MISMATCH|TARGET_UNAVAILABLE|FLAT_V2_REQUIRED)$/.test(r.code || '')) throw fail(r.code, r);
             if (!r.success || !p || p.environment !== 'KM_PRODUCTION' || p.profile_id !== C.profile_id ||
                 (p.policy_sha256 !== C.policy_sha256 && p.policy_sha256 !== prePoChainPolicy && p.policy_sha256 !== preLiveConfirmPolicy && p.policy_sha256 !== priorPolicy && p.policy_sha256 !== preWarehousePolicy && p.policy_sha256 !== preStatusPolicy && p.policy_sha256 !== preMixedPolicy && p.policy_sha256 !== preCampaignPolicy && p.policy_sha256 !== preRepairPolicy && p.policy_sha256 !== preAppendPolicy && p.policy_sha256 !== preRepricePolicy && p.policy_sha256 !== preReviewPolicy && p.policy_sha256 !== preDocumentRecoveryPolicy && p.policy_sha256 !== preCartonOrderPolicy && p.policy_sha256 !== preShipmentPresentationPolicy && p.policy_sha256 !== preEuDestinationPolicy && p.policy_sha256 !== preNoRatePolicy && p.policy_sha256 !== preCancelledPlanEditPolicy && p.policy_sha256 !== preOverseasNoDocsPolicy && p.policy_sha256 !== preEuDocumentCustomsPolicy && p.policy_sha256 !== preDispatchStatusPolicy && p.policy_sha256 !== preScopedDispatchPolicy) || p.db_fp !== C.db_fp || p.bound_equals_constant !== true || p.module_stamps_ok !== true || p.flat_v2 !== true ||
                 p.administration_enabled !== false || p.ai_plan_enabled !== false) throw fail('PRODUCTION_IDENTITY_MISMATCH');
-            G.identity = p; G.verdict = 'VERIFIED'; return true;
+            G.identity = p; G.modules = []; G.verdict = 'VERIFIED'; return true;
         }).catch(function (e) { flight = null; if (!G.verdict) fail('PRODUCTION_IDENTITY_UNAVAILABLE'); throw e; });
         return flight;
     }

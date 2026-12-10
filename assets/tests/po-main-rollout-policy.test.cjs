@@ -23,13 +23,13 @@ test('every PO release GS dependency is mandatory and pinned to its actual loade
   }
   assert.equal(profile.policy_sha256,policy.policy_sha256);
 });
-function host(kind='new',overrides={}){
+function host(kind='new',overrides={},capabilities){
   const calls=[],window={KM:{passwordAccess:{assertWriteAllowed(){}}}};
   const c=vm.createContext({window,URL,location:{href:'https://example.test/'},navigator:{},document:{readyState:'loading',addEventListener(){}}});vm.runInContext(configSource,c);
   const C=window.KM_PRODUCTION_CONFIG_;
   const gate={environment:'KM_PRODUCTION',profile_id:C.profile_id,policy_sha256:kind==='old'?policy.parent_policy_sha256:C.policy_sha256,
     db_fp:C.db_fp,bound_equals_constant:true,module_stamps_ok:true,flat_v2:true,administration_enabled:false,ai_plan_enabled:false,...overrides};
-  window.fetch=async(url,init)=>{calls.push({url,init});return {json:async()=>String(url).includes('?action=getClientCapabilities')?{success:true,production_gate:gate}:{success:true}};};
+  window.fetch=async(url,init)=>{calls.push({url,init});return {json:async()=>String(url).includes('?action=getClientCapabilities')?(capabilities||{success:true,production_gate:gate}):{success:true}};};
   vm.runInContext(source,c);
   const post=(action,body={})=>window.fetch(C.endpoint,{method:'POST',body:JSON.stringify({action,...body})});
   return {window,C,calls,post};
@@ -51,4 +51,29 @@ test('new complete deployment admits existing PO actions without changing access
 });
 for(const overrides of [{module_stamps_ok:false},{bound_equals_constant:false},{db_fp:'wrong'},{flat_v2:false}])test('identity safeguards remain fail closed '+JSON.stringify(overrides),async()=>{
   const h=host('new',overrides);await assert.rejects(h.post('createPurchaseOrderFromRequest',{request_order_id:'R'}),/PRODUCTION_IDENTITY_MISMATCH/);assert.equal(h.calls.length,1);
+});
+
+test('actual guard and transport retain module names without dispatching or retrying business requests',async()=>{
+  const transport=require('../js/api/km-transport.js');
+  const h=host('new',{}, {success:false,code:'PRODUCTION_MODULE_MISMATCH',modules:['KM_BUNDLE_CONTENT_HASH_','RA10_BUILD_VERSION_','<script>','https://private.invalid/']});
+  const t=transport.create({baseUrl:h.C.endpoint,fetch:h.window.fetch,sleep:async()=>{throw Error('must not retry');}});
+  const r=await t.request({action:'getTable',body:{table:'request_orders'},kind:'read',maxRetries:2});
+  assert.equal(r.code,'PRODUCTION_MODULE_MISMATCH');assert.equal(r.details.zero_write,true);assert.equal(r.details.retryable,false);
+  assert.deepEqual(Array.from(r.details.modules),['KM_BUNDLE_CONTENT_HASH_','RA10_BUILD_VERSION_']);
+  assert.match(r.message,/RA10_BUILD_VERSION_/);assert.doesNotMatch(r.message,/<script>|private.invalid|could not reach/);
+  assert.equal(h.calls.length,1);assert.equal(h.window.KM_PRODUCTION_GUARD_.identity,null);
+});
+
+test('message-only lookalike remains a network error, never a trusted module refusal',async()=>{
+  const transport=require('../js/api/km-transport.js');
+  const t=transport.create({baseUrl:'https://script.google.com/macros/s/'+'A'.repeat(40)+'/exec',fetch:async()=>{throw Error('PRODUCTION_MODULE_MISMATCH');}});
+  const r=await t.request({action:'getTable',kind:'write'});assert.equal(r.code,'HTTP_TRANSPORT_ERROR');assert.equal(r.details.zero_write,false);
+});
+
+test('owner module audit is read-only and explicitly distinguishes editor source from deployment',()=>{
+  const c=vm.createContext({RTR_PRODUCTION_PROFILE_:{module_stamps:[{symbol:'OLD',expected:'NEW'},{symbol:'ABSENT',expected:'X'},{symbol:'OPT',expected:'Y',optional:true}]},
+    SYS_MODULE_BUILD_STAMPS_:[{symbol:'OLD',file:'68_request_generation_lifecycle.gs'}],sysGlobalValue_:name=>name==='OLD'?'OLD':undefined,console:{log(){}}});
+  vm.runInContext(fs.readFileSync(path.join(root,'assets/specs/active/apps-script/96_owner_readonly_module_report.gs'),'utf8'),c);
+  const r=c.kmReadOnlyModuleReport20261210();assert.equal(r.business_writes,0);assert.equal(r.scope,'EDITOR_HEAD_SOURCE_NOT_DEPLOYMENT');
+  assert.equal(r.mismatches.length,2);assert.equal(r.mismatches[0].file,'68_request_generation_lifecycle.gs');assert.equal(r.modules[2].matches,true);
 });

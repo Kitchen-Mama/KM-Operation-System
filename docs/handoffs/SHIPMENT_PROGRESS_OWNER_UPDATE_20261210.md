@@ -2,6 +2,8 @@
 
 Release: `LIVE-SHIPMENT-PROGRESS-20261210-V1`
 
+The Dec 10 follow-up supersedes the 89/94 audit behavior and owner update steps below: [Module Read Recovery / V2](MODULE_READ_RECOVERY_20261210.md). File 39 is unchanged. Do not deploy while the owner's current job is running.
+
 ## Owner GS Update
 
 Replace the contents of these THREE EXISTING files, keeping their exact names:
