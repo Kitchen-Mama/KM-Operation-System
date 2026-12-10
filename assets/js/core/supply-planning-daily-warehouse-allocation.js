@@ -170,14 +170,73 @@
   // included. A stalled search refuses the whole problem with the existing rounding code plus a detail that tells it
   // apart from a real infeasibility. No new fairness or tie policy.
   function allocate(input) {
-    try { return allocateUnguarded(input); }
+    try { return input && input.allocationPolicy === 'STOCK_18D_THEN_FC' ? allocateFullStock(input) : allocateUnguarded(input); }
     catch (e) {
       if (e !== STALLED) throw e;
       return { ready: false, issues: [{ code: 'ALLOCATION_ROUNDING_INFEASIBLE', detail: 'PREDECESSOR_CYCLE' }], version: VERSION };
     }
   }
 
-  function allocateUnguarded(input) {
+  // Physical stock ownership is not demand coverage: protect 18 days, then distribute surplus by FC.
+  // Incoming stock retains date-first coverage and cannot cover demand already funded by opening stock.
+  function allocateFullStock(input) {
+    if (!Array.isArray(input.receivers) || !Array.isArray(input.lots)) return fail('ALLOCATION_SCOPE_INVALID');
+    var checked = allocateUnguarded(input, true);
+    if (!checked.ready) return checked;
+    var receivers = input.receivers.slice().sort(function (a, b) { return cmp(a.key, b.key); });
+    if (receivers.some(function (r) { return !qty(r.forecastQty); })) return fail('ALLOCATION_FORECAST_UNKNOWN');
+    var end = Date.parse(input.calculationDate + 'T00:00:00Z') + 18 * 864e5;
+    var opening = input.lots.filter(function (l) { return l.opening; });
+    var future = input.lots.filter(function (l) { return !l.opening; });
+    var baseReceivers = receivers.map(function (r) { return Object.assign({}, r, { demand: r.demand.filter(function (d) { return Date.parse(d.date + 'T00:00:00Z') <= end; }) }); });
+    var base = allocateUnguarded(Object.assign({}, input, { roundingPolicy: 'FLOOR_PER_WAREHOUSE', lots: opening, receivers: baseReceivers }));
+    if (!base.ready) return base;
+    var bySite = {}, reconciliation = [], seen = {};
+    receivers.forEach(function (r) { bySite[r.key] = { openingQty: 0, incoming: [], warehouses: {}, exactQty: 0, allocatedQty: 0, base18Qty: 0, surplusQty: 0, demandCoveredQty: 0 }; });
+    base.reconciliation.forEach(function (l) {
+      if (seen[l.warehouseId]) return;
+      seen[l.warehouseId] = true;
+      var group = base.reconciliation.filter(function (x) { return x.warehouseId === l.warehouseId; });
+      var pool = group.reduce(function (n, x) { return n + x.poolQty; }, 0), amount = {}, baseQty = {}, used = 0;
+      group.forEach(function (x) { x.perSite.forEach(function (s) { baseQty[s.siteKey] = (baseQty[s.siteKey] || 0) + s.qty; used += s.qty; }); });
+      var eligible = receivers.filter(function (r) { return r.warehouseIds.indexOf(l.warehouseId) !== -1; });
+      var denominator = eligible.reduce(function (n, r) { return n + r.forecastQty; }, 0), remaining = pool - used;
+      eligible.forEach(function (r) {
+        var weighted = denominator > 0 ? remaining * (r.forecastQty / denominator) : 0;
+        var whole = Math.floor(weighted);
+        amount[r.key] = (baseQty[r.key] || 0) + whole;
+        var out = bySite[r.key];
+        out.base18Qty += baseQty[r.key] || 0; out.openingQty += amount[r.key]; out.exactQty += (baseQty[r.key] || 0) + weighted;
+        out.warehouses[l.warehouseId] = amount[r.key];
+      });
+      // Draw each integer site assignment from the warehouse's actual lots, once, in stable lot order.
+      group.forEach(function (x) {
+        var left = x.poolQty, perSite = [];
+        eligible.forEach(function (r) { var q = Math.min(left, amount[r.key] || 0); if (q > 0) { perSite.push({siteKey:r.key,qty:q}); amount[r.key] -= q; left -= q; } });
+        reconciliation.push({lotId:x.lotId,warehouseId:x.warehouseId,poolQty:x.poolQty,allocatedQty:x.poolQty-left,unallocatedQty:left,perSite:perSite,
+          unallocatedReason:left > 0 ? denominator > 0 ? 'FLOOR_REMAINDER' : 'ZERO_FORECAST_DENOMINATOR' : ''});
+      });
+    });
+    var inReceivers = receivers.map(function (r) { return Object.assign({}, r, { ownedOpeningQty:r.ownedOpeningQty + bySite[r.key].openingQty }); });
+    var incoming = allocateUnguarded(Object.assign({}, input, {roundingPolicy:'FLOOR_PER_WAREHOUSE',lots:future,receivers:inReceivers}));
+    if (!incoming.ready) return incoming;
+    receivers.forEach(function (r) {
+      var out=bySite[r.key], inc=incoming.bySite[r.key];
+      out.incoming=inc.incoming; out.allocatedQty=out.openingQty+inc.allocatedQty; out.exactQty+=inc.exactQty;
+      Object.keys(inc.warehouses).forEach(function(w){out.warehouses[w]=(out.warehouses[w]||0)+inc.warehouses[w];});
+      var own=r.ownedOpeningQty, shared=out.openingQty, added={};
+      r.demand.slice().sort(function(a,b){return cmp(a.date,b.date);}).forEach(function(d){
+        (r.ownedIncoming||[]).forEach(function(e){if(e.eta<=d.date&&!added[e.incomingId]){own+=e.qty;added[e.incomingId]=true;}});
+        var owned=Math.min(own,d.qty);own-=owned;shared-=Math.min(shared,d.qty-owned);
+      });
+      out.demandCoveredQty=out.openingQty-shared;
+      out.surplusQty=out.openingQty-out.demandCoveredQty;
+    });
+    return {ready:true,version:'WAREHOUSE_STOCK_18D_FC_V1',allocationPolicy:'STOCK_18D_THEN_FC',roundingPolicy:'FLOOR_PER_WAREHOUSE',
+      bySite:bySite,reconciliation:reconciliation.concat(incoming.reconciliation),sourceRepairs:base.sourceRepairs+incoming.sourceRepairs,issues:[]};
+  }
+
+  function allocateUnguarded(input, validateOnly) {
     if (!input || !input.company || !input.country || !input.sku || !day(input.calculationDate)) return fail('ALLOCATION_SCOPE_INVALID');
     var receivers = (input.receivers || []).slice().sort(function (a, b) { return cmp(a.key, b.key); });
     var lots = (input.lots || []).slice().sort(function (a, b) { return cmp(a.date, b.date) || cmp(a.id, b.id); });
@@ -203,6 +262,7 @@
       ids[l.id] = true;
     });
     if (bad) return fail(bad);
+    if (validateOnly) return {ready:true};
     var remaining = lots.map(function (l) { return l.qty; }), exactByLot = lots.map(function () { return {}; });
     // R11 source repair state. Epoch e = the set of lots dated on or before a demand day (e = how many distinct lot dates
     // are <= that day), so a lot serves a day only from its own date. fixed[key][e] = units ALREADY decided for that

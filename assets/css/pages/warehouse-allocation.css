@@ -1,0 +1,12 @@
+.ir-wh-allocation { width:100%; border-collapse:collapse; table-layout:fixed; font-size:12px; }
+.ir-wh-allocation th,.ir-wh-allocation td { padding:7px 3px; border-bottom:1px solid #e2e8f0; text-align:left; overflow-wrap:anywhere; }
+.ir-wh-allocation th:last-child,.ir-wh-allocation td:last-child { width:48px; text-align:right; white-space:nowrap; }
+.ir-wh-audit { margin-top:12px; font-size:12px; min-width:0; }
+.ir-wh-audit summary { cursor:pointer; color:#2563eb; }
+.ir-wh-audit-scroll { overflow-y:auto; overflow-x:hidden; max-height:360px; max-width:100%; margin-top:6px; }
+.ir-wh-audit-name { font-weight:600; overflow-wrap:anywhere; border-top:1px solid #e2e8f0; padding-top:8px; }
+.ir-wh-kv { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 8px; margin:7px 0 12px; }
+.ir-wh-kv dt { overflow-wrap:anywhere; }
+.ir-wh-kv dd { margin:0; text-align:right; white-space:nowrap; }
+.ir-wh-status { font-size:12px; line-height:1.5; overflow-wrap:anywhere; color:#9a3412; white-space:normal; }
+.ir-wh-date { margin-top:5px; color:#64748b; }

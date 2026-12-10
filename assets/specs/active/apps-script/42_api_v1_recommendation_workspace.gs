@@ -46,7 +46,7 @@ var RECO_WS_HANDLER_VERSION_ = 'dc2-r2-f7';
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FC1";
 
 
 
@@ -1759,7 +1759,7 @@ var p = recoWsExpandMarketplace_(read, s.scope, sku, s.siteSku, calc, vmeta, nul
 hp = p && !p.blocked ? p.__allocationProjection : null;
 }
 if (!hp || !hp.ready || hp.horizons.some(function (h) { return h.demandQty === null; })) { error = 'DAILY_ALLOCATION_DEMAND_UNKNOWN: ' + key; return; }
-candidates[key] = { collector: c, demand: hp.timeline.filter(function (t) { return t.kind === 'DEMAND'; }).map(function (t) {
+candidates[key] = { collector: c, forecastQty: hp.timeline.filter(function(t){return t.kind === 'DEMAND';}).reduce(function(n,t){return n+t.qty;},0), demand: hp.timeline.filter(function (t) { return t.kind === 'DEMAND'; }).map(function (t) {
 return { date: t.date, qty: s.model === 'platform_fulfilled' ? t.shortageQty : t.qty };
 }), ownedIncoming: [] };
 });
@@ -1799,10 +1799,10 @@ lots.push({ id: id, warehouseId: e.warehouseId, company: scope.company, country:
 qty: e.qty, sourceType: e.sourceType, opening: false });
 });
 if (error) return blocked(error);
-var allocation = KMDWA.allocate({ roundingPolicy: 'FLOOR_PER_WAREHOUSE', company: scope.company, country: scope.country, sku: sku, calculationDate: calc.calculationDate,
+var allocation = KMDWA.allocate({ allocationPolicy: 'STOCK_18D_THEN_FC', roundingPolicy: 'FLOOR_PER_WAREHOUSE', company: scope.company, country: scope.country, sku: sku, calculationDate: calc.calculationDate,
 lots: lots, receivers: keys.map(function (key) {
 return { key: key, company: scope.company, country: scope.country, sku: sku, priority: sites[key].priority,
-warehouseIds: sites[key].members, demand: candidates[key].demand, ownedOpeningQty: 0, ownedIncoming: candidates[key].ownedIncoming };
+warehouseIds: sites[key].members, forecastQty: candidates[key].forecastQty, demand: candidates[key].demand, ownedOpeningQty: 0, ownedIncoming: candidates[key].ownedIncoming };
 }) });
 // R13F4: the allocator's detail (PREDECESSOR_CYCLE: the search stalled) follows the code, so the page can name it; no detail, no change.
 // R16 integration: B15-M1/M2 (odd code + every further issue) kept together with R13F4's detail suffix.
@@ -1819,7 +1819,7 @@ if (RECO_WS_SHIPPED_ST_[recoWsStr_(candidate.status).toLowerCase()]) dispatchedI
 keys.forEach(function (key) {
 var a = allocation.bySite[key], c = candidates[key], s = sites[key];
 if (s.model !== 'self_fulfilled') return; // a platform's reserve never enters FBA sellable stock
-var summary = { version: allocation.version, roundingPolicy: allocation.roundingPolicy, calculationDate: calc.calculationDate, horizonDays: 90,
+var summary = { version: allocation.version, allocationPolicy: allocation.allocationPolicy, roundingPolicy: allocation.roundingPolicy, calculationDate: calc.calculationDate, horizonDays: 90,
 priority: s.priority, openingQty: a.openingQty, allocatedQty: a.allocatedQty, exactQty: a.exactQty,
 warehouseQty: a.warehouses, receiverCount: keys.length, reconciliation: allocation.reconciliation };
 summary.siteAllocations = keys.map(function (receiverKey) {
@@ -1830,7 +1830,7 @@ if (!dispatchedIncoming[inc.incomingId]) return;
 incomingByWarehouse[inc.warehouseId] = (incomingByWarehouse[inc.warehouseId] || 0) + inc.qty;
 });
 return { siteKey: receiverKey, company: receiver.scope.company, country: receiver.scope.country, marketplace: receiver.scope.marketplace,
-sku: sku, fulfillmentModel: receiver.model, openingQty: result.openingQty,
+sku: sku, fulfillmentModel: receiver.model, openingQty: result.openingQty, base18Qty:result.base18Qty, surplusQty:result.surplusQty, demandCoveredQty:result.demandCoveredQty,
 incomingQty: Object.keys(incomingByWarehouse).reduce(function (n, wid) { return n + Math.floor(incomingByWarehouse[wid]); }, 0), warehouseQty: result.warehouses };
 });
 results[key] = c.collector.finishDaily({ openingQty: a.openingQty, incoming: a.incoming.concat(c.ownedIncoming),
@@ -2613,7 +2613,7 @@ seen[ln.recommendationLineId] = 1; lines.push(ln);
 if (!lines.length && issues.length) return recoWsEnvelope_(false, null, issues, { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
 
 var vm = recommendationWorkspaceBuild_(v, calc, lines);
-return recoWsEnvelope_(true, vm, [], { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, calculationDate: calc.calculationDate, siteTimeZone: calc.siteTimeZone || null, horizonFormula: calc.siteInventoryDaily ? 'SITE_DAILY_V2' : null, warehouseAllocationVersion: calc.siteInventoryDaily ? 'DAILY_3PL_V1' : null, conflicts: issues.length, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
+return recoWsEnvelope_(true, vm, [], { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, calculationDate: calc.calculationDate, siteTimeZone: calc.siteTimeZone || null, horizonFormula: calc.siteInventoryDaily ? 'SITE_DAILY_V2' : null, warehouseAllocationVersion: calc.siteInventoryDaily ? 'WAREHOUSE_STOCK_18D_FC_V1' : null, conflicts: issues.length, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
 } catch (e) {
 var code = (e && (e.safetyToken || e.apiCode || e.validationCode)) || 'INTERNAL_ERROR';
 return recoWsEnvelope_(false, null, [recoWsErr_(code, String(e && e.message || e), (e && e.schemaDetail) || null)], { requestId: reqId, serverDurationMs: (io.now() - t0) });

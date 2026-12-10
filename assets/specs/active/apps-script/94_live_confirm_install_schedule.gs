@@ -258,7 +258,7 @@ function runDailyShipmentDocumentGeneration() {
   catch (e) { report = { stopped_reason: 'WORKER_EXCEPTION' }; throw e; }
   finally { scjAudit_('document', { phase: 'END', started_at: scjIso_(start), finished_at: scjIso_(Date.now()), duration_ms: Date.now() - start,
     business_outcome: scjWorkerOutcome_(report), processed: report && report.processed ? report.processed.length : 0,
-    pending: report && report.pending, scan: scjScanSummary_(report && report.scan), stopped_reason: report && report.stopped_reason || '' }); }
+    pending: report && report.pending, scan: scjScanSummary_(report && report.scan), unresolved_documents: report && report.unresolved_documents || null, stopped_reason: report && report.stopped_reason || '' }); }
 }
 function lcmInvalidateDocuments_() {
   // Invalidate AFTER registry/snapshot changes. Never hold a source-write lease over slow Drive work.

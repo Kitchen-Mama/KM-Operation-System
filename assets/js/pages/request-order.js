@@ -3143,7 +3143,7 @@ function _roAllocationPages_(first, fetchPage, scope, valid) {
   function accept(env, page) {
     if (!valid()) throw Error('ALLOCATION_SUPERSEDED');
     var d = env && env.data, p = d && d.pagination, s = d && d.scope;
-    if (!env || env.success !== true || !env.meta || env.meta.warehouseAllocationVersion !== 'DAILY_3PL_V1' || !d || !Array.isArray(d.lines) || !p || !s) throw Error('ALLOCATION_RESPONSE_INCOMPLETE');
+    if (!env || env.success !== true || !env.meta || ['DAILY_3PL_V1','WAREHOUSE_STOCK_18D_FC_V1'].indexOf(env.meta.warehouseAllocationVersion) === -1 || !d || !Array.isArray(d.lines) || !p || !s) throw Error('ALLOCATION_RESPONSE_INCOMPLETE');
     if (['company','country','marketplace'].some(function (k) { return s[k] !== scope[k]; })) throw Error('ALLOCATION_SCOPE_MISMATCH');
     var v = JSON.stringify([d.dataVersion, env.meta.calculationDate]);
     if (page === 1) { version = v; total = p.total; pages = p.totalPages; }
@@ -3235,11 +3235,11 @@ function _roReadOverseasAllocation_(item) {
     return _roAllocationPages_(env, fetchPage, scope, function () { return epoch === _roOverseasAllocationEpoch_; });
   }).then(function (env) {
     if (epoch !== _roOverseasAllocationEpoch_) return;
-    if (!env || env.success !== true || !env.meta || env.meta.warehouseAllocationVersion !== 'DAILY_3PL_V1') throw Error(env && env.errors && env.errors.map(function (e) { return e.message || e.code; }).join('; ') || 'ALLOCATION_NOT_CONFIRMED');
+    if (!env || env.success !== true || !env.meta || ['DAILY_3PL_V1','WAREHOUSE_STOCK_18D_FC_V1'].indexOf(env.meta.warehouseAllocationVersion) === -1) throw Error(env && env.errors && env.errors.map(function (e) { return e.message || e.code; }).join('; ') || 'ALLOCATION_NOT_CONFIRMED');
     var lines = env.data && env.data.lines || [];
     lines.forEach(function (line) {
       var a = line && !line.blocked && line.overseasAllocation;
-      if (!a || a.version !== 'DAILY_3PL_V1' || !Array.isArray(a.siteAllocations)) return;
+      if (!a || ['DAILY_3PL_V1','WAREHOUSE_STOCK_18D_FC_V1'].indexOf(a.version) === -1 || !Array.isArray(a.siteAllocations)) return;
       a.siteAllocations.forEach(function (r) {
         if (r.company !== scope.company || r.country !== scope.country || r.sku !== line.sku ||
             r.marketplace !== scope.marketplace || r.fulfillmentModel !== 'self_fulfilled' ||

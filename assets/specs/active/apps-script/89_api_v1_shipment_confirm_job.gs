@@ -409,14 +409,41 @@ function scjRunWorker_(options) {
     scjAudit_('worker', { phase: 'END', started_at: scjIso_(start), finished_at: scjIso_(scjNowMs_()), duration_ms: scjNowMs_() - start,
       processed: p.length, pending: result && result.pending, completed: p.filter(function (x) { return x.outcome === 'COMPLETED'; }).length, failed: failures,
       stopped_reason: result && result.stopped_reason || '', error: result && result.error || '',
-      scan: scjScanSummary_(result && result.scan), business_outcome: scjWorkerOutcome_(result) });
+      scan: scjScanSummary_(result && result.scan), unresolved_documents: result && result.unresolved_documents || null, business_outcome: scjWorkerOutcome_(result) });
   }
 }
-var SCJ_PROGRESS_PATCH_ = 'LIVE-SHIPMENT-PROGRESS-20261210-V4';
+var SCJ_PROGRESS_PATCH_ = 'LIVE-SHIPMENT-PROGRESS-20261210-V5';
 function scjScanSummary_(scan) {
-  var r = scan && scan.run;
+  var r = scan && (scan.run || scan.last_run);
   return r ? { run_key: r.run_key, scanned: r.scanned || 0, accepted: r.accepted || 0, existing: r.existing || 0,
-    skipped: r.skipped || 0, failed: r.failed || 0, stopped_reason: r.stopped_reason || '', finished_at: r.finished_at || '' } : null;
+    skipped: r.skipped || 0, failed: r.failed || 0, stopped_reason: r.stopped_reason || '', finished_at: r.finished_at || '',
+    retained_previous_run: !!(scan && !scan.run && scan.last_run), blockers: scjScanBlockers_(r) } : null;
+}
+function scjScanBlockers_(run) {
+  var counts = {}, samples = [];
+  (run && run.items || []).forEach(function (item) {
+    if (item.outcome !== 'FAILED' && item.outcome !== 'RETRY_LATER' && !(item.outcome === 'SKIPPED' && item.code !== 'SHIPMENT_NOT_READY_TO_SHIP')) return;
+    var code = scjStr_(item.code) || 'UNSPECIFIED'; counts[code] = (counts[code] || 0) + 1;
+    if (samples.length < 8) samples.push({ shipment_id: item.shipment_id, code: code, reason: scjStr_(item.reason || item.message).slice(0, 240) });
+  });
+  return { counts: counts, samples: samples, items_retained: (run && run.items || []).length, scanned: run && run.scanned || 0 };
+}
+// Historical failed attempts must not hide a newer recovery, or be counted once per retry.
+function scjUnresolvedDocuments_(led, env) {
+  var latest = {}, report = { count: 0, counts: {}, samples: [] };
+  scjRows_(led).forEach(function (job) {
+    if (scjStr_(job.environment_id) !== env || !scjCounts_(job)) return;
+    var sid = scjStr_(job.shipment_id); if (!sid) return;
+    if (!latest[sid] || job.__row > latest[sid].__row) latest[sid] = job;
+  });
+  Object.keys(latest).sort().forEach(function (sid) {
+    var job = latest[sid];
+    if (scjStr_(job.stage) !== 'DOCUMENTS' || !scjStr_(job.dispatch_outcome) || !SCJ_FAILED_STATES_[scjStr_(job.state)]) return;
+    var code = scjStr_(job.last_error_code) || scjStr_(job.state);
+    report.count++; report.counts[code] = (report.counts[code] || 0) + 1;
+    if (report.samples.length < 8) report.samples.push({ shipment_id: sid, job_id: job.job_id, code: code, message: scjStr_(job.last_error_message).slice(0, 240) });
+  });
+  return report;
 }
 function scjWorkerOutcome_(result) {
   if (!result) return 'UNVERIFIED';
@@ -426,6 +453,7 @@ function scjWorkerOutcome_(result) {
   if (run && (!run.finished_at || run.stopped_reason)) return 'SCAN_INCOMPLETE';
   if ((run && run.failed) || p.some(function (x) { return SCJ_FAILED_STATES_[x.outcome] || x.outcome === 'NEEDS_MANUAL'; })) return 'PARTIAL_FAILURE';
   if (result.pending) return 'PENDING';
+  if (result.unresolved_documents && result.unresolved_documents.count) return 'DOCUMENT_REVIEW_REQUIRED';
   if (p.some(function (x) { return x.outcome !== 'COMPLETED'; })) return 'UNVERIFIED';
   return p.length ? 'COMPLETED' : run ? 'SCAN_COMPLETE' : 'ZERO_QUEUED';
 }
@@ -468,6 +496,7 @@ function scjRunWorkerBody_(options) {
   if (!fin.ok) { scjLog_(fin.code, 'wake-up'); scjReplaceWorkerTrigger_(SCJ_LOCK_BACKOFF_MS_, true); }   // re-review N1: without the lock, never silent and never without a wake-up
   if (out.stopped_reason) scjLog_(out.stopped_reason, 'run ' + owner);
   out.pending = scjRows_(led).filter(function (o) { return SCJ_ACTIVE_[scjStr_(o.state)]; }).length;
+  out.unresolved_documents = scjUnresolvedDocuments_(led, envId);
   return out;
 }
 function scjQueueOrder_(a, b) { return (scjStr_(a.source) === 'MANUAL' ? 0 : 1) - (scjStr_(b.source) === 'MANUAL' ? 0 : 1) || scjInt_(a.next_eligible_ms) - scjInt_(b.next_eligible_ms) || a.__row - b.__row; }
@@ -714,6 +743,10 @@ function scjScheduledAccept_(body, day) {
   return result;
 }
 function scjScanOutcome_(result) {
+  if (result && result.reason === 'ALREADY_RAN' && result.last_run) {
+    var previous = scjScanOutcome_({ ran: true, success: true, run: result.last_run });
+    return 'ALREADY_RAN_' + previous;
+  }
   if (!result || !result.ran) return 'SKIPPED';
   if (!result.success) return 'BUSINESS_FAILURE';
   var r = result.run || {};
@@ -729,7 +762,7 @@ function runDailyShipmentConfirmScan() {
   try { result = scjScan_({ manual: false }); return result; }
   catch (e) { result = { success: false, reason: 'SCAN_EXCEPTION' }; throw e; }
   finally { scjAudit_('scan', Object.assign({ phase: result && result.reason === 'DISABLED' ? 'SKIPPED' : 'END', started_at: scjIso_(start), finished_at: scjIso_(scjNowMs_()), duration_ms: scjNowMs_() - start,
-    business_outcome: scjScanOutcome_(result), reason: result && result.reason || '' }, result && result.run ? { scanned: result.run.scanned, accepted: result.run.accepted, existing: result.run.existing, skipped: result.run.skipped, failed: result.run.failed, stopped_reason: result.run.stopped_reason } : {})); }
+    business_outcome: scjScanOutcome_(result), reason: result && result.reason || '', scan: scjScanSummary_(result) }, result && result.run ? { scanned: result.run.scanned, accepted: result.run.accepted, existing: result.run.existing, skipped: result.run.skipped, failed: result.run.failed, stopped_reason: result.run.stopped_reason } : {})); }
 }
 // Review #7: ms until today's scan is due (0 = due now or resumable), null = nothing pending today (OFF, or today's run finished).
 function scjScanDueInMs_() {
@@ -852,6 +885,8 @@ function handleShipmentConfirmScanStatus_(body) {
     hint = (last && last.run_key === day && last.finished_at) || stamp.slice(11, 16) >= due ? 'next Taipei day ' + due + ' (best effort)' : day + ' ' + due + ' (best effort)'; }
   return jsonResponse_({ success: true, read_only: true, enabled: !!(cfg && cfg.enabled === true), schedule: cfg ? { hour: cfg.hour, minute: cfg.minute, frequency: cfg.frequency } : null,
     last_run: last, jobs_of_last_run: live, next_run_hint: hint,
+    scan_summary: scjScanSummary_(last ? { run: last } : null),
+    unresolved_documents: led ? scjUnresolvedDocuments_(led, scjEnvironmentId_()) : null,
     last_skip: (function () { try { return scjJson_(PropertiesService.getScriptProperties().getProperty(SCJ_SCAN_SKIP_PROP_)); } catch (e) { return null; } })(),
     progress_patch: SCJ_PROGRESS_PATCH_,
     last_worker_run: scjJson_(PropertiesService.getScriptProperties().getProperty('SCJ_LAST_WORKER_V1')),

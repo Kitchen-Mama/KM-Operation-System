@@ -1578,7 +1578,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "GAP_MAT_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FC1",
       "optional": false
     },
     {
@@ -1788,12 +1788,12 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "RECO_WS_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FC1",
       "optional": false
     },
     {
       "symbol": "KM_BUNDLE_CONTENT_HASH_",
-      "expected": "24bec8fec9d4e0045e6e50426c89905fd60445cbd8693459fddcce3a2306e19f",
+      "expected": "9c450a206345ee2834aa673c17a8270754bf51b5dba46e328d4ac59581f91110",
       "optional": false
     },
     {
@@ -1909,7 +1909,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     ]
   },
   "order_planning_ai_plan_enabled": true,
-  "policy_sha256": "0a3428b3c4bf6e1a74ebc5315e95aba7d91a62f6554c48591595b3c11e426161"
+  "policy_sha256": "57a36c04db26a8f217fb9ff8cf123d7d602208a95808bbfd4bc4f59298dff91e"
 };
 function rtrProductionRequestBody_(e) {
   var p = e && e.parameter || {};

@@ -1,7 +1,7 @@
 {
   "release": "PO-MAIN-20261209-V1",
   "parent_policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb",
-  "policy_sha256": "0a3428b3c4bf6e1a74ebc5315e95aba7d91a62f6554c48591595b3c11e426161",
+  "policy_sha256": "57a36c04db26a8f217fb9ff8cf123d7d602208a95808bbfd4bc4f59298dff91e",
   "allowed_unchanged": false,
   "reads_unchanged": false,
   "new_po_actions_require_updated_backend": [
@@ -34,5 +34,12 @@
     "auto_submit": false,
     "auto_approve": false,
     "auto_send_po": false
+  },
+  "stock_allocation_release": {
+    "version": "WAREHOUSE_STOCK_18D_FC_V1",
+    "parent_policy_sha256": "0a3428b3c4bf6e1a74ebc5315e95aba7d91a62f6554c48591595b3c11e426161",
+    "allowed_added": [],
+    "reads_added": [],
+    "schema_changes": false
   }
 }

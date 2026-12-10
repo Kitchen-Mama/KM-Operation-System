@@ -41,6 +41,16 @@ test('matched capability enables only Order Planning button and job writes; stat
   const readOnly=browser({},false);await readOnly.post(actions[3],{runId:null});
   await assert.rejects(readOnly.post(actions[0],{scope}),/WRITE_DENIED/);assert.equal(readOnly.calls.length,2);
 });
+
+test('stock rollout retains exact previous actions but does not enable AI on the previous GS policy',async()=>{
+  const h=browser({policy_sha256:'0a3428b3c4bf6e1a74ebc5315e95aba7d91a62f6554c48591595b3c11e426161'});
+  await h.window.KM_PRODUCTION_GUARD_.ready();
+  assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed('updatePurchaseOrderHeader'),true);
+  assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed('shipment.confirm.accept'),true);
+  assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed('requestOrderDraft.job.start'),false);
+  assert.equal(h.buttons['#ro-ai-plan-btn'].hidden,true);
+  await assert.rejects(h.post('requestOrderDraft.job.start',{scope}),/PRODUCTION/);
+});
 test('missing scoped capability never exposes or dispatches AI job',async()=>{
   for(const capability of [false,undefined]){
     const h=browser({order_planning_ai_plan_enabled:capability});await h.window.KM_PRODUCTION_GUARD_.ready();

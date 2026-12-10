@@ -2371,7 +2371,7 @@ function _irScrollRowHtml_(item, pendingRoutes) {
         '<div class="scroll-cell">' + item.company + '</div>' +
         '<div class="scroll-cell">' + _replenMarketplaceLabel(item.marketplace, item.company, item.country) + '</div>' +
         '<div class="scroll-cell replen-cell--current-stock">' + (item.currentStockDisplay != null ? item.currentStockDisplay : item.currentInventory) + '</div>' +   // R71-FE-13
-        '<div class="scroll-cell" title="' + String(item.thirdPartyTitle || '').replace(/"/g, '&quot;') + '">' + item.thirdPartyStock + '</div>' +
+        '<div class="scroll-cell replen-site-overseas-cell" title="' + String(item.thirdPartyTitle || '').replace(/"/g, '&quot;') + '">' + item.thirdPartyStock + '</div>' +
         _irOnTheWayCellHtml_(item) +   // A final4 Cut B: was the literal DTO onTheWay (0); the DTO field itself is unchanged
         '<div class="scroll-cell replen-avg-cell' + _irAvgSalesCellClass_(item) + '"' + _irAvgSalesTitleAttr_(item) + '>' + item.avgDailySales + _irAvgSalesFlagHtml_(item) + '</div>' +
         '<div class="scroll-cell">' + _irForecastQtyText_(item.forecast60d) + '</div>' +
@@ -3619,7 +3619,7 @@ function toggleReplenRow(sku) {
                             </article>
                             <article class="replen-card replen-card--third-party">
                                 <h4 class="replen-card__title">3rd Party Stock</h4>
-                                ${skuData?.thirdPartyDetailHtml || ('<div class="replen-card__row"><span class="replen-card__label">Winit</span><span class="replen-card__value">' + (skuData?.winitStock || 0) + '</span></div><div class="replen-card__row"><span class="replen-card__label">ONUS</span><span class="replen-card__value">' + (skuData?.onusStock || 0) + '</span></div>')}
+                                <div data-site-overseas-sku="${escapeReplenHtml(sku)}">${skuData?.thirdPartyDetailHtml || ('<div class="replen-card__row"><span class="replen-card__label">Winit</span><span class="replen-card__value">' + (skuData?.winitStock || 0) + '</span></div><div class="replen-card__row"><span class="replen-card__label">ONUS</span><span class="replen-card__value">' + (skuData?.onusStock || 0) + '</span></div>')}</div>
                                 <div class="ir-tp-onway" id="ir-tp-onway-${sku}">${_irTpOnWayHtml_(sku, skuData)}</div>
                             </article>
                         </div>
@@ -15320,10 +15320,8 @@ function _getCloudReplenishmentData() {
         var _tpBreakdown = (window.IRWarehouse && window.IRWarehouse.buildPhysicalThirdPartyBreakdown)
           ? window.IRWarehouse.buildPhysicalThirdPartyBreakdown(thirdPartyPlan)
           : { total: 0, hasRows: false, rows: (thirdPartyPlan.contributions || []) };
-        var thirdPartyDisplay = (thirdPartyPlan.state === 'NO_ELIGIBLE_3PL') ? 'No 3PL'
-          : (thirdPartyPlan.state === 'MISSING_SNAPSHOT') ? 'No Data'
-          : (thirdPartyPlan.state === 'OK' || _tpBreakdown.hasRows) ? String(Math.round(_tpBreakdown.total).toLocaleString())
-          : '—';
+        var siteOverseas = _irSiteOverseasAllocation_(mp.sku, _tpBreakdown);
+        var thirdPartyDisplay = siteOverseas.text;
         // F1-7N-FB-4E-R4B-R1 §1 - THIS SITE's share of each physical factory pool, from the ONE canonical
         // projection Order Planning also reads. Previously both lines were the COMPLETE physical quantity, which
         // is why every marketplace scope showed the same full factory number. Memoized per SKU: the projection
@@ -15433,8 +15431,8 @@ function _getCloudReplenishmentData() {
             exposureState: _irExpState,
             thirdPartyStock: thirdPartyDisplay,          // Site Planning Available (or state label)
             thirdPartyPlan: thirdPartyPlan,              // full allocation detail (tooltip/expand)
-            thirdPartyDetailHtml: _irRenderThirdPartyDetail(thirdPartyPlan),
-            thirdPartyTitle: _irThirdPartyTitle(thirdPartyPlan),
+            thirdPartyDetailHtml: _irSiteOverseasDetail_(siteOverseas),
+            thirdPartyTitle: _irSiteOverseasReason_(siteOverseas.reason),
             avgDailySales: (_kind15 === 'SOURCE') ? _irSrcDash15_(_kind15, _why15) : _avgDisplay,   // R71-FE-13 / R71-FE-15 (F1 keeps the sales rate: it is not a stock reading)        // S8-R2: the canonical §22 rate for BOTH demand modes, or '--'
             // CP2U-R1 - WHY there is no rate, when there is none. Carried, never computed here.
             avgSalesCellState: _avgCellState,         // 'READY' | 'PENDING' | 'READ_FAILED' | 'REFUSED' | 'NONE' | 'DISABLED'
@@ -16738,9 +16736,9 @@ function _irAggregateActionableRecommendedQty(lines) {
 // read policy. The storage key moves with the shape so that records written by the previous build are not
 // merely ignored but unreachable, and the superseded key is dropped rather than left to sit in the
 // operator's session for the rest of the day.
-var _IR_RECO_CACHE_SHAPE = 'horizonBasis.siteDaily.3pl.v1';
+var _IR_RECO_CACHE_SHAPE = 'horizonBasis.siteDaily.stock18fc.v1';
 var _IR_RECO_CACHE_KEY = 'km_ir_reco_cache_' + _IR_RECO_CACHE_SHAPE;
-var _IR_RECO_CACHE_SUPERSEDED_KEYS = ['km_ir_reco_cache_v1'];
+var _IR_RECO_CACHE_SUPERSEDED_KEYS = ['km_ir_reco_cache_v1', 'km_ir_reco_cache_horizonBasis.siteDaily.3pl.v1'];
 // S8-B3-R3-CP2T-R1 — THE SHAPE IS NOT THE COMPUTATION, AND A MATCHING SHAPE IS NOT A COMPATIBLE ANSWER.
 //
 // CP2T stamped the response SHAPE on every record so a build could not read an envelope it did not
@@ -17211,7 +17209,7 @@ function _irRecoMapLine(L) {
     arrivalUndetermined: Array.isArray(L.arrivalUndetermined) ? L.arrivalUndetermined.slice() : [],
     shippedEtaMissing: Array.isArray(L.shippedEtaMissing) ? L.shippedEtaMissing.slice() : [],
     inventoryShares: Array.isArray(L.inventoryShares) ? L.inventoryShares.slice() : [],
-    overseasAllocation: L.overseasAllocation && L.overseasAllocation.version === 'DAILY_3PL_V1' ? L.overseasAllocation : null,
+    overseasAllocation: L.overseasAllocation && ['DAILY_3PL_V1','WAREHOUSE_STOCK_18D_FC_V1'].indexOf(L.overseasAllocation.version) !== -1 ? L.overseasAllocation : null,
     inventoryShareUnknown: Array.isArray(L.inventoryShareUnknown) ? L.inventoryShareUnknown.slice() : [],
     inventoryShareReconciliation: Array.isArray(L.inventoryShareReconciliation) ? L.inventoryShareReconciliation.slice() : [],
     incomingAttribution: Array.isArray(L.incomingAttribution) ? L.incomingAttribution.slice() : [],
@@ -18235,7 +18233,7 @@ function _irMatNum(v) { if (v === '' || v === null || v === undefined) return nu
 // silent recalculation on expansion — a stale row is shown with a subtle indicator, never recomputed.
 function _irMatExpectedCalcDate() { return (typeof window !== 'undefined' && window.KM_FLAGS && window.KM_FLAGS.EXPECTED_CALCULATION_DATE) ? String(window.KM_FLAGS.EXPECTED_CALCULATION_DATE) : null; }
 function _irMatFormulaCurrent_(row) {
-  return !!row && String(row.note || '').indexOf('FORMULA=SITE_DAILY_V2') !== -1 && String(row.note || '').indexOf('ALLOC=DAILY_3PL_V1') !== -1;
+  return !!row && String(row.note || '').indexOf('FORMULA=SITE_DAILY_V2') !== -1 && String(row.note || '').indexOf('ALLOC=WAREHOUSE_STOCK_18D_FC_V1') !== -1;
 }
 function _irMatIsStale(row) {
   if (!row) return false;
@@ -18579,6 +18577,7 @@ function _irRecoRerenderSummariesRender_() {
 // the recommendation side may have settled. It adds no listener, no interval and no request.
 function _irRecoRerenderSummaries() {
   _irRecoRerenderSummariesRender_();
+  _irPaintSiteOverseasAllocation_();
   // ONLY the recommendation side. This function runs on every recommendation read transition and on nothing
   // else, so telling the Execution Plan about it would be a coupling with no cause.
   if (typeof _irRevealPumpReco_ === 'function') _irRevealPumpReco_();
@@ -19540,3 +19539,124 @@ function _irPaintFactoryFeedback_() {
 if (window.KM && window.KM.factoryAvailability) window.KM.factoryAvailability.subscribe(_irPaintFactoryFeedback_);
 
 // R15G-EU-IR (sbx-r15g-eu): patched
+
+// Warehouse allocation presentation only. Quantities come from the canonical allocator; no allocation is performed here.
+var _irSiteOverseasPhysical_ = { scope: null, bySku: {} };
+function _irSiteOverseasReason_(reason) {
+  var s = String(reason || 'ALLOCATION_NOT_CONFIRMED');
+  return s.replace(/DAILY_ALLOCATION_DEMAND_UNKNOWN:\s*([^;]+)/g, function (_, key) {
+    return 'Missing Forecast / sales demand basis: ' + key.split('||').join(' / ') +
+      '. Shared stock remains unallocated until the missing data is supplied.';
+  });
+}
+function _irSiteOverseasProject_(summary, siteKey, physical) {
+  function fail(code) { return { ok: false, reason: code }; }
+  function whole(q) { return typeof q === 'number' && isFinite(q) && q >= 0 && Math.floor(q) === q; }
+  if (!summary || ['DAILY_3PL_V1','WAREHOUSE_STOCK_18D_FC_V1'].indexOf(summary.version) === -1) return fail('ALLOCATION_NOT_CONFIRMED');
+  if (summary.roundingPolicy !== 'FLOOR_PER_WAREHOUSE') return fail('ALLOCATION_ROUNDING_POLICY_UNCONFIRMED');
+  var names = {}, sites = {}, rows = [], seen = {}, totals = {}, pool = 0, unallocated = 0, selected = 0, error = null;
+  (physical || []).forEach(function (r) { if (r.warehouseId) names[r.warehouseId] = r.warehouseName || r.warehouseId; });
+  // Older Sandbox 42 emits the exact scope triple but no siteKey. Normalize that documented shape only.
+  var receivers = (summary.siteAllocations || []).map(function (r) {
+    var parts = [r.company,r.country,r.marketplace];
+    var scoped = parts.every(function (v) { return typeof v === 'string' && !!v.trim(); });
+    var derived = scoped ? parts.map(function (v) { return v.trim().toLowerCase(); }).join('||') : null;
+    var key = r.siteKey || derived;
+    if (!key || (r.siteKey && derived && r.siteKey !== derived) || sites[key]) error = 'ALLOCATION_RECEIVER_IDENTITY_INVALID';
+    sites[key] = r.marketplace || key;
+    return {siteKey:key,openingQty:r.openingQty,base18Qty:r.base18Qty};
+  });
+  sites[siteKey] = sites[siteKey] || siteKey.split('||').slice(2).join(' / ');
+  var stocks = (summary.reconciliation || []).filter(function (r) { return r && String(r.lotId || '').indexOf('STOCK:') === 0; });
+  if (!stocks.length) return fail('ALLOCATION_WAREHOUSE_DETAIL_MISSING');
+  stocks.forEach(function (r) {
+    var wid = r.warehouseId, perSite = {}, used = 0;
+    if (!wid || seen[wid] || typeof r.poolQty !== 'number' || !isFinite(r.poolQty) || r.poolQty < 0 ||
+        typeof r.unallocatedQty !== 'number' || !isFinite(r.unallocatedQty) || r.unallocatedQty < 0) { error = 'ALLOCATION_RECONCILIATION_INVALID'; return; }
+    seen[wid] = true;
+    (r.perSite || []).forEach(function (a) {
+      if (!a.siteKey || Object.prototype.hasOwnProperty.call(perSite, a.siteKey) || !whole(a.qty)) { error = 'ALLOCATION_RECONCILIATION_INVALID'; return; }
+      perSite[a.siteKey] = a.qty; used += a.qty; totals[a.siteKey] = (totals[a.siteKey] || 0) + a.qty;
+      sites[a.siteKey] = sites[a.siteKey] || a.siteKey.split('||').slice(2).join(' / ');
+    });
+    if (!whole(r.allocatedQty) || used !== r.allocatedQty || Math.abs(r.poolQty - used - r.unallocatedQty) > 1e-7) error = 'ALLOCATION_RECONCILIATION_MISMATCH';
+    var qty = perSite[siteKey] || 0;
+    rows.push({ warehouseId: wid, warehouseName: names[wid] || wid, poolQty: r.poolQty, qty: qty, perSite: perSite, unallocatedQty: r.unallocatedQty });
+    pool += r.poolQty; unallocated += r.unallocatedQty; selected += qty;
+  });
+  if (error) return fail(error);
+  if (!whole(summary.openingQty) || selected !== summary.openingQty) return fail('ALLOCATION_OPENING_TOTAL_MISMATCH');
+  receivers.forEach(function (r) {
+    if (!whole(r.openingQty) || (totals[r.siteKey] || 0) !== r.openingQty) error = 'ALLOCATION_SITE_TOTAL_MISMATCH: ' + String(r.siteKey) + ' reported=' + String(r.openingQty) + ' warehouse_sum=' + String(totals[r.siteKey] || 0);
+  });
+  if (error) return fail(error);
+  rows.sort(function (a, b) { return a.warehouseName.localeCompare(b.warehouseName); });
+  return { ok: true, qty: selected, rows: rows, poolQty: pool, unallocatedQty: unallocated, siteTotals: totals,
+    siteKeys: Object.keys(sites).sort(), labels: sites, calculationDate: summary.calculationDate,
+    receiverCount: summary.receiverCount, receiversComplete: Object.keys(sites).length === summary.receiverCount,
+    policyConfirmed:summary.version === 'WAREHOUSE_STOCK_18D_FC_V1' && summary.allocationPolicy === 'STOCK_18D_THEN_FC',
+    base18Qty:(receivers.filter(function(r){return r.siteKey===siteKey;})[0]||{}).base18Qty };
+}
+function _irSiteOverseasAllocation_(sku, physical) {
+  var scopeKey = _irAppliedScopeKey_();
+  if (_irSiteOverseasPhysical_.scope !== scopeKey) _irSiteOverseasPhysical_ = {scope:scopeKey,bySku:{}};
+  if (physical && Array.isArray(physical.rows)) _irSiteOverseasPhysical_.bySku[String(sku)] = physical.rows;
+  var sources = _irSiteOverseasPhysical_.bySku[String(sku)] || [];
+  function result(text, qty, reason, audit) { return {text:text,qty:qty,reason:reason,audit:audit || null,physical:sources}; }
+  if (!_irRecommendationWorkspaceEnabled()) return result('Unavailable',null,'ALLOCATION_WORKSPACE_DISABLED');
+  var state = _irRecoState;
+  if (!state || !_irResultMatchesAppliedScope_(state) || state.status === 'LOADING' || state.status === 'DISABLED') return result('Calculating...',null,'ALLOCATION_LOADING');
+  var lines = state.linesBySku && state.linesBySku[String(sku)] || [];
+  var reasons = lines.filter(function (l) { return l.blocked; }).map(function (l) { return l.blockedReason; }).filter(Boolean);
+  if (reasons.length) { var reason = reasons.join('; '); return result(/DAILY_ALLOCATION_DEMAND_UNKNOWN/.test(reason) ? 'Missing FC' : 'Unallocated',null,reason); }
+  var summaries = lines.filter(function (l) { return !l.blocked && l.overseasAllocation; }).map(function (l) { return l.overseasAllocation; });
+  if (summaries.length) {
+    var first = summaries[0];
+    if (summaries.some(function (s) { return JSON.stringify(s) !== JSON.stringify(first); })) return result('Unallocated',null,'ALLOCATION_LINE_CONFLICT');
+    var scope = state.scope || {}, key = [scope.company,scope.country,scope.marketplace].map(function (v) { return String(v || '').trim().toLowerCase(); }).join('||');
+    var audit = _irSiteOverseasProject_(first,key,sources);
+    return audit.ok ? result(audit.qty.toLocaleString(),audit.qty,'DAILY_3PL_V1: warehouse-level stock allocation',audit) : result('Unallocated',null,audit.reason);
+  }
+  if (lines.length && lines.every(function (l) { return !l.blocked && l.recommendationMode === 'MARKETPLACE_ORDER_NEED'; })) return result('0',0,'No 3PL reserve assigned to this platform site');
+  return result('Unavailable',null,(state.errors || []).map(function (e) { return e.message || e.code; }).join('; ') || 'ALLOCATION_NOT_CONFIRMED');
+}
+function _irSiteOverseasDetail_(value) {
+  var esc = escapeReplenHtml;
+  function num(q) { return Number(q).toLocaleString(undefined,{maximumFractionDigits:6}); }
+  var audit = value.audit;
+  if (!audit) {
+    var physical = value.physical || [];
+    return '<div class="ir-wh-status" role="status">' + esc(_irSiteOverseasReason_(value.reason)) + '</div>' +
+      (physical.length ? '<table class="ir-wh-allocation"><thead><tr><th>Warehouse</th><th>Stock</th></tr></thead><tbody>' + physical.map(function (w) {
+        return '<tr><td>' + esc(w.warehouseName || w.warehouseId) + '</td><td title="Allocation not confirmed">--</td></tr>';
+      }).join('') + '</tbody></table>' : '');
+  }
+  var html = '<table class="ir-wh-allocation" aria-label="Warehouse allocated stock"><thead><tr><th>Warehouse</th><th>Stock</th></tr></thead><tbody>' + audit.rows.map(function (r) {
+    return '<tr><td title="' + esc(r.warehouseId) + '">' + esc(r.warehouseName) + '</td><td>' + num(r.qty) + '</td></tr>';
+  }).join('') + '</tbody><tfoot><tr><th>Total</th><td>' + num(audit.qty) + '</td></tr></tfoot></table>';
+  function breakdown(pool, perSite, remainder) {
+    return '<dl class="ir-wh-kv"><dt>Pool stock</dt><dd>' + num(pool) + '</dd>' + audit.siteKeys.map(function (key) {
+      return '<dt>' + esc(audit.labels[key]) + '</dt><dd>' + num(perSite[key] || 0) + '</dd>';
+    }).join('') + '<dt>Unallocated</dt><dd>' + num(remainder) + '</dd></dl>';
+  }
+  html += '<details class="ir-wh-audit"><summary>Allocation reconciliation</summary><div class="ir-wh-date">' + esc(audit.calculationDate || '') + '</div><div class="ir-wh-audit-scroll">' +
+    audit.rows.map(function (r) { return '<div class="ir-wh-audit-name">' + esc(r.warehouseName) + '</div>' + breakdown(r.poolQty,r.perSite,r.unallocatedQty); }).join('') +
+    '<div class="ir-wh-audit-name">All warehouses</div>' + breakdown(audit.poolQty,audit.siteTotals,audit.unallocatedQty) + '</div>' +
+    (!audit.receiversComplete ? '<div class="ir-wh-status">Receiver detail is incomplete; sync the 42 GS before acceptance.</div>' : '') + '</details>';
+  if (!audit.policyConfirmed) html += '<div class="ir-wh-status" role="status">Previous allocation policy. GS update pending.</div>';
+  else if (typeof audit.base18Qty === 'number') html += '<dl class="ir-wh-kv"><dt>18-day base</dt><dd>' + num(audit.base18Qty) + '</dd><dt>FC allocation after base</dt><dd>' + num(audit.qty-audit.base18Qty) + '</dd></dl>';
+  return html;
+}
+function _irPaintSiteOverseasAllocation_() {
+  if (typeof document === 'undefined' || !document.querySelectorAll) return;
+  document.querySelectorAll('#ops-section .scroll-row[data-sku]').forEach(function (row) {
+    var cell = row.querySelector('.replen-site-overseas-cell'); if (!cell) return;
+    var value = _irSiteOverseasAllocation_(row.getAttribute('data-sku'));
+    cell.textContent = value.text; cell.title = _irSiteOverseasReason_(value.reason);
+  });
+  document.querySelectorAll('#ops-section [data-site-overseas-sku]').forEach(function (body) {
+    var open = body.querySelector('.ir-wh-audit[open]');
+    body.innerHTML = _irSiteOverseasDetail_(_irSiteOverseasAllocation_(body.getAttribute('data-site-overseas-sku')));
+    var audit = body.querySelector('.ir-wh-audit'); if (open && audit) audit.open = true;
+  });
+}
