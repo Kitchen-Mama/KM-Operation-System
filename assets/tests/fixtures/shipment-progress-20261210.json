@@ -1,5 +1,5 @@
 {
-  "release": "LIVE-SHIPMENT-PROGRESS-20261210-V5",
+  "release": "LIVE-20261210-V7",
   "baseline": "81d4821c5ac605b807e739a2382f63a73ee8dec8",
   "cloud_baseline_normalized_fnv1a": {
     "39_document_runtime_service.gs": "0ffeff02",
@@ -7,14 +7,14 @@
     "94_live_confirm_install_schedule.gs": "9e77a484"
   },
   "normalized_sha256": {
-    "39_document_runtime_service.gs": "eee8fafed51a7f84e87a322dadd9b64d04bdbcb89926a3602464768501e4d739",
+    "39_document_runtime_service.gs": "0bb45b71df0fd63bedb7ac39c6b8f39d3ffafce5bbb88c87c228ef103f2dfcd5",
     "89_api_v1_shipment_confirm_job.gs": "3a5e981b40a2b2b533a65b2fbff54553daa5c7bb6a0b1da9ff14b82db0df059a",
     "94_live_confirm_install_schedule.gs": "8d822718f434e23a2fd12793e20976c89150aa343e2ec3b8865b6b46ccddb819",
     "22_shipment_dispatch_handlers.gs": "5bfcfea1c358e08bb63852e209e2356e70b0a47e4279a9847f6de4ffa9afcffd",
     "32_shipment_line_allocation_handlers.gs": "e855bc505de745eb8afd463111e60eb36c44afdfda7aada6c6f10ca3a43e5344",
-    "01_router.gs": "112ff1984a2d13df57c40beb28b550d7bf981d73ccb39e802347bef4ec58a0ae",
+    "01_router.gs": "ec764f2e4f18d867142a2b0f3f6ad9192b29c02502ef8689ef13970375d87ced",
     "48_api_v1_request_order_draft_job.gs": "64f9638e5aa436391b42f557a3fada8a0e80f4daf1c62eb5e52ee538817dda94",
-    "63_api_v1_system_health.gs": "2f7e62797778f13dd214cb6d1da4ad519ba030da724b4b8b766067d7df0a254d",
+    "63_api_v1_system_health.gs": "c4b9d13a2d14f8d04a7608c19626da39639feafd084afd7bf623d815fba1ee94",
     "34_shipment_final_output_handlers.gs": "b0b89d6f389966bbb2d7afc2021938cc31b7c26a3c30c23de9f13c6decdf4ad2",
     "13_procurement_handlers.gs": "36637f1a8e7833c7327824f18aa69eeac89cdba51a931bc593abe0274f893362"
   },

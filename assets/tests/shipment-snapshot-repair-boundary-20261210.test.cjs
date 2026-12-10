@@ -10,6 +10,9 @@ test('34 differs from the reviewed V1 only by private proof-matching recovery an
 });
 test('39 differs from V4 only by private recovery, nested error preservation and the template-owned PO unit default',()=>{
  let s=read('39_document_runtime_service.gs');const fn=extract(s,n=>n==='dgsSnapshotRefusal_',()=>false)[0];assert(fn);s=s.replace(fn.text+'\n','');
+ for(const name of ['dgsReservationPending_','dgsPoFilenameSeries_','dgsPendingShipmentDtos_']){const f=extract(s,n=>n===name,()=>false)[0];assert(f);s=s.replace(f.text+'\n','');}
+ for(const line of ["if (dgsReservationPending_(row)) return 'GENERATING';\n","if (!missing.length && !bad.length) dgsPoFilenameSeries_(model, values, fs);\n","var pending = dgsPendingShipmentDtos_(ss, entityType, entityId, docs, folderId);\nif (pending) return pending;\n"]){assert(s.includes(line));s=s.replace(line,'');}
+ s=s.replace("reason: state === 'GENERATING' ? '' : meta.reason,\nmessage: state === 'GENERATING' ? '' : meta.text,","reason: meta.reason,\nmessage: meta.text,");
  const unitDefault="// Only the PO unit has an established template-owned default; never default quantities, money or dates.\nif (dgsStr_(v) === '' && m && m[1] === '_lines' && m[2] === 'factory_item_unit' &&\nph(f) === 'FACTORY_ITEM_UNIT' && dgsLc_(f.field_type) === 'collection_item' && dgsLc_(f.data_scope) === 'line' && r === 'text' && !t) v = dgsStr_(f.default_value);\n";
  assert(s.includes(unitDefault));s=s.replace(unitDefault,'');
  s=s.replace('function dgsFrozenValueGate_(ss, shipmentId, internal) {','function dgsFrozenValueGate_(ss, shipmentId) {');

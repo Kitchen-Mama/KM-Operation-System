@@ -20,9 +20,12 @@ test('all three self-fulfilled receivers are solved together regardless of selec
  assert.equal(r.allocatedQty+r.unallocatedQty,10001);assert(r.allocatedQty<=10001);
  assert.equal(lines.reduce((n,l)=>n+l.currentStockQty,0),r.allocatedQty);
 });
-test('a participating site with missing FC blocks the shared component rather than giving Shopify its stock',()=>{
+test('a participating site with missing FC has zero demand without blocking other mapped receivers',()=>{
  const w=three();w.snapshots.fcRegularForecast=table(objects(w.snapshots.fcRegularForecast).filter(r=>r.marketplace!=='KM Walmart'));
- for(const s of ['Shopify','Target','KM Walmart']){const l=w.handle(s);assert.equal(l.blocked,true);assert.match(l.blockedReason,/DAILY_ALLOCATION_DEMAND_UNKNOWN.*walmart/);}
+ const lines=['Shopify','Target','KM Walmart'].map(s=>w.handle(s));
+ for(const l of lines)assert.equal(l.blocked,false,JSON.stringify(l));
+ assert.equal(lines[2].currentStockQty,0);assert(lines[0].currentStockQty>0);assert(lines[1].currentStockQty>0);
+ assert(lines.reduce((n,l)=>n+l.currentStockQty,0)<=10001);
 });
 test('an unmapped SKU is not an eligible receiver; an explicit self-fulfilled mapping joins the next fresh read',()=>{
  const w=three();w.snapshots.marketplaceSkus=table(objects(w.snapshots.marketplaceSkus).filter(r=>r.marketplace!=='Target'));

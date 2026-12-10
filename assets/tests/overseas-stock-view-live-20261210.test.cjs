@@ -29,8 +29,8 @@ test('repeated full summaries are deduped; divergent lanes and stale scope never
 test('missing demand names the receiver and preserves physical warehouse labels without inventing allocations',()=>{
   const c=host();c._irRecoState.linesBySku.SKU=[{blocked:true,blockedReason:'DAILY_ALLOCATION_DEMAND_UNKNOWN: '+other}];
   const v=c._irSiteOverseasAllocation_('SKU',{rows:[{warehouseId:'A',warehouseName:'Alpha',qty:100},{warehouseId:'B',warehouseName:'Beta',qty:200}]});
-  assert.equal(v.qty,null);assert.equal(v.text,'Missing FC');const html=c._irSiteOverseasDetail_(v);
-  assert.match(html,/km \/ us \/ target/);assert.match(html,/Alpha/);assert.match(html,/Beta/);assert(!html.includes('>0<'));
+  assert.equal(v.qty,null);assert.equal(v.text,'Unallocated');assert.doesNotMatch(c._irSiteOverseasReason_(v.reason),/Missing Forecast|Shared stock remains/);const html=c._irSiteOverseasDetail_(v);
+  assert.doesNotMatch(html,/Missing Forecast|sales demand basis|Shared stock remains|<table/);assert.match(html,/replen-tp-wh/);assert.match(html,/Alpha/);assert.match(html,/Beta/);assert(!html.includes('>0<'));
 });
 test('legacy Sandbox receiver scope triples normalize without guessing or mutating the response',()=>{
   const c=host(),s=summary();s.siteAllocations=[{company:'KM',country:'US',marketplace:'Shopify',openingQty:7},{company:'KM',country:'US',marketplace:'Target',openingQty:6}];
@@ -43,7 +43,7 @@ test('zero allocations remain visible and unsafe or unreconciled quantities fail
     s=>s.reconciliation.push(s.reconciliation[0])]){const s=summary();mutate(s);assert.equal(c._irSiteOverseasProject_(s,key,[]).ok,false);}
   const s=summary();s.openingQty=5;s.siteAllocations[0].openingQty=5;s.siteAllocations[1].openingQty=8;
   s.reconciliation[1].perSite=[{siteKey:other,qty:5}];const a=c._irSiteOverseasProject_(s,key,[]);
-  assert(a.ok);assert.equal(a.rows.find(r=>r.warehouseId==='B').qty,0);assert.match(c._irSiteOverseasDetail_({audit:a}),/>0<\/td>/);
+  assert(a.ok);assert.equal(a.rows.find(r=>r.warehouseId==='B').qty,0);assert.match(c._irSiteOverseasDetail_({audit:a}),/>0<\/span>/);
 });
 test('real allocator per-warehouse flooring reconciles all sites, caps shared demand and leaves remainder',()=>{
   const input={roundingPolicy:'FLOOR_PER_WAREHOUSE',company:'KM',country:'US',sku:'SYNTHETIC',calculationDate:'2026-12-10',
@@ -65,14 +65,14 @@ test('async stock repaint updates only the stock cell and stock detail, preservi
   c._irRecoState.linesBySku.SKU=[{overseasAllocation:summary()}];
   const {extract}=require('./fixtures/po-main-frontend-extract.cjs');
   vm.runInContext(extract(fs.readFileSync('assets/js/pages/inventory-replenishment.js','utf8'),n=>n==='_irPaintSiteOverseasAllocation_',()=>false)[0].text,c);
-  c._irPaintSiteOverseasAllocation_();assert.equal(cell.textContent,'7');assert.match(body.innerHTML,/Warehouse allocated stock/);assert.equal(audit.open,true);
+  c._irPaintSiteOverseasAllocation_();assert.equal(cell.textContent,'7');assert.match(body.innerHTML,/replen-tp-wh/);assert.doesNotMatch(body.innerHTML,/<table/);assert.equal(audit.open,true);
   c._irRecoState.status='LOADING';c._irPaintSiteOverseasAllocation_();assert.equal(cell.textContent,'Calculating...');
 });
 
 test('lazy loader and computation cache rotate together for the Live allocation policy',()=>{
  const page=fs.readFileSync('assets/js/pages/inventory-replenishment.js','utf8'),app=fs.readFileSync('assets/js/app.js','utf8'),index=fs.readFileSync('index.html','utf8');
- assert.match(app,/inventory-replenishment\.js\?v=stock18fc-live-20261210/);
- assert.match(index,/assets\/js\/app\.js\?v=stock18fc-live-20261210/);
- assert.match(page,/var _IR_RECO_CACHE_SHAPE = 'horizonBasis.siteDaily.stock18fc.v1'/);
+ assert.match(app,/inventory-replenishment\.js\?v=live-v7-20261210/);
+ assert.match(index,/assets\/js\/app\.js\?v=live-v7-20261210/);
+ assert.match(page,/var _IR_RECO_CACHE_SHAPE = 'horizonBasis.siteDaily.stock18fc.zero.v2'/);
  assert.match(page,/replen-site-overseas-cell/);assert.match(page,/data-site-overseas-sku/);
 });

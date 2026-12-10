@@ -87,11 +87,16 @@ if (st === DGS_ROW_GENERATED_ || st === DGS_ROW_REGENERATED_ || st === 'emailed'
 return dgsStr_(row.file_id) ? 'READY' : 'GENERATING';
 }
 if (st === DGS_ROW_FAILED_) {
+if (dgsReservationPending_(row)) return 'GENERATING';
 if (meta.reason === 'DOCUMENT_CONFIGURATION_REQUIRED') return 'CONFIGURATION_REQUIRED';
 return meta.retryable ? 'FAILED_RETRYABLE' : 'FAILED_TERMINAL';
 }
 if (st === DGS_ROW_CANCELLED_ || st === 'archived') return 'SUPERSEDED';
 return 'GENERATING';
+}
+function dgsReservationPending_(row) {
+var lease = /(?:^|[;\s])DGS_LEASE=(\d+)(?:;|$)/.exec(dgsStr_(row && row.note));
+return dgsLc_(row && row.related_entity_type) === 'shipment' && dgsDecodeNote_(row.note).reason === 'DOCUMENT_ATTEMPT_RESERVED' && !!lease && Number(lease[1]) > Date.now();
 }
 
 
@@ -735,7 +740,14 @@ else if (!kid(f)) values[ph(f)] = model.lines.map(function (l, i) {
 var o = {}; fs.forEach(function (c) { if (kid(c) && dgsStr_(c.collection_key) === k) o[ph(c)] = one(c, l, i); }); return o;
 });
 });
+if (!missing.length && !bad.length) dgsPoFilenameSeries_(model, values, fs);
 return { values: values, missing: missing, problems: bad, reason: bad.length ? bad[0].reason : missing.length ? 'DOCUMENT_REQUIRED_FIELD_MISSING' : '' };
+}
+function dgsPoFilenameSeries_(model, values, fields) {
+// A filename-only SERIES need not be a cell placeholder. Never override an explicit field definition.
+if (Object.prototype.hasOwnProperty.call(values, 'SERIES') || fields.some(function (f) { return dgsStr_(f.placeholder) === 'SERIES'; })) return;
+var pc = dgsPoContext_(model.header || {}, model.lines || [], '');
+if (pc.ok && dgsUc_(pc.ctx.series) === dgsUc_(model.header && model.header.series)) values.SERIES = dgsStr_(model.header.series);
 }
 
 
@@ -962,8 +974,8 @@ office_export: dgsExportHint_(),
 output_folder_id: dgsStr_(row.output_folder_id),
 generated_at: dgsStr_(row.generated_at),
 status: state,
-reason: meta.reason,
-message: meta.text,
+reason: state === 'GENERATING' ? '' : meta.reason,
+message: state === 'GENERATING' ? '' : meta.text,
 retryable: state === 'FAILED_RETRYABLE' || (state === 'CONFIGURATION_REQUIRED' && dgsLc_(row.related_entity_type) === 'shipment'),
 email_status: dgsLc_(row.email_status)
 };
@@ -1987,6 +1999,8 @@ var docs = live.map(function (r) { return Object.assign(dgsDocumentDto_(r), { ve
 var folderId = '';
 for (var i = live.length - 1; i >= 0; i--) { if (dgsStr_(live[i].output_folder_id)) { folderId = dgsStr_(live[i].output_folder_id); break; } }
 var state = dgsBatchState_(live, { expected: expected, entity_committed: !!(expected && dgsLc_(entityType) === 'shipment') });
+var pending = dgsPendingShipmentDtos_(ss, entityType, entityId, docs, folderId);
+if (pending) return pending;
 if (!live.length && dgsLc_(entityType) === 'shipment') {
   var context = dgsShipmentContext_(ss, entityId);
   var missing = context.ok ? dgsMissingShipmentDocuments_(context.row) : null;
@@ -2003,6 +2017,14 @@ documentGenerationStatus: state,
 documentGenerationError: firstErr ? { reason: firstErr.reason, message: firstErr.message, document_label: firstErr.document_label, template_key: firstErr.template_key, retryable: firstErr.retryable } : null,
 canRetryDocuments: docs.some(function (d) { return d.retryable; })
 };
+}
+function dgsPendingShipmentDtos_(ss, entityType, entityId, docs, folderId) {
+if (dgsLc_(entityType) !== 'shipment' || typeof scjActiveDocumentJob_ !== 'function') return null;
+if (docs.some(function (d) { return d.status === 'FAILED_TERMINAL' || d.status === 'CONFIGURATION_REQUIRED'; })) return null;
+var job = scjActiveDocumentJob_(ss, entityId);
+if (!job || dgsStr_(job.stage) !== 'DOCUMENTS' || !/^(RUNNING|DOCUMENTS_PENDING|RETRY_PENDING)$/.test(dgsStr_(job.state))) return null;
+return { documents: docs.map(function (d) { return d.status === 'READY' ? d : Object.assign({}, d, { status: 'GENERATING', reason: '', message: '', retryable: false }); }),
+documentFolderUrl: dgsFolderUrl_(folderId), documentGenerationStatus: docs.length ? 'GENERATING' : 'PENDING', documentGenerationError: null, canRetryDocuments: false };
 }
 // A Confirm-owned digest distinguishes an interrupted modern generation from imported history.
 function dgsMissingShipmentDocuments_(shipment) {

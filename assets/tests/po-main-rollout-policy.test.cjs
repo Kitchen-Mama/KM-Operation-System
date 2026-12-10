@@ -42,6 +42,14 @@ test('old deployed policy stays readable but new PO writes stop before dispatch'
   await assert.rejects(h.post('createPurchaseOrderFromRequest',{request_order_id:'R'}),/PRODUCTION_PO_BACKEND_UPDATE_REQUIRED/);
   assert.equal(h.calls.length,1);
 });
+
+test('exact V6 parent preserves its frozen actions during V7 rollout, but not unknown hashes or bad module stamps',async()=>{
+ const parent=policy.fc_zero_release.parent_policy_sha256;
+ const h=host('new',{policy_sha256:parent,order_planning_ai_plan_enabled:true});await h.window.KM_PRODUCTION_GUARD_.ready();
+ for(const a of ['getTable','updatePurchaseOrderStatus','shipment.confirm.accept','recommendation.workspace.get','requestOrderDraft.job.status'])assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed(a),true,a);
+ assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed('unknown.action'),false);
+ for(const overrides of [{policy_sha256:parent,module_stamps_ok:false},{policy_sha256:parent,bound_equals_constant:false},{policy_sha256:parent+'x'}]){const b=host('new',overrides);await assert.rejects(b.post('getTable'),/PRODUCTION_IDENTITY_MISMATCH/);assert.equal(b.calls.length,1);}
+});
 test('previously deployed Live Confirm remains allowed during PO backend rollout',async()=>{
   const h=host('old');await h.post('shipment.confirm.accept',{shipment_id:'S',request_id:'R'});
   assert.equal(h.calls.length,2);

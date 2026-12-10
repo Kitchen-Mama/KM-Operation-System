@@ -1,7 +1,7 @@
 {
   "release": "PO-MAIN-20261209-V1",
   "parent_policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb",
-  "policy_sha256": "57a36c04db26a8f217fb9ff8cf123d7d602208a95808bbfd4bc4f59298dff91e",
+  "policy_sha256": "48d7d4168b0f205785c9389da36fd21710e841eab3123a0992ee62f0f817fb17",
   "allowed_unchanged": false,
   "reads_unchanged": false,
   "new_po_actions_require_updated_backend": [
@@ -41,5 +41,11 @@
     "allowed_added": [],
     "reads_added": [],
     "schema_changes": false
+  },
+  "fc_zero_release": {
+    "parent_policy_sha256": "57a36c04db26a8f217fb9ff8cf123d7d602208a95808bbfd4bc4f59298dff91e",
+    "missing_forecast": "ZERO_FOR_SITE_DAILY",
+    "schema_changes": false,
+    "allowed_added": []
   }
 }

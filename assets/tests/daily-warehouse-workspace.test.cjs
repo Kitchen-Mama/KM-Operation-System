@@ -81,7 +81,7 @@ eq(stored.length, 1);
 eq([stored[0][H.headers.indexOf('calculation_status')], stored[0][H.headers.indexOf('d90_suggested_qty')]], ['SKIPPED', '']);
 const missing = world({ missingStock: true }).handle('Shopify');
 eq(missing.blocked, true); assert.match(missing.blockedReason, /STOCK|SOURCE|RECEIVER_UNRESOLVED/); checks++;
-eq(world({ missingForecast: true }).handle('Shopify').blocked, true);
+eq(world({ missingForecast: true }).handle('Shopify').blocked, false);
 const sales = world({ inactive: 'Target', missingForecast: true });
 sales.snapshots.marketplaceSkus.rows[0][sales.snapshots.marketplaceSkus.headers.indexOf('replenishment_model')] = 'sales_driven';
 sales.snapshots.amazonDailySalesSnapshot = table([{ company: 'KM', country: 'US', marketplace: 'Shopify', channel: 'Shopify',
@@ -140,8 +140,8 @@ eq(writes, 0);
 // Production incident shapes: missing data stays blocked, and self fulfillment uses 3PL rather than FBA.
 const nextYearMissing = world();
 nextYearMissing.snapshots.fcRegularForecast = table(objects(nextYearMissing.snapshots.fcRegularForecast).filter(r => !(r.marketplace === 'Target' && r.year === 2027)));
-assert.equal(nextYearMissing.handle('Target').blockedReason, 'DAILY_ALLOCATION_DEMAND_UNKNOWN: km||us||target'); checks++;
-assert.equal(nextYearMissing.handle('Shopify').blockedReason, 'DAILY_ALLOCATION_DEMAND_UNKNOWN: km||us||target'); checks++;
+assert.equal(nextYearMissing.handle('Target').blocked, false); checks++;
+assert.equal(nextYearMissing.handle('Shopify').blocked, false); checks++;
 const unconfigured = world();
 unconfigured.snapshots.replenishmentDemandAllocationRules = table(objects(unconfigured.snapshots.replenishmentDemandAllocationRules).filter(r => r.marketplace !== 'Target'));
 assert.equal(unconfigured.handle('Target').blocked, false); checks++; // master-backed membership no longer needs a rules sheet

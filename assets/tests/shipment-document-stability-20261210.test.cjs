@@ -38,7 +38,7 @@ test('pending queue without registry outputs is not falsely reported as document
  const w=world();w.install();w.tables.shipments.data[1][1]='shipped';w.c.scjQueueDocuments_(w.ss,'S1','operator');
  Object.assign(w.c,{dgsStr_:v=>String(v??''),dgsLc_:v=>String(v??'').toLowerCase(),SFO_DISPATCHED_STATUS_:{shipped:1},
   dgsShipmentContext_:()=>({ok:true,ctx:{},row:{status:'shipped',final_output_validated_digest:'PROOF'}}),dgsGeneratedFor_:()=>[],dgsBatchState_:()=> 'NONE'});
- load(w,'assets/specs/active/apps-script/39_document_runtime_service.gs',['dgsEntityDocumentDtos_','dgsMissingShipmentDocuments_']);
+ load(w,'assets/specs/active/apps-script/39_document_runtime_service.gs',['dgsEntityDocumentDtos_','dgsMissingShipmentDocuments_','dgsPendingShipmentDtos_','dgsFolderUrl_']);
  const dto=w.c.dgsEntityDocumentDtos_(w.ss,'shipment','S1',1);assert.equal(dto.documentGenerationStatus,'PENDING');assert.equal(dto.canRetryDocuments,false);assert.equal(dto.documentGenerationError,null);
 });
 

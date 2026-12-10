@@ -16736,7 +16736,7 @@ function _irAggregateActionableRecommendedQty(lines) {
 // read policy. The storage key moves with the shape so that records written by the previous build are not
 // merely ignored but unreachable, and the superseded key is dropped rather than left to sit in the
 // operator's session for the rest of the day.
-var _IR_RECO_CACHE_SHAPE = 'horizonBasis.siteDaily.stock18fc.v1';
+var _IR_RECO_CACHE_SHAPE = 'horizonBasis.siteDaily.stock18fc.zero.v2';
 var _IR_RECO_CACHE_KEY = 'km_ir_reco_cache_' + _IR_RECO_CACHE_SHAPE;
 var _IR_RECO_CACHE_SUPERSEDED_KEYS = ['km_ir_reco_cache_v1', 'km_ir_reco_cache_horizonBasis.siteDaily.3pl.v1'];
 // S8-B3-R3-CP2T-R1 — THE SHAPE IS NOT THE COMPUTATION, AND A MATCHING SHAPE IS NOT A COMPATIBLE ANSWER.
@@ -18233,7 +18233,7 @@ function _irMatNum(v) { if (v === '' || v === null || v === undefined) return nu
 // silent recalculation on expansion — a stale row is shown with a subtle indicator, never recomputed.
 function _irMatExpectedCalcDate() { return (typeof window !== 'undefined' && window.KM_FLAGS && window.KM_FLAGS.EXPECTED_CALCULATION_DATE) ? String(window.KM_FLAGS.EXPECTED_CALCULATION_DATE) : null; }
 function _irMatFormulaCurrent_(row) {
-  return !!row && String(row.note || '').indexOf('FORMULA=SITE_DAILY_V2') !== -1 && String(row.note || '').indexOf('ALLOC=WAREHOUSE_STOCK_18D_FC_V1') !== -1;
+  return !!row && String(row.note || '').indexOf('FORMULA=SITE_DAILY_V2') !== -1 && String(row.note || '').indexOf('ALLOC=WAREHOUSE_STOCK_18D_FC_V1') !== -1 && String(row.note || '').indexOf('FC_MISSING=ZERO') !== -1;
 }
 function _irMatIsStale(row) {
   if (!row) return false;
@@ -19544,10 +19544,7 @@ if (window.KM && window.KM.factoryAvailability) window.KM.factoryAvailability.su
 var _irSiteOverseasPhysical_ = { scope: null, bySku: {} };
 function _irSiteOverseasReason_(reason) {
   var s = String(reason || 'ALLOCATION_NOT_CONFIRMED');
-  return s.replace(/DAILY_ALLOCATION_DEMAND_UNKNOWN:\s*([^;]+)/g, function (_, key) {
-    return 'Missing Forecast / sales demand basis: ' + key.split('||').join(' / ') +
-      '. Shared stock remains unallocated until the missing data is supplied.';
-  });
+  return s.replace(/DAILY_ALLOCATION_DEMAND_UNKNOWN:\s*([^;]+)/g, 'Allocation demand unavailable');
 }
 function _irSiteOverseasProject_(summary, siteKey, physical) {
   function fail(code) { return { ok: false, reason: code }; }
@@ -19608,7 +19605,7 @@ function _irSiteOverseasAllocation_(sku, physical) {
   if (!state || !_irResultMatchesAppliedScope_(state) || state.status === 'LOADING' || state.status === 'DISABLED') return result('Calculating...',null,'ALLOCATION_LOADING');
   var lines = state.linesBySku && state.linesBySku[String(sku)] || [];
   var reasons = lines.filter(function (l) { return l.blocked; }).map(function (l) { return l.blockedReason; }).filter(Boolean);
-  if (reasons.length) { var reason = reasons.join('; '); return result(/DAILY_ALLOCATION_DEMAND_UNKNOWN/.test(reason) ? 'Missing FC' : 'Unallocated',null,reason); }
+  if (reasons.length) { var reason = reasons.join('; '); return result('Unallocated',null,reason); }
   var summaries = lines.filter(function (l) { return !l.blocked && l.overseasAllocation; }).map(function (l) { return l.overseasAllocation; });
   if (summaries.length) {
     var first = summaries[0];
@@ -19624,16 +19621,12 @@ function _irSiteOverseasDetail_(value) {
   var esc = escapeReplenHtml;
   function num(q) { return Number(q).toLocaleString(undefined,{maximumFractionDigits:6}); }
   var audit = value.audit;
+  function whRow(name, qty) { return '<div class="replen-card__row replen-tp-wh"><span class="replen-card__label">' + esc(name) + '</span><span class="replen-card__value">' + (qty === null ? '--' : num(qty)) + '</span></div>'; }
   if (!audit) {
     var physical = value.physical || [];
-    return '<div class="ir-wh-status" role="status">' + esc(_irSiteOverseasReason_(value.reason)) + '</div>' +
-      (physical.length ? '<table class="ir-wh-allocation"><thead><tr><th>Warehouse</th><th>Stock</th></tr></thead><tbody>' + physical.map(function (w) {
-        return '<tr><td>' + esc(w.warehouseName || w.warehouseId) + '</td><td title="Allocation not confirmed">--</td></tr>';
-      }).join('') + '</tbody></table>' : '');
+    return physical.map(function (w) { return whRow(w.warehouseName || w.warehouseId, null); }).join('');
   }
-  var html = '<table class="ir-wh-allocation" aria-label="Warehouse allocated stock"><thead><tr><th>Warehouse</th><th>Stock</th></tr></thead><tbody>' + audit.rows.map(function (r) {
-    return '<tr><td title="' + esc(r.warehouseId) + '">' + esc(r.warehouseName) + '</td><td>' + num(r.qty) + '</td></tr>';
-  }).join('') + '</tbody><tfoot><tr><th>Total</th><td>' + num(audit.qty) + '</td></tr></tfoot></table>';
+  var html = audit.rows.map(function (r) { return whRow(r.warehouseName, r.qty); }).join('') + '<div class="replen-card__row replen-tp-total"><span class="replen-card__label">Total</span><span class="replen-card__value">' + num(audit.qty) + '</span></div>';
   function breakdown(pool, perSite, remainder) {
     return '<dl class="ir-wh-kv"><dt>Pool stock</dt><dd>' + num(pool) + '</dd>' + audit.siteKeys.map(function (key) {
       return '<dt>' + esc(audit.labels[key]) + '</dt><dd>' + num(perSite[key] || 0) + '</dd>';
@@ -19644,7 +19637,6 @@ function _irSiteOverseasDetail_(value) {
     '<div class="ir-wh-audit-name">All warehouses</div>' + breakdown(audit.poolQty,audit.siteTotals,audit.unallocatedQty) + '</div>' +
     (!audit.receiversComplete ? '<div class="ir-wh-status">Receiver detail is incomplete; sync the 42 GS before acceptance.</div>' : '') + '</details>';
   if (!audit.policyConfirmed) html += '<div class="ir-wh-status" role="status">Previous allocation policy. GS update pending.</div>';
-  else if (typeof audit.base18Qty === 'number') html += '<dl class="ir-wh-kv"><dt>18-day base</dt><dd>' + num(audit.base18Qty) + '</dd><dt>FC allocation after base</dt><dd>' + num(audit.qty-audit.base18Qty) + '</dd></dl>';
   return html;
 }
 function _irPaintSiteOverseasAllocation_() {
