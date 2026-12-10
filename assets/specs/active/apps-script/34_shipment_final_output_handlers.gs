@@ -636,16 +636,45 @@ var body = JSON.stringify({ h: pick(fr.header), l: fr.lines.map(pick).sort(by('s
 return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, body, Utilities.Charset.UTF_8).map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('').slice(0, 32);
 }
 
+function sfoRecoverNoRateLabel_(ss, shipment, built, proof) {
+var sid = sfoStr_(shipment && shipment.shipment_id), header = built && built.header;
+if (!sfoIsDispatched_(shipment) || !/^[0-9a-f]{32}$/.test(proof) || !header || sfoStr_(header.shipment_id) !== sid) return null;
+if (sfoStr_(shipment.rate_card_id) || sfoStr_(shipment.rate_card_version) || sfoStr_(header.rate_card_id) || SHIP_UNPRICED_COST_FIELDS_.some(function (k) { return sfoStr_(shipment[k]) !== ''; })) return null;
+// These are the existing no-rate fallback labels, not a guessed historical rate-card label. The full digest must prove the candidate.
+var label = ({ sea: 'Sea', sea_express: 'Sea Express', air: 'Air', truck: 'Truck', courier: 'Courier', express: 'Express' })[sfoLc_(shipment.shipping_method)];
+if (!label || label === sfoStr_(header.shipping_method_label)) return null;
+var receipt = sfoStr_(header.rate_card_version), match = /^unpriced1\|([^|]+)\|[0-9a-f]{24}$/.exec(receipt), audit;
+var lines = shipUnpricedLines_(shipRcLines_(ss, sid));
+if (receipt) {
+if (!match) return null;
+try { audit = JSON.parse(decodeURIComponent(match[1])); } catch (e) { return null; }
+if (!audit || audit.reason !== 'NO_RATE_COST_PENDING_V1' || audit.actor !== 'system-policy' || audit.actor_source !== 'server_policy' || audit.basis !== 'NO_APPLICABLE_RATE') return null;
+if (audit.lines !== lines || shipUnpricedReceipt_(shipment, audit) !== receipt) return null;
+} else {
+if (sfoStr_(header.shipping_method_label)) return null;
+// A quote added after dispatch must not erase the proven no-rate snapshot or reprice that dispatch.
+audit = { reason: 'NO_RATE_COST_PENDING_V1', actor: 'system-policy', actor_source: 'server_policy', basis: 'NO_APPLICABLE_RATE', label: label, lines: lines };
+}
+var restoredAudit = Object.assign({}, audit, { label: label });
+var restored = Object.assign({}, built, { header: Object.assign({}, header, { shipping_method_label: label, rate_card_version: shipUnpricedReceipt_(shipment, restoredAudit) }) });
+if (sfoSnapshotDigest_(restored, sid) !== proof) return null;
+restored.recovery = 'CONFIRM_NO_RATE_LABEL_DIGEST_MATCH';
+return restored;
+}
 function sfoRetryBuild_(ss, shipmentId) {
 if (typeof dgsFrozenValueGate_ !== 'function') return { ok: false, error: 'SNAPSHOT_RETRY_UNPROVEN', reason: 'the value gate is not deployed with this build' };
-var g = dgsFrozenValueGate_(ss, shipmentId);
+var g = dgsFrozenValueGate_(ss, shipmentId, { recover_confirm_no_rate_label: true });
 if (!g.ok) return { ok: false, error: 'SNAPSHOT_RETRY_VALUES_INVALID', blockers: g.blockers || [], correction: 'correct the named master values, then retry (nothing was written)' };
 if (!g.built) { var b0 = sfoBuildSnapshot_(ss, shipmentId); if (b0.ok) b0.proof = 'NO_DOCUMENTS'; return b0; }
 var sid = sfoStr_(shipmentId), sh = sfoReadTable_(ss, 'shipments', []).filter(function (r) { return sfoStr_(r.shipment_id) === sid; })[0] || {};
 var proof = Object.prototype.hasOwnProperty.call(sh, 'final_output_validated_digest') ? sfoStr_(sh.final_output_validated_digest) : null, dig = sfoSnapshotDigest_(g.built, sid);
 if (proof === null || proof === '') return { ok: false, error: 'SNAPSHOT_RETRY_UNPROVEN', reason: proof === null ? 'shipments.final_output_validated_digest is not provisioned' : 'this shipment carries no Confirm-time proof (confirmed before it existed)', rebuilt_digest: dig,
 correction: 'an Owner-approved correction re-freezes it (nothing was written)' };
-if (proof !== dig) return { ok: false, error: 'SNAPSHOT_RETRY_DIFFERS_FROM_VALIDATED', validated_digest: proof, rebuilt_digest: dig, correction: 'a master value changed since Confirm - an Owner-approved correction decides (nothing was written)' };
+if (proof !== dig) {
+var restored = sfoRecoverNoRateLabel_(ss, sh, g.built, proof);
+if (!restored) return { ok: false, error: 'SNAPSHOT_RETRY_DIFFERS_FROM_VALIDATED', validated_digest: proof, rebuilt_digest: dig, correction: 'a master value changed since Confirm - an Owner-approved correction decides (nothing was written)' };
+g.built = restored;
+}
 var chk = sfoPrebuiltCheck_(ss, sid, g.built); if (chk.ok) chk.proof = 'VALIDATED_DIGEST_MATCH';
 return chk;
 }

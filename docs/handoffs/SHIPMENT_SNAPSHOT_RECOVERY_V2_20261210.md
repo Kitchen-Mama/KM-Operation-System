@@ -1,0 +1,13 @@
+# Live Snapshot Recovery V2
+
+Replace **34 and 39 together** in the existing Live Apps Script project and update its existing deployment. This supersedes the previous one-file 34 fix, and requires the already-installed Live V4. Wait for active jobs first. No installer, trigger, schedule, property, security or DB schema change is required.
+
+The new read-only audit still reports missing shipping_method_label for SHIPMENT_DETAIL and CARRIER_BOOKING. The first fix cannot recover the label if a quote becomes applicable after dispatch: the current no-rate policy now refuses it. Independently, an ineligible quote can change service text because the service-label resolver is independent of price/cargo matching. Both conditions are reproduced locally. A new quote must neither reprice an old dispatch nor erase the exact document inputs that Confirm proved.
+
+During the documents-only retry value gate, the code may reconstruct only the existing canonical no-rate fallback label and its original server-policy receipt. It does so only on a dispatched persisted shipment with a canonical Confirm digest, no saved quote/decision/cost, and a matching shipment identity. A candidate is used only if the **entire frozen snapshot SHA-256-derived digest** equals the saved Confirm digest. The usual value gate, executed PO lineage checks and full digest check still run. Any other changed value, quantity, allocation, company, price decision or missing proof prevents recovery. It does not pick a new rate card, apply a new price, change the saved digest, or update an issued snapshot/file.
+
+39 now preserves the nested finalization error and field blockers in the worker's existing last_error_message. The original failure reason/classification stays unchanged. No job is reset or retried by installing this code.
+
+Keep the included READ-ONLY-DIAGNOSTIC file separate from 34/39. Run auditFBA15GMX418RReadOnly20261210 after deployment. Require SNAPSHOT_REBUILD_PROOF_VALID and VALIDATED_DIGEST_MATCH before pressing Generate Documents once. Do not Confirm again. Check registry READY and actual files before accepting business success. If the audit remains blocked, retain the exact log; never rewrite final_output_validated_digest as a workaround.
+
+The agent did not change the subsequently owner-edited AU price card, production business data, stock or jobs. Runtime success still requires owner deployment and readback. Local tests reproduce the two reported missing-label blockers and verify the actual value-gate/retry chain, full digest preservation, and continued refusal of changed business fields. The previously documented obsolete carrier-document-r3 harness failure remains separate from current scoped tests.

@@ -113,7 +113,7 @@ test('actual main parses, reviewed runtime hashes match and protected renderers 
   for(const [name,hash] of Object.entries(manifest.runtime_sha256))assert.equal(sha(normal(read('apps-script/'+name))),!packageRoot&&progress ? progress.normalized_sha256[name] : hash,name);
   for(const [rel,hash] of Object.entries(manifest.protected_gs_normalized_sha256)){
     let code=normal(mainRead(rel));
-    if(!packageRoot&&rel.endsWith('/34_shipment_final_output_handlers.gs')){
+    if(!packageRoot&&rel.endsWith('/34_shipment_final_output_handlers.gs')&&!(progress&&progress.normalized_sha256[path.basename(rel)])){
       const change="// Reconstruct the pre-Confirm label only for proof-bearing dispatched records. sfoRetryBuild_ still checks the complete digest.\nvar noRateInput = s;\nif (sfoIsDispatched_(s) && /^[0-9a-f]{32}$/.test(sfoStr_(s.final_output_validated_digest))) noRateInput = Object.assign({}, s, { status: 'ready_to_ship' });\nvar automatic = shipNoRatePolicy_(ss, noRateInput, shipRcLines_(ss, sfoStr_(s.shipment_id)), shipmentTimestamp_().slice(0, 10));";
       assert(code.includes(change),'Only the reviewed proof-guarded document label change may differ');
       code=code.replace(change,"var automatic = shipNoRatePolicy_(ss, s, shipRcLines_(ss, sfoStr_(s.shipment_id)), shipmentTimestamp_().slice(0, 10));");

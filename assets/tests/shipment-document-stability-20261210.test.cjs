@@ -41,6 +41,16 @@ test('pending queue without registry outputs is not falsely reported as document
  load(w,'assets/specs/active/apps-script/39_document_runtime_service.gs',['dgsEntityDocumentDtos_','dgsMissingShipmentDocuments_']);
  const dto=w.c.dgsEntityDocumentDtos_(w.ss,'shipment','S1',1);assert.equal(dto.documentGenerationStatus,'PENDING');assert.equal(dto.canRetryDocuments,false);assert.equal(dto.documentGenerationError,null);
 });
+
+test('snapshot refusal preserves the inner cause in the worker message without weakening failure classification',()=>{
+ const w=world();w.c.dgsStr_=v=>String(v??'');
+ load(w,'assets/specs/active/apps-script/39_document_runtime_service.gs',['dgsSnapshotRefusal_']);
+ for(const code of ['SNAPSHOT_RETRY_VALUES_INVALID','SNAPSHOT_RETRY_DIFFERS_FROM_VALIDATED','SNAPSHOT_PREBUILT_STALE']){
+  const r=w.c.dgsSnapshotRefusal_('S1',{error:code,stage:'aggregate',detail:{blockers:[{class_key:'CARRIER_BOOKING',reason:'DOCUMENT_FROZEN_VALUE_INVALID',problems:['SHIPPING_METHOD: DOCUMENT_FIELD_VALUE_MISSING:shipping_method_label']}]}});
+  assert.equal(r.ok,false);assert.equal(r.reason,'SNAPSHOT_PREREQUISITE_INVALID');assert(r.message.includes(code));assert(r.message.includes('shipping_method_label'));assert(r.message.length<=500);
+ }
+ const r=w.c.dgsSnapshotRefusal_('S1',{});assert.equal(r.message,'SNAPSHOT_FINALIZATION_REFUSED');
+});
 test('progress stays in its shipment card and removes any legacy outside panel',()=>{
  const fn=extract(read('assets/js/pages/shipping-history.js'),n=>n==='_shLiveShowProgress_',()=>false)[0].text;
  let outsideRemoved=0,created=0,box=null;

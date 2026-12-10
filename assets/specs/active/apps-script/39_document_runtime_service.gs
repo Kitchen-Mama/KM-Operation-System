@@ -1510,7 +1510,7 @@ function dgsDeclaredValueProblems_(snap, dutyCountry) {
     return missing.length ? 'line '+(i+1)+' '+dgsStr_(l.sku)+': '+missing.join('; ')+' (duty_country='+dgsStr_(dutyCountry)+', tax_match='+dgsStr_(l.tax_match||'NOT_FROZEN')+', tax_rate_id='+dgsStr_(l.tax_rate_id||'NONE')+')' : '';
   }).filter(function(p){return !!p;});
 }
-function dgsFrozenValueGate_(ss, shipmentId) {
+function dgsFrozenValueGate_(ss, shipmentId, internal) {
 var sc = dgsShipmentContext_(ss, shipmentId);
 if (!sc.ok) return { ok: false, built: null, blockers: [{ reason: sc.reason }] };
 if(sc.ctx.documents_not_required)return Object.assign(dgsNoShipmentDocuments_(shipmentId),{built:null,blockers:[],documents:0});
@@ -1520,6 +1520,10 @@ var built, snap, out = [];
 try {
 built = sfoBuildSnapshot_(ss, shipmentId, { prospective: true });
 if (!built.ok) return { ok: false, built: null, blockers: [{ reason: 'DOCUMENT_SNAPSHOT_NOT_BUILDABLE', problems: [built.error + (built.stage ? ' (' + built.stage + ')' : '')] }] };
+if (internal && internal.recover_confirm_no_rate_label === true && SFO_DISPATCHED_STATUS_[sc.status] && sc.row && typeof sfoRecoverNoRateLabel_ === 'function') {
+var restored = sfoRecoverNoRateLabel_(ss, sc.row, built, dgsStr_(sc.row.final_output_validated_digest));
+if (restored) built = restored;
+}
 var fr = sfoFrozenRows_(built, dgsStr_(shipmentId), '', ''), hdr = function (name, hd) { var c = prodRequireSheet_(ss, name, hd); return c.getRange(1, 1, 1, Math.max(1, c.getLastColumn())).getValues()[0].map(dgsStr_); };
 var as = function (h) { return function (row) { var o = {}; h.forEach(function (k) { if (k) o[k] = row[k] === undefined || row[k] === null ? '' : row[k]; }); return o; }; };
 snap = { header: as(hdr('shipment_final_output_snapshots', SFO_SNAPSHOT_HEADERS_))(fr.header), lines: fr.lines.map(as(hdr('shipment_final_output_lines', SFO_LINE_HEADERS_))),
@@ -1545,6 +1549,15 @@ if (probs.length) out.push({ reason: 'DOCUMENT_FROZEN_VALUE_INVALID', class_key:
 });
 return { ok: !out.length, built: out.length ? null : built, blockers: out, documents: entries.length };
 }
+function dgsSnapshotRefusal_(shipmentId, detail) {
+var inner = detail && detail.detail || {}, parts = [dgsStr_(detail && (detail.error || detail.code)) || 'SNAPSHOT_FINALIZATION_REFUSED'];
+if (detail && detail.stage) parts.push('stage=' + dgsStr_(detail.stage));
+if (inner.reason) parts.push(dgsStr_(inner.reason));
+(inner.blockers || []).slice(0, 4).forEach(function (b) {
+parts.push([dgsStr_(b.class_key), dgsStr_(b.reason)].filter(Boolean).join(': ') + ((b.problems || []).length ? ': ' + b.problems.slice(0, 3).map(dgsStr_).join('; ') : ''));
+});
+return { ok: false, reason: 'SNAPSHOT_PREREQUISITE_INVALID', shipment_id: dgsStr_(shipmentId), message: parts.join(' | ').slice(0, 500), detail: detail };
+}
 function dgsGenerateShipmentDocuments_(ss, shipmentId, actor, opts) {
 opts = opts || {};
 var sc = dgsShipmentContext_(ss, shipmentId);
@@ -1561,7 +1574,7 @@ var snap = docReadSnapshot_(ss, shipmentId);
 if (!snap || dgsStr_(snap.header && snap.header.shipment_id) !== dgsStr_(shipmentId) || dgsLc_(snap.header && snap.header.status) !== 'final') {
 var snapRes = sfoFinalizeWith_({ shipment_id: shipmentId, actor: actor }, opts.prebuilt || null);
 var snapOut = {}; try { snapOut = JSON.parse(snapRes.getContent()); } catch (e) {}
-if (!snapOut.success) return { ok: false, reason: 'SNAPSHOT_PREREQUISITE_INVALID', shipment_id: dgsStr_(shipmentId), detail: snapOut };
+if (!snapOut.success) return dgsSnapshotRefusal_(shipmentId, snapOut);
 snap = docReadSnapshot_(ss, shipmentId);
 if (!snap) return { ok: false, reason: 'SNAPSHOT_PREREQUISITE_INVALID', shipment_id: dgsStr_(shipmentId) };
 }
