@@ -1817,7 +1817,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "APL_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R64",
+      "expected": "PLANNING-REPAIR-20261210-APL-V1",
       "optional": false
     },
     {
@@ -1902,7 +1902,7 @@ var RTR_PRODUCTION_PROFILE_ = {
       "ROUTE_INIT"
     ]
   },
-  "policy_sha256": "15f0db93f0b62ce682259fe919a9e59fabbd01136f834fcffa819cf0323cedc8"
+  "policy_sha256": "a258fd47865482ba1a197a759ed3bd4d9012c7e1d32ca6eedad219f518c5b7a5"
 };
 function rtrProductionRequestBody_(e) {
   var p = e && e.parameter || {};

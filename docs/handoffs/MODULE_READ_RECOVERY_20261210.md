@@ -1,5 +1,7 @@
 # Module Read Gate / Shipment Audit V2
 
+Follow-up: the live blocker has now been identified as `APL_BUILD_VERSION_` in file 56. Use the three-file [APL Identity Recovery](APL_IDENTITY_RECOVERY_20261210.md); the initial unknown-module investigation notes below are historical.
+
 ## Observed Evidence
 
 - Owner reports all nine planning-repair GS files saved and deployed. The exact mismatched cloud symbols are not yet observed.

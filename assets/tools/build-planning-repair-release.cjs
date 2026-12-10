@@ -9,6 +9,19 @@ const profile = JSON.parse(JSON.stringify(c.RTR_PRODUCTION_PROFILE_)), prior = J
 const bundle = {}; vm.runInNewContext(read(gs + '90_generated_supply_planning_bundle.gs'), bundle);
 const stamp = profile.module_stamps.find(m => m.symbol === 'KM_BUNDLE_CONTENT_HASH_');
 assert(stamp); stamp.expected = bundle.KM_BUNDLE_CONTENT_HASH_;
+const shippedOwners = {'01_router.gs':'RTR_BUILD_VERSION_','13_procurement_handlers.gs':'PROC_BUILD_VERSION_',
+  '42_api_v1_recommendation_workspace.gs':'RECO_WS_BUILD_VERSION_','43_api_v1_gap_materialization.gs':'GAP_MAT_BUILD_VERSION_',
+  '46_api_v1_gap_materialization_job.gs':'GAP_JOB_BUILD_VERSION_','56_api_v1_ai_plan_first_layer.gs':'APL_BUILD_VERSION_',
+  '63_api_v1_system_health.gs':'SYS_BUILD_VERSION_','90_generated_supply_planning_bundle.gs':'KM_BUNDLE_CONTENT_HASH_',
+  '95_po_main_install.gs':'PO_MAIN_INSTALL_BUILD_'};
+const healthContext = {}; vm.runInNewContext(read(gs + '63_api_v1_system_health.gs'), healthContext);
+for (const [file, symbol] of Object.entries(shippedOwners)) {
+  const declared = new RegExp('var\\s+' + symbol + '\\s*=\\s*[\x27\x22]([^\x27\x22]+)').exec(read(gs + file));
+  const pin = profile.module_stamps.find(m => m.symbol === symbol);
+  assert(declared && pin && pin.optional === false && pin.expected === declared[1], 'SHIPPED_MODULE_MISMATCH: ' + file);
+  const healthPin = healthContext.SYS_MODULE_BUILD_STAMPS_.find(m => m.symbol === symbol);
+  assert(healthPin && healthPin.optional !== true && (symbol === 'KM_BUNDLE_CONTENT_HASH_' || healthPin.expected === declared[1]), 'SHIPPED_HEALTH_MISMATCH: ' + file);
+}
 const body = { ...profile }; delete body.policy_sha256; profile.policy_sha256 = sha(JSON.stringify(body));
 assert.deepEqual(profile.allowed, prior.allowed); assert.deepEqual(profile.reads, prior.reads);
 const router = read(gs + '01_router.gs');
@@ -29,3 +42,11 @@ put(output + '/MANIFEST.json', JSON.stringify({ release: 'PLANNING-REPAIR-202612
   deployed_by_agent: false, permissions_changed: false, business_writes: 0, required_headers: ['t1_demand_qty','t2_demand_qty','t3_demand_qty','t4_demand_qty'] }, null, 2) + '\n');
 put(output + '/INSTALL.md', read('docs/handoffs/PLANNING_PO_REPAIR_20261210.md').replaceAll('../../assets/specs/active/apps-script/', './'));
 console.log(JSON.stringify({ output, files: names, policy_sha256: profile.policy_sha256, bundle: stamp.expected }));
+const recovery = 'output/module-read-recovery-20261210/GS-UPDATE';
+const recoveryFiles = ['01_router.gs','56_api_v1_ai_plan_first_layer.gs','63_api_v1_system_health.gs','96_owner_readonly_module_report.gs'];
+const recoveryHashes = {};
+for (const name of recoveryFiles) { const text = read(gs + name); new vm.Script(text); put(recovery + '/' + name, text); recoveryHashes[name] = sha(text.replace(/\r\n/g, '\n')); }
+put(recovery + '/MANIFEST.json', JSON.stringify({release:'APL-IDENTITY-REPAIR-20261210', files:recoveryHashes,
+  required_updates:recoveryFiles.slice(0,3), optional_editor_diagnostic:recoveryFiles[3], policy_sha256:profile.policy_sha256,
+  deployed_by_agent:false, business_writes:0, schedules_changed:false}, null, 2) + '\n');
+put(recovery + '/INSTALL.md', read('docs/handoffs/APL_IDENTITY_RECOVERY_20261210.md').replaceAll('../../assets/specs/active/apps-script/', './'));

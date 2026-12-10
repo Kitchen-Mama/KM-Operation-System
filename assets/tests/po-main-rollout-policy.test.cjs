@@ -11,7 +11,8 @@ test('every PO release GS dependency is mandatory and pinned to its actual loade
   const health=JSON.parse(/var SYS_MODULE_BUILD_STAMPS_ = (\[[\s\S]*?\n\]);/.exec(read('63_api_v1_system_health.gs'))[1]);
   const dependencies={'01_router.gs':'RTR_BUILD_VERSION_','13_procurement_handlers.gs':'PROC_BUILD_VERSION_',
     '15_request_allocation_handlers.gs':'RAEE_BUILD_VERSION_','24_recommendation_orchestrator.gs':'RPO_BUILD_VERSION_',
-    '42_api_v1_recommendation_workspace.gs':'RECO_WS_BUILD_VERSION_','46_api_v1_gap_materialization_job.gs':'GAP_JOB_BUILD_VERSION_',
+    '42_api_v1_recommendation_workspace.gs':'RECO_WS_BUILD_VERSION_','43_api_v1_gap_materialization.gs':'GAP_MAT_BUILD_VERSION_',
+    '46_api_v1_gap_materialization_job.gs':'GAP_JOB_BUILD_VERSION_','56_api_v1_ai_plan_first_layer.gs':'APL_BUILD_VERSION_',
     '47_api_v1_recommendation_generation.gs':'RECGEN_BUILD_VERSION_','51_api_v1_request_order_workspace.gs':'RO_WS_BUILD_VERSION_',
     '63_api_v1_system_health.gs':'SYS_BUILD_VERSION_','66_api_v1_request_order_send.gs':'ROS_BUILD_VERSION_',
     '68_request_generation_lifecycle.gs':'RA10_BUILD_VERSION_','90_generated_supply_planning_bundle.gs':'KM_BUNDLE_CONTENT_HASH_',
@@ -76,4 +77,46 @@ test('owner module audit is read-only and explicitly distinguishes editor source
   vm.runInContext(fs.readFileSync(path.join(root,'assets/specs/active/apps-script/96_owner_readonly_module_report.gs'),'utf8'),c);
   const r=c.kmReadOnlyModuleReport20261210();assert.equal(r.business_writes,0);assert.equal(r.scope,'EDITOR_HEAD_SOURCE_NOT_DEPLOYMENT');
   assert.equal(r.mismatches.length,2);assert.equal(r.mismatches[0].file,'68_request_generation_lifecycle.gs');assert.equal(r.modules[2].matches,true);
+});
+
+test('APL identity repair changes no executable composer behavior',()=>{
+  const crypto=require('node:crypto');
+  const s=fs.readFileSync(path.join(root,'assets/specs/active/apps-script/56_api_v1_ai_plan_first_layer.gs'),'utf8').replace(/\r\n/g,'\n');
+  assert.equal(crypto.createHash('sha256').update(s.slice(s.indexOf('var APL_SEQ_'))).digest('hex'),'eaf68ffa9d40aa7817cd210b91e305b81348012c86029c1d4b01a87ac175268c');
+});
+
+test('diagnostic emits bounded summary and late mismatches instead of a truncated all-modules dump',()=>{
+  const messages=[],stamps=Array.from({length:64},(_,i)=>({symbol:'OK_'+i,expected:'VERSION',optional:false}));
+  stamps.push({symbol:'APL_BUILD_VERSION_',expected:'NEW',optional:false});
+  const c=vm.createContext({RTR_PRODUCTION_PROFILE_:{module_stamps:stamps},SYS_MODULE_BUILD_STAMPS_:[],
+    sysGlobalValue_:name=>name==='APL_BUILD_VERSION_'?'OLD':'VERSION',console:{log:s=>messages.push(s)}});
+  vm.runInContext(fs.readFileSync(path.join(root,'assets/specs/active/apps-script/96_owner_readonly_module_report.gs'),'utf8'),c);
+  const r=c.kmReadOnlyModuleReport20261210();assert.equal(r.modules_ok,false);assert.equal(messages.length,2);
+  const summary=JSON.parse(messages[0]);assert.equal(summary.checked,65);assert.equal(summary.mismatch_count,1);assert.equal(summary.modules_ok,false);
+  assert.equal(JSON.parse(messages[1]).symbol,'APL_BUILD_VERSION_');assert(messages.every(s=>s.length<1500));assert(!messages[0].includes('OK_0'));
+});
+
+test('release builder refuses a stale shipped APL before generating any files',()=>{
+  const writes=[],realFs=require('node:fs');
+  const fakeFs={...realFs,readFileSync(file,encoding){
+    const s=realFs.readFileSync(file,encoding);
+    return String(file).endsWith('56_api_v1_ai_plan_first_layer.gs')?s.replace(/var APL_BUILD_VERSION_ = '[^']+';/,"var APL_BUILD_VERSION_ = 'OUTDATED';"):s;
+  },writeFileSync(...args){writes.push(args[0]);},mkdirSync(){}};
+  const c=vm.createContext({__dirname:path.join(root,'assets/tools'),require:name=>name==='node:fs'?fakeFs:require(name),console:{log(){}}});
+  assert.throws(()=>vm.runInContext(realFs.readFileSync(path.join(root,'assets/tools/build-planning-repair-release.cjs'),'utf8'),c),/SHIPPED_MODULE_MISMATCH: 56_/);
+  assert.equal(writes.length,0);
+});
+
+test('actual router reproduces the live APL-only refusal and admits only the matched source identity',()=>{
+  const crypto=require('node:crypto'),c=vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(root,'assets/specs/active/apps-script/01_router.gs'),'utf8'),c);
+  const values=Object.fromEntries(c.RTR_PRODUCTION_PROFILE_.module_stamps.map(m=>[m.symbol,m.expected]));
+  c.rtrSha256Hex_=s=>crypto.createHash('sha256').update(s).digest('hex');
+  c.RTR_PRODUCTION_PROFILE_.db_fp=c.rtrSha256Hex_('MOCK-DB').slice(0,16);
+  c.SpreadsheetApp={getActiveSpreadsheet:()=>({getId:()=> 'MOCK-DB'})};c.prodExpectedDbId_=()=> 'MOCK-DB';
+  c.sysGlobalValue_=name=>values[name];c.requestOrderDraftV2FlatCutoverEnabled_=()=>true;
+  values.APL_BUILD_VERSION_='F1-7N-FB-4E-R4B-R1';
+  assert.deepEqual(JSON.parse(JSON.stringify(c.rtrProductionTargetCheck_())),{code:'PRODUCTION_MODULE_MISMATCH',modules:['APL_BUILD_VERSION_']});
+  values.APL_BUILD_VERSION_='PLANNING-REPAIR-20261210-APL-V1';assert.equal(c.rtrProductionTargetCheck_(),null);
+  c.prodExpectedDbId_=()=> 'OTHER-DB';assert.equal(c.rtrProductionTargetCheck_().code,'PRODUCTION_TARGET_MISMATCH');
 });

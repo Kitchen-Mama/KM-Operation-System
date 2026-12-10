@@ -1085,7 +1085,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "56_api_v1_ai_plan_first_layer.gs",
     "symbol": "APL_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R64",
+    "expected": "PLANNING-REPAIR-20261210-APL-V1",
     "owns": "Order Planning AI Plan first layer + the KMFSA factory site-allocation share"
   },
   {
