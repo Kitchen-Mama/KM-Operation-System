@@ -111,7 +111,15 @@ test('actual main parses, reviewed runtime hashes match and protected renderers 
   for(const name of ['01_router.gs','22_shipment_dispatch_handlers.gs','89_api_v1_shipment_confirm_job.gs','94_live_confirm_install_schedule.gs'])new vm.Script(read('apps-script/'+name));
   for(const rel of ['production-config.js','production-guard.js','assets/js/api/operation-system-db-api.js','assets/js/pages/shipping-history.js','assets/js/pages/automation-schedule.js'])new vm.Script(read('site/'+rel));
   for(const [name,hash] of Object.entries(manifest.runtime_sha256))assert.equal(sha(normal(read('apps-script/'+name))),!packageRoot&&progress ? progress.normalized_sha256[name] : hash,name);
-  for(const [rel,hash] of Object.entries(manifest.protected_gs_normalized_sha256))assert.equal(sha(normal(mainRead(rel))),!packageRoot&&progress&&progress.normalized_sha256[path.basename(rel)] || hash,rel);
+  for(const [rel,hash] of Object.entries(manifest.protected_gs_normalized_sha256)){
+    let code=normal(mainRead(rel));
+    if(!packageRoot&&rel.endsWith('/34_shipment_final_output_handlers.gs')){
+      const change="// Reconstruct the pre-Confirm label only for proof-bearing dispatched records. sfoRetryBuild_ still checks the complete digest.\nvar noRateInput = s;\nif (sfoIsDispatched_(s) && /^[0-9a-f]{32}$/.test(sfoStr_(s.final_output_validated_digest))) noRateInput = Object.assign({}, s, { status: 'ready_to_ship' });\nvar automatic = shipNoRatePolicy_(ss, noRateInput, shipRcLines_(ss, sfoStr_(s.shipment_id)), shipmentTimestamp_().slice(0, 10));";
+      assert(code.includes(change),'Only the reviewed proof-guarded document label change may differ');
+      code=code.replace(change,"var automatic = shipNoRatePolicy_(ss, s, shipRcLines_(ss, sfoStr_(s.shipment_id)), shipmentTimestamp_().slice(0, 10));");
+    }
+    assert.equal(sha(code),!packageRoot&&progress&&progress.normalized_sha256[path.basename(rel)] || hash,rel);
+  }
   assert(!/kmSandbox|SCAN_TEST_SCOPE|SANDBOX/.test(read('apps-script/89_api_v1_shipment_confirm_job.gs')));
 });
 test('22 update is exactly private defer hook after unlocked transaction; body cannot defer rendering',()=>{

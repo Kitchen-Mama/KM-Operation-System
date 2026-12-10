@@ -243,7 +243,10 @@ var SFO_DB16_ = ['rate_card_id', 'shipping_method_label', 'last_mile_delivery', 
 var SFO_DB16L_ = ['tax_rate_id', 'tax_match', 'vat_no', 'eori_no', 'regular_price', 'regular_price_currency', 'regular_price_ref'];
 var SFO_DB16A_ = ['carton_weight', 'package_weight', 'sku_master_ref'], SFO_DB16U_ = ['product_url', 'marketplace_product_id', 'regional_ref'];
 function sfoRateCardLabel_(ss, s) {
-var automatic = shipNoRatePolicy_(ss, s, shipRcLines_(ss, sfoStr_(s.shipment_id)), shipmentTimestamp_().slice(0, 10));
+// Reconstruct the pre-Confirm label only for proof-bearing dispatched records. sfoRetryBuild_ still checks the complete digest.
+var noRateInput = s;
+if (sfoIsDispatched_(s) && /^[0-9a-f]{32}$/.test(sfoStr_(s.final_output_validated_digest))) noRateInput = Object.assign({}, s, { status: 'ready_to_ship' });
+var automatic = shipNoRatePolicy_(ss, noRateInput, shipRcLines_(ss, sfoStr_(s.shipment_id)), shipmentTimestamp_().slice(0, 10));
 if (automatic.allowed) {
   var audit = { reason: automatic.policy, actor: 'system-policy', actor_source: 'server_policy', basis: 'NO_APPLICABLE_RATE', label: automatic.label, lines: shipUnpricedLines_(shipRcLines_(ss, sfoStr_(s.shipment_id))) };
   return { ok: true, rate_card_id: '', label: automatic.label, version: shipUnpricedReceipt_(s, audit), pricing_state: 'COST_PENDING_AUTO' };
