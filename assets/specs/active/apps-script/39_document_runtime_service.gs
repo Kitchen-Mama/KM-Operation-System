@@ -717,6 +717,9 @@ var p = dgsStr_(f.data_source_path) || dgsStr_(f.data_source_field), m = /^purch
 r = dgsStr_(f.format_rule), t = dgsLc_(f.transform_rule), v;
 if (!/^(|date_only|month_only|row_number)$/.test(t) || !/^(|text|number|currency|yyyy-MM(-dd)?|#,##0)$/.test(r)) return no(f, 'DOCUMENT_TRANSFORM_UNSUPPORTED');
 v = t === 'row_number' ? i + 1 : !m ? dtResolvePath_(l || model, p) : m[1] === 's' ? model.header[m[2]] : l && l[m[2]];
+// Only the PO unit has an established template-owned default; never default quantities, money or dates.
+if (dgsStr_(v) === '' && m && m[1] === '_lines' && m[2] === 'factory_item_unit' &&
+ph(f) === 'FACTORY_ITEM_UNIT' && dgsLc_(f.field_type) === 'collection_item' && dgsLc_(f.data_scope) === 'line' && r === 'text' && !t) v = dgsStr_(f.default_value);
 if (dgsStr_(v) === '') { if (dgsBool_(f.required)) missing.push({ placeholder: ph(f), data_source_path: p }); return ''; }
 if (r[0] === 'y') return (v = dgsDateOnly_(v)) ? v.slice(0, r.length) : no(f, X);
 if (r !== '#,##0') return dtApplyFormat_(v, r);

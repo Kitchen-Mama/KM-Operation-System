@@ -2600,8 +2600,8 @@ if (!poOrderDate) poOrderDate = procurementToday_(); // standalone/manual PO ret
 poDepositDue = procurementAddBusinessDays_(poOrderDate, 5);
 poIssueLock = LockService.getScriptLock();
 
-try { if (!poIssueLock.tryLock(30000)) return jsonResponse_({ success: false, error: 'Could not acquire lock; please retry.', stage: 'lock', zero_write: true }); }
-catch (eL) { return jsonResponse_({ success: false, error: 'Lock error: ' + (eL && eL.message ? eL.message : eL), stage: 'lock', zero_write: true }); }
+try { if (!poIssueLock.tryLock(30000)) return jsonResponse_({ success: false, code: 'PO_LOCK_UNAVAILABLE', error: 'Another update is using the shared lock. This Send PO did not start. Wait, then retry once.', stage: 'lock', zero_write: true, retryable: true }); }
+catch (eL) { return jsonResponse_({ success: false, code: 'PO_LOCK_ERROR', error: 'The Send PO lock could not be checked. No document preparation was started.', stage: 'lock', zero_write: true, retryable: false }); }
 try { poPrepared = pcPoPrepareForIssue_(ss, poId, actor, poOrderDate, poDepositDue); }
 catch (eP) { poPrepared = { ok: false, reason: 'DOCUMENT_GENERATION_FAILED', message: (eP && eP.message ? String(eP.message) : String(eP)) }; }
 finally { try { poIssueLock.releaseLock(); } catch (eR) {} }

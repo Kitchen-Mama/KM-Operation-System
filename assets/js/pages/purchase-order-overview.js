@@ -1109,6 +1109,13 @@
     function save(id) { edit(id); }
     function update(id) { edit(id); }
 
+    function _poSendLockMessage_(env) {
+        if (!env || env.stage !== 'lock' || env.zero_write !== true) return '';
+        if (env.code === 'PO_LOCK_UNAVAILABLE') return 'Send PO is waiting for another update to finish. This request did not start and was not automatically retried.\n\nWait briefly, then press Send PO once. You do not need to wait for another shipment to finish all its documents.';
+        if (env.code === 'PO_LOCK_ERROR') return 'Send PO could not check the shared lock. No document preparation was started.\n\nCheck server status before trying again.';
+        return '';
+    }
+
     function sendPo(id, btn) {
         var card = document.getElementById('po-card-' + id);
         var status = card ? String(card.getAttribute('data-status') || '') : '';
@@ -1121,6 +1128,8 @@
         if (!_poBeginCmd(key, btn)) return;   // in-flight → suppress the duplicate write (status precheck reads DOM, unchanged until readback)
         window.KM.DB.updatePurchaseOrderStatus({ purchase_order_id: id, transition: 'issue', actor: 'operation-system' })
             .then(function (res) {
+                var lockMessage = _poSendLockMessage_(res);
+                if (lockMessage) { _poEndCmd(key, btn); alert(lockMessage); return; }
                 // F1-7N-FB-1B §C — the required PO document is a HARD gate. On failure the PO is still Draft and
                 // nothing was written, so say exactly that instead of a generic error.
                 if (res && res.success === false && res.stage === 'document_generation') {
@@ -1145,6 +1154,8 @@
                 // configuration, and whether a retry can help. The PO is still Draft either way.
                 if (_poHeaderGate_(id, e, 'Send PO')) return;   // R71-FE-3: zero writes, never retried here
                 var env = (e && e.envelope) || null;
+                var lockMessage = _poSendLockMessage_(env);
+                if (lockMessage) { alert(lockMessage); return; }
                 if (env && env.stage === 'document_generation') {
                     var dg = env.document_generation || {};
                     var missing = (dg.missing || []).map(function (m) { return (m && (m.placeholder || m.field)) || String(m || ''); }).filter(Boolean);
@@ -1156,7 +1167,8 @@
                         (dg.drive_reason ? ('\nDrive          : ' + dg.drive_reason) : '') +
                         (dg.configuration_required ? '\n\nThis is a CONFIGURATION problem — fix it in Admin \u203A Document Templates.' : '') +
                         (dg.retryable === false ? '\nRetry will not help until the cause above is resolved.' : '') +
-                        '\n\nThe PO remains Draft. No status was written, no document row was created and no email was sent.' +
+                        '\n\nThe PO remains Draft. No issue status was written and no email was sent.' +
+                        (env.document_stage === 'prepare' && dg.configuration_required ? '\nRetry will not help until this required field or its configured default can be resolved.' : '\nAn attempt record or partial files may exist; check document status before retrying.') +
                         '\n\nFor the full picture run TEMP_DOCUMENT_DIAGNOSE_PURCHASE_ORDER (or document.diagnostic.purchaseOrder) ' +
                         'with this purchase_order_id — it reports the template, every unresolved placeholder, Drive readiness, ' +
                         'the folder authority and the exact blocking stage, read-only.');
