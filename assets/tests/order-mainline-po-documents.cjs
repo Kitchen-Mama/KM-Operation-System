@@ -20,8 +20,20 @@ const fixtureFns = new Function('assert', 'vm', 'read', 'gs', 'crypto', fixture 
 const plain = v => JSON.parse(JSON.stringify(v));
 function world() {
   const h = fixtureFns.host(), c = h.c;
+  const properties = new Map();
+  c.PropertiesService = {getScriptProperties:()=>({getProperty:key=>properties.get(key) ?? null,setProperty:(key,value)=>properties.set(key,value)})};
+  h.ss.getId = () => 'SYNTHETIC';
+  for (const sheet of Object.values(h.tables)) {
+    const getRange = sheet.getRange;
+    sheet.getRange = (...args) => ({...getRange(...args),setNumberFormat(){return this;}});
+  }
+  // PO numbering requires the current factory country/type master, absent from the older fixture.
+  const warehouses = h.tables.warehouses.grid;
+  for (const [name, value] of [['country','CN'],['warehouse_type','FACTORY']]) {
+    if (!warehouses[0].includes(name)) { warehouses[0].push(name); warehouses.slice(1).forEach(row => row.push(value)); }
+  }
   for (const name of ['34_shipment_final_output_handlers.gs', '36_document_template_handlers.gs', '37_shipment_document_file_renderer.gs', '38_document_output_folder_resolver.gs']) vm.runInContext(read(gs + name), c, { filename: name });
-  const id = fixtureFns.approved(h); assert.equal(fixtureFns.convert(h, id).success, true);
+  const id = fixtureFns.approved(h), converted = fixtureFns.convert(h, id); assert.equal(converted.success, true, JSON.stringify(converted));
   h.poId = h.rows('purchase_orders')[0].purchase_order_id;
   h.lineId = h.rows('purchase_order_lines')[0].purchase_order_line_id;
   c.SpreadsheetApp.openById = () => h.ss;
