@@ -9,6 +9,40 @@
   var WEEKDAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
   var _busy = {};   // per-job in-flight guard (prevents duplicate submission)
   var _jobs = {};
+  var _shipmentStatusFlight = null;
+
+  function readShipmentStatus() {
+    if (_shipmentStatusFlight) return _shipmentStatusFlight;
+    var box = el('auto-shipment-run-status'), db = window.KM && window.KM.DB;
+    if (!box || !db || typeof db.getShipmentConfirmScanStatus !== 'function') return Promise.resolve(null);
+    box.textContent = 'Checking shipment execution status...';
+    _shipmentStatusFlight = Promise.resolve().then(function () { return db.getShipmentConfirmScanStatus(); }).then(function (r) {
+      if (box !== el('auto-shipment-run-status')) return;
+      if (!r || !r.success) { box.textContent = 'Execution status unavailable. No job was started.'; return; }
+      var run = r.last_run, live = r.jobs_of_last_run || {};
+      var html = '<h4>Automatic Confirm: Last Scan</h4>';
+      if (!run) html += '<p>No recorded scan result.</p>';
+      else {
+        html += '<p>' + esc(run.started_at || run.run_key) + ' | ' + esc(run.finished_at ? 'Scan finished' : 'Scan pending') +
+          (run.stopped_reason ? ' | ' + esc(run.stopped_reason) : '') + '</p>';
+        html += '<p>Scanned: ' + esc(run.scanned || 0) + ' | Accepted: ' + esc(run.accepted || 0) + ' | Existing: ' + esc(run.existing || 0) +
+          ' | Skipped: ' + esc(run.skipped || 0) + ' | Failed: ' + esc(run.failed || 0) + '</p>';
+        html += '<p>Scheduled jobs: Completed ' + esc(live.completed || 0) + ' | Pending ' + esc((live.running || 0) + (live.retry_pending || 0)) + ' | Failed ' + esc(live.failed || 0) + '</p>';
+        html += '<details><summary>Shipment Results</summary><ul>' + (run.items || []).map(function (x) {
+          return '<li>' + esc(x.shipment_id) + ': ' + esc(x.outcome) + ' ' + esc(x.code || '') + (x.reason ? ' (' + esc(x.reason) + ')' : '') + '</li>';
+        }).join('') + '</ul></details>';
+      }
+      if (r.last_skip) html += '<p>Last scan skip: ' + esc(r.last_skip.at || '') + ' ' + esc(r.last_skip.reason || '') + '</p>';
+      [['Worker', r.last_worker_run], ['Scheduled Documents', r.last_document_run]].forEach(function (pair) {
+        var a = pair[1];
+        html += '<h4>' + pair[0] + '</h4><p>' + (a ? esc(a.finished_at || '') + ' | ' + esc(a.business_outcome || '') + ' | Processed: ' + esc(a.processed || 0) +
+          (a.pending != null ? ' | Pending: ' + esc(a.pending) : '') + (a.stopped_reason || a.reason ? ' | ' + esc(a.stopped_reason || a.reason) : '') : 'No execution summary from this backend version.') + '</p>';
+      });
+      box.innerHTML = html;
+    }, function () { if (box === el('auto-shipment-run-status')) box.textContent = 'Execution status unavailable. No job was started.'; }).then(function () { _shipmentStatusFlight = null; if (el('auto-shipment-run-status') && box !== el('auto-shipment-run-status')) readShipmentStatus(); });
+    return _shipmentStatusFlight;
+  }
+  window.automationReadShipmentStatus = readShipmentStatus;
 
   // F1-6B-AUTOMATION-SCHEDULE-UI-GROUPING-R2 — PRESENTATION-ONLY grouping of the automation cards into three visible
   // sections. `members` are the EXISTING registry keys (server view keys) in the exact required display order; this map
@@ -147,6 +181,7 @@
     // gone, and there is no reason for a state repair to cost that rule its anchor.
     host.innerHTML = renderGroupsHtml(jobs);
     if (!host.innerHTML) _autoSchedState('EMPTY', 'No automations configured.');
+    if (_jobs.shipmentConfirmScan || _jobs.shipmentDocumentGeneration) host.innerHTML += '<section style="border-top:1px solid #CBD5E1;margin-top:16px;padding-top:12px;overflow-wrap:anywhere;"><h3>Shipment Execution Results</h3><button type="button" style="padding:6px 10px;border:1px solid #CBD5E1;border-radius:4px;background:#fff;color:#334155;" onclick="automationReadShipmentStatus()">Check Status</button><div id="auto-shipment-run-status" role="status" aria-live="polite"></div></section>';
 
     // Seed the hour/minute/day selects (option lists are static; set the current value per card).
     jobs.forEach(function (job) {
@@ -172,6 +207,7 @@
     });
 
     renderWarnings(view && view.warnings);
+    if (_jobs.shipmentConfirmScan || _jobs.shipmentDocumentGeneration) readShipmentStatus();
   }
 
   function renderWarnings(warnings) {

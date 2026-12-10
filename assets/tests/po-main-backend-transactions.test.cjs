@@ -36,6 +36,17 @@ function host() {
 const names = ['request_orders', 'request_order_lines', 'request_order_line_sources', 'purchase_orders', 'purchase_order_lines'];
 const snapshot = h => JSON.stringify(names.map(n => h.tables[n].grid));
 const append = (h, name, row) => h.tables[name].appendRow(h.tables[name].grid[0].map(k => row[k] ?? ''));
+test('non-full-carton units survive real Request Save -> Submit -> Approve -> PO conversion without rounding units', () => {
+  const h = host(), id = request(h), line = h.rows('request_order_lines')[0];
+  const saved = h.c.handleUpdateRequestOrderLineQty_({ lines: [{ request_order_line_id: line.request_order_line_id, approved_qty: 37 }] });
+  assert.equal(saved.success, true, JSON.stringify(saved));
+  assert.equal(status(h, id, 'submit').success, true);
+  assert.equal(status(h, id, 'approve').success, true);
+  const made = convert(h, id); assert.equal(made.success, true, JSON.stringify(made));
+  const po = h.rows('purchase_order_lines')[0]; assert.equal(po.ordered_qty, 37); assert.equal(po.carton_qty, 4);
+  assert.equal(h.rows('request_order_lines')[0].requested_qty, 40);
+  const writes = h.writes(); assert.equal(convert(h, id).data.reused, true); assert.equal(h.writes(), writes);
+});
 function fail(h, name, op, predicate = () => true, after = false, times = 1) {
   const sh = h.tables[name]; let remaining = times;
   function invoke(event, run) {

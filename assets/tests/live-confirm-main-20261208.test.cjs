@@ -7,6 +7,8 @@ const referenceRoot = path.resolve(process.env.BASE_MAIN_ROOT || root);
 const reference = p => fs.existsSync(path.join(root,p)) ? path.join(root,p) : path.join(referenceRoot,p);
 const source = reference('assets/specs/candidates/live-confirm-main-20261208');
 const manifest = JSON.parse(fs.readFileSync(path.join(source, 'fixtures/main-contract.json')));
+const progressFile = path.join(runtimeRoot, 'assets/tests/fixtures/shipment-progress-20261210.json');
+const progress = fs.existsSync(progressFile) ? JSON.parse(fs.readFileSync(progressFile)) : null;
 const packageRoot = process.env.LIVE_CONFIRM_TEST_PACKAGE ? path.resolve(root, process.env.LIVE_CONFIRM_TEST_PACKAGE) : null;
 // Default: exercise the actual merged main files. Optional package mode is only for local pre-merge review.
 const runtimeFile = p => { const local=path.join(runtimeRoot,p); return fs.existsSync(local) ? local : path.join(referenceRoot,p); };
@@ -105,11 +107,11 @@ function world(options = {}) {
     busy: value=>{busy=value;},depth:()=>depth};
 }
 
-test('actual main candidates parse, final runtimes match portable fixtures and protected renderers are unchanged',()=>{
+test('actual main parses, reviewed runtime hashes match and protected renderers remain unchanged',()=>{
   for(const name of ['01_router.gs','22_shipment_dispatch_handlers.gs','89_api_v1_shipment_confirm_job.gs','94_live_confirm_install_schedule.gs'])new vm.Script(read('apps-script/'+name));
   for(const rel of ['production-config.js','production-guard.js','assets/js/api/operation-system-db-api.js','assets/js/pages/shipping-history.js','assets/js/pages/automation-schedule.js'])new vm.Script(read('site/'+rel));
-  for(const [name,hash] of Object.entries(manifest.runtime_sha256))assert.equal(sha(normal(read('apps-script/'+name))),hash,name);
-  for(const [rel,hash] of Object.entries(manifest.protected_gs_normalized_sha256))assert.equal(sha(normal(mainRead(rel))),hash,rel);
+  for(const [name,hash] of Object.entries(manifest.runtime_sha256))assert.equal(sha(normal(read('apps-script/'+name))),!packageRoot&&progress ? progress.normalized_sha256[name] : hash,name);
+  for(const [rel,hash] of Object.entries(manifest.protected_gs_normalized_sha256))assert.equal(sha(normal(mainRead(rel))),!packageRoot&&progress&&progress.normalized_sha256[path.basename(rel)] || hash,rel);
   assert(!/kmSandbox|SCAN_TEST_SCOPE|SANDBOX/.test(read('apps-script/89_api_v1_shipment_confirm_job.gs')));
 });
 test('22 update is exactly private defer hook after unlocked transaction; body cannot defer rendering',()=>{
@@ -289,7 +291,8 @@ function browserWorld(options={}) {
     _shConfirmSaved_:{},_shLoadAndRender:()=>events.push('refresh'),confirm:()=>false});
   const actualPage=read('site/assets/js/pages/shipping-history.js'),start=actualPage.indexOf('// Appended to the existing Shipment page.');
   assert(start>=0,'actual main page must contain the reviewed async adapter');
-  assert.equal(actualPage.slice(start),normal(fs.readFileSync(path.join(source,'frontend/live-confirm-ui.js'),'utf8')));
+  const mirror = !packageRoot && progress ? path.join(runtimeRoot,'assets/specs/candidates/shipment-progress-20261210/frontend/live-confirm-ui.js') : path.join(source,'frontend/live-confirm-ui.js');
+  assert.equal(actualPage.slice(start),normal(fs.readFileSync(mirror,'utf8')));
   vm.runInContext(actualPage.slice(start),c);return {c,db,events,storage};
 }
 test('frontend-first: old capability or installed-but-disabled uses original manual Confirm and never accepts',async()=>{

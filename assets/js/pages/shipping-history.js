@@ -1236,6 +1236,7 @@ function renderShipmentDraft() {
             ' <span class="shd-group-title__count">' + items.length + '</span></h3>' + body;
     }).join('');
     _shRestoreCards_(listEl, _keep15c);   // R15C-UI
+    _shLiveRestoreVisible_();
     try { setTimeout(_shRcAutoLoad_, 0); } catch (eAL) { /* R71-FE-11 */ }
 }
 
@@ -1307,6 +1308,7 @@ function renderShipmentOverview() {
     listEl.innerHTML = list.map(function(s) { return _shRenderDbCard(s, linesByShipment[s.shipmentId] || [], 'overview'); }).join('');
     _shArrivalEnsure_(list, renderShipmentOverview);   // A-DELTA1 C2 item 1: one lazy read-only route read for the arrival projection
     _shRestoreCards_(listEl, _keep15o);
+    _shLiveRestoreVisible_();
 }
 
 // R15C-UI: what a re-render of the shipment list must not drop, by internal shipment id (the card id): which cards are expanded, the
@@ -1667,7 +1669,6 @@ function _shRenderDbCard(s, planLines, mode) {
     }
     function customsFld() {
         var label = '<label style="font-size:11px;color:#64748B;">Customs Type</label>';
-        _shCustomsRead_(s);
         if (_shCustomsNa_(s)) return '<div>' + label + '<select disabled aria-label="Customs type"><option>Not required - domestic transport</option></select></div>';
         if (!fieldsEditable) {
             return '<div style="display:flex;flex-direction:column;gap:2px;">' + label +
@@ -1848,7 +1849,7 @@ function _shRenderDbCard(s, planLines, mode) {
         // exists). Thin: the frontend only sends { shipment_id, document_type, generate_file } and opens the returned
         // download_url via the existing R3C adapters — NO placeholder mapping / totals / template / master / file build.
         if (status === 'cancelled' && s.cancelReason) actionsHtml += '<p style="margin:8px 0;color:#991B1B;font-size:12px;overflow-wrap:anywhere;">Cancellation reason: ' + _shEsc(s.cancelReason) + '</p>';
-        if (SH_DOC_READY_STATUSES[status] && s.documentGenerationStatus !== 'NOT_REQUIRED') actionsHtml += _shDocActionsHtml(sid);
+        if (SH_DOC_READY_STATUSES[status] && !s.documentGenerationStatus && !Array.isArray(s.documents)) actionsHtml += _shDocActionsHtml(sid);
         actionsHtml += _shManualPosHtml_(s);   // AD3 D: manual position report (manual-logistics shipments only; '' otherwise)
     }
     // F1-7N-FB-1(J) — the shared Document Panel, in the right-side detail column directly below the
@@ -1936,6 +1937,10 @@ function _shToggleCardEl(card) {
     if (btn) {
         btn.textContent = isOpen ? 'Expand' : 'Collapse';
         btn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+    }
+    if (!isOpen && card.querySelector('select[data-field="shipments_customs_type"]')) {
+        var shipment = _shFindShipment_(String(card.id || '').replace(/^sh-card-/, ''));
+        if (shipment) _shCustomsRead_(shipment);
     }
     return !isOpen;
 }
@@ -3605,6 +3610,7 @@ function shDocumentPanelHtml(model) {
     var docs = model.documents || [];
     var head = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
         '<div style="font-size:13px;font-weight:600;color:#1E293B;">' + _shEsc(model.title || 'Documents') + '</div>' +
+        (model.entity_type && model.entity_id ? '<button type="button" style="padding:6px 10px;border:1px solid #CBD5E1;border-radius:4px;background:#fff;color:#334155;font-size:12px;" title="Refresh document status" onclick="shRefreshDocumentStatus(\'' + _shEsc(model.entity_type) + '\',\'' + _shEsc(model.entity_id) + '\',this)">Check Status</button>' : '') +
         (model.folder_url ? _shDocLink(model.folder_url, 'Open Folder', true) : '') +
     '</div>';
     var body;
@@ -3633,6 +3639,19 @@ function shDocumentPanelHtml(model) {
 // S7-R2B1 — the panel is SHARED, so the post-retry refresh is too: each surface registers how to re-read
 // ITSELF. This always called _shLoadAndRender(), which from the PO panel re-read the SHIPMENT workspace.
 var SH_DOC_REFRESH_ = {};
+var SH_DOC_FLIGHT_ = Object.create(null), SH_DOC_UNKNOWN_ = Object.create(null);
+function shRefreshDocumentStatus(type, id, btn) {
+    var refresh = SH_DOC_REFRESH_[type];
+    if (typeof refresh !== 'function') return Promise.resolve(false);
+    if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
+    return Promise.resolve().then(function () { return refresh(id); }).then(function () {
+        if (btn) { btn.disabled = false; btn.textContent = 'Check Status'; }
+        return true;
+    }, function () {
+        if (btn) { btn.disabled = false; btn.textContent = 'Status unavailable'; }
+        return false;
+    });
+}
 function shRegisterDocumentRefresh(entityType, fn) {
     var t = String(entityType || '').trim();
     if (t && typeof fn === 'function') SH_DOC_REFRESH_[t] = fn;
@@ -3681,8 +3700,12 @@ function shRetryDocument(entityType, entityId, btnEl) {
     var type = String(entityType || '').trim();
     var id = String(entityId || '').trim();
     if (!type || !id) return;
+    var key = type + ':' + id;
+    if (SH_DOC_FLIGHT_[key]) return SH_DOC_FLIGHT_[key];
+    // An uncertain write must never become another generation just because its button was clicked again.
+    if (SH_DOC_UNKNOWN_[key]) return shRefreshDocumentStatus(type, id, btnEl);
     if (btnEl) { if (btnEl.disabled) return; btnEl.disabled = true; btnEl.textContent = 'Generating...'; }
-    return Promise.resolve().then(function () { return db.retryDocumentGeneration(type, id); }).then(function (res) {
+    var flight = Promise.resolve().then(function () { return db.retryDocumentGeneration(type, id); }).then(function (res) {
         if (!res || res.stage === 'network' || res.outcome_unknown === true) throw new Error('DOCUMENT_RETRY_OUTCOME_UNKNOWN');
         if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Retry'; }
         var result = res && res.result || {};
@@ -3700,11 +3723,14 @@ function shRetryDocument(entityType, entityId, btnEl) {
     }).catch(function () {
         // OUTCOME UNKNOWN. The request left and the transport threw, so we cannot say whether the retry ran;
         // resetting to a plain 'Retry' would read as 'nothing happened'. Say what we know, and never replay.
+        SH_DOC_UNKNOWN_[key] = true;
         if (btnEl) {
             btnEl.disabled = false; btnEl.style.color = '#B45309'; btnEl.textContent = 'Outcome unknown';
-            btnEl.title = 'The retry request failed in transit. It may or may not have run — reload before trying again.';
+            btnEl.title = 'Outcome unknown. Click to check status without generating again.';
         }
     });
+    SH_DOC_FLIGHT_[key] = flight;
+    return flight.then(function (r) { delete SH_DOC_FLIGHT_[key]; return r; }, function (e) { delete SH_DOC_FLIGHT_[key]; throw e; });
 }
 function shDocViewAll(btnEl) {
     var panel = btnEl && btnEl.closest ? btnEl.closest('.sh-doc-panel') : null;
@@ -4210,30 +4236,27 @@ function shShipmentDone(shipmentId) {
 // Warehouse Picker onchange: copy the selected warehouse's code (data-code) into the hidden
 // warehouse_code mirror so _shCollectExec persists BOTH warehouse_id (identity) and warehouse_code
 // (snapshot). warehouse_code is never independently typed. Selecting the blank placeholder clears both.
-function shWarehouseSearch(input, chooseSingle) {
+function shWarehouseSearch(input) {
     var picker = input && input.closest('.sh-wh-picker');
     var sel = picker && picker.querySelector('select[data-field="warehouse_id"]');
     if (!sel || sel.disabled) return;
-    var query = String(input.value || '').trim().toLowerCase(), matches = [], exact = [];
+    var query = String(input.value || '').trim().toLowerCase(), matches = [];
     Array.prototype.forEach.call(sel.options, function (opt) {
         if (!opt.value) return;
         var code = String(opt.getAttribute('data-code') || '').trim().toLowerCase();
         var hit = !query || [code, opt.value, opt.textContent].join(' ').toLowerCase().indexOf(query) !== -1;
         opt.hidden = !hit;
         if (hit) matches.push(opt);
-        if (query && code === query) exact.push(opt);
     });
     var status = picker.querySelector('.sh-wh-search-status');
     if (status) status.textContent = query && !matches.length ? 'No matching warehouse' : '';
-    var choice = exact.length === 1 ? exact[0] : (chooseSingle && matches.length === 1 ? matches[0] : null);
-    if (choice && sel.value !== choice.value) {
-        sel.value = choice.value;
-        var sid = picker.getAttribute('data-shipment-id');
-        shWarehousePick(sid); _shLaneEdited_(sid);
-    }
 }
 function shWarehouseSearchKey(event, input) {
-    if (event.key === 'Enter') { event.preventDefault(); shWarehouseSearch(input, true); }
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        var picker = input.closest('.sh-wh-picker'), sel = picker && picker.querySelector('select[data-field="warehouse_id"]');
+        if (sel && !sel.disabled) sel.focus();
+    }
     else if (event.key === 'Escape') { event.preventDefault(); input.value = ''; shWarehouseSearch(input); }
 }
 function shWarehousePick(shipmentId) {
@@ -4645,6 +4668,7 @@ function _shSetMember15e_(setCode, c) {
 
 // Appended to the existing Shipment page. Reuses its Save, allocation and route-refusal flow.
 var SH_LIVE_PENDING_ = Object.create(null);
+var SH_LIVE_PROGRESS_ = Object.create(null), SH_LIVE_CHECKS_ = Object.create(null), SH_LIVE_TIMERS_ = Object.create(null);
 async function _shLiveDispatch_(sid, payload) {
     // Decide BEFORE the first accept. A failed capability read is not evidence of an old backend.
     var db = window.KM.DB, answer;
@@ -4678,6 +4702,8 @@ function _shLivePut_(sid, value) {
 }
 function _shLiveClear_(sid) {
     var k = _shLiveKey_(sid); localStorage.removeItem(k); delete SH_LIVE_PENDING_[k];
+    if (SH_LIVE_TIMERS_[sid] && typeof clearTimeout === 'function') clearTimeout(SH_LIVE_TIMERS_[sid]);
+    delete SH_LIVE_TIMERS_[sid];
     _shDispatchHold14_(sid, false);
 }
 function _shLiveSend_(sid, payload) {
@@ -4702,33 +4728,105 @@ function _shLiveMessage_(sid, record, r) {
     if (r && r.success && r.found && job) {
         if (job.queue_state === 'DONE') {
             _shLiveClear_(sid); delete _shConfirmSaved_[sid];
-            _shLoadAndRender(); _shNote_(sid, 'Shipment confirmed. Documents are ready or not required.'); return;
+            _shLiveShowProgress_(sid, job, 'Shipment confirmed. Documents are ready or not required.');
+            Promise.resolve().then(function () { return _shReadbackOne_(sid); }).catch(function () {
+                _shLiveShowProgress_(sid, job, 'Shipment completed. The list could not refresh; check status again.');
+            }).then(function () { var view = SH_LIVE_PROGRESS_[sid]; if (view) _shLiveShowProgress_(sid, view.job, view.text); }); return;
         }
         if (job.queue_state === 'FAILED') {
-            _shNote_(sid, 'Background Confirm needs review: ' + (job.last_error && job.last_error.code || job.state) + '. Job: ' + job.job_id);
-            // Acknowledgement clears only browser recovery state. Server attempt/revision guards remain authoritative.
-            if (confirm('Background Confirm stopped: ' + job.state + '. Review the shipment and documents before another Confirm. Acknowledge this result?')) _shLiveClear_(sid);
+            if (SH_LIVE_TIMERS_[sid] && typeof clearTimeout === 'function') clearTimeout(SH_LIVE_TIMERS_[sid]);
+            delete SH_LIVE_TIMERS_[sid];
+            _shLiveShowProgress_(sid, job, 'Needs review: ' + (job.last_error && (job.last_error.message || job.last_error.code) || job.state));
             return;
         }
-        _shNote_(sid, 'Confirm ' + (job.queue_state || job.state) + (job.queue_position ? ' (' + job.queue_position + ')' : '') + '. Other pages remain available. Press Confirm Shipment to check status.');
+        _shLiveShowProgress_(sid, job, _shLiveStageText_(job));
+        _shLiveSchedule_(sid, record);
         return;
     }
     if (r && r.success && r.found === false && Date.now() - record.sent_at >= 7 * 60000) {
         _shLiveClear_(sid); _shNote_(sid, 'No queued request was found after the execution window. Review the saved shipment before confirming again.'); return;
     }
-    _shNote_(sid, 'Confirm outcome is not yet verified. Nothing was resent. Other pages remain available; press Confirm Shipment to check again.');
+    _shLiveShowProgress_(sid, job, 'Status could not be verified. Nothing was resent.');
+    _shLiveSchedule_(sid, record);
 }
 function _shLiveResume_(sid) {
     var p;
     try { p = _shLiveGet_(sid); } catch (e) { _shNote_(sid, e.message); return true; }
     if (!p) return false;
-    Promise.resolve(window.KM.DB.getShipmentConfirmJob({ request_id: p.request_id })).then(function (r) {
-        _shLiveMessage_(sid, p, r);
-    }, function () { _shLiveMessage_(sid, p, null); });
+    _shLiveCheck_(sid, p);
     return true;
 }
 function _shLiveAccepted_(sid, result) {
     _shCloseConfirmModal();
-    _shNote_(sid, result.can_leave === false ? 'Confirm queued; worker scheduling needs review. No dispatch was repeated. Other pages remain available.' :
-        'Confirm queued. Other pages remain available. Press Confirm Shipment to check status.');
+    _shLiveShowProgress_(sid, result.job, result.can_leave === false ? 'Queued; worker scheduling needs review. No dispatch was repeated.' : 'Queued for background confirmation.');
+    var record; try { record = _shLiveGet_(sid); } catch (e) {}
+    if (record) _shLiveSchedule_(sid, record);
+}
+function _shLiveStageText_(job) {
+    if (job.dispatch_outcome || job.stage === 'DOCUMENTS') {
+        var docs = job.documents || [], ready = docs.filter(function (d) { return d.status === 'READY' || d.status === 'GENERATED'; }).length;
+        return 'Shipment confirmed. Preparing documents' + (docs.length ? ' (' + ready + '/' + docs.length + ' ready)' : '') + '.';
+    }
+    if (job.queue_state === 'QUEUED') return 'Queued' + (job.queue_position ? ' (position ' + job.queue_position + ')' : '') + '. Waiting for the worker.';
+    return 'Confirming shipment. Stage: ' + (job.stage || 'DISPATCH') + '.';
+}
+function _shLiveShowProgress_(sid, job, text) {
+    SH_LIVE_PROGRESS_[sid] = { job: job || null, text: text };
+    if (typeof document === 'undefined') { _shNote_(sid, text); return; }
+    var active = document.querySelector('#shipment-draft-section.active, #shippinghistory-section.active');
+    var box = null, panel = null;
+    if (active) Array.prototype.forEach.call(active.querySelectorAll('[id]'), function (el) {
+        if (el.id === 'sh-exec-' + sid) box = el;
+        if (el.id === 'sh-live-progress-' + sid) panel = el;
+    });
+    if (!panel) {
+        var host = box || active;
+        if (!host) { _shNote_(sid, text); return; }
+        panel = document.createElement('div'); panel.id = 'sh-live-progress-' + sid; panel.className = 'sh-live-progress';
+        panel.style.cssText = 'padding:10px 0;margin-bottom:10px;border-bottom:1px solid #CBD5E1;font-size:12px;overflow-wrap:anywhere;';
+        host.insertBefore(panel, host.firstChild);
+    }
+    var p = job || {}, elapsed = '';
+    if (p.accepted_at) elapsed = 'Accepted: ' + p.accepted_at + (p.updated_at ? ' | Updated: ' + p.updated_at : '');
+    var buttonStyle = 'min-height:32px;margin:4px 8px 0 0;padding:6px 10px;border:1px solid #CBD5E1;border-radius:4px;background:#fff;color:#334155;font-size:12px;';
+    panel.innerHTML = '<div role="status" aria-live="polite"><strong>' + _shEsc(text) + '</strong></div>' +
+        '<div style="color:#64748B;margin:4px 0;">' + _shEsc(elapsed) + (p.job_id ? '<br>Job: ' + _shEsc(p.job_id) : '') + '</div>' +
+        '<button type="button" class="sh-live-check" style="' + buttonStyle + '" onclick="_shLiveCheck_(\'' + _shEsc(sid) + '\')">Check Status</button>' +
+        (p.dispatch_outcome || p.queue_state === 'DONE' ? '<button type="button" style="' + buttonStyle + '" onclick="shViewShipmentDocuments(\'' + _shEsc(sid) + '\')">View Documents</button>' : '') +
+        (p.queue_state === 'FAILED' ? '<button type="button" style="' + buttonStyle + '" onclick="_shLiveAcknowledge_(\'' + _shEsc(sid) + '\')">Acknowledge Result</button>' : '');
+    var btn = panel.querySelector('.sh-live-check'); if (btn) { btn.disabled = !!SH_LIVE_CHECKS_[sid]; btn.textContent = SH_LIVE_CHECKS_[sid] ? 'Checking...' : 'Check Status'; }
+}
+function _shLiveCheck_(sid, record) {
+    if (SH_LIVE_CHECKS_[sid]) return SH_LIVE_CHECKS_[sid];
+    try { record = record || _shLiveGet_(sid); } catch (e) { _shNote_(sid, e.message); return Promise.resolve(null); }
+    var db = window.KM && window.KM.DB;
+    if (!db || typeof db.getShipmentConfirmJob !== 'function') { _shNote_(sid, 'Status API is unavailable. Nothing was sent.'); return Promise.resolve(null); }
+    record = record || { sent_at: Date.now() };
+    var pending = Promise.resolve().then(function () { return db.getShipmentConfirmJob(record.request_id ? { request_id: record.request_id } : { shipment_id: sid }); })
+        .then(function (r) { _shLiveMessage_(sid, record, r); return r; }, function () { _shLiveMessage_(sid, record, null); return null; });
+    SH_LIVE_CHECKS_[sid] = pending;
+    var view = SH_LIVE_PROGRESS_[sid]; if (view) _shLiveShowProgress_(sid, view.job, view.text);
+    function release() { delete SH_LIVE_CHECKS_[sid]; var v = SH_LIVE_PROGRESS_[sid]; if (v) _shLiveShowProgress_(sid, v.job, v.text); }
+    return pending.then(function (r) { release(); return r; }, function () { release(); return null; });
+}
+function _shLiveSchedule_(sid, record) {
+    if (typeof document === 'undefined' || typeof setTimeout !== 'function' || SH_LIVE_TIMERS_[sid]) return;
+    if (Date.now() - Number(record.sent_at || Date.now()) > 30 * 60000) return;
+    SH_LIVE_TIMERS_[sid] = setTimeout(function () {
+        delete SH_LIVE_TIMERS_[sid];
+        if (document.hidden) { _shLiveSchedule_(sid, record); return; }
+        _shLiveCheck_(sid, record);
+    }, 15000);
+}
+function _shLiveRestoreVisible_() {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll('.history-card[id^="sh-card-"]').forEach(function (card) {
+        var sid = card.id.slice(8), view = SH_LIVE_PROGRESS_[sid];
+        if (view) _shLiveShowProgress_(sid, view.job, view.text);
+        try { var record = _shLiveGet_(sid); if (record) { if (!view) _shLiveShowProgress_(sid, null, 'Checking saved Confirm request...'); _shLiveSchedule_(sid, record); } } catch (e) {}
+    });
+}
+function _shLiveAcknowledge_(sid) {
+    var v = SH_LIVE_PROGRESS_[sid];
+    if (v && v.job && v.job.queue_state === 'FAILED') { _shLiveClear_(sid); _shNote_(sid, 'Result acknowledged. Review the shipment before any new Confirm.'); }
 }

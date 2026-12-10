@@ -250,9 +250,14 @@ function lcmDocumentDueInMs_(job) {
 }
 function runDailyShipmentDocumentGeneration() {
   var gate = lcmGate_(), c = lcmConfig_('shipmentDocumentGeneration');
-  if (gate || !c || !c.enabled) return { ran: false, reason: gate || 'DISABLED' };
+  var start = Date.now(), report;
+  scjAudit_('document', { phase: 'START', started_at: scjIso_(start) });
+  if (gate || !c || !c.enabled) { report = { ran: false, reason: gate || 'DISABLED' }; scjAudit_('document', { phase: 'SKIPPED', business_outcome: 'SKIPPED', reason: report.reason, finished_at: scjIso_(Date.now()) }); return report; }
   // Early nearMinute fires still arm a later worker check; never render before target.
-  return scjRunWorker_();
+  try { report = scjRunWorker_(); return report; }
+  catch (e) { report = { stopped_reason: 'WORKER_EXCEPTION' }; throw e; }
+  finally { scjAudit_('document', { phase: 'END', started_at: scjIso_(start), finished_at: scjIso_(Date.now()), duration_ms: Date.now() - start,
+    business_outcome: report && report.stopped_reason ? 'STOPPED' : 'CHECK_WORKER_AND_JOB_STATUS', processed: report && report.processed ? report.processed.length : 0, stopped_reason: report && report.stopped_reason || '' }); }
 }
 function lcmInvalidateDocuments_() {
   // Invalidate AFTER registry/snapshot changes. Never hold a source-write lease over slow Drive work.

@@ -10,7 +10,7 @@ const root = path.resolve(process.env.PO_RELEASE_ROOT || path.join(__dirname, '.
 const base = path.resolve(process.env.BASE_MAIN_ROOT || root);
 const read = p => fs.readFileSync(path.join(fs.existsSync(path.join(root, p)) ? root : base, p), 'utf8');
 const source = read('assets/js/pages/request-order-draft.js');
-const instrumented = source.replace(/\}\)\(\);\s*$/, 'window.__ui = {renderCard,createdDate,_roApplyLocks_};\n})();');
+const instrumented = source.replace(/\}\)\(\);\s*$/, 'window.__ui = {renderCard,createdDate,_roApplyLocks_,validateCard,recomputeCard};\n})();');
 
 test('Created is a date only, uses Taipei for instants, and leaves stored timestamps untouched', () => {
     const window = { KM: { DB: {} } };
@@ -41,11 +41,11 @@ function data() {
         status: 'draft', company: 'KM', createdAt: '2026-12-09T07:06:39.000Z' }));
     const lines = orders.map(o => ({ requestOrderId: o.requestOrderId, requestOrderLineId: o.requestOrderId + '-L',
         sku: 'CO1100-R', series: 'CO1100', company: 'KM', requestBucket: 'T1', requestMonth: '2027-01',
-        requestedQty: 40, approvedQty: 40, unitsPerCarton: 40, cartonQty: 1, lineStatus: 'draft' }));
+        requestedQty: 37, approvedQty: 37, unitsPerCarton: 40, cartonQty: 1, lineStatus: 'draft' }));
     return { orders, lines, lineSources: [], warehouses: [], skuDetails: [], supplierPriceList: [] };
 }
 
-for (const width of [1440, 1024, 390]) test('Save and Submit have isolated, readable busy states at ' + width, async () => {
+for (const width of [1440, 1024, 390]) test('Partial-carton Save and Submit retain isolated, readable busy states at ' + width, async () => {
     const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     const browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE, headless: true });
     try {
@@ -84,6 +84,10 @@ for (const width of [1440, 1024, 390]) test('Save and Submit have isolated, read
         });
         const card = page.locator('#ro-card-RO-A'), other = page.locator('#ro-card-RO-B');
         const save = card.locator('.ro-save-btn'), submit = card.locator('.ro-submit-btn');
+        assert.deepEqual(await page.evaluate(() => window.__ui.validateCard('RO-A')), []);
+        await page.evaluate(() => window.__ui.recomputeCard('RO-A'));
+        assert.equal(await page.locator('#ro-total-qty-RO-A').textContent(), '37');
+        assert.equal(await page.locator('#ro-total-ctn-RO-A').textContent(), '1');
         async function state(active, label) {
             await page.waitForFunction(({ active, label }) => document.querySelector('#ro-card-RO-A .ro-' + active + '-btn').textContent === label, { active, label });
             const result = await page.evaluate(() => {
@@ -113,6 +117,7 @@ for (const width of [1440, 1024, 390]) test('Save and Submit have isolated, read
         const initial = [await save.boundingBox(), await submit.boundingBox()];
         await save.click();
         let busy = await state('save', 'Saving\u2026');
+        assert.equal(await page.evaluate(() => window.events[0].payload.lines[0].approved_qty), 37);
         assert.deepEqual(busy.a.map(b => b.width), initial.map(r => r.width));
         await page.evaluate(() => { window.roSubmit('RO-A'); window.roSaveDraft('RO-A'); });
         assert.deepEqual(await page.evaluate(() => window.events.map(e => e.kind)), ['save']);
@@ -136,6 +141,14 @@ for (const width of [1440, 1024, 390]) test('Save and Submit have isolated, read
         await finishRead();
         assert.ok((await page.evaluate(() => window.alerts)).some(s => s.includes('OFFLINE_REFUSED')));
         assert.equal(await other.locator('.ro-submit-btn').textContent(), 'Submit');
+        for (const value of ['1.5', '-1', '38']) {
+            const bad = await page.evaluate(value => {
+                document.querySelector('#ro-card-RO-A .ro-appr-input').value = value;
+                return window.__ui.validateCard('RO-A');
+            }, value);
+            assert(bad.length > 0, value + ' must remain invalid (whole units / exact split)');
+            assert(await save.isDisabled()); assert(await submit.isDisabled());
+        }
         assert.deepEqual(errors, []); assert.deepEqual(requests, []);
         await context.close();
     } finally { await browser.close(); }

@@ -1579,7 +1579,7 @@ var genSheet = prodRequireSheet_(ss, 'generated_documents', GENERATED_DOCUMENTS_
 var existing = dgsGeneratedFor_(ss, 'shipment', shipmentId);
 var plan = dgsPlanBatch_(manifest.entries, existing, 'shipment', shipmentId);
 var now = shipmentTimestamp_();
-var results = [], generated = 0, failed = 0, configRequired = 0;
+var results = [], generated = 0, failed = 0, configRequired = 0, started = 0, deferred = 0;
 function reuse(e, row) {
 var d = dgsPdfDrift_(row, e.template);
 if (!d) return { class_key: e.class_key, status: 'READY', reused: true, document_id: dgsStr_(row.document_id) };
@@ -1598,6 +1598,10 @@ plan.reuse.forEach(function (r) { var ru = reuse(r.entry, r.row); if (ru.status 
 var LEASE = 10 * 60 * 1000, io = dfoDefaultIo_();
 function lease(r) { var m = /DGS_LEASE=(\d+)/.exec(dgsStr_(r.note)); return dgsDecodeNote_(r.note).reason === DGS_PO_RESERVED_ && m ? +m[1] : 0; }
 plan.todo.forEach(function (item) {
+// Only the background worker opts into bounded batches. Untouched classes reserve no registry row or lease.
+if ((opts.max_new_documents > 0 && started >= opts.max_new_documents) || (opts.deadline_ms > 0 && Date.now() + 120000 >= opts.deadline_ms)) {
+deferred++; results.push({ class_key: item.entry.class_key, status: 'DEFERRED', reason: 'DOCUMENT_BATCH_CONTINUATION' }); return;
+}
 var entry = item.entry, model, did = dgsNewDocId_(), tag = ' [' + did + ']', st = '', cur = null, prior = [], found = [], one;
 var key = dgsIdentityKey_('shipment', shipmentId, entry.template_id, entry.template_version);
 var base = {
@@ -1633,6 +1637,7 @@ if (st === 'CURRENT') return done(reuse(entry, cur));
 if (st === 'BUSY') return done({ status: 'FAILED_RETRYABLE', reason: 'DOCUMENT_ATTEMPT_IN_PROGRESS' });
 if (st === 'FOREIGN') return done({ status: 'FAILED', reason: 'SHIPMENT_FOLDER_OWNED_BY_ANOTHER_ENTITY' });
 if (st !== 'OWN') return done({ status: 'FAILED_RETRYABLE', reason: lk.registry_error || 'LOCK_UNAVAILABLE' });
+started++;
 
 if (prior.length) {
 try { found = io.attemptFiles(folder.folder_id, prior); }
@@ -1693,7 +1698,7 @@ return {
 ok: failed === 0 && configRequired === 0, shipment_id: dgsStr_(shipmentId), snapshot_id: dgsStr_(snap.header.snapshot_id),
 folder_id: folder.folder_id, folder_name: folder.folder_name, folder_url: dgsFolderUrl_(folder.folder_id),
 destination_bucket: folder.destination_bucket, expected: manifest.entries.length,
-generated: generated, reused: plan.reuse.length, failed: failed, configuration_required: configRequired,
+generated: generated, reused: plan.reuse.length, failed: failed, configuration_required: configRequired, deferred: deferred,
 shipment_details_fallback: manifest.shipment_details_fallback || null,
 results: results
 };

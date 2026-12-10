@@ -677,12 +677,8 @@
     }
 
     // ---- real-time validation (runs on every input + on expand; blocks Save/Submit while invalid) ----
-    // Two rules per editable tier row:
-    //   (1) Approved qty must equal the company allocation total (KM + ResUS + ResTW …).
-    //   (2) Approved qty must be a full-carton multiple of units_per_carton.
-    // NOTE (Part C.3): the current design validates the FULL-CARTON rule on the ROW's TOTAL Approved qty
-    // only — each individual company allocation is NOT required to be a full-carton multiple. If per-company
-    // full cartons are ever required, add a per-company check in validateRowLive_ below.
+    // Procurement accepts partial cartons. Whole-unit quantities and exact company allocation still apply;
+    // shipment cartonization and all inventory/shipping validations remain separate.
     function setInvalid_(el, bad) {
         if (!el) return;
         if (bad) { el.style.borderColor = '#DC2626'; el.style.background = '#FEF2F2'; el.classList.add('ro-invalid'); }
@@ -693,17 +689,17 @@
         var rk = tr.getAttribute('data-rk'), sku = tr.getAttribute('data-sku');
         var appr = card.querySelector('.ro-appr-input[data-rk="' + rk + '"]');
         if (!appr) return [];   // read-only (non-draft) row — nothing to validate
-        var approved = parseInt(appr.value, 10) || 0;
-        var upc = parseFloat(appr.getAttribute('data-upc')) || 0;
+        var approved = Number(appr.value);
         var coInputs = rowCompanyInputs(card, rk);
-        var coSum = coInputs.reduce(function (s, ci) { return s + (parseInt(ci.value, 10) || 0); }, 0);
+        var coSum = coInputs.reduce(function (s, ci) { return s + Number(ci.value); }, 0);
+        function invalidQty(input) { var q = Number(input.value); return !Number.isSafeInteger(q) || q < 0; }
+        var qtyBad = invalidQty(appr) || coInputs.some(invalidQty);
         var splitBad = (coSum !== approved);
-        var cartonBad = (upc > 0 && (approved % upc !== 0));
         var inlineMsgs = [], detailMsgs = [];
         if (splitBad) { inlineMsgs.push('Approved qty must equal company allocation total.'); detailMsgs.push(sku + ': company split (' + coSum + ') ≠ Approved (' + approved + ')'); }
-        if (cartonBad) { inlineMsgs.push('Approved qty must be a full-carton multiple.'); detailMsgs.push(sku + ': Approved ' + approved + ' not a multiple of ' + upc + '/ctn'); }
-        setInvalid_(appr, splitBad || cartonBad);
-        coInputs.forEach(function (ci) { setInvalid_(ci, splitBad); });
+        if (qtyBad) { inlineMsgs.push('Quantities must be non-negative whole numbers.'); detailMsgs.push(sku + ': invalid whole-unit quantity'); }
+        setInvalid_(appr, splitBad || qtyBad);
+        coInputs.forEach(function (ci) { setInvalid_(ci, splitBad || invalidQty(ci)); });
         var msgEl = document.getElementById('ro-msg-' + rk);
         if (msgEl) { msgEl.innerHTML = inlineMsgs.join('<br>'); msgEl.style.display = inlineMsgs.length ? 'block' : 'none'; }
         return detailMsgs;
@@ -1075,7 +1071,7 @@
         if (_roHold_(id)) return;
         var bad = validateCard(id);
         bad = bad.concat(_roDateProblems_(id));   // REV19
-        if (bad.length) { alert('Full-carton + company-split required before Submit:' + NL + NL + bad.join(NL)); return; }
+        if (bad.length) { alert('Fix quantity, company allocation or date errors before Submit:' + NL + NL + bad.join(NL)); return; }
         var lines = collectDraftLineEdits(id);
         var sent = _roDirtySnapshot_(id);   // REV19
         // REV19: ONE command covers save-before-submit, the submit and the readback.

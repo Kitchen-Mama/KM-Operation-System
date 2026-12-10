@@ -189,7 +189,7 @@ function scjShadowed_(rows, x) { return rows.some(function (p) { return p.__row 
 function scjJobDto_(o, rows) {
   if (!o) return null;
   var qs = scjQueueState_(o), pos = null;
-  if (qs === 'QUEUED' && rows) { pos = 1; rows.forEach(function (x) { if (x.__row < o.__row && scjWaiting_(x) && scjStr_(x.environment_id) === scjStr_(o.environment_id) && !scjShadowed_(rows, x)) pos++; }); }
+  if (qs === 'QUEUED' && rows) { pos = 1; rows.forEach(function (x) { if (scjQueueOrder_(x, o) < 0 && scjWaiting_(x) && scjStr_(x.environment_id) === scjStr_(o.environment_id) && !scjShadowed_(rows, x)) pos++; }); }
   return { job_id: scjStr_(o.job_id), shipment_id: scjStr_(o.shipment_id), accepted_revision: scjStr_(o.accepted_revision), source: scjStr_(o.source),
     contract_version: scjStr_(o.contract_version), state: scjStr_(o.state), ui_state: scjUiState_(o), queue_state: qs, queue_position: pos, stage: scjStr_(o.stage),
     dispatch_outcome: scjStr_(o.dispatch_outcome), attempts: scjInt_(o.attempts), max_attempts: SCJ_MAX_ATTEMPTS_, documents: scjDocs_(o),
@@ -366,13 +366,33 @@ function handleShipmentConfirmJobStatus_(body) {
 function continueShipmentConfirmJobs() { return scjRunWorker_(); }
 function scjRunWorker_() {
   var gate = lcmGate_(); if (gate) return { stopped_reason: gate, processed: [] };
+  var start = scjNowMs_(), result;
+  scjAudit_('worker', { phase: 'START', started_at: scjIso_(start) });
+  try { result = scjRunWorkerBody_(); return result; }
+  catch (e) { result = { stopped_reason: 'WORKER_EXCEPTION', processed: [], error: String(e && e.message || e).slice(0, 300) }; throw e; }
+  finally {
+    var p = result && result.processed || [], failures = p.filter(function (x) { return SCJ_FAILED_STATES_[x.outcome] || x.outcome === 'NEEDS_MANUAL'; }).length;
+    scjAudit_('worker', { phase: 'END', started_at: scjIso_(start), finished_at: scjIso_(scjNowMs_()), duration_ms: scjNowMs_() - start,
+      processed: p.length, pending: result && result.pending, completed: p.filter(function (x) { return x.outcome === 'COMPLETED'; }).length, failed: failures,
+      stopped_reason: result && result.stopped_reason || '', error: result && result.error || '',
+      business_outcome: result && result.stopped_reason ? 'STOPPED' : failures ? 'PARTIAL_FAILURE' : result && result.pending ? 'PENDING' : p.length ? 'COMPLETED' : 'ZERO_ELIGIBLE' });
+  }
+}
+var SCJ_PROGRESS_PATCH_ = 'LIVE-SHIPMENT-PROGRESS-20261210-V1';
+function scjAudit_(kind, summary) {
+  var entry = Object.assign({ patch: SCJ_PROGRESS_PATCH_, kind: kind }, summary);
+  try { console.log(JSON.stringify(entry)); } catch (e) {}
+  if (entry.phase === 'END') try { PropertiesService.getScriptProperties().setProperty('SCJ_LAST_' + kind.toUpperCase() + '_V1', JSON.stringify(entry).slice(0, 8000)); } catch (eP) { scjLog_('SUMMARY_STORE_FAILED', kind); }
+}
+function scjManualActive_(led) { return scjRows_(led).some(function (o) { return scjStr_(o.source) === 'MANUAL' && SCJ_ACTIVE_[scjStr_(o.state)]; }); }
+function scjRunWorkerBody_() {
+  var gate = lcmGate_(); if (gate) return { stopped_reason: gate, processed: [] };
   var start = scjNowMs_(), deadline = start + SCJ_WORKER_BUDGET_MS_, owner = 'W-' + Utilities.getUuid().replace(/-/g, '').slice(0, 10), out = { run_id: owner, processed: [], stopped_reason: '' };
   var ss = SpreadsheetApp.getActiveSpreadsheet(), led = scjLedger_(ss);
   if (!led) { out.stopped_reason = 'CONFIRM_JOB_LEDGER_UNAVAILABLE'; scjClearWorkerTriggers_(); return out; }
   var wd = scjLocked_(function () { return scjReplaceWorkerTrigger_(SCJ_LEASE_MS_ + 5000); }); if (!wd.ok) scjLog_(wd.code, 'watchdog');   // watchdog (review #8: under the ledger lock): a dead execution resumes after its lease
   var envId = scjEnvironmentId_(), seen = {}, dispatched = 0;
   if (!envId) out.stopped_reason = 'ENVIRONMENT_UNPROVEN';
-  if (!out.stopped_reason && scjScanDueInMs_() === 0) { try { out.scan = scjScan_({ manual: false }); } catch (eS) { out.scan = { success: false, reason: 'SCAN_EXCEPTION' }; } }   // review #7: the worker tick also runs a due / resumable daily scan
   if (typeof rtrProductionTargetCheck_ === 'function' && typeof RTR_PRODUCTION_PROFILE_ !== 'undefined') { var g = rtrProductionTargetCheck_(); if (g) { out.stopped_reason = g.code; return out; } }   // environment-level: the whole batch stops
   while (!out.stopped_reason && scjNowMs_() < deadline) {
     var allowDispatch = dispatched === 0 && scjNowMs_() - start <= SCJ_DISPATCH_START_LIMIT_MS_;
@@ -388,13 +408,19 @@ function scjRunWorker_() {
     out.processed.push({ job_id: c.job.job_id, shipment_id: c.job.shipment_id, outcome: r });
     if (r === 'LOCK_BUSY') { if (!c.committingFailure) scjLockBusyNote_(scjStr_(c.job.job_id), c.gen);   /* final review: a failure commit (incl. a failed real 22_ call) blocked by the lock still counts on reclaim; only provable progress continues free */ out.stopped_reason = 'CONFIRM_JOB_LOCK_UNAVAILABLE'; break; }
   }
+  // A scan can consume the execution budget. Drain accepted work first; never scan over a live manual lease.
+  if (!out.stopped_reason && !out.processed.length && !scjManualActive_(led) && scjNowMs_() - start < SCJ_DISPATCH_START_LIMIT_MS_ && scjScanDueInMs_() === 0) {
+    try { out.scan = scjScan_({ manual: false }); } catch (eS) { out.scan = { success: false, reason: 'SCAN_EXCEPTION' }; out.stopped_reason = 'SCAN_EXCEPTION'; }
+  }
   var fin = scjLocked_(function () { var w = scjNextWake_(led); if (w !== null && out.stopped_reason) w = Math.max(w, out.stopped_reason === 'CONFIRM_JOB_LOCK_UNAVAILABLE' ? SCJ_LOCK_BACKOFF_MS_ : SCJ_BACKOFF_MS_);
     if (w === null) { scjClearWorkerTriggers_(); w = scjNextWake_(led); if (w !== null) scjReplaceWorkerTrigger_(w); }   // F-QUEUE: a lock-free acceptance may have seen the wake-up just cleared; re-read after the clear
     else scjReplaceWorkerTrigger_(w); return true; });   // review R2: a stopped run backs off, never spins
   if (!fin.ok) { scjLog_(fin.code, 'wake-up'); scjReplaceWorkerTrigger_(SCJ_LOCK_BACKOFF_MS_, true); }   // re-review N1: without the lock, never silent and never without a wake-up
   if (out.stopped_reason) scjLog_(out.stopped_reason, 'run ' + owner);
+  out.pending = scjRows_(led).filter(function (o) { return SCJ_ACTIVE_[scjStr_(o.state)]; }).length;
   return out;
 }
+function scjQueueOrder_(a, b) { return (scjStr_(a.source) === 'MANUAL' ? 0 : 1) - (scjStr_(b.source) === 'MANUAL' ? 0 : 1) || scjInt_(a.next_eligible_ms) - scjInt_(b.next_eligible_ms) || a.__row - b.__row; }
 function scjNextWake_(led) {
   var now = scjNowMs_(), best = null;
   scjRows_(led).forEach(function (o) {
@@ -408,7 +434,7 @@ function scjNextWake_(led) {
     if (at !== null) best = best === null ? at : Math.min(best, at);
   });
   var sd = null; try { sd = scjScanDueInMs_(); } catch (e) {}   // review #7: a pending same-day scan keeps a wake-up
-  if (sd !== null) best = best === null ? now + sd : Math.min(best, now + sd);
+  if (sd !== null) { if (sd === 0 && scjManualActive_(led)) sd = SCJ_LOCK_BACKOFF_MS_; best = best === null ? now + sd : Math.min(best, now + sd); }
   return best === null ? null : Math.max(SCJ_CONTINUE_DELAY_MS_, best - now);
 }
 // F-QUEUE: acceptance writes without the lock, so two acceptances of one shipment can both land. Under the lock, before any claim, a
@@ -457,7 +483,7 @@ function scjClaim_(led, owner, seen, envId, allowDispatch) {
     if (inc >= 0) pick.push({ o: o, inc: inc });
   });
   if (!pick.length) return { job: null };
-  pick.sort(function (a, b) { return scjInt_(a.o.next_eligible_ms) - scjInt_(b.o.next_eligible_ms) || a.o.__row - b.o.__row; });   // oldest first; a processed job moves to the back
+  pick.sort(function (a, b) { return scjQueueOrder_(a.o, b.o); });
   var p = pick[0], o = p.o;
   if (scjStr_(o.contract_version) !== SCJ_CONTRACT_) { scjPatch_(led, o.__row, { state: 'NEEDS_MANUAL', last_error_code: 'CONTRACT_VERSION_UNSUPPORTED', last_error_stage: scjStr_(o.stage), last_error_at: stamp, updated_at: stamp }); return { job: null, retry: true }; }
   var prevState = scjStr_(o.state), attempts = scjInt_(o.attempts) + p.inc, gen = scjInt_(o.generation) + 1;
@@ -504,8 +530,9 @@ function scjProcess_(ss, led, c, deadline) {
   }
   var documentWait = lcmDocumentDueInMs_(j);
   if (documentWait === null || documentWait > 0) return scjC_(led, c, { state: 'DOCUMENTS_PENDING', lease_owner: '', lease_until_ms: '', next_eligible_ms: scjNowMs_() }, 'DOCUMENTS_PENDING');
+  if (scjNowMs_() + 120000 >= deadline) return scjC_(led, c, { state: 'DOCUMENTS_PENDING', lease_owner: '', lease_until_ms: '', next_eligible_ms: scjNowMs_() }, 'DOCUMENTS_PENDING');
   var r;
-  try { r = dgsGenerateShipmentDocuments_(ss, sid, scjStr_(j.accepted_by) || 'operation-system', {}) || {}; }
+  try { r = dgsGenerateShipmentDocuments_(ss, sid, scjStr_(j.accepted_by) || 'operation-system', { deadline_ms: deadline - 15000, max_new_documents: 1 }) || {}; }
   finally { lcmInvalidateDocuments_(); }
   if (r.status === 'NOT_REQUIRED') return scjC_(led, c, { state: 'COMPLETED', stage: 'DONE', lease_owner: '', lease_until_ms: '', documents_json: '[]', completed_at: scjIso_(scjNowMs_()) }, 'COMPLETED');
   var docs = scjDocsOf_(ss, sid, r), res = r.results || [];
@@ -587,7 +614,14 @@ function scjScanConfig_() {
 }
 function scjJson_(s) { try { var o = JSON.parse(s || ''); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
 function scjHm_(h, m) { return ('0' + scjInt_(h)).slice(-2) + ':' + ('0' + scjInt_(m)).slice(-2); }
-function runDailyShipmentConfirmScan() { return scjScan_({ manual: false }); }
+function runDailyShipmentConfirmScan() {
+  var start = scjNowMs_(), result;
+  scjAudit_('scan', { phase: 'START', started_at: scjIso_(start) });
+  try { result = scjScan_({ manual: false }); return result; }
+  catch (e) { result = { success: false, reason: 'SCAN_EXCEPTION' }; throw e; }
+  finally { scjAudit_('scan', Object.assign({ phase: result && result.reason === 'DISABLED' ? 'SKIPPED' : 'END', started_at: scjIso_(start), finished_at: scjIso_(scjNowMs_()), duration_ms: scjNowMs_() - start,
+    business_outcome: result && result.ran ? (result.success ? 'SCANNED_CHECK_JOB_STATUS' : 'BUSINESS_FAILURE') : 'SKIPPED', reason: result && result.reason || '' }, result && result.run ? { scanned: result.run.scanned, accepted: result.run.accepted, existing: result.run.existing, skipped: result.run.skipped, failed: result.run.failed, stopped_reason: result.run.stopped_reason } : {})); }
+}
 // Review #7: ms until today's scan is due (0 = due now or resumable), null = nothing pending today (OFF, or today's run finished).
 function scjScanDueInMs_() {
   var cfg = scjScanConfig_(); if (!cfg || cfg.enabled !== true) return null;
@@ -606,6 +640,7 @@ function scjScanSave_(P, run) {
   var copy = JSON.parse(JSON.stringify(run)); copy.items = copy.items.slice(0, SCJ_SCAN_MAX_ITEMS_);
   var s = JSON.stringify(copy); while (s.length > 8000 && copy.items.length) { copy.items.pop(); s = JSON.stringify(copy); }
   P.setProperty(SCJ_SCAN_PROP_, s);
+  scjAudit_('scan', { phase: 'CHECKPOINT', run_key: run.run_key, scanned: run.scanned, accepted: run.accepted, existing: run.existing, skipped: run.skipped, failed: run.failed, stopped_reason: run.stopped_reason, finished_at: run.finished_at });
 }
 // Review nit (F-QUEUE): after this run's own CONFIRM_JOB_OUTCOME_UNKNOWN, the same-request-id retry answers the row that did land as existing.
 // It is this run's acceptance when it is a SCHEDULER job accepted on this Taipei day (the request id SCAN-<day>-<sid> is unique per day).
@@ -655,7 +690,7 @@ function scjScan_(o) {
   var queue = cands.map(function (x) { return { c: x, tries: 0 }; });
   var halt = false;   // F-QUEUE: WORKER_UNSCHEDULABLE holds the rest of this run (zero write) for the same-day resume
   while (queue.length && !halt) {
-    if (scjNowMs_() >= deadline) { run.stopped_reason = 'SCAN_BUDGET_EXHAUSTED'; break; }   // left unfinished: a later tick resumes after the stale window
+    if (scjNowMs_() + 60000 >= deadline) { run.stopped_reason = 'SCAN_BUDGET_EXHAUSTED'; break; }   // leave room for one acceptance and its checkpoint
     var q = queue.shift(), c = q.c, item = { shipment_id: c.sid, outcome: '', code: '' }, res;
     try {
       res = scjUnwrap_(handleShipmentConfirmAccept_({ contract_version: SCJ_CONTRACT_, shipment_id: c.sid, expected_updated_at: c.rev,
@@ -705,5 +740,8 @@ function handleShipmentConfirmScanStatus_(body) {
   return jsonResponse_({ success: true, read_only: true, enabled: !!(cfg && cfg.enabled === true), schedule: cfg ? { hour: cfg.hour, minute: cfg.minute, frequency: cfg.frequency } : null,
     last_run: last, jobs_of_last_run: live, next_run_hint: hint,
     last_skip: (function () { try { return scjJson_(PropertiesService.getScriptProperties().getProperty(SCJ_SCAN_SKIP_PROP_)); } catch (e) { return null; } })(),
+    progress_patch: SCJ_PROGRESS_PATCH_,
+    last_worker_run: scjJson_(PropertiesService.getScriptProperties().getProperty('SCJ_LAST_WORKER_V1')),
+    last_document_run: scjJson_(PropertiesService.getScriptProperties().getProperty('SCJ_LAST_DOCUMENT_V1')),
     contract: SCJ_CONTRACT_ });
 }

@@ -99,4 +99,16 @@ test('an active document lease prevents a duplicate render',()=>{
  const g=generator();g.rows.push({related_entity_type:'shipment',related_entity_id:'S',template_id:'T',template_version:1,document_id:'ACTIVE',status:'failed',note:'DGS_REASON=DOCUMENT_ATTEMPT_RESERVED; DGS_LEASE='+(Date.now()+60000)+';'});
  const a=g.run();assert.equal(a.results[0].reason,'DOCUMENT_ATTEMPT_IN_PROGRESS');assert.deepEqual(g.calls,['CARRIER_BOOKING']);
 });
+test('background batches reserve and render one missing class, then reuse it on continuation',()=>{
+ const g=generator(),opts={max_new_documents:1,deadline_ms:Date.now()+240000};
+ const a=g.c.dgsGenerateShipmentDocuments_({},'S','fixture',opts);
+ assert.equal(a.generated,1);assert.equal(a.deferred,1);assert.equal(g.rows.length,1);assert.equal(a.results[1].status,'DEFERRED');
+ const b=g.c.dgsGenerateShipmentDocuments_({},'S','fixture',opts);
+ assert.equal(b.reused,1);assert.equal(b.generated,1);assert.equal(b.deferred,0);assert.equal(g.rows.length,2);assert.equal(g.calls.length,2);
+ const again=g.run();assert.equal(again.reused,2);assert.equal(g.calls.length,2);
+});
+test('exhausted background budget defers without a new registry row, lease, attempt or file',()=>{
+ const g=generator(),r=g.c.dgsGenerateShipmentDocuments_({},'S','fixture',{deadline_ms:Date.now()+60000,max_new_documents:1});
+ assert.equal(r.deferred,2);assert.equal(r.failed,0);assert.equal(g.rows.length,0);assert.equal(g.calls.length,0);
+});
 console.log('SHIPMENT_DOCUMENT_RECOVERY_PASS '+passed+' live_requests=0');

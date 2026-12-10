@@ -100,7 +100,7 @@ test('unrelated automation keys never become writable through the handler', asyn
     const h = setup([job({ key: 'amazonImport' })]); await h.load(); await h.save('amazonImport');
     assert.equal(h.calls.length, 0); assert.equal(h.cards.amazonImport.save.disabled, true);
 });
-test('index cache token advances only the changed page', () => {
+test('index loads the current shipment status page cache token', () => {
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-    assert.match(html, /automation-schedule\.js\?v=live-schedule-feedback-20261208-v2/);
+    assert.match(html, /automation-schedule\.js\?v=shipment-progress-20261210-v1/);
 });

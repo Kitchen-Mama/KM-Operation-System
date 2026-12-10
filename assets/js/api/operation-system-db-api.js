@@ -8112,3 +8112,4 @@ async function _kmLiveConfirmRequest_(action, payload, readOnly) {
 }
 window.KM.DB.acceptShipmentConfirm = function (p) { return _kmLiveConfirmRequest_('shipment.confirm.accept', p, false); };
 window.KM.DB.getShipmentConfirmJob = function (p) { return _kmLiveConfirmRequest_('shipment.confirm.job.status', p, true); };
+window.KM.DB.getShipmentConfirmScanStatus = function () { return _kmLiveConfirmRequest_('shipment.confirm.scan.status', {}, true); };

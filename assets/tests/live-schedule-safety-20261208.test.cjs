@@ -172,8 +172,10 @@ test('busy/throwing lock causes no property/trigger mutation and no unreleased h
     const w=world(options),r=w.update();assert.equal(r.success,false);assert.equal(w.depth(),0);assert(w.events.every(e=>e[0]==='lock'));
   }
 });
-test('guard, install/provision and document semantics match main 817d byte-for-byte function bodies',()=>{
+test('guard, install/provision and document schedule policy remain unchanged; document runner has reviewed audit wrapper',()=>{
   const expected={lcmTarget_:'4221860c0877314246ab352c6ab750559b16d35214689fbed1dd1a23c3d5412d',lcmBindingValue_:'63e92826af136e9bf3eaa2554cd0517114648a40c5e2c92187afded8fa3df2b0',lcmGate_:'42b4305c22b4ac9db93b3f63077e5f390867de1a7180b99607b4856b4884c1e1',lcmConfig_:'32a8edd4ce332253ee745ecc623916eb56ead69022153cf6db792ea63254153a',lcmProvision_:'ac70c658b86c9624bc672882ec8fc365e4663bf7d8d7827b58ea9f08dda4f861',lcmSchemaCheck_:'0c2b7df3a433700dd07a979cb0022ce22b4380a382fe7ca5b346895511663fff',kmLiveConfirmPrepare20261208:'204d7843a16bcfabcdf1f6b6c0467f1f0da92ca56ac420e93b3b8274fd35ffe9',kmLiveConfirmInstall20261208:'0ac392d5c3bae41423bf4500dbb3588cf31395e8cd3be43293dcd46b299699f4',lcmDocumentDueInMs_:'afdd7377e66f7596fc3ecec7d757547bd28965c917f2c59151b76219fc5a9de9',runDailyShipmentDocumentGeneration:'0337bbb453fd0842687c2404e10fc3c0c0f6dde5d75fbb10ec327505b6f4b79c',lcmInvalidateDocuments_:'30ec6d2df264ad045008cbb7d8de73c4b63b92e42b4f8c21f1efd76c687f2573'};
+  // Only the runner wrapper changed on Dec 10; target, binding, install, schedule gates and invalidation stay byte-identical.
+  expected.runDailyShipmentDocumentGeneration = '1432a2cff0e3c98da061f98b8e773df5020f45fb4a021577219ea6cd055e2ae4';
   const w=world();for(const [name,hash] of Object.entries(expected))assert.equal(crypto.createHash('sha256').update(w.c[name].toString()).digest('hex'),hash,name);
   w.c.lcmConfig_=()=>null;assert.equal(w.c.lcmDocumentDueInMs_({source:'MANUAL'}),0);assert.equal(w.c.lcmDocumentDueInMs_({source:'SCHEDULER'}),null);
 });
