@@ -1,9 +1,9 @@
 {
   "release": "PO-MAIN-20261209-V1",
   "parent_policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb",
-  "policy_sha256": "a258fd47865482ba1a197a759ed3bd4d9012c7e1d32ca6eedad219f518c5b7a5",
-  "allowed_unchanged": true,
-  "reads_unchanged": true,
+  "policy_sha256": "0a3428b3c4bf6e1a74ebc5315e95aba7d91a62f6554c48591595b3c11e426161",
+  "allowed_unchanged": false,
+  "reads_unchanged": false,
   "new_po_actions_require_updated_backend": [
     "requestOrder.allocationDraft.ensureAndEdit",
     "requestOrder.send.orchestrate",
@@ -17,5 +17,22 @@
     "updatePurchaseOrderLine",
     "receivePurchaseOrderLines",
     "updateRecommendationDecisionLocked"
-  ]
+  ],
+  "extension": {
+    "release": "ORDER-AI-20261210-V1",
+    "parent_policy_sha256": "a258fd47865482ba1a197a759ed3bd4d9012c7e1d32ca6eedad219f518c5b7a5",
+    "allowed_added": [
+      "requestOrderDraft.job.cancel",
+      "requestOrderDraft.job.continue",
+      "requestOrderDraft.job.start",
+      "requestOrderDraft.job.status"
+    ],
+    "reads_added": [
+      "requestOrderDraft.job.status"
+    ],
+    "inventory_ai_generation_enabled": false,
+    "auto_submit": false,
+    "auto_approve": false,
+    "auto_send_po": false
+  }
 }

@@ -39,6 +39,7 @@
     var prePoChainPolicy = "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb";
     var poChainActions = ["requestOrder.allocationDraft.ensureAndEdit","requestOrder.send.orchestrate","createRequestOrderDraft","updateRequestOrderLineQty","updateRequestOrderStatus","cancelRequestOrderTier","createPurchaseOrderFromRequest","updatePurchaseOrderStatus","updatePurchaseOrderHeader","updatePurchaseOrderLine","receivePurchaseOrderLines","updateRecommendationDecisionLocked"];
     function control(action, body) {
+        if (orderAiActions.indexOf(action) >= 0 && !orderAiScope(action, body)) throw new Error('PRODUCTION_ORDER_AI_SCOPE_REFUSED');
         if (action === 'automationSchedule.update' && ['shipmentConfirmScan','shipmentDocumentGeneration'].indexOf((body && body.payload || body || {}).key) < 0) throw new Error('PRODUCTION_LIVE_SCHEDULE_SCOPE_REFUSED');
         if (!C || C.allowed.indexOf(action) < 0) throw new Error('PRODUCTION_ACTION_NOT_ENABLED');
         if (action === 'updateRecommendationDecisionLocked' && !rtrMonthlyAllocationEditScope_(body)) throw new Error('PRODUCTION_ALLOCATION_EDIT_SCOPE_REFUSED');
@@ -56,13 +57,34 @@
             if (!r.success || !p || p.environment !== 'KM_PRODUCTION' || p.profile_id !== C.profile_id ||
                 (p.policy_sha256 !== C.policy_sha256 && p.policy_sha256 !== prePoChainPolicy && p.policy_sha256 !== preLiveConfirmPolicy && p.policy_sha256 !== priorPolicy && p.policy_sha256 !== preWarehousePolicy && p.policy_sha256 !== preStatusPolicy && p.policy_sha256 !== preMixedPolicy && p.policy_sha256 !== preCampaignPolicy && p.policy_sha256 !== preRepairPolicy && p.policy_sha256 !== preAppendPolicy && p.policy_sha256 !== preRepricePolicy && p.policy_sha256 !== preReviewPolicy && p.policy_sha256 !== preDocumentRecoveryPolicy && p.policy_sha256 !== preCartonOrderPolicy && p.policy_sha256 !== preShipmentPresentationPolicy && p.policy_sha256 !== preEuDestinationPolicy && p.policy_sha256 !== preNoRatePolicy && p.policy_sha256 !== preCancelledPlanEditPolicy && p.policy_sha256 !== preOverseasNoDocsPolicy && p.policy_sha256 !== preEuDocumentCustomsPolicy && p.policy_sha256 !== preDispatchStatusPolicy && p.policy_sha256 !== preScopedDispatchPolicy) || p.db_fp !== C.db_fp || p.bound_equals_constant !== true || p.module_stamps_ok !== true || p.flat_v2 !== true ||
                 p.administration_enabled !== false || p.ai_plan_enabled !== false) throw fail('PRODUCTION_IDENTITY_MISMATCH');
-            G.identity = p; G.modules = []; G.verdict = 'VERIFIED'; return true;
+            G.identity = p; G.modules = []; G.verdict = 'VERIFIED'; restrictUi(); return true;
         }).catch(function (e) { flight = null; if (!G.verdict) fail('PRODUCTION_IDENTITY_UNAVAILABLE'); throw e; });
         return flight;
     }
     G.ready = identity;
     G.environmentKey = function () { return G.verdict === 'VERIFIED' ? 'production:' + C.endpoint_sha256 + ':' + C.db_fp + ':' + C.profile_id : ''; };
-    G.isActionAllowed = function (a) { return !!C && C.allowed.indexOf(a) >= 0 &&
+    var orderAiActions = ['requestOrderDraft.job.start','requestOrderDraft.job.continue','requestOrderDraft.job.cancel','requestOrderDraft.job.status'];
+    function orderAiScope(action, body) {
+        var p = body && (body.payload || body);
+        if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
+        if (action === 'requestOrderDraft.job.start') {
+            var s = p.scope;
+            return Object.keys(p).every(function (k) { return k === 'scope'; }) && s && !Array.isArray(s) &&
+                Object.keys(s).length === 3 && ['company','country','marketplace'].every(function (k) {
+                    return typeof s[k] === 'string' && !!s[k].trim() && !/^(all|\*)$/i.test(s[k].trim());
+                });
+        }
+        return Object.keys(p).every(function (k) { return k === 'runId' || k === 'action'; }) &&
+            (action === 'requestOrderDraft.job.status' && p.runId == null || typeof p.runId === 'string' && /^ROD-[A-Za-z0-9-]+-\d+$/.test(p.runId));
+    }
+    function orderAiReady() {
+        return G.verdict === 'VERIFIED' && C.order_planning_ai_plan_enabled === true && G.identity &&
+            G.identity.policy_sha256 === C.policy_sha256 && G.identity.order_planning_ai_plan_enabled === true;
+    }
+    G.isActionAllowed = function (a) {
+        if (!C || C.allowed.indexOf(a) < 0) return false;
+        if (orderAiActions.indexOf(a) >= 0) return !!orderAiReady();
+        return !!C && C.allowed.indexOf(a) >= 0 &&
         !(poChainActions.indexOf(a) >= 0 && (!G.identity || G.identity.policy_sha256 !== C.policy_sha256)) &&
         !(liveActions.indexOf(a) >= 0 && (!G.identity || (G.identity.policy_sha256 !== C.policy_sha256 && G.identity.policy_sha256 !== prePoChainPolicy))) &&
         !(a === 'shipment.dispatch.status' && (!G.identity || ((G.identity.policy_sha256 !== C.policy_sha256 && G.identity.policy_sha256 !== prePoChainPolicy) && G.identity.policy_sha256 !== preLiveConfirmPolicy && G.identity.policy_sha256 !== preScopedDispatchPolicy))) &&
@@ -87,7 +109,7 @@
             if (C.reads.indexOf(action) < 0) window.KM.passwordAccess.assertWriteAllowed();
         } catch (e) { return Promise.reject(e); }
         return identity().then(function () {
-            if (!G.isActionAllowed(action)) throw new Error(poChainActions.indexOf(action) >= 0 ? 'PRODUCTION_PO_BACKEND_UPDATE_REQUIRED' : action === 'factoryInventory.workspace.get'
+            if (!G.isActionAllowed(action)) throw new Error(orderAiActions.indexOf(action) >= 0 ? 'PRODUCTION_ORDER_AI_BACKEND_UPDATE_REQUIRED' : poChainActions.indexOf(action) >= 0 ? 'PRODUCTION_PO_BACKEND_UPDATE_REQUIRED' : action === 'factoryInventory.workspace.get'
                 ? 'PRODUCTION_WAREHOUSE_BACKEND_UPDATE_REQUIRED' : action === 'shipment.dispatch.status'
                 ? 'PRODUCTION_DISPATCH_STATUS_BACKEND_UPDATE_REQUIRED' : action === 'gapJob.status.get'
                 ? 'PRODUCTION_STATUS_BACKEND_UPDATE_REQUIRED' : action === 'shippingPlan.mixedCartons.save'
@@ -118,8 +140,9 @@
     }
     function restrictUi() {
         // ADMIN-RESTORE (2026-11-13): every Administration entry is visible; each action stays gated by production-config/01_
-        // (reads only; every Administration write is refused by control() and by 01_). Only the AI Plan buttons stay hidden.
-        document.querySelectorAll('#replen-ai-plan-btn,#ro-ai-plan-btn').forEach(function (el) { el.hidden = true; el.style.display = 'none'; });
+        // Shipment AI generation stays off; Order Planning requires its own verified backend capability.
+        document.querySelectorAll('#replen-ai-plan-btn').forEach(function (el) { el.hidden = true; el.style.display = 'none'; });
+        document.querySelectorAll('#ro-ai-plan-btn').forEach(function (el) { el.hidden = !orderAiReady(); el.style.display = orderAiReady() ? '' : 'none'; });
     }
     function mount() {
         restrictUi();

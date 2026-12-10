@@ -30,6 +30,7 @@ function host(kind='new',overrides={},capabilities){
   const C=window.KM_PRODUCTION_CONFIG_;
   const gate={environment:'KM_PRODUCTION',profile_id:C.profile_id,policy_sha256:kind==='old'?policy.parent_policy_sha256:C.policy_sha256,
     db_fp:C.db_fp,bound_equals_constant:true,module_stamps_ok:true,flat_v2:true,administration_enabled:false,ai_plan_enabled:false,...overrides};
+  c.document.querySelectorAll = () => [];
   window.fetch=async(url,init)=>{calls.push({url,init});return {json:async()=>String(url).includes('?action=getClientCapabilities')?(capabilities||{success:true,production_gate:gate}):{success:true}};};
   vm.runInContext(source,c);
   const post=(action,body={})=>window.fetch(C.endpoint,{method:'POST',body:JSON.stringify({action,...body})});
@@ -47,7 +48,9 @@ test('previously deployed Live Confirm remains allowed during PO backend rollout
 });
 test('new complete deployment admits existing PO actions without changing access scope',async()=>{
   const h=host();await h.post('createPurchaseOrderFromRequest',{request_order_id:'R'});assert.equal(h.calls.length,2);
-  assert.equal(policy.allowed_unchanged,true);assert.equal(policy.reads_unchanged,true);
+  assert.equal(policy.allowed_unchanged,false);assert.equal(policy.reads_unchanged,false);
+  assert.deepEqual(policy.extension.allowed_added,['requestOrderDraft.job.cancel','requestOrderDraft.job.continue','requestOrderDraft.job.start','requestOrderDraft.job.status']);
+  assert.deepEqual(policy.extension.reads_added,['requestOrderDraft.job.status']);
   await assert.rejects(h.post('unknown.po.action'),/PRODUCTION_ACTION_NOT_ENABLED/);assert.equal(h.calls.length,2);
 });
 for(const overrides of [{module_stamps_ok:false},{bound_equals_constant:false},{db_fp:'wrong'},{flat_v2:false}])test('identity safeguards remain fail closed '+JSON.stringify(overrides),async()=>{

@@ -1371,6 +1371,10 @@ var RTR_PRODUCTION_PROFILE_ = {
     "requestOrder.sendWorkset.get",
     "requestOrder.workspace.get",
     "requestOrderDraft.getActive",
+    "requestOrderDraft.job.cancel",
+    "requestOrderDraft.job.continue",
+    "requestOrderDraft.job.start",
+    "requestOrderDraft.job.status",
     "shipment.assignCarrier",
     "shipment.confirm.accept",
     "shipment.confirm.job.status",
@@ -1475,6 +1479,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     "requestOrder.sendWorkset.get",
     "requestOrder.workspace.get",
     "requestOrderDraft.getActive",
+    "requestOrderDraft.job.status",
     "shipment.confirm.job.status",
     "shipment.confirm.scan.status",
     "shipment.consolidationPolicy.get",
@@ -1512,10 +1517,6 @@ var RTR_PRODUCTION_PROFILE_ = {
     "overseasAllocationPreview.result.get",
     "pricing.fxReconcile",
     "requestOrderDraft.generateFromGap",
-    "requestOrderDraft.job.cancel",
-    "requestOrderDraft.job.continue",
-    "requestOrderDraft.job.start",
-    "requestOrderDraft.job.status",
     "retireShipmentLabelColumns",
     "runAmazonSnapshotImports",
     "seedSinotransCarrier",
@@ -1884,6 +1885,11 @@ var RTR_PRODUCTION_PROFILE_ = {
       "symbol": "PO_MAIN_INSTALL_BUILD_",
       "expected": "PO-MAIN-20261209-V1",
       "optional": false
+    },
+    {
+      "symbol": "REQ_DRAFT_JOB_BUILD_VERSION_",
+      "expected": "ORDER-AI-20261210-V1",
+      "optional": false
     }
   ],
   "import_scopes": {
@@ -1902,7 +1908,8 @@ var RTR_PRODUCTION_PROFILE_ = {
       "ROUTE_INIT"
     ]
   },
-  "policy_sha256": "a258fd47865482ba1a197a759ed3bd4d9012c7e1d32ca6eedad219f518c5b7a5"
+  "order_planning_ai_plan_enabled": true,
+  "policy_sha256": "0a3428b3c4bf6e1a74ebc5315e95aba7d91a62f6554c48591595b3c11e426161"
 };
 function rtrProductionRequestBody_(e) {
   var p = e && e.parameter || {};
@@ -1936,14 +1943,19 @@ function rtrProductionGateInfo_() {
   var ready = !rtrProductionTargetCheck_();
   return { environment: 'KM_PRODUCTION', profile_id: RTR_PRODUCTION_PROFILE_.profile_id,
     policy_sha256: RTR_PRODUCTION_PROFILE_.policy_sha256, db_fp: RTR_PRODUCTION_PROFILE_.db_fp,
-    bound_equals_constant: ready, module_stamps_ok: ready, flat_v2: ready, administration_enabled: false, ai_plan_enabled: false };
+    bound_equals_constant: ready, module_stamps_ok: ready, flat_v2: ready, administration_enabled: false, ai_plan_enabled: false,
+    order_planning_ai_plan_enabled: ready && RTR_PRODUCTION_PROFILE_.order_planning_ai_plan_enabled === true };
 }
 function rtrWithProductionGate_(out) {
   var j;
   try { j = JSON.parse(out.getContent()); } catch (ignore) { return out; }
   j.production_gate = rtrProductionGateInfo_();
   if (j.data) j.data.shipmentConfirmAsync = scjCapability_();
-  if (j.data) { j.data.inventoryAiPlanDbGenerationEnabled = false; j.data.productionProfile = RTR_PRODUCTION_PROFILE_.profile_id; }
+  if (j.data) {
+    j.data.inventoryAiPlanDbGenerationEnabled = false;
+    j.data.orderPlanningAiPlanDbGenerationEnabled = RTR_PRODUCTION_PROFILE_.order_planning_ai_plan_enabled === true;
+    j.data.productionProfile = RTR_PRODUCTION_PROFILE_.profile_id;
+  }
   return jsonResponse_(j);
 }
 function rtrShipmentDocumentRetryScope_(body) {
@@ -1952,12 +1964,27 @@ function rtrShipmentDocumentRetryScope_(body) {
     ['entity_type', 'entity_id', 'shipment_id', 'purchase_order_id'].every(function (k) { return !Object.prototype.hasOwnProperty.call(body, k); });
 }
 function rtrActionGate_(action, body) {
+  if (/^requestOrderDraft\.job\.(start|continue|cancel|status)$/.test(action) &&
+      (RTR_PRODUCTION_PROFILE_.order_planning_ai_plan_enabled !== true || !rtrOrderAiScope_(action, body))) return { code: 'PRODUCTION_ORDER_AI_SCOPE_REFUSED' };
   if (action === 'automationSchedule.update' && !lcmJob_((body && body.payload || body || {}).key)) return { code: 'PRODUCTION_LIVE_SCHEDULE_SCOPE_REFUSED' };
   if (RTR_PRODUCTION_PROFILE_.allowed.indexOf(String(action || '')) < 0) return { code: 'PRODUCTION_ACTION_NOT_ENABLED' };
   if (action === 'updateRecommendationDecisionLocked' && !rtrMonthlyAllocationEditScope_(body)) return { code: 'PRODUCTION_ALLOCATION_EDIT_SCOPE_REFUSED' };
   if (action === 'document.retry' && !rtrShipmentDocumentRetryScope_(body)) return { code: 'PRODUCTION_DOCUMENT_RETRY_SCOPE_REFUSED' };
   if (/^import\./.test(String(action || '')) && !rtrPoFactoryScope_(action, body)) return { code: 'PRODUCTION_IMPORT_SCOPE_REFUSED' };
   return null;
+}
+function rtrOrderAiScope_(action, body) {
+  var p = body && (body.payload || body);
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
+  if (action === 'requestOrderDraft.job.start') {
+    var s = p.scope;
+    return Object.keys(p).every(function (k) { return k === 'scope'; }) && s && !Array.isArray(s) &&
+      Object.keys(s).length === 3 && ['company','country','marketplace'].every(function (k) {
+        return typeof s[k] === 'string' && !!s[k].trim() && !/^(all|\*)$/i.test(s[k].trim());
+      });
+  }
+  return Object.keys(p).every(function (k) { return k === 'runId' || k === 'action'; }) &&
+    (action === 'requestOrderDraft.job.status' && p.runId == null || typeof p.runId === 'string' && /^ROD-[A-Za-z0-9-]+-\d+$/.test(p.runId));
 }
 function rtrMonthlyAllocationEditScope_(body) {
   return !!body && body.recommendationType === 'MONTHLY_ORDER' &&

@@ -88,6 +88,10 @@
     "requestOrder.sendWorkset.get",
     "requestOrder.workspace.get",
     "requestOrderDraft.getActive",
+    "requestOrderDraft.job.cancel",
+    "requestOrderDraft.job.continue",
+    "requestOrderDraft.job.start",
+    "requestOrderDraft.job.status",
     "shipment.assignCarrier",
     "shipment.confirm.accept",
     "shipment.confirm.job.status",
@@ -192,6 +196,7 @@
     "requestOrder.sendWorkset.get",
     "requestOrder.workspace.get",
     "requestOrderDraft.getActive",
+    "requestOrderDraft.job.status",
     "shipment.confirm.job.status",
     "shipment.confirm.scan.status",
     "shipment.consolidationPolicy.get",
@@ -233,5 +238,6 @@
       "ROUTE_INIT"
     ]
   },
-  "policy_sha256": "a258fd47865482ba1a197a759ed3bd4d9012c7e1d32ca6eedad219f518c5b7a5"
+  "policy_sha256": "0a3428b3c4bf6e1a74ebc5315e95aba7d91a62f6554c48591595b3c11e426161",
+  "order_planning_ai_plan_enabled": true
 }; Object.freeze(c.allowed); Object.freeze(c.reads); window.KM_PRODUCTION_CONFIG_ = Object.freeze(c); window.KM = window.KM || {}; window.KM.config = window.KM.config || {}; Object.defineProperty(window.KM.config, 'operationDbWebAppUrl', { value: c.endpoint, writable: false, configurable: false }); })();

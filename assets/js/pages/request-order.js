@@ -7767,13 +7767,13 @@ function _roAiPlanDoneMsg_(counts) {
 // PURE truthful terminal message (never converts a backend failure into a success — §4).
 function _roAiPlanFailMsg_(code) {
   var c = String(code == null ? '' : code);
-  if (/GAP_GENERATION_CHANGED/.test(c)) return 'Order Planning data changed during AI Plan. Recalculate the gap, then run AI Plan again. (No partial result was applied.)';
+  if (/GAP_GENERATION_CHANGED/.test(c)) return 'Order Planning data changed during AI Plan. Recalculate the gap and review any drafts already saved before running AI Plan again.';
   if (/ORDER_PLANNING_GAP_NOT_READY/.test(c)) return 'The Order Planning gap is not ready yet. Recalculate it first, then run AI Plan.';
   if (/REQUEST_ORDER_DRAFT_EMPTY_SCOPE/.test(c)) return 'No eligible SKUs for AI Plan in this scope.';
   if (/REQUEST_ORDER_DRAFT_JOB_STATE_LIMIT/.test(c)) return 'This scope is too large for one AI Plan run. Narrow the scope, then try again.';
   if (/ANOTHER_JOB_RUNNING/.test(c)) return 'Another AI Plan is still running. Please wait for it to finish.';
   if (/LOCK_UNAVAILABLE/.test(c)) return 'AI Plan is briefly busy. Please try again in a moment.';
-  return 'AI Plan could not be completed (' + (c || 'unknown') + '). No partial result was applied.';
+  return 'AI Plan could not be completed (' + (c || 'unknown') + '). Review any drafts already saved before retrying.';
 }
 // PURE scope equality (company/country/marketplace) — used to decide §16 resume ownership.
 function _roAiPlanScopeMatches_(a, b) {
@@ -7875,9 +7875,9 @@ function _roRenderAiPlanResult_() {
   var c = r.counts, success = c.created + c.reused + c.regenerated, total = r.total || r.processed || 0;
   var tone = _roAiPlanSeverity_(c);
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (ch) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]; }); };
-  // R5D user-facing rows — "Not ready" is renamed "No order needed" (the zero-recommendation bucket).
+  // NOT_READY also includes stale/missing inputs, not only a zero recommendation.
   var rows = [['Processed', total], ['Created', c.created], ['Reused', c.reused], ['Regenerated', c.regenerated],
-    ['Needs confirmation', c.needsConfirmation], ['Blocked', c.blockedConflict], ['No order needed', c.notReady], ['Failed', c.failed]];
+    ['Needs confirmation', c.needsConfirmation], ['Blocked', c.blockedConflict], ['Not ready / no action', c.notReady], ['Failed', c.failed]];
   var html = '<div class="ro-ai-plan-result__head"><span>AI Plan Result</span>' +
     '<button type="button" class="ro-ai-plan-result__x" onclick="_roClearAiPlanResult_()" aria-label="Close AI Plan result">×</button></div>';
   html += '<div class="ro-ai-plan-result__grid">';
@@ -7885,9 +7885,8 @@ function _roRenderAiPlanResult_() {
   html += '</div>';
   // primary human message (never a raw token). Error case names reconciliation explicitly.
   var primary = '';
-  if (tone === 'bad') { primary = (c.committedUnverified > 0) ? ('Reconciliation required — ' + c.committedUnverified + ' draft(s) committed but unverified.') : (c.failed + ' failed — no partial result was applied.'); }
-  else if (c.notReady > 0 && success === 0 && c.needsConfirmation === 0 && c.blockedConflict === 0) { primary = _roAiPlanReasonLabel_('NON_ACTIONABLE_ZERO_RECOMMENDATION'); }
-  else if (c.notReady > 0) { primary = c.notReady + ' with no order needed (recommended quantity 0).'; }
+  if (tone === 'bad') { primary = (c.committedUnverified > 0) ? ('Reconciliation required — ' + c.committedUnverified + ' draft(s) committed but unverified.') : (c.failed + ' failed. Review drafts already saved before retrying.'); }
+  else if (c.notReady > 0) { primary = c.notReady + ' SKU(s) were not ready or needed no action. Review the result details.'; }
   // R11 §2.2 - THE OVERALL RESULT IS NOT THE JOB STATUS. A DONE job whose saved drafts could not be read back is shown as
   // "drafts not confirmed": the job's DONE and its reported counts stay visible as facts, the tone is an alert, and the only
   // action offered is a READ (getActive) the operator presses - never a job re-run or a resend.
@@ -7964,7 +7963,7 @@ function _roRunAiPlanJob_(scope) {
     _roAiPlanRunId = disp.runId; _roAiPlanTotal = disp.total || 0;
     _roAiPlanSetProgress_('AI Plan · ' + (disp.total ? '0 / ' + disp.total : 'Generating…'), true);
     return _roAiPlanDriveContinue_(scope, ctx);
-  }).catch(function () { _roAiPlanResetUi_(); return null; });
+  }).catch(function (error) { _roAiPlanResetUi_(); _roNotify_(_roAiPlanFailMsg_(error && (error.productionCode || error.code) || 'AI_PLAN_START_ERROR')); return null; });
 }
 // ctx = { manual:boolean, token:number } — the RESULT AUTHORITY. Only a manual ctx whose token is still the newest
 // manual token may open the popup/toast; a SYSTEM_RESUME/BACKGROUND ctx (manual:false) drives the job silently.

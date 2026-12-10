@@ -32,6 +32,8 @@ var REQ_DRAFT_JOB_WORKER_BUDGET_MS_ = 120000;                // §7 elapsed budg
 var REQ_DRAFT_JOB_LEASE_MS_ = 180000;                        // §14 continuation lease (> worker budget → a live continue keeps it; a dead one is reclaimable)
 var REQ_DRAFT_JOB_STALE_MS_ = 600000;                        // a non-terminal job untouched this long is reclaimable by a fresh START
 
+var REQ_DRAFT_JOB_BUILD_VERSION_ = 'ORDER-AI-20261210-V1';
+
 // ---- pure helpers (testable) --------------------------------------------------------------------------------
 function reqDraftJobIsTerminal_(status) { return status === 'DONE' || status === 'FAILED' || status === 'CANCELLED'; }
 function reqDraftJobStr_(v) { return String(v === undefined || v === null ? '' : v).trim(); }

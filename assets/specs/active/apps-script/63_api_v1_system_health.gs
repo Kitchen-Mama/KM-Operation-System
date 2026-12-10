@@ -1148,6 +1148,13 @@ var SYS_MODULE_BUILD_STAMPS_ = [
     "symbol": "PO_MAIN_INSTALL_BUILD_",
     "owns": "Explicit production PO schema installation; no business writes",
     "expected": "PO-MAIN-20261209-V1"
+  },
+  {
+    "file": "48_api_v1_request_order_draft_job.gs",
+    "symbol": "REQ_DRAFT_JOB_BUILD_VERSION_",
+    "expected": "ORDER-AI-20261210-V1",
+    "optional": false,
+    "owns": "Bounded Order Planning draft job only; no Submit, approval, PO send or Shipment generation."
   }
 ];
 
