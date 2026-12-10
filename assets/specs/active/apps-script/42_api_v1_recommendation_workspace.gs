@@ -1829,7 +1829,7 @@ result.incoming.concat(candidates[receiverKey].ownedIncoming).forEach(function (
 if (!dispatchedIncoming[inc.incomingId]) return;
 incomingByWarehouse[inc.warehouseId] = (incomingByWarehouse[inc.warehouseId] || 0) + inc.qty;
 });
-return { company: receiver.scope.company, country: receiver.scope.country, marketplace: receiver.scope.marketplace,
+return { siteKey: receiverKey, company: receiver.scope.company, country: receiver.scope.country, marketplace: receiver.scope.marketplace,
 sku: sku, fulfillmentModel: receiver.model, openingQty: result.openingQty,
 incomingQty: Object.keys(incomingByWarehouse).reduce(function (n, wid) { return n + Math.floor(incomingByWarehouse[wid]); }, 0), warehouseQty: result.warehouses };
 });

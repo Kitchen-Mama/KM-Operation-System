@@ -14,6 +14,8 @@ test('Ongoing shows only numeric site supply, with zero when no site quantity; n
 test('PO diagnostics and overseas flow remain present and separate from the Ongoing display', () => {
     assert.match(source, /Not counted: /); assert.match(source, /SKU unallocated/); assert.match(source, /SKU needs review/);
     assert.match(source, /function _roReadOverseasAllocation_\(item\)/);
-    assert.doesNotMatch(source, /function _roOverseasDetailHtml_/);
+    assert.match(source, /function _roOverseasDetailHtml_/);
+    const ongoing = extract(source, n => n === '_roOngoingCellHtml', () => false)[0].text;
+    assert.doesNotMatch(ongoing, /_roOverseas|thirdParty|incomingQty/);
     assert.match(source, /async function _roPrepareSendPlan_/);
 });

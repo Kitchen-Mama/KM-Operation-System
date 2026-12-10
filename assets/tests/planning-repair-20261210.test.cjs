@@ -43,12 +43,12 @@ test('site inventory composes platform stock and exact-SKU on-way without mutati
 });
 test('overseas inventory adds only canonical allocated incoming, never the shared raw pool', () => {
   const c = ui(['_roOverseasCell_'], {
-    _opGapIsLiveData_: () => true, _roOverseasKey_: () => 'KEY', _roFmt: String, _roEsc: String,
+    _opGapIsLiveData_: () => true, _roOverseasKey_: () => 'KEY', _roFmt: String, _roEsc: String, _roOverseasReason_: String,
     _roOverseasReads_: { KEY: { state: 'READY', qty: 7, incoming: 13, at: Date.now() } }
   });
   assert.match(c._roOverseasCell_({ thirdPartyStock: 999 }), />20</);
   c._roOverseasReads_.KEY = { state: 'ERROR', error: 'DEMAND_UNKNOWN: Target' };
-  assert.match(c._roOverseasCell_({ thirdPartyStock: 999 }), /Unavailable/);
+  assert.match(c._roOverseasCell_({ thirdPartyStock: 999 }), /Unallocated/);
 });
 test('shipment display opt-in counts dispatched unreceived units once, exact site and merged-line lineage', () => {
   const K = require('../js/core/shipment-on-way-display');
@@ -85,4 +85,14 @@ test('new header manifest refuses pre-demand schema without writing a false comp
   const c = loadGs(loadBundle(), '43_api_v1_gap_materialization');
   const headers = [...c.OP_GAP_HEADERS_, ...c.OP_GAP_MERGED_PRODUCTION_COLS_].filter(h => !/_demand_qty$/.test(h));
   assert.deepEqual(plain(c.gapOpMergedSchemaPreflight_(headers).missing), ['t1_demand_qty','t2_demand_qty','t3_demand_qty','t4_demand_qty']);
+});
+test('allocation details name missing demand and show stock without adding incoming to the stock row', () => {
+  const c = ui(['_roOverseasDetailHtml_','_roOverseasReason_'], { _roFmt:String, _roEsc:String, _roOverseasKey_:()=> 'K',
+    _roOverseasReads_:{ K:{state:'ERROR',error:'DAILY_ALLOCATION_DEMAND_UNKNOWN: Target'} } });
+  assert.match(c._roOverseasDetailHtml_(scope),/Missing Forecast.*Target/);
+  c._roOverseasReads_.K={state:'READY',at:Date.now(),incoming:80,siteKey:'HERE',reconciliation:[
+    {lotId:'STOCK:WH',warehouseId:'WH',poolQty:15,unallocatedQty:1,perSite:[{siteKey:'HERE',qty:7},{siteKey:'OTHER',qty:7}]}
+  ]};
+  const html=c._roOverseasDetailHtml_(scope);
+  assert.match(html,/on the way: 80/);assert.match(html,/<td>WH<\/td><td>15<\/td><td>7<\/td><td>1<\/td>/);
 });

@@ -2626,6 +2626,7 @@ function renderExpandPanel(item) {
         <!-- Block 2 · Factory Supply -->
         <div class="ro-sku-expand-card ro-block ro-block--supply">
           <div class="ro-expand-card-title">Factory Supply</div>
+          <div class="ro-block-sub" data-overseas-allocation-detail>${_roOverseasDetailHtml_(item)}</div>
           <div class="ro-block-sub">
             <div class="ro-subtitle">Factory Inventory</div>
             <table class="ro-expand-table"><thead><tr><th>Factory</th><th>Current Stock</th><th>Reserved</th><th>Available</th></tr></thead><tbody>${factoryStockRows}</tbody></table>
@@ -3169,7 +3170,27 @@ function _roOverseasCell_(item) {
   var r = _roOverseasReads_[_roOverseasKey_(item)];
   if (r && r.state === 'READY' && Date.now() - r.at < 300000) return '<span title="' + _roEsc('Allocated overseas stock ' + r.qty + ' + allocated on the way ' + (r.incoming || 0)) + '">' + _roFmt(r.qty + (r.incoming || 0)) + '</span>';
   if (!r || r.state === 'LOADING') return 'Calculating...';
-  return '<span title="' + _roEsc(r.error || 'ALLOCATION_NOT_CONFIRMED') + '">Unavailable</span>';
+  return '<span title="' + _roEsc(_roOverseasReason_(r.error)) + '">Unallocated</span>';
+}
+function _roOverseasReason_(error) {
+  var code = String(error || 'ALLOCATION_NOT_CONFIRMED');
+  if (/DAILY_ALLOCATION_DEMAND_UNKNOWN/.test(code)) return 'Missing Forecast / sales demand basis. Shared stock remains unallocated. ' + code;
+  if (/ETA_MISSING|INCOMING_INVALID/.test(code)) return 'Missing or invalid incoming ETA. ' + code;
+  if (/STOCK_UNKNOWN|CURRENT_STOCK|STOCK.*MISSING/.test(code)) return 'Missing or invalid warehouse stock. ' + code;
+  return 'Allocation not confirmed. ' + code;
+}
+function _roOverseasDetailHtml_(item) {
+  var title = '<div class="ro-subtitle">Overseas Allocation</div>', r = _roOverseasReads_[_roOverseasKey_(item)];
+  if (!r || r.state === 'LOADING') return title + '<div class="ro-expand-empty">Calculating...</div>';
+  if (r.state !== 'READY' || Date.now() - r.at >= 300000) return title + '<div class="ro-ongoing-issues">' + _roEsc(_roOverseasReason_(r.error)) + '</div>';
+  var key = r.siteKey || [item.company,item.country,item.marketplace].map(function (v) { return String(v || '').trim().toLowerCase(); }).join('||');
+  var stock = (r.reconciliation || []).filter(function (lot) { return lot && String(lot.lotId || '').indexOf('STOCK:') === 0; });
+  return title + '<div>Allocated on the way: ' + _roFmt(r.incoming || 0) + '</div>' +
+    '<div class="ro-incoming-scroll"><table class="ro-expand-table"><thead><tr><th>Warehouse</th><th>Pool stock</th><th>This site</th><th>Unallocated</th></tr></thead><tbody>' +
+    stock.map(function (lot) {
+      var mine = (lot.perSite || []).filter(function (site) { return site.siteKey === key; }).reduce(function (n, site) { return n + site.qty; }, 0);
+      return '<tr><td>' + _roEsc(lot.warehouseId) + '</td><td>' + _roFmt(lot.poolQty) + '</td><td>' + _roFmt(mine) + '</td><td>' + _roFmt(lot.unallocatedQty) + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
 }
 function roCheckOverseasAllocation(button) {
   var wrapper = button.closest('[data-rowkey]'), rowKey = wrapper && wrapper.getAttribute('data-rowkey');
@@ -3201,6 +3222,8 @@ function _roReadOverseasAllocation_(item) {
       var found = (requestOrderState.data || []).filter(function (r) { return _roRowKey(r) === wrapper.getAttribute('data-rowkey'); })[0];
       var cell = wrapper.querySelector('[data-overseas-allocation]');
       if (cell && found) cell.innerHTML = _roOverseasCell_(found);
+      var detail = wrapper.querySelector('[data-overseas-allocation-detail]');
+      if (detail && found) detail.innerHTML = _roOverseasDetailHtml_(found);
     });
   }
   repaint();
@@ -3222,7 +3245,8 @@ function _roReadOverseasAllocation_(item) {
             r.marketplace !== scope.marketplace || r.fulfillmentModel !== 'self_fulfilled' ||
             typeof r.openingQty !== 'number' || !isFinite(r.openingQty) || r.openingQty < 0 ||
             typeof r.incomingQty !== 'number' || !isFinite(r.incomingQty) || r.incomingQty < 0) return;
-        _roOverseasReads_[_roOverseasKey_(r)] = { state: 'READY', qty: r.openingQty, incoming: r.incomingQty, at: Date.now(), calculationDate: a.calculationDate };
+        _roOverseasReads_[_roOverseasKey_(r)] = { state: 'READY', qty: r.openingQty, incoming: r.incomingQty, siteKey: r.siteKey,
+          reconciliation: a.reconciliation || [], at: Date.now(), calculationDate: a.calculationDate };
       });
     });
     items.forEach(function (r) {

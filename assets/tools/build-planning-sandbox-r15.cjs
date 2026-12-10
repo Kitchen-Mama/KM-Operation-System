@@ -23,7 +23,7 @@ function merge(rel,functions){
 const ship='assets/js/pages/shipping-history.js';put(ship,merge(ship,['shWarehouseSearch','shWarehouseSearchKey','shWarehousePick']));
 const ro='assets/js/pages/request-order.js';
 let planning=merge(ro,['_roFulfillment_','_roSiteReader_','_roSiteInventoryCell_','_roRefreshSiteInventory_','_roAllocationPages_',
- '_roOverseasCell_','_roReadOverseasAllocation_','_roAutoOverseasAllocation_','_opMatToLine','_opRecoPatchCanonicalCells']);
+ '_roOverseasCell_','_roOverseasReason_','_roOverseasDetailHtml_','_roReadOverseasAllocation_','_roAutoOverseasAllocation_','_opMatToLine','_opRecoPatchCanonicalCells']);
 planning+='\nvar _roSiteOnWayReader_ = null;\n';
 const dollar=String.fromCharCode(36)+'{';
 assert(planning.includes(dollar+'_roFmt(item.siteStock)}'));

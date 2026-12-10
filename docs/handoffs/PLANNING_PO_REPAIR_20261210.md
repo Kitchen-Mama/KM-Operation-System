@@ -63,7 +63,7 @@ No new R15 cloud backend has been deployed by the agent; local frontend readines
 
 ## Verification
 
-- 163 focused Node tests passed across shipment scheduling, Request/PO transactions, core materialization, guarded reads and UI consumers.
+- 164 focused Node tests passed across shipment scheduling, Request/PO transactions, core materialization, guarded reads and UI consumers.
 - 70 real recommendation-workspace checks passed with synthetic Sheets data; zero Production business writes.
 - 54 warehouse desktop/mobile checks and 28 PO editor desktop/mobile checks passed with all outbound network blocked.
 - Four Request date/partial-carton/busy-state browser tests passed at desktop/tablet/mobile sizes.
