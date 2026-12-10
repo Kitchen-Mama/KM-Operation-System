@@ -120,6 +120,10 @@ test('22 update is exactly private defer hook after unlocked transaction; body c
   s=s.replace("var LCM_DISPATCH_HOOK_BUILD_ = 'LIVE-CONFIRM-MAIN-20261208-V1';\n",'');
   s=s.replace('function handleConfirmShipmentAndDispatch_(body, internal) {','function handleConfirmShipmentAndDispatch_(body) {');
   s=s.replace("if (internal && internal.defer_documents === true) return jsonResponse_({ success: true, data: { shipment_id: shipmentId, status: CSD_CONFIRMED_STATUS_, document_generation: { status: 'DEFERRED' } } });\n",'');
+  const {extract}=require('./fixtures/po-main-frontend-extract.cjs');
+  const resolver=extract(s,n=>n==='csdResolvedWarehouseCode_',()=>false)[0];
+  if(resolver){s=s.slice(0,resolver.start)+s.slice(resolver.end);s=s.replace('// The canonical destination ID can predate the legacy code snapshot. Resolve, never guess or write it.\n','').replace(/\n\nfunction csdRouteDestination16_/, '\nfunction csdRouteDestination16_');
+    s=s.replace("if (!sc('warehouse_code') && !csdResolvedWarehouseCode_(ss, sc)) missing.push('Warehouse Code');","if (!sc('warehouse_code')) missing.push('Warehouse Code');");}
   assert.equal(sha(s),manifest.original_dispatch_normalized_sha256);
   const modified=read('apps-script/22_shipment_dispatch_handlers.gs');
   const defer=modified.indexOf('if (internal && internal.defer_documents');

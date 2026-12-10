@@ -26,11 +26,11 @@ error: 'Cannot Confirm - the document folder this shipment would use is not prov
 note: 'The shipment remains ready_to_ship and shipped_at is blank. Nothing was written and no Drive folder or file was created.', zero_write: true });
 return { ok: true, docGate: docGate, leafPeek: leafPeek };
 }
-function csdMissingConfirmFields_(sc, body) {
+function csdMissingConfirmFields_(sc, body, ss) {
 var missing = [];
 if (!sc('external_shipment_id')) missing.push('Shipment ID (external)');
 if (!sc('reference_id')) missing.push('Reference ID');
-if (!sc('warehouse_code')) missing.push('Warehouse Code');
+if (!sc('warehouse_code') && !(ss && typeof csdResolvedWarehouseCode_ === 'function' && csdResolvedWarehouseCode_(ss, sc))) missing.push('Warehouse Code');
 if (!sc('carrier_id') && !csdCarrierToBeAssigned3_(sc)) missing.push('Carrier');   // AD3 A (Owner 8): a blank carrier passes ONLY with the saved explicit to-be-assigned marker; the route stage then allows manual logistics only
 if (!sc('shipping_method')) missing.push('Shipping Method');
 if (!sc('etd')) missing.push('ETD');
@@ -293,7 +293,7 @@ function handleShipmentConfirmAccept_(body, internal) {   // internal = { source
   var lsh = ss.getSheetByName('shipment_lines'), lc = lsh ? csdConfirmLines_(lsh, sid) : { error: 'shipment_lines sheet not found' };   // review #10: the same line rule as 22_
   if (lc.error) return scjRefuse_('CONFIRM_PREFLIGHT_BLOCKED', 'Cannot Confirm - ' + lc.error + ' Nothing was written.', { stage: 'validate' });
   var pg = csdPrelockGates_(ss, sid); if (!pg.ok) return scjRefuse_('CONFIRM_PREFLIGHT_BLOCKED', pg.out.error || 'Cannot Confirm.', { preflight: pg.out, blockers: pg.out.blockers || [] });
-  var missing = csdMissingConfirmFields_(ship.sc, { route_mode: routeMode });
+  var missing = csdMissingConfirmFields_(ship.sc, { route_mode: routeMode }, ss);
   if (missing.length) return scjRefuse_('CONFIRM_PREFLIGHT_BLOCKED', 'Cannot Confirm — missing required fields: ' + missing.join(', '), { missing: missing });
   var dest = csdDestTypeGate22_(ss, ship.sc) || csdLogicalPlatformGate22_(ship.sc);   // the same read-only destination rules 22_ applies in its lock
   if (dest) return scjRefuse_('CONFIRM_PREFLIGHT_BLOCKED', dest.error, { preflight: dest, blockers: [{ code: dest.code }] });
@@ -378,7 +378,7 @@ function scjRunWorker_(options) {
       scan: scjScanSummary_(result && result.scan), business_outcome: scjWorkerOutcome_(result) });
   }
 }
-var SCJ_PROGRESS_PATCH_ = 'LIVE-SHIPMENT-PROGRESS-20261210-V2';
+var SCJ_PROGRESS_PATCH_ = 'LIVE-SHIPMENT-PROGRESS-20261210-V3';
 function scjScanSummary_(scan) {
   var r = scan && scan.run;
   return r ? { run_key: r.run_key, scanned: r.scanned || 0, accepted: r.accepted || 0, existing: r.existing || 0,
@@ -634,13 +634,68 @@ function scjScanConfig_() {
 }
 function scjJson_(s) { try { var o = JSON.parse(s || ''); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
 function scjHm_(h, m) { return ('0' + scjInt_(h)).slice(-2) + ':' + ('0' + scjInt_(m)).slice(-2); }
+function scjScheduledPrepareGuard_(ss, ship, internal) {
+  var gate = lcmGate_(), cfg = scjScanConfig_();
+  if (gate) return gate;
+  if (!cfg || cfg.enabled !== true) return 'DISABLED';
+  if (!scjEnvironmentId_() || ss.getId() !== internal.database_id) return 'ENVIRONMENT_UNPROVEN';
+  if (typeof rtrProductionTargetCheck_ === 'function') { var target = rtrProductionTargetCheck_(); if (target) return target.code; }
+  if (scjStr_(ship.status).toLowerCase() !== 'ready_to_ship' || scjStr_(ship.record_origin) === 'IMPORT_HISTORICAL') return 'SHIPMENT_NOT_READY_TO_SHIP';
+  if (editTokSame_(ship.updated_at, internal.expected_updated_at) !== 'SAME') return 'EDIT_CONFLICT';
+  if (typeof shipmentSourceDomain_ !== 'function' || shipmentSourceDomain_(ss, ship.source_warehouse_id) !== 'FACTORY') return 'SCHEDULED_PO_SOURCE_NOT_FACTORY';
+  var led = scjLedger_(ss); if (!led) return 'CONFIRM_JOB_LEDGER_UNAVAILABLE';
+  var mine = scjRows_(led).filter(function (j) { return scjStr_(j.shipment_id) === scjStr_(ship.shipment_id) && scjStr_(j.environment_id) === scjEnvironmentId_() && scjCounts_(j); });
+  if (mine.some(function (j) { return SCJ_ACTIVE_[scjStr_(j.state)]; })) return 'SHIPMENT_CONFIRM_JOB_ACTIVE';
+  if (scjFailedUnchanged_(scjNewest_(mine), ship.updated_at, 'SCHEDULER', '', '')) return 'SHIPMENT_CONFIRM_FAILED_UNCHANGED';
+  return '';
+}
+// Reuse the manual FIFO writer, only AFTER the ordinary accept preflight identified missing PO lineage.
+// This never dispatches. A lost/partial preparation is held for review, not blindly retried.
+function scjScheduledAccept_(body, day) {
+  var internal = { source: 'SCHEDULER', run_key: day };
+  var first = scjUnwrap_(handleShipmentConfirmAccept_(body, internal));
+  if (first.accepted || first.code !== 'SHIPMENT_PO_ALLOCATION_MISSING') return first;
+  if (typeof SLA_SCHEDULED_PREP_BUILD_ === 'undefined' || SLA_SCHEDULED_PREP_BUILD_ !== 'SCHEDULED-PO-PREP-20261210-V1' || typeof handleGenerateShipmentLineAllocations_ !== 'function')
+    return { accepted: false, code: 'SCHEDULED_PO_PREP_UNAVAILABLE', error: 'Update 32 and 89 together. No PO allocation was prepared.' };
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), ship = scjShipment_(ss, body.shipment_id);
+  if (!ship.ok) return { accepted: false, code: ship.code };
+  var fence = { scheduler_prepare: true, database_id: ss.getId(), expected_updated_at: body.expected_updated_at };
+  var facts = { shipment_id: body.shipment_id, status: ship.sc('status'), record_origin: ship.sc('record_origin'), source_warehouse_id: ship.sc('source_warehouse_id'), updated_at: ship.raw('updated_at') };
+  var blocked = scjScheduledPrepareGuard_(ss, facts, fence);
+  if (blocked) return { accepted: false, code: blocked };
+  var mark, prepared;
+  try {
+    mark = kmSrcRevMark_('generateShipmentLineAllocations', { shipment_id: body.shipment_id });
+    prepared = scjUnwrap_(handleGenerateShipmentLineAllocations_({ shipment_id: body.shipment_id, actor: 'scheduler' }, fence));
+  } catch (e) {
+    return { accepted: false, code: 'SCHEDULED_PO_PREP_OUTCOME_UNKNOWN', error: 'PO preparation needs review: ' + String(e && e.message || e).slice(0, 160), po_preparation: 'UNKNOWN', zero_write: null };
+  } finally { if (mark) kmSrcRevBump_(mark); }
+  if (!prepared || prepared.success !== true) {
+    var error = scjStr_(prepared && (prepared.code || prepared.error));
+    return { accepted: false, code: prepared && prepared.stage === 'lock' ? 'CONFIRM_JOB_LOCK_UNAVAILABLE' : error || 'SCHEDULED_PO_PREP_FAILED',
+      error: scjStr_(prepared && (prepared.message || prepared.error)), po_preparation: prepared && prepared.zero_write === true ? 'BLOCKED_ZERO_WRITE' : 'UNKNOWN', zero_write: prepared && prepared.zero_write === true ? true : null };
+  }
+  var result = scjUnwrap_(handleShipmentConfirmAccept_(body, internal));
+  result.po_preparation = 'PREPARED'; result.zero_write = false; result.business_writes = null;
+  return result;
+}
+function scjScanOutcome_(result) {
+  if (!result || !result.ran) return 'SKIPPED';
+  if (!result.success) return 'BUSINESS_FAILURE';
+  var r = result.run || {};
+  if (!r.finished_at || r.stopped_reason) return 'SCAN_INCOMPLETE';
+  if (r.failed) return 'PARTIAL_FAILURE';
+  if (r.accepted || r.existing) return 'QUEUED_CHECK_JOB_STATUS';
+  if (r.items && r.items.some(function (i) { return i.outcome === 'SKIPPED' && i.code !== 'SHIPMENT_NOT_READY_TO_SHIP'; })) return 'BLOCKED_NO_JOBS_QUEUED';
+  return 'ZERO_ELIGIBLE';
+}
 function runDailyShipmentConfirmScan() {
   var start = scjNowMs_(), result;
   scjAudit_('scan', { phase: 'START', started_at: scjIso_(start) });
   try { result = scjScan_({ manual: false }); return result; }
   catch (e) { result = { success: false, reason: 'SCAN_EXCEPTION' }; throw e; }
   finally { scjAudit_('scan', Object.assign({ phase: result && result.reason === 'DISABLED' ? 'SKIPPED' : 'END', started_at: scjIso_(start), finished_at: scjIso_(scjNowMs_()), duration_ms: scjNowMs_() - start,
-    business_outcome: result && result.ran ? (result.success ? 'SCANNED_CHECK_JOB_STATUS' : 'BUSINESS_FAILURE') : 'SKIPPED', reason: result && result.reason || '' }, result && result.run ? { scanned: result.run.scanned, accepted: result.run.accepted, existing: result.run.existing, skipped: result.run.skipped, failed: result.run.failed, stopped_reason: result.run.stopped_reason } : {})); }
+    business_outcome: scjScanOutcome_(result), reason: result && result.reason || '' }, result && result.run ? { scanned: result.run.scanned, accepted: result.run.accepted, existing: result.run.existing, skipped: result.run.skipped, failed: result.run.failed, stopped_reason: result.run.stopped_reason } : {})); }
 }
 // Review #7: ms until today's scan is due (0 = due now or resumable), null = nothing pending today (OFF, or today's run finished).
 function scjScanDueInMs_() {
@@ -713,8 +768,8 @@ function scjScan_(o) {
     if (scjNowMs_() + 60000 >= deadline) { run.stopped_reason = 'SCAN_BUDGET_EXHAUSTED'; break; }   // leave room for one acceptance and its checkpoint
     var q = queue.shift(), c = q.c, item = { shipment_id: c.sid, outcome: '', code: '' }, res;
     try {
-      res = scjUnwrap_(handleShipmentConfirmAccept_({ contract_version: SCJ_CONTRACT_, shipment_id: c.sid, expected_updated_at: c.rev,
-        request_id: ('SCAN-' + day + '-' + c.sid).replace(/[^A-Za-z0-9._:-]/g, '_').slice(0, 80), route_mode: '', actor: 'scheduler' }, { source: 'SCHEDULER', run_key: day }));
+      res = scjScheduledAccept_({ contract_version: SCJ_CONTRACT_, shipment_id: c.sid, expected_updated_at: c.rev,
+        request_id: ('SCAN-' + day + '-' + c.sid).replace(/[^A-Za-z0-9._:-]/g, '_').slice(0, 80), route_mode: '', actor: 'scheduler' }, day);
       if (!res.accepted && scjHas_(SCJ_SCAN_RETRY_CODES_, res.code)) {   // re-review T + F-QUEUE: a busy lock / an unproven queue write is not a skip - bounded in-run retry (same request id), then same-day resume
         if (res.code === 'CONFIRM_JOB_OUTCOME_UNKNOWN') q.unknown = true;
         if (q.tries < SCJ_SCAN_LOCK_RETRIES_) { q.tries++; try { Utilities.sleep(2000 * q.tries); } catch (eS) {} queue.push(q); continue; }
@@ -725,14 +780,18 @@ function scjScan_(o) {
       else if (res.accepted && res.existing && res.job && scjScanOwnUnproven_(q, run, c.sid, day, res.job)) { run.accepted++; item.outcome = 'ACCEPTED'; item.recovered = 'CONFIRM_JOB_OUTCOME_UNKNOWN'; }   // review nit: the scan's own unproven row, answered on the same-request-id retry, is this run's acceptance
       else if (res.accepted && !res.existing) { run.accepted++; item.outcome = 'ACCEPTED'; }
       else if (res.accepted) { run.existing++; item.outcome = 'EXISTING'; item.code = res.job ? res.job.state : ''; }
-      else { run.skipped++; item.outcome = 'SKIPPED'; item.code = scjStr_(res.code); item.reason = scjStr_(res.reason || (res.preflight && (res.preflight.reason || res.preflight.code)) || ''); }
+      else { run.skipped++; item.outcome = 'SKIPPED'; item.code = scjStr_(res.code || res.error); item.reason = scjStr_(res.reason || res.error || (res.preflight && (res.preflight.reason || res.preflight.code)) || '').slice(0, 240); }
+      if (res.po_preparation) item.po_preparation = res.po_preparation;
+      if (res.missing && res.missing.length) item.missing = res.missing.slice(0, 12);
+      if (res.blockers && res.blockers.length) item.blocker_codes = res.blockers.slice(0, 8).map(function (b) { return scjStr_(b.code || b.reason).slice(0, 100); });
       if (res.job) item.job_id = res.job.job_id;
       if (res.accepted && res.warning && res.warning.code) item.warning = scjStr_(res.warning.code);   // F-QUEUE: WORKER_WAKE_UNPROVEN - accepted (read back), the wake-up is unproven
     } catch (e) { run.failed++; item.outcome = 'FAILED'; item.code = 'SCAN_EXCEPTION'; item.message = String(e && e.message || e).slice(0, 200); }   // one shipment never stops the batch
     var at = -1; for (var k = 0; k < run.items.length; k++) if (run.items[k].shipment_id === c.sid) at = k;
     if (at >= 0) run.items[at] = item; else { run.items.push(item); run.scanned++; }   // a resumed RETRY_LATER item is replaced, not counted twice
     if (item.outcome === 'SKIPPED' && (scjHas_(SCJ_SCAN_STOP_CODES_, item.code) || scjHas_(SCJ_SCAN_STOP_CODES_, item.reason))) return stop(scjHas_(SCJ_SCAN_STOP_CODES_, item.code) ? item.code : item.reason);   // environment-level: stop, never "skip past" a global guard
-    if (run.items.length % 10 === 0) scjScanSave_(P, run);
+    scjAudit_('scan_item', Object.assign({ phase: 'RESULT', run_key: day }, item));
+    scjScanSave_(P, run);
   }
   run.retry_later = run.items.filter(function (it) { return it.outcome === 'RETRY_LATER'; }).length;
   if (!run.stopped_reason && run.retry_later) run.stopped_reason = 'SCAN_LOCK_RETRY_PENDING';   // same run key, resumed after the stale window. The name is the page contract (RV4: 'will retry today'); the item code says why (lock / OUTCOME_UNKNOWN / WORKER_UNSCHEDULABLE)

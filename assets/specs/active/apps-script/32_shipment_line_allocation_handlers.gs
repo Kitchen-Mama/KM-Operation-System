@@ -251,7 +251,8 @@ return out;
 
 
 
-function handleGenerateShipmentLineAllocations_(body) {
+var SLA_SCHEDULED_PREP_BUILD_ = 'SCHEDULED-PO-PREP-20261210-V1';
+function handleGenerateShipmentLineAllocations_(body, internal) {
 var shipmentId = slaStr_(body && body.shipment_id);
 var actor = slaStr_(body && (body.actor || body.updated_by)) || 'system_user';
 if (!shipmentId) return jsonResponse_({ success: false, error: 'Missing shipment_id', zero_write: true });
@@ -271,6 +272,11 @@ if (!shipSheet || !lineSheet) return jsonResponse_({ success: false, error: 'shi
 var shipments = slaReadObjects_(shipSheet);
 var ship = null; for (var i = 0; i < shipments.length; i++) { if (slaStr_(shipments[i].shipment_id) === shipmentId) { ship = shipments[i]; break; } }
 if (!ship) return jsonResponse_({ success: false, error: 'Shipment not found: ' + shipmentId, stage: 'load', zero_write: true });
+// Only the internal scheduler supplies this fence; HTTP body fields cannot activate it.
+if (internal && internal.scheduler_prepare === true) {
+  var fence = typeof scjScheduledPrepareGuard_ === 'function' ? scjScheduledPrepareGuard_(ss, ship, internal) : 'SCHEDULED_PO_PREP_UNAVAILABLE';
+  if (fence) return jsonResponse_({ success: false, code: fence, error: fence, stage: 'scheduled_prepare', zero_write: true });
+}
 
 sc13AssertReady_(ship);
 var company = slaStr_(ship.company);

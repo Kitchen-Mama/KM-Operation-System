@@ -440,7 +440,7 @@ for (var lx = 0; lx < lines.length; lx++) { if (!lines[lx].sku || lines[lx].qty 
 var missing = [];
 if (!sc('external_shipment_id')) missing.push('Shipment ID (external)');
 if (!sc('reference_id')) missing.push('Reference ID');
-if (!sc('warehouse_code')) missing.push('Warehouse Code');
+if (!sc('warehouse_code') && !csdResolvedWarehouseCode_(ss, sc)) missing.push('Warehouse Code');
 if (!sc('carrier_id') && !csdCarrierToBeAssigned3_(sc)) missing.push('Carrier');   // AD3 A (Owner 8): a blank carrier passes ONLY with the saved explicit to-be-assigned marker; the route stage then allows manual logistics only
 if (!sc('shipping_method')) missing.push('Shipping Method');
 if (!sc('etd')) missing.push('ETD');
@@ -897,6 +897,15 @@ if (wc === rc) return true;
 if (rc === 'EU') return 'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE'.split(' ').indexOf(wc) !== -1;
 var set = csdPlanningSet15e_(rc);
 return !!(set && set.indexOf(wc) !== -1);
+}
+// The canonical destination ID can predate the legacy code snapshot. Resolve, never guess or write it.
+function csdResolvedWarehouseCode_(ss, sc) {
+  if (sc('warehouse_code')) return String(sc('warehouse_code')).trim();
+  if (!sc('destination_warehouse_id') && !sc('warehouse_id')) return '';
+  try {
+    var v = { destination_warehouse_id: sc('destination_warehouse_id'), warehouse_id: sc('warehouse_id'), country: sc('country'), warehouse_code: '' };
+    return String(shipRateDestination_(ss, v).code || '').trim();
+  } catch (e) { return ''; }
 }
 function csdRouteDestination16_(ss, sc) {
 var wid = String(sc('destination_warehouse_id') || sc('warehouse_id') || '').trim();
