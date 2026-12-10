@@ -48,10 +48,24 @@ test('missing scoped capability never exposes or dispatches AI job',async()=>{
     await assert.rejects(h.post(actions[0],{scope}),/PRODUCTION_ORDER_AI_BACKEND_UPDATE_REQUIRED/);assert.equal(h.calls.length,1);
   }
 });
-test('unapproved prior-policy compatibility is not applied; no business dispatch on mismatch',async()=>{
+test('owner-approved exact parent preserves only its frozen existing actions; AI still requires new GS',async()=>{
   const h=browser({policy_sha256:'a258fd47865482ba1a197a759ed3bd4d9012c7e1d32ca6eedad219f518c5b7a5'});
-  await assert.rejects(h.post(actions[0],{scope}),/PRODUCTION_IDENTITY_MISMATCH/);
-  assert.equal(h.calls.length,1);assert.equal(h.window.KM_PRODUCTION_GUARD_.identity,null);
+  await h.window.KM_PRODUCTION_GUARD_.ready();
+  const previous=JSON.parse(/var preOrderAiActions = Object.freeze\((\[[^\n]+\])\);/.exec(read('production-guard.js'))[1]);
+  assert.deepEqual(plain(h.C.allowed.filter(a=>!previous.includes(a)).sort()),actions.slice().sort());
+  for(const action of previous) assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed(action),true,action);
+  for(const [a,p] of [[actions[0],{scope}],[actions[1],{runId}],[actions[2],{runId}],[actions[3],{runId:null}]])
+    await assert.rejects(h.post(a,p),/PRODUCTION_ORDER_AI_BACKEND_UPDATE_REQUIRED/);
+  assert.equal(h.calls.length,1);assert.equal(h.buttons['#ro-ai-plan-btn'].hidden,true);
+  await h.post('getTable',{table:'request_orders'});await h.post('updatePurchaseOrderHeader',{purchase_order_id:'OFFLINE'});
+  assert.equal(h.calls.length,3);assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed('unknown.action'),false);
+});
+test('parent compatibility never bypasses target, module, unknown-policy or write authorization checks',async()=>{
+  const old='a258fd47865482ba1a197a759ed3bd4d9012c7e1d32ca6eedad219f518c5b7a5';
+  for(const bad of [{db_fp:'WRONG'},{module_stamps_ok:false},{bound_equals_constant:false},{flat_v2:false},{policy_sha256:'UNRECOGNIZED'}]){
+    const h=browser({policy_sha256:old,...bad});await assert.rejects(h.post('getTable',{table:'request_orders'}),/PRODUCTION_IDENTITY_MISMATCH/);assert.equal(h.calls.length,1);
+  }
+  const h=browser({policy_sha256:old},false);await assert.rejects(h.post('updatePurchaseOrderHeader',{}),/WRITE_DENIED/);assert.equal(h.calls.length,0);
 });
 test('browser and router reject all-scope, overwrite and cycle overrides, missing/wrong runIds',async()=>{
   const c={};vm.runInNewContext(read(gs+'01_router.gs'),c);

@@ -66,6 +66,7 @@ const names = ['01_router.gs','13_procurement_handlers.gs','42_api_v1_recommenda
 const hashes = {};
 for (const name of names) { const text = sources[name] || read(gs + name); put(output + '/' + name, text); hashes[name] = sha(text.replace(/\r\n/g,'\n')); }
 put(output + '/MANIFEST.json', JSON.stringify({release:'ORDER-AI-20261210-V1',policy_sha256:profile.policy_sha256,files:hashes,
+  required_updates:['01_router.gs','48_api_v1_request_order_draft_job.gs','63_api_v1_system_health.gs'],
   business_writes:0,deployed_by_agent:false,triggers_changed:false,required_demand_headers:['t1_demand_qty','t2_demand_qty','t3_demand_qty','t4_demand_qty']},null,2)+'\n');
 put(output + '/INSTALL.md', read('docs/handoffs/ORDER_PLANNING_AI_20261210.md'));
 if (process.argv.includes('--apply')) {
