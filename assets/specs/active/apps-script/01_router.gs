@@ -1578,7 +1578,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "GAP_MAT_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1",
       "optional": false
     },
     {
@@ -1788,7 +1788,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "RECO_WS_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1",
       "optional": false
     },
     {
@@ -1890,6 +1890,16 @@ var RTR_PRODUCTION_PROFILE_ = {
       "symbol": "REQ_DRAFT_JOB_BUILD_VERSION_",
       "expected": "ORDER-AI-20261210-V1",
       "optional": false
+    },
+    {
+      "symbol": "SCJ_PROGRESS_PATCH_",
+      "expected": "LIVE-SHIPMENT-PROGRESS-20261211-V6",
+      "optional": false
+    },
+    {
+      "symbol": "SKU_CONDITION_BUILD_",
+      "expected": "REFURBISH-INVENTORY-20261211-V1",
+      "optional": false
     }
   ],
   "import_scopes": {
@@ -1909,7 +1919,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     ]
   },
   "order_planning_ai_plan_enabled": true,
-  "policy_sha256": "48d7d4168b0f205785c9389da36fd21710e841eab3123a0992ee62f0f817fb17"
+  "policy_sha256": "94592c516978c4725464d7995135ce007fa1d70dc42488712ac2fcabc2d2bba6"
 };
 function rtrProductionRequestBody_(e) {
   var p = e && e.parameter || {};

@@ -50,6 +50,11 @@ test('exact V6 parent preserves its frozen actions during V7 rollout, but not un
  assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed('unknown.action'),false);
  for(const overrides of [{policy_sha256:parent,module_stamps_ok:false},{policy_sha256:parent,bound_equals_constant:false},{policy_sha256:parent+'x'}]){const b=host('new',overrides);await assert.rejects(b.post('getTable'),/PRODUCTION_IDENTITY_MISMATCH/);assert.equal(b.calls.length,1);}
 });
+test('V8 permits only the exact V7 parent during rollout and requires actual progress and condition modules',async()=>{
+ const h=host('new',{policy_sha256:policy.refurb_automation_release.parent_policy_sha256,order_planning_ai_plan_enabled:true});await h.window.KM_PRODUCTION_GUARD_.ready();
+ for(const a of ['getTable','updatePurchaseOrderStatus','shipment.confirm.accept'])assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed(a),true);
+ const c=vm.createContext({});vm.runInContext(fs.readFileSync(path.join(root,'assets/specs/active/apps-script/01_router.gs'),'utf8'),c);for(const symbol of ['SKU_CONDITION_BUILD_','SCJ_PROGRESS_PATCH_'])assert(c.RTR_PRODUCTION_PROFILE_.module_stamps.some(m=>m.symbol===symbol&&m.optional===false));
+});
 test('previously deployed Live Confirm remains allowed during PO backend rollout',async()=>{
   const h=host('old');await h.post('shipment.confirm.accept',{shipment_id:'S',request_id:'R'});
   assert.equal(h.calls.length,2);

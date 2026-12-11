@@ -213,6 +213,7 @@ function normalizeSkuDetailsRecord(raw) {
         productLine: category,
         series: String(r.series || ''),
         lifecycle: String(r.lifecycle || 'Running in the Market'),
+        inventoryCondition: s(r.inventory_condition).toUpperCase() || 'NEW',
         image: String(r.image_url || ''),
         gs1Code: s(r.gs1_code),
         gs1Type: s(r.gs1_type),
@@ -786,6 +787,8 @@ function normalizeWarehouseRecord(raw) {
         country: String(r.country || '').trim(),
         warehouseName: String(r.warehouse_name || '').trim(),
         warehouseType: String(r.warehouse_type || '').trim(),
+        warehousePurpose: String(r.warehouse_purpose || 'GENERAL').trim().toUpperCase(),
+        isReplenishmentEnabled: String(r.is_replenishment_enabled == null ? '' : r.is_replenishment_enabled).trim() === '' ? true : _whBool(r.is_replenishment_enabled),
         // Optional: surfaced for Movement Log marketplace filter. Empty if the sheet has no such column.
         marketplace: String(r.marketplace || '').trim(),
         // Picker filtering/eligibility inputs (§22.0 F/G/H). warehouseOwner = physical operator (Amazon/WINIT/...).

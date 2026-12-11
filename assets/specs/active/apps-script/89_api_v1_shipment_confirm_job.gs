@@ -281,18 +281,19 @@ function scjReplaceWorkerTrigger_(delayMs, addOnly) {
   return { ok: true };
 }
 // A wake-up is pending only if the recorded one is still listed and not past its due time + margin (a fired one-off may remain listed).
-function scjWakePending_() {
+function scjWakePending_(withinMs) {
   var w = null; try { w = scjJson_(PropertiesService.getScriptProperties().getProperty(SCJ_WAKE_PROP_)); } catch (e) {}
   if (!w || scjNowMs_() > scjInt_(w.due_ms) + SCJ_WAKE_STALE_MARGIN_MS_) return false;
+  if (typeof withinMs === 'number' && scjInt_(w.due_ms) > scjNowMs_() + Math.max(SCJ_CONTINUE_DELAY_MS_, Math.round(withinMs))) return false;
   try { return ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === SCJ_WORKER_HANDLER_ && (!w.id || t.getUniqueId() === w.id); }); } catch (e) { return false; }
 }
 function scjEnsureWorkerTrigger_(ms) {
-  return scjLocked_(function () { return scjWakePending_() ? true : scjReplaceWorkerTrigger_(ms).ok; });
+  return scjLocked_(function () { return scjWakePending_(ms) ? true : scjReplaceWorkerTrigger_(ms).ok; });
 }
 // F-QUEUE: the acceptance-side ensure, WITHOUT the lock. It only ADDS a wake-up when none is pending and never deletes one; the worker
 // (under the lock) collapses extra wake-ups when it replaces its own, and re-reads the ledger after clearing its last one.
 function scjAddWorkerTrigger_(delayMs) { return scjReplaceWorkerTrigger_(delayMs, true); }
-function scjEnsureWakeNoLock_() { return scjWakePending_() ? { ok: true } : scjAddWorkerTrigger_(SCJ_CONTINUE_DELAY_MS_); }
+function scjEnsureWakeNoLock_() { return scjWakePending_(SCJ_CONTINUE_DELAY_MS_) ? { ok: true } : scjAddWorkerTrigger_(SCJ_CONTINUE_DELAY_MS_); }
 function scjLog_(code, detail) { try { console.error('SCJ_WORKER ' + code + (detail ? ' ' + detail : '')); } catch (e) {} }
 function scjClearWorkerTriggers_() { try { ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === SCJ_WORKER_HANDLER_) ScriptApp.deleteTrigger(t); }); } catch (e) {} try { PropertiesService.getScriptProperties().deleteProperty(SCJ_WAKE_PROP_); } catch (e) {} }
 
@@ -412,7 +413,7 @@ function scjRunWorker_(options) {
       scan: scjScanSummary_(result && result.scan), unresolved_documents: result && result.unresolved_documents || null, business_outcome: scjWorkerOutcome_(result) });
   }
 }
-var SCJ_PROGRESS_PATCH_ = 'LIVE-SHIPMENT-PROGRESS-20261210-V5';
+var SCJ_PROGRESS_PATCH_ = 'LIVE-SHIPMENT-PROGRESS-20261211-V6';
 function scjScanSummary_(scan) {
   var r = scan && (scan.run || scan.last_run);
   return r ? { run_key: r.run_key, scanned: r.scanned || 0, accepted: r.accepted || 0, existing: r.existing || 0,
@@ -757,25 +758,27 @@ function scjScanOutcome_(result) {
   return 'ZERO_ELIGIBLE';
 }
 function runDailyShipmentConfirmScan() {
-  var start = scjNowMs_(), result;
-  scjAudit_('scan', { phase: 'START', started_at: scjIso_(start) });
+  var start = scjNowMs_(), result, evaluation = scjReadDueEvaluation_();
+  scjAudit_('scan', { phase: 'START', started_at: scjIso_(start), due_evaluation: evaluation });
   try { result = scjScan_({ manual: false }); return result; }
   catch (e) { result = { success: false, reason: 'SCAN_EXCEPTION' }; throw e; }
   finally { scjAudit_('scan', Object.assign({ phase: result && result.reason === 'DISABLED' ? 'SKIPPED' : 'END', started_at: scjIso_(start), finished_at: scjIso_(scjNowMs_()), duration_ms: scjNowMs_() - start,
-    business_outcome: scjScanOutcome_(result), reason: result && result.reason || '', scan: scjScanSummary_(result) }, result && result.run ? { scanned: result.run.scanned, accepted: result.run.accepted, existing: result.run.existing, skipped: result.run.skipped, failed: result.run.failed, stopped_reason: result.run.stopped_reason } : {})); }
+    business_outcome: scjScanOutcome_(result), reason: result && result.reason || '', due_evaluation: result && result.due_evaluation || evaluation, scan: scjScanSummary_(result) }, result && result.run ? { scanned: result.run.scanned, accepted: result.run.accepted, existing: result.run.existing, skipped: result.run.skipped, failed: result.run.failed, stopped_reason: result.run.stopped_reason } : {})); }
 }
 // Review #7: ms until today's scan is due (0 = due now or resumable), null = nothing pending today (OFF, or today's run finished).
 function scjScanDueInMs_() {
   var cfg = scjScanConfig_(); if (!cfg || cfg.enabled !== true) return null;
   var now = scjNowMs_(), stamp = scjIso_(now), day = stamp.slice(0, 10), last;
   try { last = scjJson_(PropertiesService.getScriptProperties().getProperty(SCJ_SCAN_PROP_)); } catch (e) { return null; }
-  if (last && last.run_key === day) { if (last.finished_at) return null; var age = now - scjInt_(last.started_ms); return age >= SCJ_SCAN_STALE_MS_ ? 0 : SCJ_SCAN_STALE_MS_ - age; }
+  if (last && last.run_key === day) { if (last.finished_at) { if (scjScanCountsForWindow_(last, day, cfg)) return null; } else { var age = now - scjInt_(last.started_ms); return age >= SCJ_SCAN_STALE_MS_ ? 0 : SCJ_SCAN_STALE_MS_ - age; } }
   var sec = scjInt_(stamp.slice(11, 13)) * 3600 + scjInt_(stamp.slice(14, 16)) * 60 + scjInt_(stamp.slice(17, 19)), due = scjInt_(cfg.hour) * 3600 + scjInt_(cfg.minute) * 60;
   return sec >= due ? 0 : (due - sec) * 1000;
 }
 // One bounded same-day follow-up tick through the worker handler, only when no worker wake-up is pending (the worker re-plans its own wake).
 function scjScanFollowUp_(ms) {
-  return scjEnsureWorkerTrigger_(ms);
+  var wake = scjEnsureWorkerTrigger_(ms);
+  if (!wake.ok && wake.code === 'CONFIRM_JOB_LOCK_UNAVAILABLE') return scjAddWorkerTrigger_(ms);
+  return wake;
 }
 function handleShipmentConfirmScanRunNow_(body) { return jsonResponse_(scjScan_({ manual: true })); }
 function scjScanSave_(P, run) {
@@ -790,20 +793,41 @@ function scjScanOwnUnproven_(q, run, sid, day, job) {
   var prior = false; (run.items || []).forEach(function (it) { if (it.shipment_id === sid && it.code === 'CONFIRM_JOB_OUTCOME_UNKNOWN') prior = true; });
   return !!(q.unknown || prior) && scjStr_(job.source) === 'SCHEDULER' && scjStr_(job.accepted_at).slice(0, 10) === day;
 }
+function scjScanCountsForWindow_(last, day, cfg) {
+  if (!last || last.run_key !== day) return false;
+  var window = day + ' ' + scjHm_(cfg.hour, cfg.minute);
+  // Legacy records have no window identity. A completed morning test cannot consume a later scheduled window.
+  var began = scjStr_(last.started_at);
+  if (last.schedule_window && last.schedule_window !== window) return false;
+  return !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(began) || began.slice(0,16) >= window;
+}
+function scjReadDueEvaluation_() {
+  try { return scjDueEvaluation_(scjNowMs_(), scjScanConfig_(), scjJson_(PropertiesService.getScriptProperties().getProperty(SCJ_SCAN_PROP_))); }
+  catch (e) { return { timezone: SCJ_TZ_, reason: 'DUE_EVALUATION_UNAVAILABLE' }; }
+}
+function scjDueEvaluation_(now, cfg, last) {
+  var stamp = scjIso_(now), day = stamp.slice(0,10), due = cfg ? day + ' ' + scjHm_(cfg.hour,cfg.minute) : null;
+  var same = !!(last && last.run_key === day), counted = same && scjScanCountsForWindow_(last,day,cfg || {});
+  var reason = !cfg || cfg.enabled !== true ? 'DISABLED' : stamp.slice(0,16) < due ? 'NOT_DUE' : same && !last.finished_at ? 'IN_PROGRESS_OR_RESUMABLE' : counted ? 'ALREADY_RAN' : 'DUE';
+  return { evaluated_at: stamp, timezone: SCJ_TZ_, scheduled_at: due, reason: reason, last_run_at: last && last.started_at || null,
+    last_finished_at: last && last.finished_at || null, last_run_counts_for_window: counted,
+    next_due_at: reason === 'DISABLED' ? null : reason === 'ALREADY_RAN' ? scjIso_(now + 86400000).slice(0,10) + ' ' + scjHm_(cfg.hour,cfg.minute) : due };
+}
 function scjScan_(o) {
   var now = scjNowMs_(), stamp = scjIso_(now), day = stamp.slice(0, 10), hm = stamp.slice(11, 16), cfg = scjScanConfig_();
   if (!cfg || cfg.enabled !== true) return { success: true, ran: false, reason: 'DISABLED' };   // OFF never scans - not a stale trigger, not Run Now (12.6)
-  if (!o.manual && hm < scjHm_(cfg.hour, cfg.minute)) { var din = scjScanDueInMs_(); if (din !== null) scjScanFollowUp_(din + 30000); return { success: true, ran: false, reason: 'NOT_DUE', run_key: day, due_at: scjHm_(cfg.hour, cfg.minute) }; }   // review #7: an early nearMinute fire leaves a follow-up tick
+  if (!o.manual && hm < scjHm_(cfg.hour, cfg.minute)) { var din = scjScanDueInMs_(); if (din !== null) scjScanFollowUp_(din + 30000); var earlyLast = scjJson_(PropertiesService.getScriptProperties().getProperty(SCJ_SCAN_PROP_)); return { success: true, ran: false, reason: 'NOT_DUE', run_key: day, due_at: scjHm_(cfg.hour, cfg.minute), due_evaluation: scjDueEvaluation_(now,cfg,earlyLast) }; }
   var P = PropertiesService.getScriptProperties();
   var cl = scjLocked_(function () {
     var last = scjJson_(P.getProperty(SCJ_SCAN_PROP_)), done = Object.create(null);
+    if (last && last.run_key === day && last.finished_at && !scjScanCountsForWindow_(last, day, cfg)) last = null;
     if (last && last.run_key === day) {
       if (last.finished_at) return { dup: 'ALREADY_RAN', last: last };
       if (now - scjInt_(last.started_ms) < SCJ_SCAN_STALE_MS_) return { dup: 'IN_PROGRESS', last: last };
       (last.items || []).forEach(function (it) { if (it.outcome !== 'RETRY_LATER') done[it.shipment_id] = 1; });   // re-review T: a lock-busy candidate is not done
     }
     var resumed = !!(last && last.run_key === day);
-    var run = { run_key: day, trigger: o.manual ? 'RUN_NOW' : 'SCHEDULE', started_at: stamp, started_ms: now, finished_at: '', resumed: resumed,
+    var run = { run_key: day, schedule_window: day + ' ' + scjHm_(cfg.hour,cfg.minute), trigger: o.manual ? 'RUN_NOW' : 'SCHEDULE', started_at: stamp, started_ms: now, finished_at: '', resumed: resumed,
       scanned: resumed ? scjInt_(last.scanned) : 0, accepted: resumed ? scjInt_(last.accepted) : 0, existing: resumed ? scjInt_(last.existing) : 0,
       skipped: resumed ? scjInt_(last.skipped) : 0, failed: resumed ? scjInt_(last.failed) : 0, stopped_reason: '', items: resumed ? (last.items || []).slice() : [] };   // review #10: a resumed run keeps its earlier items
     scjScanSave_(P, run); return { run: run, done: done };
@@ -880,11 +904,9 @@ function handleShipmentConfirmScanStatus_(body) {
       else if (SCJ_ACTIVE_[s]) live.running++; else live.failed++;
     });
   }
-  var hint = null;
-  if (cfg && cfg.enabled === true) { var stamp = scjIso_(scjNowMs_()), day = stamp.slice(0, 10), due = scjHm_(cfg.hour, cfg.minute);
-    hint = (last && last.run_key === day && last.finished_at) || stamp.slice(11, 16) >= due ? 'next Taipei day ' + due + ' (best effort)' : day + ' ' + due + ' (best effort)'; }
+  var evaluation = scjDueEvaluation_(scjNowMs_(), cfg, last), hint = evaluation.next_due_at ? evaluation.next_due_at + ' (best effort)' : null;
   return jsonResponse_({ success: true, read_only: true, enabled: !!(cfg && cfg.enabled === true), schedule: cfg ? { hour: cfg.hour, minute: cfg.minute, frequency: cfg.frequency } : null,
-    last_run: last, jobs_of_last_run: live, next_run_hint: hint,
+    last_run: last, jobs_of_last_run: live, next_run_hint: hint, due_evaluation: evaluation,
     scan_summary: scjScanSummary_(last ? { run: last } : null),
     unresolved_documents: led ? scjUnresolvedDocuments_(led, scjEnvironmentId_()) : null,
     last_skip: (function () { try { return scjJson_(PropertiesService.getScriptProperties().getProperty(SCJ_SCAN_SKIP_PROP_)); } catch (e) { return null; } })(),

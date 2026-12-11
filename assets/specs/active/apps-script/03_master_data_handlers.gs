@@ -197,13 +197,14 @@ function handleUpdateSkuLifecycle_(body) {
 // full SKU Details editor field set (2026-07); `lifecycle` = the Status field edited via the modal.
 // NOTE: this endpoint edits ONLY sku_details — it does NOT create marketplace_skus / pricing_list /
 // FC / factory_stock rows (those side effects belong to the Inventory Replenishment Add SKU flow).
+var SKU_CONDITION_BUILD_ = 'REFURBISH-INVENTORY-20261211-V1';
 var SKU_DETAILS_UPSERT_FIELDS_ = [
   'lifecycle', 'product_name', 'product_name_cn', 'series', 'category', 'gs1_code', 'gs1_type',
   'item_length', 'item_width', 'item_height', 'item_dimension_unit', 'item_weight', 'item_weight_unit',
   'package_length', 'package_width', 'package_height', 'package_dimension_unit', 'package_weight', 'package_weight_unit',
   'carton_length', 'carton_width', 'carton_height', 'carton_dimension_unit', 'carton_weight', 'carton_weight_unit',
   'units_per_carton', 'product_use', 'material', 'battery_type', 'magnet_type',
-  'minimum_price', 'msrp', 'selling_price', 'base_currency', 'pm', 'image_url'
+  'minimum_price', 'msrp', 'selling_price', 'base_currency', 'pm', 'image_url', 'inventory_condition'
 ];
 
 // Canonical lifecycle value that triggers the Factory Stock baseline ensure (SKU_DETAILS_ADD_EDIT_SPEC §15).
@@ -328,6 +329,8 @@ function ensureFactoryStockBaseline_(ss, sku) {
 function handleUpsertSkuDetail_(body) {
   var sku = String((body && body.sku) || '').trim();
   if (!sku) return jsonResponse_({ success: false, error_code: 'missing_sku', error: 'Missing sku' });
+  if (body.inventory_condition !== undefined && !/^(NEW|LIKE_NEW)$/.test(String(body.inventory_condition || '').trim().toUpperCase())) return jsonResponse_({ success: false, error_code: 'invalid_inventory_condition', error: 'Inventory condition must be NEW or LIKE_NEW' });
+  if (body.inventory_condition !== undefined) body = Object.assign({}, body, { inventory_condition: String(body.inventory_condition).trim().toUpperCase() });
   var mode = String((body && body.mode) || '').trim().toLowerCase();  // 'add' | 'edit' | ''
 
   var ss = SpreadsheetApp.getActiveSpreadsheet();

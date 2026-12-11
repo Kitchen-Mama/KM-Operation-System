@@ -315,7 +315,7 @@
       // FROM — Active Factory: cross-company, cross-marketplace, cross-country (Decision C).
       if (isFactory(w)) { from.push(w); return; }   // factory never a To candidate
       // 3PL Overseas: same company + warehouse-country-compatible → both From and To.
-      if (isOverseas3PL(w) && companyStrict(w) && whCountryOk(w)) { from.push(w); to.push(w); }
+      if (isOverseas3PL(w) && companyStrict(w) && whCountryOk(w) && conditionEligible(w, scope)) { from.push(w); to.push(w); }
       // FBA / RETURN / others: NOT planning-level candidates (Amazon handled by the logical token).
     });
     var toList = dedup(to);
@@ -678,7 +678,15 @@
       selectedFromId: fromOk ? selFrom : '', selectedToId: toOk ? selTo : '' };
   }
 
+  function conditionEligible(w, scope) {
+    var raw = w.raw || w, purpose = up(w.warehousePurpose || raw.warehouse_purpose) || 'GENERAL';
+    var enabled = w.isReplenishmentEnabled !== undefined ? w.isReplenishmentEnabled : raw.is_replenishment_enabled;
+    if (String(enabled == null ? '' : enabled).trim() && !(enabled === true || /^(TRUE|YES|Y|1)$/.test(up(enabled)))) return false;
+    var condition = up(scope && scope.inventoryCondition) || 'NEW';
+    return condition === 'NEW' ? purpose === 'GENERAL' : condition === 'LIKE_NEW' && purpose === 'REFURBISH';
+  }
   var IRWarehouse = {
+    conditionEligible: conditionEligible,
     whType: whType, isFactory: isFactory, isOverseas3PL: isOverseas3PL, isFBA: isFBA, isActive: isActive,
     warehouseCountryMembers: warehouseCountryMembers, warehouseCountryMatches: warehouseCountryMatches,
     amazonLogicalToken: amazonLogicalToken, amazonLogicalDestination: amazonLogicalDestination,

@@ -536,6 +536,7 @@ if (cfg.product === 'INVENTORY' && meta.horizonFormula === 'SITE_DAILY_V2') iden
 if (cfg.product === 'INVENTORY' && meta.warehouseAllocationVersion === 'DAILY_3PL_V1') identity += ' ALLOC=DAILY_3PL_V1';
 if (cfg.product === 'INVENTORY' && meta.warehouseAllocationVersion === 'WAREHOUSE_STOCK_18D_FC_V1') identity += ' ALLOC=WAREHOUSE_STOCK_18D_FC_V1';
 if (cfg.product === 'INVENTORY' && meta.missingForecastPolicy === 'ZERO_FOR_SITE_DAILY') identity += ' FC_MISSING=ZERO';
+if (cfg.product === 'INVENTORY' && meta.warehouseConditionPolicy === 'SKU_CONDITION_V1') identity += ' CONDITION=SKU_V1';
 row.note = gapNoteFinalize_(row.note, identity, row.calculation_status !== 'READY');
 gapUpsertByKey_(sheet, row);
 acc.written++;
@@ -1273,7 +1274,7 @@ return res;
 
 
 
-var GAP_MAT_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1';   // Registered in 01 and 63.
+var GAP_MAT_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1';   // Registered in 01 and 63.
 
 var OP_GAP_PRODUCTION_BASIS_NOTE_ = 'PRODUCTION_BASIS: MERGED_BATCH_V1';
 

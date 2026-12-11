@@ -743,6 +743,7 @@ window.IRMap = (function () {
       var wh = whById[r.warehouseId];
       // Eligible = same country; exclude factory warehouses (warehouse country is the source of truth).
       if (wh) {
+        if (window.IRWarehouse && window.IRWarehouse.conditionEligible && !window.IRWarehouse.conditionEligible(wh, scope)) return;
         if (scope.country && wh.country && !eq(wh.country, scope.country)) return;
         var isFactory = String((wh.raw && wh.raw.is_factory_warehouse) || '').toLowerCase();
         if (isFactory === 'true' || isFactory === '1' || isFactory === 'yes') return;
@@ -764,6 +765,7 @@ window.IRMap = (function () {
       if (scope.country) { if (!w.country || !eq(w.country, scope.country)) return false; }
       if (String(w.warehouseType || '').trim().toUpperCase() !== '3PL') return false;
       if (w.isActive !== true) return false;   // tri-state _whBool: require explicit TRUE (blank/unknown excluded)
+      if (window.IRWarehouse && window.IRWarehouse.conditionEligible && !window.IRWarehouse.conditionEligible(w, scope)) return false;
       return true;
     });
   }
@@ -9551,6 +9553,8 @@ function _execWarehouseCandidates(sku) {
     // site fulfils through the platform (hybrid: marketplace_skus per SKU; unresolved never platform). Without a SKU: the c2 answer.
     if (sku != null && String(sku).trim() !== '') {
         scope = Object.assign({}, scope, { sku: String(sku).trim(), marketplaces: _irWsGet('getMarketplaces') || [], marketplaceSkus: _execMarketplaceSkusIfLoaded_() });
+        var detail = (_irWsGet('getSkuDetails') || []).filter(function (r) { return String(r.sku) === String(sku).trim(); })[0];
+        scope.inventoryCondition = detail && detail.inventoryCondition || 'NEW';
     }   // F1-7J-A2: warehouses from the scoped IR read-model (Workspace) / broad getter (Legacy)
 
     // One central candidate contract for EVERY site (System Repair 1) — see inventory-compat.js
@@ -15278,7 +15282,7 @@ function _getCloudReplenishmentData() {
         var scope = {
             company: scopeMkt.company, country: scopeMkt.country, marketplace: scopeMkt.marketplace, sku: mp.sku,
             marketplaceId: marketplaceId,
-            series: det.series || '', category: det.category || det.productLine || ''
+            series: det.series || '', category: det.category || det.productLine || '', inventoryCondition: det.inventoryCondition || 'NEW'
         };
         // R5 — real Shipping Shipment buckets for THIS receiver (canonical company/country/marketplace/sku).
         // S8-R4B-2B FALSE-EMPTY #2 — the zeroed default is reached ONLY when the tables have been read and this
@@ -16736,7 +16740,7 @@ function _irAggregateActionableRecommendedQty(lines) {
 // read policy. The storage key moves with the shape so that records written by the previous build are not
 // merely ignored but unreachable, and the superseded key is dropped rather than left to sit in the
 // operator's session for the rest of the day.
-var _IR_RECO_CACHE_SHAPE = 'horizonBasis.siteDaily.stock18fc.zero.v2';
+var _IR_RECO_CACHE_SHAPE = 'horizonBasis.siteDaily.refurb.v3';
 var _IR_RECO_CACHE_KEY = 'km_ir_reco_cache_' + _IR_RECO_CACHE_SHAPE;
 var _IR_RECO_CACHE_SUPERSEDED_KEYS = ['km_ir_reco_cache_v1', 'km_ir_reco_cache_horizonBasis.siteDaily.3pl.v1'];
 // S8-B3-R3-CP2T-R1 — THE SHAPE IS NOT THE COMPUTATION, AND A MATCHING SHAPE IS NOT A COMPATIBLE ANSWER.
@@ -18233,7 +18237,7 @@ function _irMatNum(v) { if (v === '' || v === null || v === undefined) return nu
 // silent recalculation on expansion — a stale row is shown with a subtle indicator, never recomputed.
 function _irMatExpectedCalcDate() { return (typeof window !== 'undefined' && window.KM_FLAGS && window.KM_FLAGS.EXPECTED_CALCULATION_DATE) ? String(window.KM_FLAGS.EXPECTED_CALCULATION_DATE) : null; }
 function _irMatFormulaCurrent_(row) {
-  return !!row && String(row.note || '').indexOf('FORMULA=SITE_DAILY_V2') !== -1 && String(row.note || '').indexOf('ALLOC=WAREHOUSE_STOCK_18D_FC_V1') !== -1 && String(row.note || '').indexOf('FC_MISSING=ZERO') !== -1;
+  return !!row && String(row.note || '').indexOf('FORMULA=SITE_DAILY_V2') !== -1 && String(row.note || '').indexOf('ALLOC=WAREHOUSE_STOCK_18D_FC_V1') !== -1 && String(row.note || '').indexOf('FC_MISSING=ZERO') !== -1 && String(row.note || '').indexOf('CONDITION=SKU_V1') !== -1;
 }
 function _irMatIsStale(row) {
   if (!row) return false;
@@ -19550,6 +19554,7 @@ function _irSiteOverseasProject_(summary, siteKey, physical) {
   function fail(code) { return { ok: false, reason: code }; }
   function whole(q) { return typeof q === 'number' && isFinite(q) && q >= 0 && Math.floor(q) === q; }
   if (!summary || ['DAILY_3PL_V1','WAREHOUSE_STOCK_18D_FC_V1'].indexOf(summary.version) === -1) return fail('ALLOCATION_NOT_CONFIRMED');
+  if (summary.conditionPolicy !== 'SKU_CONDITION_V1') return fail('WAREHOUSE_CONDITION_POLICY_UPDATE_REQUIRED');
   if (summary.roundingPolicy !== 'FLOOR_PER_WAREHOUSE') return fail('ALLOCATION_ROUNDING_POLICY_UNCONFIRMED');
   var names = {}, sites = {}, rows = [], seen = {}, totals = {}, pool = 0, unallocated = 0, selected = 0, error = null;
   (physical || []).forEach(function (r) { if (r.warehouseId) names[r.warehouseId] = r.warehouseName || r.warehouseId; });

@@ -6,7 +6,7 @@ const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 function host(){const c=vm.createContext({escapeReplenHtml:esc,_irAppliedScopeKey_:()=>key,_irRecommendationWorkspaceEnabled:()=>true,_irResultMatchesAppliedScope_:()=>true,
   _irRecoState:{scope:{company:'KM',country:'US',marketplace:'Shopify'},status:'READY',linesBySku:{}}});
   const {extract}=require('./fixtures/po-main-frontend-extract.cjs');vm.runInContext('var _irSiteOverseasPhysical_={scope:null,bySku:{}};'+extract(fs.readFileSync('assets/js/pages/inventory-replenishment.js','utf8'),n=>n.startsWith('_irSiteOverseas'),()=>false).map(f=>f.text).join('\n'),c);return c;}
-function summary(){return{version:'DAILY_3PL_V1',roundingPolicy:'FLOOR_PER_WAREHOUSE',calculationDate:'2026-12-10',receiverCount:2,openingQty:7,
+function summary(){return{conditionPolicy:'SKU_CONDITION_V1',version:'DAILY_3PL_V1',roundingPolicy:'FLOOR_PER_WAREHOUSE',calculationDate:'2026-12-10',receiverCount:2,openingQty:7,
   siteAllocations:[{siteKey:key,marketplace:'Shopify',openingQty:7},{siteKey:other,marketplace:'Target',openingQty:6}],
   warehouseQty:{A:107,B:0},reconciliation:[
     {lotId:'STOCK:A',warehouseId:'A',poolQty:10,allocatedQty:8,unallocatedQty:2,perSite:[{siteKey:key,qty:5},{siteKey:other,qty:3}]},
@@ -53,7 +53,7 @@ test('real allocator per-warehouse flooring reconciles all sites, caps shared de
   const r=allocator.allocate(input);assert(r.ready,JSON.stringify(r));
   for(const lot of r.reconciliation){assert.equal(lot.poolQty,lot.allocatedQty+lot.unallocatedQty);assert(lot.perSite.every(s=>Number.isInteger(s.qty)));}
   for(const site of Object.values(r.bySite))assert(site.openingQty<=10);
-  const s={version:r.version,roundingPolicy:r.roundingPolicy,openingQty:r.bySite[key].openingQty,receiverCount:2,reconciliation:r.reconciliation,
+  const s={conditionPolicy:'SKU_CONDITION_V1',version:r.version,roundingPolicy:r.roundingPolicy,openingQty:r.bySite[key].openingQty,receiverCount:2,reconciliation:r.reconciliation,
     siteAllocations:[key,other].map(siteKey=>({siteKey,openingQty:r.bySite[siteKey].openingQty}))};
   assert(host()._irSiteOverseasProject_(s,key,[]).ok);
 });
@@ -71,8 +71,8 @@ test('async stock repaint updates only the stock cell and stock detail, preservi
 
 test('lazy loader and computation cache rotate together for the Live allocation policy',()=>{
  const page=fs.readFileSync('assets/js/pages/inventory-replenishment.js','utf8'),app=fs.readFileSync('assets/js/app.js','utf8'),index=fs.readFileSync('index.html','utf8');
- assert.match(app,/inventory-replenishment\.js\?v=live-v7-20261210/);
- assert.match(index,/assets\/js\/app\.js\?v=live-v7-20261210/);
- assert.match(page,/var _IR_RECO_CACHE_SHAPE = 'horizonBasis.siteDaily.stock18fc.zero.v2'/);
+ assert.match(app,/inventory-replenishment\.js\?v=live-v8-20261211/);
+ assert.match(index,/assets\/js\/app\.js\?v=live-v8-20261211/);
+ assert.match(page,/var _IR_RECO_CACHE_SHAPE = 'horizonBasis.siteDaily.refurb.v3'/);
  assert.match(page,/replen-site-overseas-cell/);assert.match(page,/data-site-overseas-sku/);
 });

@@ -1,7 +1,7 @@
 {
   "release": "PO-MAIN-20261209-V1",
   "parent_policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb",
-  "policy_sha256": "48d7d4168b0f205785c9389da36fd21710e841eab3123a0992ee62f0f817fb17",
+  "policy_sha256": "94592c516978c4725464d7995135ce007fa1d70dc42488712ac2fcabc2d2bba6",
   "allowed_unchanged": false,
   "reads_unchanged": false,
   "new_po_actions_require_updated_backend": [
@@ -47,5 +47,14 @@
     "missing_forecast": "ZERO_FOR_SITE_DAILY",
     "schema_changes": false,
     "allowed_added": []
+  },
+  "refurb_automation_release": {
+    "parent_policy_sha256": "48d7d4168b0f205785c9389da36fd21710e841eab3123a0992ee62f0f817fb17",
+    "allowed_added": [],
+    "schema_changes": [
+      "warehouses.warehouse_purpose",
+      "warehouses.is_replenishment_enabled",
+      "sku_details.inventory_condition"
+    ]
   }
 }

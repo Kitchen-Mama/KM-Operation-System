@@ -791,7 +791,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "43_api_v1_gap_materialization.gs",
     "symbol": "GAP_MAT_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1",
+    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1",
     "owns": "gap materialization (43_): D5-V3 r5h (V3 gap lines, token flags); joint-r6 R72 pin (Owner pinsAll 2026-11-18)"
   },
   {
@@ -1049,7 +1049,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "42_api_v1_recommendation_workspace.gs",
     "symbol": "RECO_WS_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1",
+    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1",
     "owns": "the recommendation workspace READ transport: two Sheets v4 calls for the twelve tables whose date columns 60_ has proven, the per-sheet reader for the rest, the named refusals for a malformed batch reply, the capped non-silent fallback, and the bounded canonicalRead diagnostic. It owns NO formula and NO line shape - RECO_WS_HANDLER_VERSION_ names that contract and did not move. R56: the day horizons take incoming to their own cutoff (F7, answer dc2-r2-f7) and the read echoes its source revision."
   },
   {
@@ -1155,6 +1155,20 @@ var SYS_MODULE_BUILD_STAMPS_ = [
     "expected": "ORDER-AI-20261210-V1",
     "optional": false,
     "owns": "Bounded Order Planning draft job only; no Submit, approval, PO send or Shipment generation."
+  },
+  {
+    "symbol": "SCJ_PROGRESS_PATCH_",
+    "expected": "LIVE-SHIPMENT-PROGRESS-20261211-V6",
+    "optional": false,
+    "file": "89_api_v1_shipment_confirm_job.gs",
+    "owns": "Verified Live V8 runtime dependency"
+  },
+  {
+    "symbol": "SKU_CONDITION_BUILD_",
+    "expected": "REFURBISH-INVENTORY-20261211-V1",
+    "optional": false,
+    "file": "03_master_data_handlers.gs",
+    "owns": "Verified Live V8 runtime dependency"
   }
 ];
 
