@@ -54,7 +54,7 @@ function blocked(lines, reason) {
 
 test('success and failure envelopes identify the updated gap handler for deployment audit', () => {
   for (const env of [core.envelope(true, {}), core.envelope(false, null, 'FIXTURE_ERROR', 'fixture')]) {
-    assert.equal(env.meta.gapMaterializationHandlerVersion, 'inventory-ongoing-warning-20261124');
+    assert.equal(env.meta.gapMaterializationHandlerVersion, 'po-ongoing-timing-20261211');
   }
 });
 

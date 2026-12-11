@@ -49,7 +49,7 @@ var OP_GAP_HEADERS_ = ['company', 'country', 'marketplace', 'sku', 'calculation_
 
 
 
-var GAP_MATERIALIZATION_HANDLER_VERSION_ = 'new-only-planning-20261211';
+var GAP_MATERIALIZATION_HANDLER_VERSION_ = 'po-ongoing-timing-20261211';
 
 var GAP_KEY_COLS_ = ['company', 'country', 'marketplace', 'sku'];
 var GAP_MAX_SKUS_ = 5000;
@@ -120,10 +120,15 @@ return out;
 // D5-V3-R5: flags a READY row carries in its note - a warehouse part not counted (share unknown) and arrival dates taken
 // from the PLAN (estimated, not an ETA). Text only; quantities and status are unchanged.
 function gapLineFlags_(lines, calc) {   // D5-V3-R5F (m-3): calc = 'INVENTORY' | 'ORDER_PLANNING' picks the per-calculation counted flag
-var unk = [], plan = [], shm = [], dup = [], nct = [], rsp = [], inc = [], rcn = [], p3l = [];   // + P3PL-2 r3   // D5-V3-R5G: + #4 / #11 / #12 / #15
+var unk = [], plan = [], shm = [], dup = [], nct = [], rsp = [], inc = [], rcn = [], p3l = [], poDates = [], poOverdue = [];   // + P3PL-2 r3   // D5-V3-R5G: + #4 / #11 / #12 / #15
 (lines || []).forEach(function (L) {
 (L && L.inventoryShareUnknown || []).forEach(function (u) { var w = gapNoteTok_(u && u.warehouseId); if (!w) return; var wr = w + '=' + (gapNoteTok_(u && u.reason) || 'UNKNOWN'); if (unk.indexOf(wr) === -1) unk.push(wr); });   // D5-V3-R5G: <warehouse>=<reason> (#6-10 distinguishable)
 gapNoteWarnings_(L, calc, nct, rsp, inc, rcn);   // D5-V3-R5G
+(L && L.ongoingTimingSources || []).forEach(function (d) {
+var label = gapNoteTok_(d.incomingId) + '=' + gapNoteTok_(d.originalDate);
+if (d.dateSource === 'PO_HEADER' && poDates.indexOf(label) < 0) poDates.push(label);
+if (d.assumption === 'OVERDUE_CURRENT_MONTH_END') { var moved = label + '->' + gapNoteTok_(d.effectiveDate); if (poOverdue.indexOf(moved) < 0) poOverdue.push(moved); }
+});
 ((L && L.shipmentDuplicates && L.shipmentDuplicates.identical) || []).forEach(function (d) { var id = gapNoteTok_(d && d.id); if (id && dup.indexOf(id) === -1) dup.push(id); });   // D5-V3-R5E (r5h: token)
 (L && L.platformVia3pl || []).forEach(function (x) { var id3 = gapNoteTok_(x && (x.shipmentId || x.lineageKey)); if (!id3) return; var t3 = id3 + '=' + (Number(x && x.qty) || 0); if (p3l.indexOf(t3) === -1) p3l.push(t3); });   // P3PL-2 r3 (narrow)
 (L && L.incomingDateSources || []).forEach(function (d) { if (d && d.dateSource === 'PLAN_DATE' && (calc === 'ORDER_PLANNING' ? d.countedOrderPlanning : (d.countedInventory !== undefined ? d.countedInventory : d.counted)) !== false) { var id = gapNoteTok_(d.shipmentId || d.lineageKey); if (id && plan.indexOf(id) === -1) plan.push(id); }
@@ -135,6 +140,8 @@ if (calc === 'ORDER_PLANNING') (lines || []).forEach(function (L) { ((L && L.mon
   if (typeof r.factoryShipQty === 'number' && isFinite(r.factoryShipQty)) ofs.push(tk + '=' + gapNoteNum_(r.factoryShipQty));
   if (typeof r.residualOrderNeedQty === 'number' && isFinite(r.residualOrderNeedQty)) ofn.push(tk + '=' + gapNoteNum_(r.residualOrderNeedQty)); }); });
 var s = '';
+if (poDates.length) s += ' | ONGOING_DATE_FROM_PO_HEADER: ' + gapNoteList_(poDates);
+if (poOverdue.length) s += ' | ONGOING_OVERDUE_ASSUMED_CURRENT_MONTH_END (planning only, not received): ' + gapNoteList_(poOverdue);
 if (unk.length) s += ' | WAREHOUSE_SHARE_UNKNOWN (not counted): ' + gapNoteList_(unk);
 if (plan.length) s += ' | ARRIVAL_FROM_PLAN_DATE (estimated, not ETA): ' + gapNoteList_(plan);
 if (shm.length) s += ' | SHIPPED_ETA_MISSING (not counted): ' + gapNoteList_(shm);
@@ -1332,7 +1339,7 @@ return res;
 
 
 
-var GAP_MAT_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2-BATCHWRITE1-NEWONLY1';   // Registered in 01 and 63.
+var GAP_MAT_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2-BATCHWRITE1-NEWONLY1-POTIMING1';   // Registered in 01 and 63.
 
 var OP_GAP_PRODUCTION_BASIS_NOTE_ = 'PRODUCTION_BASIS: MERGED_BATCH_V1';
 

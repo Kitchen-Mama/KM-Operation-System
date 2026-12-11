@@ -39,14 +39,14 @@ var RECO_WS_PAGE_DEFAULT_ = 50;
 
 
 
-var RECO_WS_HANDLER_VERSION_ = 'new-only-planning-20261211';
+var RECO_WS_HANDLER_VERSION_ = 'po-ongoing-timing-20261211';
 
 
 
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1";
 
 
 
@@ -1176,11 +1176,11 @@ return read.__rowCache[key];
 
 
 
-function recoWsOngoingIncomingForReceiver_(read, scope, sku, siteSku, months) {
+function recoWsOngoingIncomingForReceiver_(read, scope, sku, siteSku, months, calc) {
 var poRows = recoWsRows_(read, 'purchaseOrderLines');
 if (!poRows.length) return [];
 if (!recoWsFormalPoLines_(read).rows.length) return [];
-var res = recoWsOngoingRun_(read, scope.company, sku, months);
+var res = recoWsOngoingRun_(read, scope.company, sku, months, calc);
 var rk = [scope.company, scope.country, scope.marketplace, siteSku].join('||');
 return (res && res.byReceiver && res.byReceiver[rk]) ? res.byReceiver[rk] : [];
 }
@@ -1191,7 +1191,7 @@ return (res && res.byReceiver && res.byReceiver[rk]) ? res.byReceiver[rk] : [];
 
 
 
-function recoWsOngoingRun_(read, company, sku, months) {
+function recoWsOngoingRun_(read, company, sku, months, calc) {
 var poRows = recoWsFormalPoLines_(read).rows;
 var okey = company + '|' + sku, ograw = (read.__ogOut = read.__ogOut || {});
 if (typeof KMOOR === 'undefined' || !KMOOR || typeof KMOOR.projectOngoingIncomingForSku !== 'function') {
@@ -1211,12 +1211,30 @@ var byM = recoWsRegularForecastByMonth_(fcRows, { company: company, country: cou
 var basis = 0; (months || []).forEach(function (ym) { var v = byM[ym]; if (typeof v === 'number' && isFinite(v)) basis += v; });
 siteFc.push({ company: company, country: country, marketplace: marketplace, siteSku: ssk, siteFcBasis: basis });
 });
+var timingByLine = {}, planningDate = recoWsPoTimingDate_(read, calc && calc.calculationDate);
+// Only the calculation view moves overdue, unreceived supply. No receipt, balance or source date is changed.
+var timingRows = poRows.map(function (l) {
+var copy = Object.assign({}, l), original = recoWsStr_(l.expected_completion_date), effective = original;
+var assumed = recoWsValidYmd_(planningDate) && recoWsValidYmd_(original) && original < planningDate;
+if (assumed) effective = recoWsMonthsEnd_([planningDate.slice(0, 7)]);
+copy.expected_completion_date = effective;
+timingByLine[recoWsStr_(l.purchase_order_line_id)] = { dateSource: l.__ongoingDateSource || 'PO_LINE', originalDate: original,
+effectiveDate: effective, assumption: assumed ? 'OVERDUE_CURRENT_MONTH_END' : null };
+return copy;
+});
 var res;
-try { res = KMOOR.projectOngoingIncomingForSku({ masterSku: sku, company: company, purchaseOrderLines: poRows, requestOrderLineSources: srcRows, monthlySiteFcFacts: siteFc, months: months }); }
+try { res = KMOOR.projectOngoingIncomingForSku({ masterSku: sku, company: company, purchaseOrderLines: timingRows, requestOrderLineSources: srcRows, monthlySiteFcFacts: siteFc, months: months }); }
 catch (e) {
 if (!ograw[okey]) ograw[okey] = recoWsOngoingUnaccounted_(poRows, company, sku, null, 'ONGOING_RUNTIME_FAILED', String(e && e.message || e).slice(0, 120));
 return null;
 }
+Object.keys(res.byReceiver || {}).forEach(function (rk) {
+var byIncomingId = {};
+Object.keys(timingByLine).forEach(function (id) { byIncomingId[id + '||' + rk] = timingByLine[id]; });
+res.byReceiver[rk] = res.byReceiver[rk].map(function (e) {
+return Object.assign({}, e, { ongoingTiming: byIncomingId[e.incomingId] || null });
+});
+});
 if (!ograw[okey]) ograw[okey] = recoWsOngoingUnaccounted_(poRows, company, sku, res, null, '');
 return res;
 }
@@ -1257,7 +1275,7 @@ var formal = recoWsFormalPoLines_(read).rows, hasFormal = {};
 formal.forEach(function (l) { hasFormal[recoWsStr_(l.company) + '|' + recoWsStr_(l.sku)] = 1; });
 want.forEach(function (k) {
 var p = k.split('|');
-if (hasFormal[k]) recoWsOngoingRun_(read, p[0], p[1], months);
+if (hasFormal[k]) recoWsOngoingRun_(read, p[0], p[1], months, calc);
 out.byKey[k] = recoWsOngoingAdmission_(read, p[0], p[1]) || { complete: true, excluded: [] };
 });
 }
@@ -1303,6 +1321,28 @@ return out;
 
 
 
+function recoWsPoTimingDate_(read, value) {
+if (value == null || value === '') return '';
+var day;
+if (Object.prototype.toString.call(value) === '[object Date]') {
+try {
+var ss = read.__poHeaderSs, tz = ss && ss.getSpreadsheetTimeZone ? ss.getSpreadsheetTimeZone() : null;
+if (!tz || !isFinite(value.getTime())) return 'INVALID_PO_DATE';
+day = Utilities.formatDate(value, tz, 'yyyy-MM-dd');
+} catch (e) { return 'INVALID_PO_DATE'; }
+} else day = recoWsStr_(value);
+return recoWsValidYmd_(day) && new Date(day + 'T00:00:00Z').toISOString().slice(0, 10) === day ? day : 'INVALID_PO_DATE';
+}
+// A verified unique PO header supplies a schedule only when the line date is blank.
+// An explicit invalid line date never falls back; line-specific schedules always win.
+function recoWsPoTimingLine_(read, line, header) {
+var copy = Object.assign({}, line), raw = line.expected_completion_date;
+var fromHeader = raw == null || recoWsStr_(raw) === '';
+if (fromHeader) raw = recoWsStr_(header.company) && recoWsStr_(header.company) !== recoWsStr_(line.company) ? '' : header.expected_completion_date;
+copy.expected_completion_date = recoWsPoTimingDate_(read, raw);
+copy.__ongoingDateSource = fromHeader ? 'PO_HEADER' : 'PO_LINE';
+return copy;
+}
 function recoWsFormalPoLines_(read) {
 if (read.__formalPo) return read.__formalPo;
 var out = { rows: [], excluded: {}, writtenOff: {} }, heads = {}, down = null, snap = recoWsPoHeaders_(read), memo = read.__poCache || read, drift = memo.__poDrift || {};
@@ -1318,7 +1358,7 @@ var rq = recoWsNum_(l.ordered_qty), rc = recoWsNum_(l.completed_qty), rest = rq 
 var why = hs.length === 1 ? recoWsStr_(hs[0].closure_reason) : '';
 if (!hs.length) code = 'ONGOING_PO_HEADER_MISSING';
 else if (hs.length > 1) code = 'ONGOING_PO_HEADER_DUPLICATE';
-else if (RECO_WS_PO_OG_OPEN_[st] === 1) { out.rows.push(l); return; }
+else if (RECO_WS_PO_OG_OPEN_[st] === 1) { out.rows.push(recoWsPoTimingLine_(read, l, hs[0])); return; }
 else if (st === 'draft') code = 'ONGOING_PO_DRAFT';
 else if (RECO_WS_PO_OG_SHUT_[st] === 1) return;
 else if (st === 'closure' && why && rest === null) { code = 'ONGOING_PO_CLOSURE_QTY_UNREADABLE'; detail = 'closure quantity unreadable'; }   // unknown is never 0: no silent write-off
@@ -1520,8 +1560,11 @@ var mIncoming = (monthlyIncoming.qualifiedEvents || []).map(function (e) { retur
 
 
 
-var mOngoing = recoWsOngoingIncomingForReceiver_(read, scope, sku, siteSku, months);
+var mOngoing = recoWsOngoingIncomingForReceiver_(read, scope, sku, siteSku, months, calc);
 if (mOngoing.length) mIncoming = mIncoming.concat(mOngoing);
+mLine.ongoingTimingSources = mOngoing.filter(function (e) { return e.ongoingTiming; }).map(function (e) {
+return Object.assign({ incomingId: e.incomingId, qty: e.qty }, e.ongoingTiming);
+});
 
 
 

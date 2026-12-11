@@ -94,6 +94,16 @@ test('exact pre-New-only backend retains non-AI actions without identity mismatc
   }
 });
 
+test('exact pre-PO-timing backend stays readable but AI requires the corrected date resolver',async()=>{
+  const previous='382060cf58d776bbc11450fb42d04631bda78f7168389d2992ad4da00fbc7dc3';
+  const h=browser({policy_sha256:previous});await h.window.KM_PRODUCTION_GUARD_.ready();
+  for(const a of h.C.allowed) assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed(a),!actions.includes(a),a);
+  await assert.rejects(h.post(actions[0],{scope}),/PRODUCTION_ORDER_AI_BACKEND_UPDATE_REQUIRED/);
+  for(const bad of [{db_fp:'WRONG'},{module_stamps_ok:false},{bound_equals_constant:false},{flat_v2:false},{ai_plan_enabled:true}]) {
+    await assert.rejects(browser({policy_sha256:previous,...bad}).window.KM_PRODUCTION_GUARD_.ready(),/PRODUCTION_IDENTITY_MISMATCH/);
+  }
+});
+
 test('owner-approved exact parent preserves only its frozen existing actions; AI still requires new GS',async()=>{
   const h=browser({policy_sha256:'a258fd47865482ba1a197a759ed3bd4d9012c7e1d32ca6eedad219f518c5b7a5'});
   await h.window.KM_PRODUCTION_GUARD_.ready();
