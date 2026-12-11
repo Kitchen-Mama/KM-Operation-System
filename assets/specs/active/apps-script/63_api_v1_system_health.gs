@@ -1123,7 +1123,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
     "file": "24_recommendation_orchestrator.gs",
     "symbol": "RPO_BUILD_VERSION_",
     "owns": "Canonical Request Order creation",
-    "expected": "PO-MAIN-20261209-24-V1"
+    "expected": "ORDER-AI-QUANTITY-20261211-24-V2"
   },
   {
     "file": "46_api_v1_gap_materialization_job.gs",
@@ -1152,7 +1152,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "48_api_v1_request_order_draft_job.gs",
     "symbol": "REQ_DRAFT_JOB_BUILD_VERSION_",
-    "expected": "ORDER-AI-20261210-V1",
+    "expected": "ORDER-AI-QUANTITY-20261211-48-V2",
     "optional": false,
     "owns": "Bounded Order Planning draft job only; no Submit, approval, PO send or Shipment generation."
   },

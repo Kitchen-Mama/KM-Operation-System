@@ -62,7 +62,7 @@ test('missing scoped capability never exposes or dispatches AI job',async()=>{
 test('monthly supply rollout preserves exact V8 actions without weakening its identity guard',async()=>{
   const parent='94592c516978c4725464d7995135ce007fa1d70dc42488712ac2fcabc2d2bba6';
   const h=browser({policy_sha256:parent});await h.window.KM_PRODUCTION_GUARD_.ready();
-  for(const a of h.C.allowed) assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed(a),true,a);
+  for(const a of h.C.allowed) assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed(a),!actions.includes(a),a);
   assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed('unknown.action'),false);
   for(const bad of [{db_fp:'WRONG'},{module_stamps_ok:false},{bound_equals_constant:false}]){
     const b=browser({policy_sha256:parent,...bad});
@@ -70,6 +70,18 @@ test('monthly supply rollout preserves exact V8 actions without weakening its id
   }
   const ro=browser({policy_sha256:parent},false);
   await assert.rejects(ro.post('updatePurchaseOrderHeader',{}),/WRITE_DENIED/);
+});
+
+test('exact pre-quantity policy retains non-AI actions but cannot start an uncorrected AI job',async()=>{
+  const previous='186439b66a4a43b7d0a4a991f1410426b8c868f350a977e55445d9bef6698487';
+  const h=browser({policy_sha256:previous});await h.window.KM_PRODUCTION_GUARD_.ready();
+  for(const a of h.C.allowed) assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed(a),!actions.includes(a),a);
+  await assert.rejects(h.post(actions[0],{scope}),/PRODUCTION_ORDER_AI_BACKEND_UPDATE_REQUIRED/);
+  assert.equal(h.buttons['#ro-ai-plan-btn'].hidden,true);
+  for(const bad of [{db_fp:'WRONG'},{module_stamps_ok:false},{bound_equals_constant:false},{flat_v2:false}]) {
+    const b=browser({policy_sha256:previous,...bad});
+    await assert.rejects(b.post('getTable',{table:'request_orders'}),/PRODUCTION_IDENTITY_MISMATCH/);
+  }
 });
 test('owner-approved exact parent preserves only its frozen existing actions; AI still requires new GS',async()=>{
   const h=browser({policy_sha256:'a258fd47865482ba1a197a759ed3bd4d9012c7e1d32ca6eedad219f518c5b7a5'});

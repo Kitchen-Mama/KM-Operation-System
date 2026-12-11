@@ -32,7 +32,7 @@ var REQ_DRAFT_JOB_WORKER_BUDGET_MS_ = 120000;                // §7 elapsed budg
 var REQ_DRAFT_JOB_LEASE_MS_ = 180000;                        // §14 continuation lease (> worker budget → a live continue keeps it; a dead one is reclaimable)
 var REQ_DRAFT_JOB_STALE_MS_ = 600000;                        // a non-terminal job untouched this long is reclaimable by a fresh START
 
-var REQ_DRAFT_JOB_BUILD_VERSION_ = 'ORDER-AI-20261210-V1';
+var REQ_DRAFT_JOB_BUILD_VERSION_ = 'ORDER-AI-QUANTITY-20261211-48-V2';
 
 // ---- pure helpers (testable) --------------------------------------------------------------------------------
 function reqDraftJobIsTerminal_(status) { return status === 'DONE' || status === 'FAILED' || status === 'CANCELLED'; }
@@ -306,7 +306,12 @@ function reqDraftJobDefaultEnv_() {
     token: function () { try { return Utilities.getUuid(); } catch (e) { return 'tok-' + new Date().getTime(); } },
     newRunId: function (scope) { return 'ROD-' + reqDraftJobScopeKey_(scope).replace(/[^A-Za-z0-9]+/g, '-') + '-' + (function () { try { return new Date().getTime(); } catch (e) { return 0; } })(); },
     envelope: function (ok, data, token, message) { return gapBatchEnvelope_(ok, data, token, message); },
-    readGapBinding: function () { var st = recGenReadGapJobState_('ORDER_PLANNING'); return { jobRunId: (st && st.runId) || null, jobStatus: (st && st.status) || 'NONE' }; },
+    readGapBinding: function () {
+      // The checked state reader returns an envelope, not the legacy flat job state.
+      var rd = recGenReadGapReadiness_('ORDER_PLANNING');
+      return { jobRunId: rd.run_id || null, jobStatus: rd.ready === true && rd.state === 'DONE' ? 'DONE'
+        : rd.ready === true && rd.state === 'PROVEN_ABSENT' ? 'NONE' : rd.state || 'UNREADABLE' };
+    },
     enumerateEligible: function (scope) {
       var ss = SpreadsheetApp.getActiveSpreadsheet();
       var eligible = recGenEnumerateEligibleGapRows_(gapReadObjects_(ss, OP_GAP_TABLE_), scope);

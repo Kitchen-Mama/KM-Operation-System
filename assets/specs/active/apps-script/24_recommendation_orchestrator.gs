@@ -205,6 +205,7 @@ function rpoGenerateMonthlyFlatResult_(body, opts) {
   var result = KMRDV2P.generateMonthlyFlat({
     recommendationType: 'MONTHLY_ORDER', mode: body.mode, action: body.action, planningCycle: body.planningCycle,
     businessScope: body.businessScope, generationType: body.generationType,
+    recommendation: body.recommendation,
     confirmRegenerateOverUserEdits: body.confirmRegenerateOverUserEdits === true,
     actor: (body.actor || body.updated_by || 'system'), now: procurementTimestamp_()
   }, rpoFlatDeps_(ss, body));
@@ -298,4 +299,4 @@ function rpoFlatVerifyWrittenRows_(sh, idCol, cycleCol, beforeCount, delta, writ
   for (var a = 0; a < delta.appends.length; a++) { checkRow_(beforeCount + 2 + a, delta.appends[a][idCol], delta.appends[a][cycleCol]); }
   return writeResult;
 }
-var RPO_BUILD_VERSION_ = 'PO-MAIN-20261209-24-V1';
+var RPO_BUILD_VERSION_ = 'ORDER-AI-QUANTITY-20261211-24-V2';

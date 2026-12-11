@@ -1,0 +1,36 @@
+'use strict';
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), crypto = require('node:crypto'), assert = require('node:assert/strict');
+const root = path.resolve(__dirname, '../..'), release = 'order-ai-quantity-20261211-v2';
+const gs = 'assets/specs/active/apps-script/';
+const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n?/g, '\n');
+const sha = text => crypto.createHash('sha256').update(text).digest('hex');
+const router = {}, frontend = { window: {} };
+vm.runInNewContext(read(gs + '01_router.gs'), router);
+vm.runInNewContext(read('production-config.js'), frontend);
+const profile = { ...router.RTR_PRODUCTION_PROFILE_ };
+delete profile.policy_sha256;
+assert.equal(sha(JSON.stringify(profile)), router.RTR_PRODUCTION_PROFILE_.policy_sha256);
+assert.equal(frontend.window.KM_PRODUCTION_CONFIG_.policy_sha256, router.RTR_PRODUCTION_PROFILE_.policy_sha256);
+const files = ['01_router.gs', '20_campaign_write_handlers.gs', '24_recommendation_orchestrator.gs',
+  '48_api_v1_request_order_draft_job.gs', '63_api_v1_system_health.gs', '90_generated_supply_planning_bundle.gs'];
+const delta = ['01_router.gs', '24_recommendation_orchestrator.gs', '48_api_v1_request_order_draft_job.gs', '63_api_v1_system_health.gs'];
+const out = path.join(root, 'output/order-ai-quantity-20261211/GS-UPDATE');
+fs.mkdirSync(out, { recursive: true });
+const hashes = {};
+for (const file of files) {
+  const text = read(gs + file);
+  new vm.Script(text, { filename: file });
+  fs.writeFileSync(path.join(out, file), text);
+  hashes[file] = sha(text);
+}
+fs.copyFileSync(path.join(root, 'docs/handoffs/ORDER_AI_QUANTITY_20261211.md'), path.join(out, 'INSTALL.md'));
+fs.writeFileSync(path.join(out, 'MANIFEST.json'), JSON.stringify({ release, files, delta_from_campaign_tracking: delta,
+  policy_sha256: router.RTR_PRODUCTION_PROFILE_.policy_sha256, normalized_lf_sha256: hashes,
+  bundle_rebuild_required: false, business_writes: 0, cloud_deployed_by_agent: false }, null, 2) + '\n');
+const fixturePath = path.join(root, 'assets/tests/fixtures/shipment-progress-20261210.json');
+const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
+fixture.release = release;
+for (const file of delta) if (Object.hasOwn(fixture.normalized_sha256, file)) fixture.normalized_sha256[file] = hashes[file];
+fixture.security_policy_unchanged = false;
+fs.writeFileSync(fixturePath, JSON.stringify(fixture, null, 2) + '\n');
+console.log(JSON.stringify({ out, files, delta, policy_sha256: router.RTR_PRODUCTION_PROFILE_.policy_sha256 }));
