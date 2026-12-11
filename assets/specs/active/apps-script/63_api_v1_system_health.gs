@@ -791,7 +791,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "43_api_v1_gap_materialization.gs",
     "symbol": "GAP_MAT_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2",
+    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2-BATCHWRITE1",
     "owns": "gap materialization (43_): D5-V3 r5h (V3 gap lines, token flags); joint-r6 R72 pin (Owner pinsAll 2026-11-18)"
   },
   {
@@ -1129,7 +1129,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
     "file": "46_api_v1_gap_materialization_job.gs",
     "symbol": "GAP_JOB_BUILD_VERSION_",
     "owns": "Checked Gap job state dependency",
-    "expected": "PO-MAIN-20261209-R13-CHECKED-STATE"
+    "expected": "PO-MAIN-20261209-R13-CHECKED-STATE-BATCHWRITE1"
   },
   {
     "file": "51_api_v1_request_order_workspace.gs",

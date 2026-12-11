@@ -365,6 +365,44 @@ sheet.appendRow(buildArr(null));
 return 'insert';
 }
 
+// Read the result index once per conserved slice. Patch owned columns only, so custom columns and formulas survive.
+function gapUpsertRowsByKey_(sheet, rows) {
+if (!rows.length) return;
+var width = sheet.getLastColumn(), height = sheet.getLastRow();
+var hdr = sheet.getRange(1, 1, 1, width).getValues()[0].map(gapStr_);
+var cols = {}, index = {}, plans = {}, next = Math.max(2, height + 1);
+hdr.forEach(function (h, i) { if (h) cols[h] = i; });
+GAP_KEY_COLS_.forEach(function (k) { if (cols[k] === undefined) throw new Error('GAP_RESULT_KEY_COLUMN_MISSING:' + k); });
+function key(r) { return JSON.stringify(GAP_KEY_COLS_.map(function (k) { return gapStr_(r[k]); })); }
+var existing = height >= 2 ? sheet.getRange(2, 1, height - 1, width).getValues() : [];
+existing.forEach(function (r, i) {
+var obj = {}; GAP_KEY_COLS_.forEach(function (k) { obj[k] = r[cols[k]]; });
+if (GAP_KEY_COLS_.every(function (k) { return !gapStr_(obj[k]); })) return;
+var id = key(obj); if (index[id]) throw new Error('GAP_RESULT_KEY_DUPLICATE:' + id); index[id] = i + 2;
+});
+rows.forEach(function (r) {
+if (r.production_basis) { var pf = gapOpMergedSchemaPreflight_(hdr); if (!pf.ok) throw gapOpSchemaError_(pf); }
+var id = key(r), target = index[id] || (index[id] = next++), values = plans[target] || (plans[target] = {});
+Object.keys(r).forEach(function (k) { if (cols[k] !== undefined) values[cols[k]] = r[k] == null ? '' : r[k]; });
+});
+if (typeof sheet.getMaxRows === 'function' && next - 1 > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), next - 1 - sheet.getMaxRows());
+var groups = {};
+Object.keys(plans).map(Number).sort(function (a, b) { return a - b; }).forEach(function (r) {
+var cs = Object.keys(plans[r]).map(Number).sort(function (a, b) { return a - b; });
+for (var i = 0; i < cs.length;) {
+var start = cs[i], end = start; while (++i < cs.length && cs[i] === end + 1) end = cs[i];
+var g = start + ':' + end; (groups[g] = groups[g] || []).push({ row: r, values: cs.filter(function (c) { return c >= start && c <= end; }).map(function (c) { return plans[r][c]; }) });
+}
+});
+Object.keys(groups).forEach(function (g) {
+var col = Number(g.split(':')[0]), rs = groups[g];
+for (var i = 0; i < rs.length;) {
+var start = i, block = [rs[i].values]; while (++i < rs.length && rs[i].row === rs[i - 1].row + 1) block.push(rs[i].values);
+sheet.getRange(rs[start].row, col + 1, block.length, block[0].length).setValues(block);
+}
+});
+}
+
 
 
 
@@ -505,6 +543,7 @@ return 'GAP-' + p + '-' + ts + '-' + ('000' + gapRunSeq_).slice(-4);
 function gapBlockedReasonKey_(note) { var m = /^[A-Z][A-Z0-9_]{2,}/.exec(String(note == null ? '' : note).trim()); return m ? m[0] : 'BLOCKED'; }
 function gapTallyBlocked_(acc, note) { var r = acc.blockedReasons = acc.blockedReasons || {}, k = gapBlockedReasonKey_(note); if (!(k in r) && Object.keys(r).length >= 8) k = 'OTHER'; r[k] = (r[k] || 0) + 1; }
 function gapProcessScopeSlice_(scopes, io, sheet, cfg, runId) {   // D5-V3-R5G: runId optional (46_ job slices pass none)
+var pendingRows = [];
 var acc = { scopesCalculated: 0, written: 0, ready: 0, blocked: 0, skipped: 0, errors: 0, calculationAuthority: null, scopeErrors: [], calculatedAt: null };
 var ts = gapBatchTimestamp_(io);
 acc.calculatedAt = ts;
@@ -538,7 +577,7 @@ if (cfg.product === 'INVENTORY' && meta.warehouseAllocationVersion === 'WAREHOUS
 if (cfg.product === 'INVENTORY' && meta.missingForecastPolicy === 'ZERO_FOR_SITE_DAILY') identity += ' FC_MISSING=ZERO';
 if (cfg.product === 'INVENTORY' && meta.warehouseConditionPolicy === 'MARKETPLACE_SKU_CONDITION_V2') identity += ' CONDITION=MPSKU_V2';
 row.note = gapNoteFinalize_(row.note, identity, row.calculation_status !== 'READY');
-gapUpsertByKey_(sheet, row);
+pendingRows.push(row);
 acc.written++;
 if (row.calculation_status === 'READY') acc.ready++;
 else if (row.calculation_status === 'BLOCKED') { acc.blocked++; gapTallyBlocked_(acc, row.note); }
@@ -546,6 +585,8 @@ else if (row.calculation_status === 'SKIPPED') acc.skipped++;
 else acc.errors++;
 }
 }
+if (typeof io.assertCanWrite === 'function') io.assertCanWrite();
+gapUpsertRowsByKey_(sheet, pendingRows);
 return acc;
 }
 
@@ -1103,6 +1144,7 @@ var t = ((poolFacts && poolFacts.heldOverseasPools) || []).filter(function (h) {
 return t.length ? ' | OVERSEAS_POOL_HELD (not offered for transfer): ' + gapNoteList_(t) : '';
 }
 function gapProcessOrderPlanningScopeSlice_(scopes, io, ss, sheet, poolFacts, map, contention, runId) {   // D5-V3-R5G: runId optional
+var pendingRows = [];
 // R12 §4/§5: the merged calculation runs ONLY on a complete header manifest - before any read, allocation or write. Both owners
 // (monolithic batch, 46_ job slices) pass through here; a refusal throws the named code (46_ retries then FAILED with it).
 gapOpRequireMergedSchema_(sheet);
@@ -1181,13 +1223,15 @@ var row = map(rc ? [rcAll.length > 1 ? { blocked: true, blockedReason: rc, block
 if (!rc && row.calculation_status === 'READY') { var phn_ = gapOpPoolHeldNote_(poolFacts, scope, sku2, bySku[sku2]); if (phn_) row.note = row.note ? row.note + phn_ : phn_.slice(3); }   // b4
 row.calculated_at = ts; row.updated_at = ts;
 row.note = gapNoteFinalize_(row.note, gapNoteIdentity_((env2.meta && env2.meta.calculationDate) || '', ts, runId, gapNoteTz_(io)), row.calculation_status !== 'READY');   // D5-V3-R5G/R5H
-gapUpsertByKey_(sheet, row);
+pendingRows.push(row);
 acc.written++;
 if (row.calculation_status === 'READY') acc.ready++;
 else if (row.calculation_status === 'BLOCKED') { acc.blocked++; gapTallyBlocked_(acc, row.note); }
 else acc.errors++;
 }
 }
+if (typeof io.assertCanWrite === 'function') io.assertCanWrite();
+gapUpsertRowsByKey_(sheet, pendingRows);
 return acc;
 }
 
@@ -1275,7 +1319,7 @@ return res;
 
 
 
-var GAP_MAT_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2';   // Registered in 01 and 63.
+var GAP_MAT_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2-BATCHWRITE1';   // Registered in 01 and 63.
 
 var OP_GAP_PRODUCTION_BASIS_NOTE_ = 'PRODUCTION_BASIS: MERGED_BATCH_V1';
 

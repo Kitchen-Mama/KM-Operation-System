@@ -1578,7 +1578,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "GAP_MAT_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2-BATCHWRITE1",
       "optional": false
     },
     {
@@ -1868,7 +1868,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "GAP_JOB_BUILD_VERSION_",
-      "expected": "PO-MAIN-20261209-R13-CHECKED-STATE",
+      "expected": "PO-MAIN-20261209-R13-CHECKED-STATE-BATCHWRITE1",
       "optional": false
     },
     {
@@ -1924,7 +1924,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     ]
   },
   "order_planning_ai_plan_enabled": true,
-  "policy_sha256": "b6801a90ae9d222634d6c9cce1c11b2ed621f8135eb25df2fc20b60d751377c4"
+  "policy_sha256": "138c7528f8f8d44b079ab9139b28670c74f697373a3f0dc524d579aef57cd779"
 };
 function rtrProductionRequestBody_(e) {
   var p = e && e.parameter || {};

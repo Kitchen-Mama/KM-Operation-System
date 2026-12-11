@@ -1,7 +1,7 @@
 {
   "release": "PO-MAIN-20261209-V1",
   "parent_policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb",
-  "policy_sha256": "b6801a90ae9d222634d6c9cce1c11b2ed621f8135eb25df2fc20b60d751377c4",
+  "policy_sha256": "138c7528f8f8d44b079ab9139b28670c74f697373a3f0dc524d579aef57cd779",
   "allowed_unchanged": false,
   "reads_unchanged": false,
   "new_po_actions_require_updated_backend": [

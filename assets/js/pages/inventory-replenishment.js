@@ -13341,6 +13341,12 @@ function _irRunVerifiedSearch_(pending) {
     if (_gate && typeof _irRecoMarkSearch_ === 'function') _irRecoMarkSearch_();
     if (_gate) return _irAfterRevisionProbe_(function () { _irRunVerifiedSearch_(pending); });
 
+    // A materialization changes derived rows without changing the inventory/forecast source revision.
+    if (typeof _irMatInvalidateForRecalc_ === 'function') {
+        _irMatInvalidateForRecalc_();
+        _irMatState.loadedOk = false; _irMatState.scopeKey = null; _irMatState.status = 'IDLE';
+    }
+
     // CP2X-R1 §C — THE SEARCH LEG STARTS HERE, AT THE USER ACTION AND BEFORE THE MAIN TABLE READ.
     //
     // CP2X marked it where `_irSearch.applied` is assigned, which is inside _irApplySearch_ — and that
@@ -17930,7 +17936,7 @@ function _irRecoWarningItems_(line) {
 // Parsed defensively (the grammar is under review for separator safety): ONLY the last segment can be the identity; a segment
 // this build cannot read is still shown, as "Other warning: <CODE>" (review F4); a note without a readable CALC is never
 // presented as the current calculation (review F2). Nothing is computed: every number shown is the note's own text.
-var _IR_NOTE_CALC_RX_ = /^CALC D=([0-9-]+|-) AT=([0-9T:-]+|-) TZ=(\S+)( RUN=(\S+))?$/;
+var _IR_NOTE_CALC_RX_ = /^CALC D=([0-9-]+|-) AT=([0-9T:-]+|-) TZ=(\S+)( RUN=(\S+))?(?: FORMULA=SITE_DAILY_V2 SITE_TZ=\S+)?(?: ALLOC=(?:DAILY_3PL_V1|WAREHOUSE_STOCK_18D_FC_V1))?(?: FC_MISSING=ZERO)?(?: CONDITION=(?:SKU_V1|MPSKU_V2))?$/;
 var _IR_NOTE_LIST_CODES_ = { WAREHOUSE_SHARE_UNKNOWN: 1, ARRIVAL_FROM_PLAN_DATE: 1, SHIPPED_ETA_MISSING: 1, SHIPMENT_DUPLICATE_ROWS: 1,
   NOT_COUNTED_THIS_CALC: 1, INCOMING_RATIO_SPLIT: 1, INCOMING_NOT_COUNTED: 1, PLATFORM_VIA_3PL_NOT_COUNTED: 1 };   // + P3PL-2 r3
 // NOTE INJECTION (r5g review): a raw id could forge a "CALC ..." or "RECON ..." segment inside a note. So the identity is read
@@ -18364,6 +18370,8 @@ function loadInventoryGap_(force) {
   var scopeReq = _irRecoScopeRequest();
   if (!scopeReq) { _irMatState = { status: 'CONTEXT_NOT_READY', scopeKey: null, appliedScopeKey: null, bySku: {}, rows: [], loadedOk: false, error: null }; _irRecoRerenderSummaries(); return null; }
   var key = JSON.stringify(scopeReq);
+  var cachedGap = _irMatState.scopeKey === key && _irMatState.loadedOk ? _irMatState : _irMatByScope[key];
+  if (!force && cachedGap && !_irMatCacheFresh_(cachedGap)) { delete _irMatByScope[key]; force = true; }
   // S8-R4D-F1A — the APPLIED scope this read is being performed for, captured at issue time so a response
   // can always be told which rendered scope it belongs to, independently of the sequence guard.
   var appliedKey = _irAppliedScopeKey_();
@@ -18462,6 +18470,9 @@ function loadInventoryGap_(force) {
     _irRecoRerenderSummaries();
     _irRecoUpdateSuggestedCells();   // CP2U-R2: so does a thrown one
   });
+}
+function _irMatCacheFresh_(entry) {
+  return !!entry && typeof entry.appliedAt === 'number' && Date.now() >= entry.appliedAt && Date.now() - entry.appliedAt < 60000;
 }
 // ==================================================================================================
 // CP2U-R1 §5 - A READ-ONLY PROBE FOR THE MATERIALIZED GAP READ.

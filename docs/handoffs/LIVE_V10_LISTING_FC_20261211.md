@@ -2,7 +2,7 @@
 
 ## Scope and Release State
 
-Local-only code, not pushed and not deployed by the agent. Live schema changes below were explicitly requested and applied through bounded native Sheets requests. No shipment was confirmed, stock posted, PO sent, or business FC quantity edited.
+Owner authorized publishing V10 to main on 2026-12-11. GS deployment remains owner-operated. Live schema changes below were explicitly requested and applied through bounded native Sheets requests. No shipment was confirmed, stock posted, PO sent, or business FC quantity edited.
 
 This release includes the unpushed V9 Order Planning monthly incoming fix. Do not install individual files from different release folders.
 
@@ -42,9 +42,9 @@ Do not silently equate Walmart with KM Walmart, or assign a different Site SKU b
 
 ## GS Update
 
-Use output/live-v10-20261211/GS-UPDATE.zip (17 GS files), replacing each same-named file in the correct Live project. Save and create/update the Web App deployment version before enabling the new frontend. Never run the old V9 preparation tool over this release.
+Use the refreshed output/live-v10-20261211/GS-UPDATE.zip (18 GS files), replacing each same-named file in the correct Live project. This supersedes the earlier 17-file V10 package: 46 is now required. Save and create/update the existing Web App deployment version. Never run the old V9 preparation tool over this release.
 
-Changed from V9: 01, 03, 04, 13, 42, 43, 53, 56, 61, 63 and rebuilt 90. The full package also carries unchanged V8 shipment/document modules for coherent installation. Router health pins enforce matching versions; the FC client refuses writes through an older backend policy. No new API action or write permission was added.
+Changed from V9: 01, 03, 04, 13, 42, 43, 46, 53, 56, 61, 63 and rebuilt 90. The full package also carries unchanged V8 shipment/document modules for coherent installation. Router health pins enforce matching versions; the FC client refuses writes through an older backend policy. No new API action or write permission was added.
 
 The DB migration is already applied: do not re-add columns or initialize all Condition cells again. Re-export the Live DB before Claude Phase 2 analysis; the earlier Local Server XLSX predates this schema. Align Live, Sandbox and Local Server only after release acceptance; do not copy Live jobs, secrets or triggers into Sandbox.
 
@@ -67,7 +67,21 @@ The owner confirmed V9 was deployed. The inspected Live tab loaded production-co
 
 output/live-v9-identity-20261211/FRONTEND-ONLY.zip is a two-runtime-file hotfix for the currently deployed V9. It needs no GS or DB update. Do not publish V10 frontend files alone against V9; the listing/FC writer intentionally requires the V10 backend contract.
 
-Owner explicitly approved pushing only that isolated hotfix: main advanced from 24d144da to 7dfbbc10. GitHub Pages then served live-v9-identity-20261211. Browser verification on the original Live tab: US / Shopify returned All 101 and CO1100-R; PRODUCTION_IDENTITY_MISMATCH was absent. No GS deployment was performed by the agent. V10 remains local and must preserve this hotfix when later integrated.
+Owner explicitly approved pushing that isolated hotfix first: main advanced from 24d144da to 7dfbbc10. GitHub Pages then served live-v9-identity-20261211. Browser verification on the original Live tab: US / Shopify returned All 101 and CO1100-R; PRODUCTION_IDENTITY_MISMATCH was absent. No GS deployment was performed by the agent. V10 preserves the exact-policy V9 compatibility and reject-unsafe checks.
+
+### Recalculate All Sites and Target Plus (2026-12-11)
+
+- Read-only Live evidence: OP had 593 rows, only ResUS 135 updated by today's run; 458 rows remained on yesterday's run. Continuation logs repeatedly entered cursor 0/12. A 350-second execution had WORKER_START but no durable completed-company progress.
+- Code defect: each row upsert reread the entire result sheet and wrote one row before the company checkpoint. The replacement reads the key index once, validates before writes, and batches contiguous owned cells. Custom columns/formulas and other scopes are not overwritten. Allocation still runs over the complete company and conserved cross-company prepass; it was not split into competing partial allocations.
+- 46 exits after each complete company, checkpoints before starting the next worker, and checks cancellation/run ownership before the result batch. A cancellation arriving during an error cannot resurrect the old run.
+- Derived gap rows can update without changing the underlying inventory/FC source revision. The frontend previously retained such cached rows indefinitely. Search now retires the gap answer and its in-flight response; session reuse has a 60-second bound. Expansion/Search rereads the stored result, without recalculating or inventing zeroes.
+- Target Plus CO1105-Z in the inspected DB: READY, D18/D30/D45 0, D90 gap 57 / suggested 80, calculated 2026-12-11 13:41:19. The screenshot showed Recalculate required; its exact cached payload was not captured. Indefinite derived-result reuse is a reproducible stale-answer path, not proof of every prior browser state. Policy suffixes are now recognized by the CALC identity parser, removing the false Other warning: CALC.
+- New V10 calculations must carry CONDITION=MPSKU_V2. Old SKU_V1 rows remain withheld until recalculated; READY alone does not make an old-condition result valid.
+- Offline batch/cache regression covers 593 rows with two reads/two write blocks, retry idempotency, custom formula retention, duplicate/schema refusal, zeroes, 57/80 passthrough, and policy withholding. This is not a measured Live runtime or end-to-end completion claim.
+- Added regression: 8 runtime scenarios passed. Offline Chrome Forecast-driven Target Plus: 10 checks passed across desktop 1440/mobile 390; a second Search displayed changed derived values while sourceRevision stayed identical. Existing selected core/shipment/allocation run: 57 test entries passed. Gap self-healing: 33 assertions passed.
+- The old gap-job suite still reports 145 passed/1 failed (W21 source-count expectation); the exact failure also reproduces on unchanged main 7dfbbc10. The old materialization suite retains its historical exact build-suffix failure. Neither is reported as a new passing full-repository suite.
+
+After replacing all 18 GS files and updating the deployment, refresh the frontend, run Order Planning Recalculate All Sites through DONE, then run Site Inventory Recalculate All Sites through DONE. Do not cancel to navigate; completed scope counts must advance. Verify current-run lineage and MPSKU_V2 markers, then Search Target Plus again. No trigger/marker/cache reset is required or performed by the agent.
 
 1. Verify backend health matches the package manifest; refresh frontend with V10 assets.
 2. Add a separate LIKE_NEW listing for a test master SKU using a distinct Site SKU. Leave the original NEW listing unchanged.

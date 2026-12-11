@@ -573,6 +573,8 @@ function gapJobContinue_(product, env) {
       try {
         inc = env.processSlice(product, slice.scopes, ss, sheet, ctx) || {};             // §6 reuse the canonical calc via 43's slice processors
       } catch (procErr) {
+        var owner = gapJobReadState_(env, product);
+        if (!owner || owner.runId !== state.runId || gapJobIsTerminal_(owner.status)) return owner || state;
         // §10 — do NOT advance the cursor (the slice re-runs; latest-state UPSERT keeps it idempotent). Bounded
         // attempts, then TERMINAL FAILED — never an infinite RUNNING at the same cursor.
         state.sliceAttempts = (state.sliceAttempts || 0) + 1;
@@ -606,6 +608,8 @@ function gapJobContinue_(product, env) {
       state.lastWorkerFinishedAt = env.timestamp(); state.updatedAt = state.lastWorkerFinishedAt; gapJobTouchMs_(env, state);
       state.status = 'RUNNING';
       gapJobWriteState_(env, product, state);                                            // durable checkpoint (recovery trigger still armed as backstop)
+      // Do not begin another uninterruptible company calculation near the execution limit.
+      if (product === 'ORDER_PLANNING') break;
     }
     // POST-LOOP — DONE (every scope processed) or exit on budget with a PROMPT next continuation armed.
     if (state.scopeCursor >= scopes.length) {
@@ -678,6 +682,10 @@ function gapJobProcessSlice_(product, sliceScopes, ss, sheet, ctx) {
   var calcContext = { ok: true, jobType: product, calculationDate: ctx.calculationDate, calculationMonth: ctx.calculationMonth, planningCycle: ctx.planningCycle, timezone: GAP_JOB_TZ_, instantMs: ctx.instantMs };
   var io = gapMaterializationDefaultIo_(calcContext);
   io.openTarget = function () { return ss; };                                           // share the already-open spreadsheet
+  io.assertCanWrite = function () {
+    var state = gapJobReadState_({ props: gapJobScriptProps_() }, product);
+    if (!state || state.runId !== ctx.runId || gapJobIsTerminal_(state.status)) throw new Error('GAP_JOB_WRITE_CANCELLED');
+  };
   if (product === 'ORDER_PLANNING') {
     var poolFacts = gapOpReadSupplyPoolFacts_(ss);                                       // bounded pool read
     // R2G-B — inject the persisted contention partition so contended Factory skus consume the pre-pass cross-company
@@ -931,4 +939,4 @@ function gapJobPartitionStore_(env, product, state, contention, generationId) {
   return { meta: { version: GAP_JOB_PARTITION_VERSION_, generationId: generationId, chunkCount: chunks.length, byteLength: gapJobUtf8Len_(json), checksum: gapJobFnv1a_(json) }, preCleaned: pre.removed, preLeft: pre.left, bytesNeeded: need, storeUsedBefore: used };
 }
 
-var GAP_JOB_BUILD_VERSION_ = 'PO-MAIN-20261209-R13-CHECKED-STATE';
+var GAP_JOB_BUILD_VERSION_ = 'PO-MAIN-20261209-R13-CHECKED-STATE-BATCHWRITE1';
