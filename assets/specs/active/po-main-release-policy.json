@@ -1,7 +1,7 @@
 {
   "release": "PO-MAIN-20261209-V1",
   "parent_policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb",
-  "policy_sha256": "94592c516978c4725464d7995135ce007fa1d70dc42488712ac2fcabc2d2bba6",
+  "policy_sha256": "e981ba275eb714616423d8648e03208f63c33039c9eee5642ff7b48962087a1f",
   "allowed_unchanged": false,
   "reads_unchanged": false,
   "new_po_actions_require_updated_backend": [
@@ -56,5 +56,12 @@
       "warehouses.is_replenishment_enabled",
       "sku_details.inventory_condition"
     ]
+  },
+  "monthly_supply_release": {
+    "parent_policy_sha256": "94592c516978c4725464d7995135ce007fa1d70dc42488712ac2fcabc2d2bba6",
+    "allowed_added": [],
+    "reads_added": [],
+    "schema_changes": [],
+    "build": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1"
   }
 }

@@ -46,7 +46,7 @@ var RECO_WS_HANDLER_VERSION_ = 'dc2-r2-f7';
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1";
 
 
 
@@ -813,7 +813,7 @@ function recoWsShipmentLineCandidates_(read) {
 if (read.__slCandidates) return read.__slCandidates;
 var snaps = read.snapshots || {};
 read.__slCandidates = KMSLS.buildShipmentLineCandidates({
-includeDisplayOnlyOpening: read.__siteInventoryDaily === true,
+includeDisplayOnlyOpening: read.__siteInventoryDaily === true || read.__monthlyOpeningSupply === true,
 shipmentLines: recoWsToRowObjects_(snaps.shipmentLines),
 shipments: recoWsToRowObjects_(snaps.shipments),
 shippingPlanLines: recoWsToRowObjects_(snaps.shippingPlanLines),
@@ -1410,6 +1410,9 @@ return snap;
 
 function recoWsExpandMarketplace_(read, scope, sku, siteSku, calc, vmeta, supplyAllocationByReceiver) {
 var snaps = read.snapshots || {};
+// Owner 2026-12-11: procurement must use the same dated historical in-flight supply as Site Inventory.
+// Opt in only for this read-side platform projection; no receipt, reservation or physical pool is created.
+read.__monthlyOpeningSupply = calc.siteInventoryDaily !== true;
 var mktRows = recoWsRows_(read, 'marketplaces'), whRows = recoWsRows_(read, 'warehouses');
 var amazonRows = recoWsRows_(read, 'amazonInventorySnapshot');
 
@@ -1505,7 +1508,13 @@ diagnostics: { issues: (res.issues || []).map(function (x) { return { code: x.co
 
 
 
-var mIncoming = (L.qualifiedEvents || []).map(function (e) { return { incomingId: e.incomingId, eta: e.eta, qty: e.eligibleQty, sourceType: e.sourceType }; });
+// The scalar recommendation is qualified at T1's first day, but the monthly ledger spans T1-T4.
+// Requalify through its end; KMTPP still applies each receipt on its actual ETA (never as opening stock).
+var monthlyIncoming = KMDR.resolveMarketplaceQualifiedIncoming({
+candidates: shipmentRows, marketplaces: mktRows, scope: nd.destination,
+requiredByDate: recoWsMonthsEnd_(months) || requiredBy
+});
+var mIncoming = (monthlyIncoming.qualifiedEvents || []).map(function (e) { return { incomingId: e.incomingId, eta: e.eta, qty: e.eligibleQty, sourceType: e.sourceType }; });
 
 
 

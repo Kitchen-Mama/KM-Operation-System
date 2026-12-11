@@ -58,6 +58,19 @@ test('missing scoped capability never exposes or dispatches AI job',async()=>{
     await assert.rejects(h.post(actions[0],{scope}),/PRODUCTION_ORDER_AI_BACKEND_UPDATE_REQUIRED/);assert.equal(h.calls.length,1);
   }
 });
+
+test('monthly supply rollout preserves exact V8 actions without weakening its identity guard',async()=>{
+  const parent='94592c516978c4725464d7995135ce007fa1d70dc42488712ac2fcabc2d2bba6';
+  const h=browser({policy_sha256:parent});await h.window.KM_PRODUCTION_GUARD_.ready();
+  for(const a of h.C.allowed) assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed(a),true,a);
+  assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed('unknown.action'),false);
+  for(const bad of [{db_fp:'WRONG'},{module_stamps_ok:false},{bound_equals_constant:false}]){
+    const b=browser({policy_sha256:parent,...bad});
+    await assert.rejects(b.post('getTable',{table:'request_orders'}),/PRODUCTION_IDENTITY_MISMATCH/);
+  }
+  const ro=browser({policy_sha256:parent},false);
+  await assert.rejects(ro.post('updatePurchaseOrderHeader',{}),/WRITE_DENIED/);
+});
 test('owner-approved exact parent preserves only its frozen existing actions; AI still requires new GS',async()=>{
   const h=browser({policy_sha256:'a258fd47865482ba1a197a759ed3bd4d9012c7e1d32ca6eedad219f518c5b7a5'});
   await h.window.KM_PRODUCTION_GUARD_.ready();
