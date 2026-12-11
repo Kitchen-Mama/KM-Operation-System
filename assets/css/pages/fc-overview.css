@@ -1324,6 +1324,9 @@
 /* min-width:0 stops number inputs' intrinsic min-width from expanding the grid tracks and pushing
    the last (X) column past the modal edge — the delete button then stays fully inside the row. */
 .fc-evt-row > * { min-width: 0; }
+.fc-event-sku-grid { max-width: 100%; overflow-x: auto; }
+.fc-event-sku-grid .fc-evt-rows-head--single,
+.fc-event-sku-grid .fc-evt-row--single { min-width: 720px; }
 .fc-evt-row input { width: 100%; padding: 6px 8px; border: 1px solid #E2E8F0; border-radius: 4px; font-size: 13px; box-sizing: border-box; }
 .fc-evt-row input[readonly] { background: #F8FAFC; color: #64748B; }
 .fc-evt-row-remove { border: none; background: #FEE2E2; color: #DC2626; border-radius: 4px; width: 28px; height: 28px; padding: 0; cursor: pointer; font-size: 15px; line-height: 1; justify-self: center; flex: none; }

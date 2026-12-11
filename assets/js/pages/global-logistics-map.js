@@ -186,7 +186,7 @@
   // falls into Other (surfaced with its raw status list, never silently reclassified). Pure; input never mutated.
   var GLM_STATUS_BUCKETS_ = [
     { key: 'inTransit', label: 'In Transit', match: { shipped: 1, in_transit: 1, ready_to_ship: 1 } },
-    { key: 'arrived', label: 'Delivered · 已送達（待收貨）', match: { arrived: 1 } },   // A-DELTA1 P0-1: persisted arrival at the true destination, not received
+    { key: 'arrived', label: 'Awaiting Receipt', match: { arrived: 1 } },
     { key: 'partiallyReceived', label: 'Partially Received', match: { partially_received: 1, partial_received: 1 } },
     { key: 'received', label: 'Received', match: { received: 1, completed: 1, delivered: 1 } }
   ];
@@ -631,6 +631,9 @@
       }
       var vm = {
         shipmentId: s.shipmentId, shipmentNo: s.shipmentNo || s.shipmentId, company: s.company || '', marketplace: glmTrim_(s.marketplace),
+        skus: ((idx.linesByShip && idx.linesByShip[s.shipmentId]) || []).filter(function (l) { return !/^(cancelled|canceled|void|deleted)$/i.test(glmTrim_(l.lineStatus || (l.raw && l.raw.line_status))); }).reduce(function (all, l) {
+          return all.concat([l.sku, l.siteSku, l.raw && l.raw.site_sku].filter(Boolean));
+        }, []),
         // FE-EXT-1 — what a person reads is the external shipment number; shipmentId stays the key for
         // selection, indexes, route/event joins and every payload. originalNo keeps shipment_no searchable.
         externalShipmentId: glmTrim_(s.externalShipmentId), originalNo: glmTrim_(s.shipmentNo), displayNo: glmDisplayNo_(s),
@@ -790,7 +793,7 @@
   function glmDisplayNo_(s) { return glmTrim_(s.externalShipmentId) || glmTrim_(s.shipmentNo) || glmTrim_(s.shipmentId); }
   function glmAccessibleName_(v) { return 'Shipment ' + v.displayNo + (v.displayNoShared ? ' (internal ' + v.shipmentId + ')' : ''); }
   // search keeps every number a person may hold: external, shipment_no and the internal id
-  function glmSearchHay_(v) { return [v.displayNo, v.externalShipmentId, v.originalNo, v.shipmentId, v.tracking, v.container].join(' ').toLowerCase(); }
+  function glmSearchHay_(v) { return [v.displayNo, v.externalShipmentId, v.originalNo, v.shipmentId, v.tracking, v.container].concat(v.skus || []).join(' ').toLowerCase(); }
   function filteredVms(options) {
     options = options || {};
     var f = state.filters, q = f.search.trim().toLowerCase();
@@ -927,7 +930,8 @@
   // §13 backend-status summary (reflects the SAME filtered collection that drives list + map). Display-only tiles
   // (no filter — R8C §16), rendered in the SAME shared KPI-tile family as Attention.
   function renderStatusSummary() {
-    var sm = glmStatusSummary(filteredVms()).filter(function (b) { return b.key !== 'other' || b.count > 0; });
+    var sm = glmStatusSummary(filteredVms()).filter(function (b) { return b.count > 0; });
+    if (!sm.length) sm = [{ key: 'inTransit', label: 'In Transit', count: 0 }];
     return '<div class="glm-kpirail glm-kpirail--status" role="group" aria-label="Shipment lifecycle status summary">' + sm.map(function (b) {
       return glmKpiTileHtml({ accent: b.key, value: b.count, label: b.label, title: (b.key === 'other' && b.statuses && b.statuses.length) ? b.statuses.join(', ') : '' });
     }).join('') + '</div>';
@@ -938,7 +942,7 @@
   function renderSummaryRegion() {
     return '<div class="glm-summary">' +
       '<div class="glm-summary__group glm-summary__group--status"><span class="glm-summary__label">Shipment Status</span>' + renderStatusSummary() + '</div>' +
-      '<div class="glm-summary__group glm-summary__group--attention"><span class="glm-summary__label">Attention</span>' + renderAttentionRow() + '</div>' +
+      (state.filters.kpi ? '<button type="button" class="glm-btn glm-btn--small" data-act="clear-kpi">Clear Alert Filter</button>' : '') +
       '</div>';
   }
 
@@ -998,7 +1002,7 @@
     var legend = '<div class="glm-mcp__sec"><span class="glm-mcp__lbl">Legend</span><div class="glm-mcp__legend">' + legendHtml() + '</div></div>';
     return '<div class="glm-mcp" data-glm="map-panel">' + head +
       '<div class="glm-mcp__body" id="glm-mcp-body">' + mapView + labelModeCtl + filters + layers + legend +
-      '<div class="glm-mcp__sec"><button type="button" class="glm-btn glm-btn--small" data-act="pos-diag-export">下載位置診斷 JSON（唯讀）</button></div>' + '</div></div>';   // A final3 (Owner item 4)
+      (state.debug ? '<div class="glm-mcp__sec"><button type="button" class="glm-btn glm-btn--small" data-act="pos-diag-export">Download Position Diagnostics</button></div>' : '') + '</div></div>';
   }
   // A two-state segmented control with real radiogroup semantics: ONE tab stop for the group (roving tabindex),
   // arrows to move between options, Space/Enter to choose, aria-checked carrying the state and an aria-label
@@ -1199,7 +1203,7 @@
   function renderPanelFilters() {
     var vms = allVms(), f = state.filters, PC = 'glm-field--panel';
     return '<div class="glm-pfilters" role="group" aria-label="Shipment filters">' +
-      '<label class="glm-field glm-field--panel glm-field--search"><span>Search</span><input type="text" data-filter="search" value="' + esc(f.search) + '" placeholder="Shipment / Tracking / Container…"></label>' +
+      '<label class="glm-field glm-field--panel glm-field--search"><span>Search</span><input type="text" data-filter="search" value="' + esc(f.search) + '" placeholder="Shipment / Tracking / Container / SKU" aria-label="Search shipments or SKU"></label>' +
       selHtml('Company', 'company', optSet(vms, function (v) { return v.company; }), f.company, PC) +
       selHtml('Marketplace', 'marketplace', optSet(vms, function (v) { return v.marketplace; }), f.marketplace, PC) +
       selHtml('Destination Country', 'destCountry', optSet(vms, function (v) { return v.destCountry; }), f.destCountry, PC) +

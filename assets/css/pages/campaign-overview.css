@@ -11,4 +11,10 @@
 #campaign-overview-section .co-footer {margin-top:16px;font-size:13px}
 #campaign-overview-section .co-footer>div {display:flex;gap:14px;align-items:center}
 #campaign-overview-section .co-footer button {height:32px;width:32px;min-width:32px;border:1px solid #ccd8e5;background:#fff;color:#17334d;border-radius:4px;padding:0}
+#campaign-overview-section .co-expand {display:flex;align-items:center;gap:8px;border:0;background:transparent;color:#17334d;font:inherit;font-weight:600;text-align:left;padding:4px;cursor:pointer}
+#campaign-overview-section .co-expand:focus-visible {outline:2px solid #3975cf;outline-offset:2px}
+#campaign-overview-section .co-detail-row>td {padding:12px 20px;background:#f7f9fb}
+#campaign-overview-section .co-detail-scroll {overflow:auto}
+#campaign-overview-section .co-detail-table {min-width:620px;width:100%}
+#campaign-overview-section .co-detail-table th {position:static;background:#edf2f6}
 @media(max-width:700px){#campaign-overview-section .co-filters{grid-template-columns:repeat(2,minmax(0,1fr))}#campaign-overview-section h2{font-size:21px}}

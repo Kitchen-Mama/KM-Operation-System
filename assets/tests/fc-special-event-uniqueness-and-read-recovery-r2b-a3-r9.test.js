@@ -173,7 +173,7 @@ var CTX = { company: 'ResUS', country: 'US', marketplace: 'Amazon', eventFlag: '
     'B9c3 and it is decided BEFORE the conflict count, because null has no length to read');
   ok(SAVE.indexOf('_evtDuplicateConflicts_') < SAVE.indexOf('DB.upsertCampaign'),
     'B9d and it runs BEFORE stage 1, so a blocked save writes nothing at any table');
-  ok(/if \(!_evtEditingActive_\(\)\) \{/.test(SAVE.slice(SAVE.indexOf('A3-R9 §2'))),
+  ok(/if \(!_evtEditingActive_\(\)(?: && eventFlag !== 'Normal')?\) \{/.test(SAVE.slice(SAVE.indexOf('A3-R9 §2'))),
     'B9e while an EXISTING event is exempt — it addresses the row it loaded');
 })();
 
@@ -284,8 +284,8 @@ ok(/\['event-start-date', 'event-end-date'\]\.forEach\(function \(id\) \{\n    v
 // derived from (editing, confirmed), which is what stopped a saved event offering a tick above
 // dates it was not showing. Same rule, asserted where it now lives.
 var PERIODUI = fnSrc(FCS, '_evtSyncPeriodUi_');
-ok(/confirmRow\.hidden = !editing;/.test(PERIODUI),
-  'E2b and the confirmation is shown only while an event is loaded');
+ok(/confirmRow\.hidden = !editing \|\| !!_evtEditing_\.appendOnly;/.test(PERIODUI),
+  'E2b confirmation belongs to an existing-event edit, never append-only mode');
 ok(/periodRow\.style\.display = showDates \? '' : 'none';/.test(PERIODUI)
    && /var showDates = !editing \|\| confirmed;/.test(PERIODUI),
   'E2b1 and the dates follow the mode: always on a new event, only when confirmed on a saved one');

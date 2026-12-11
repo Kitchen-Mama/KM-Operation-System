@@ -32,7 +32,7 @@
 // sync of this file was invisible to system.health: an old 20_ still keys campaigns by NAME and
 // ignores expected_row_version, so it answers success to every save the new one refuses, and quietly
 // merges two event windows into one row. That is precisely the failure a manifest row exists to name.
-var CAMPAIGN_BUILD_VERSION_ = 'CAMPAIGN-BUILDER-APPEND-20261126-V2';
+var CAMPAIGN_BUILD_VERSION_ = 'CAMPAIGN-EVENT-APPEND-20261211-V3';
 
 // Both authoring screens use one journaled command and one period-demand authority.
 function cbTable_(ss, name, required) {
@@ -97,7 +97,7 @@ function handleCampaignBuilderStatus_(body) {
 function cbValidate_(ss,req) {
   try {
     var scope=req.scope;
-    if(Object.keys(scope).some(function(k){return ['marketplace_id','company','country','marketplace','campaign_name','promotion_type','event_flag','start_date','end_date','source','source_campaign_id','growth_pct','discount_pct'].indexOf(k)<0;}))throw new Error('CAMPAIGN_FIELD_UNKNOWN');
+    if(Object.keys(scope).some(function(k){return ['marketplace_id','company','country','marketplace','campaign_name','promotion_type','event_flag','start_date','end_date','source','source_campaign_id','growth_pct','discount_pct','append_campaign_id'].indexOf(k)<0;}))throw new Error('CAMPAIGN_FIELD_UNKNOWN');
     if(Object.keys(scope).some(function(k){return scope[k]!==null&&typeof scope[k]==='object'||String(scope[k]||'').length>300||/^\s*=/.test(String(scope[k]||''));}))throw new Error('CAMPAIGN_FIELD_INVALID');
     cbSite_(ss,scope);
     var tables=[cbTable_(ss,'campaigns',CAMPAIGNS_HEADERS_),cbTable_(ss,'campaign_sku_lines',CAMPAIGN_SKU_LINES_HEADERS_),cbTable_(ss,'fc_special_events',FC_SPECIAL_EVENTS_HEADERS_)];
@@ -106,11 +106,19 @@ function cbValidate_(ss,req) {
     imbRows_(receipts.receipts).forEach(function(r){if(r.domain!=='campaign_builder'||String(r.import_batch_id)===req.id||['COMMITTING','UNKNOWN_OUTCOME'].indexOf(String(r.status))<0)return;
       var held=JSON.parse(String(r.scope_key));if(KMCB.same(held,scope))throw new Error('CAMPAIGN_PREVIOUS_OUTCOME_UNKNOWN');});
     req.sheets.Lines.forEach(function(l){if(Object.keys(l).some(function(k){return ['__row','marketplace_sku_id','sku','regular_price','price_units','promo_price','fc_qty'].indexOf(k)<0;}))throw new Error('CAMPAIGN_LINE_FIELD_UNKNOWN');});
-    var data=cbData_(ss,scope),validated=KMCB.validate(scope,req.sheets.Lines,data),key=campaignKeyOf_(scope);
+    var data=cbData_(ss,scope),appendId=String(scope.append_campaign_id||''),validationScope=scope,key=campaignKeyOf_(scope);
+    if(appendId){
+      var targets=data.campaigns.filter(function(c){return String(c.campaign_id)===appendId;});
+      if(targets.length!==1||campaignKeyOf_(targets[0])!==key)throw new Error('CAMPAIGN_APPEND_TARGET_MISMATCH');
+      // Historical events used an event flag as promotion_type. Only an exact existing target may retain it.
+      if(KMCB.TYPES.indexOf(KMCB.type(scope.promotion_type))<0&&KMCB.FLAGS.indexOf(scope.promotion_type)>=0)validationScope=Object.assign({},scope,{promotion_type:'Promotion'});
+    }
+    var validated=KMCB.validate(validationScope,req.sheets.Lines,data);
     if(scope.source_campaign_id){var today=KMSC.localDate(Date.now(),scope.country,function(d,tz){return Utilities.formatDate(d,tz,'yyyy-MM-dd');});
       if(!KMCB.history(data,scope,scope.promotion_type,validated.start,today).some(function(c){return String(c.campaign_id)===String(scope.source_campaign_id);}))throw new Error('CAMPAIGN_HISTORY_SCOPE_MISMATCH');}
     var matches=data.campaigns.filter(function(c){return campaignKeyOf_(c)===key;}),existing=matches[0];
     if(matches.length>1)throw new Error('CAMPAIGN_IDENTITY_AMBIGUOUS');
+    if(appendId&&(!existing||String(existing.campaign_id)!==appendId))throw new Error('CAMPAIGN_APPEND_TARGET_MISMATCH');
     var desiredName=String(scope.campaign_name||scope.event_flag+' '+validated.start).trim();
     if(existing){
       if(String(existing.campaign_name||'').trim()!==desiredName || (existing.marketplace_id && String(existing.marketplace_id)!==String(scope.marketplace_id)))throw new Error('CAMPAIGN_HEADER_CONFLICT');

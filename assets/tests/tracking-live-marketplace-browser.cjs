@@ -8,7 +8,7 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const PNG = require('./_cp2m-r2-png.js');
 const runtime = process.env.KM_NODE_MODULES || 'C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules';
 const { chromium } = require(require.resolve('playwright', { paths: [runtime] }));
-const out = path.join(root, 'output/tracking-live-marketplace-20261130');
+const out = path.join(root, 'output/planning-campaign-tracking-20261211');
 const scripts = ['assets/js/data/world-land-110m.js', 'assets/js/data/world-countries-110m.js', 'assets/js/data/geo-names-zh-hant.js', 'assets/js/data/geo-display-aliases-zh-tw.js',
   'assets/js/data/geo-admin1-display-names-zh-tw.js', 'assets/js/core/geo-name-resolver.js', 'assets/js/lib/km-geo-topology.js', 'assets/js/lib/km-globe.js',
   'assets/js/pages/shipping-history.js', 'assets/js/pages/global-logistics-map.js'];
@@ -17,7 +17,7 @@ function fixture() {
     ['D', 'US', 'Amazon', 'ocean', '2026-12-01'], ['E', 'US', '', 'ocean', ''], ['R', 'US', 'Amazon', 'warehouse', '2026-11-30']];
   return {
     shipments: entries.map(([id, country, marketplace, , eta]) => ({ shipmentId: id, shipmentNo: id, company: 'KM', country, marketplace, status: id === 'R' ? 'received' : 'in_transit', eta, sourceWarehouseId: 'CN', destinationWarehouseId: country, warehouseId: country })),
-    shipmentLines: entries.map(([id]) => ({ shipmentLineId: 'L-' + id, shipmentId: id, shipmentQty: 10, shipmentReceivedQty: id === 'R' ? 10 : 0 })),
+    shipmentLines: entries.map(([id]) => ({ shipmentLineId: 'L-' + id, shipmentId: id, sku: ['A','C','E'].includes(id)?'SHARED-SKU':'OTHER-SKU', siteSku: id === 'B'?'LISTING-B':'', lineStatus: id === 'E'?'cancelled':'active', shipmentQty: 10, shipmentReceivedQty: id === 'R' ? 10 : 0 })),
     shipmentRoutes: entries.map(([id, country, , type]) => ({ shipmentRouteId: 'N-' + id, shipmentId: id, sequenceNo: 1, nodeType: type, country, status: 'current', latitude: country === 'DE' ? 51 : 34, longitude: country === 'DE' ? 10 : -118 })),
     shipmentEvents: [{ shipmentEventId: 'ER', shipmentId: 'R', eventType: 'received', eventStatus: 'received', eventTime: '2026-11-30' }],
     warehouses: ['CN', 'US', 'DE'].map(country => ({ warehouseId: country, country, warehouseName: country })), logisticsLocations: [], shipmentRouteTemplates: [], shipmentRouteTemplateNodes: []
@@ -73,21 +73,23 @@ function check(name, value) { assert(value, name); checks++; console.log('PASS '
       check(width + ' Marketplace contains only actual persisted nonblank values', JSON.stringify(await page.locator('[data-filter="marketplace"] option').allTextContents()) === JSON.stringify(['All', 'Amazon', 'Shopify']));
       await page.evaluate(() => { window.originalCanvas = document.querySelector('.glm-globe-host canvas'); });
       await page.locator('[data-filter="destCountry"]').selectOption('US');
-      const count = key => page.locator('[data-kpi="' + key + '"] .glm-kpi-tile__value').textContent();
-      check(width + ' US customs count excludes DE', await count('customs') === '2');
+      check(width + ' no normal-user diagnostics or attention KPI clutter', await page.locator('[data-act="pos-diag-export"],[data-kpi]').count() === 0);
+      check(width + ' only active lifecycle status shown', await page.locator('.glm-kpi-tile').count() === 1 && (await page.locator('.glm-kpi-tile').innerText()).includes('In Transit'));
       await page.locator('[data-filter="marketplace"]').selectOption('Amazon');
-      check(width + ' Marketplace composes with country without guessing blank values', await page.locator('.glm-ship').count() === 2 && await count('customs') === '1' && await count('arrivingSoon') === '2');
-      for (const [key, expected] of [['customs', 1], ['arrivingSoon', 2], ['delayed', 0], ['exception', 0]]) {
-        await page.locator('[data-kpi="' + key + '"]').click();
-        check(width + ' ' + key + ' tile equals selected shipment count', await page.locator('.glm-ship').count() === expected && await count(key) === String(expected));
-        await page.locator('[data-act="clear-kpi"]').click();
-      }
-      check(width + ' Received Today statistic does not reopen received cards', await page.locator('[data-kpi="deliveredToday"]').count() === 0 && await page.locator('.glm-kpi-tile').filter({ hasText: 'Received Today' }).locator('.glm-kpi-tile__value').textContent() === '1' && !await page.locator('.glm-ship[data-ship="R"]').count());
+      check(width + ' Marketplace composes with country without guessing blank values', await page.locator('.glm-ship').count() === 2);
+      check(width + ' received cards remain excluded', !await page.locator('.glm-ship[data-ship="R"]').count());
       await page.locator('[data-filter="marketplace"]').scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(out, 'filters-' + width + '.png'), fullPage: true });
       check(width + ' filter fits viewport', await page.locator('[data-filter="marketplace"]').evaluate(n => { const b = n.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth; }));
       await page.locator('[data-act="clear-filters"]').click();
-      check(width + ' clear resets Marketplace and all counts', await page.locator('.glm-ship').count() === 5 && await page.locator('[data-filter="marketplace"]').inputValue() === '' && await count('customs') === '3');
+      check(width + ' clear resets Marketplace and all counts', await page.locator('.glm-ship').count() === 5 && await page.locator('[data-filter="marketplace"]').inputValue() === '');
+      await page.locator('[data-filter="search"]').fill('shared-sku');await page.waitForTimeout(400);
+      check(width + ' SKU search returns only actual matching active lines', JSON.stringify(await page.locator('.glm-ship').evaluateAll(ns=>ns.map(n=>n.dataset.ship).sort())) === JSON.stringify(['A','C']));
+      await page.locator('[data-filter="search"]').fill('listing-b');await page.waitForTimeout(400);
+      check(width + ' Site SKU search works', await page.locator('.glm-ship').count() === 1 && await page.locator('.glm-ship').getAttribute('data-ship') === 'B');
+      await page.locator('[data-filter="search"]').fill('no-match');await page.waitForTimeout(400);
+      check(width + ' unmatched SKU does not leak unrelated cards', await page.locator('.glm-ship').count() === 0);
+      await page.locator('[data-act="clear-filters"]').click();
       check(width + ' filtering preserves the original canvas', await page.evaluate(() => originalCanvas === document.querySelector('.glm-globe-host canvas')));
       await page.locator('[data-act="toggle-map-panel"]').click();
       const canvas = page.locator('.glm-globe-host canvas').first();

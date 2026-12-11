@@ -70,6 +70,27 @@ test('real Promotion entry uses canonical save UI and merges only the saved site
 });
 module.exports={world,body,fixture,scope,row};
 
+test('generic Promotion type is accepted by core and actual GS handler',()=>{
+ assert(C.TYPES.includes('Promotion'));
+ const h=world(),b=body();b.scope.promotion_type='Promotion';
+ const result=h.call(b);assert.equal(result.success,true,JSON.stringify(result));
+ assert.equal(h.rows('campaigns')[0].promotion_type,'Promotion');
+});
+
+test('explicit append retains a legacy event type and unchanged header; wrong target and duplicate SKU write nothing',()=>{
+ const h=world(),first=body();first.scope.campaign_name='Saved custom name';first.scope.event_flag='Spring Deal';first.lines=[row('A')];assert(h.call(first).success);
+ const id=h.rows('campaigns')[0].campaign_id;h.put('campaigns','campaign_id',id,'promotion_type','Spring Deal');
+ const beforeHeader=JSON.stringify(h.rows('campaigns')),beforeA=JSON.stringify(h.rows('fc_special_events'));
+ const second={...first,request_id:'LEGACY-APPEND',scope:{...first.scope,promotion_type:'Spring Deal',append_campaign_id:id},lines:[row('B')]};
+ for(const scope of [{...second.scope,append_campaign_id:'WRONG'},{...second.scope,company:'OTHER'},{...second.scope,end_date:'2026-12-11'}]){const before=business(h);assert.equal(h.call({...second,request_id:'REFUSED-'+JSON.stringify(scope),scope}).success,false);assert.equal(business(h),before);}
+ const beforeFailure=business(h);let fault=false;h.tables.fc_special_events.beforeWrite=()=>{if(!fault){fault=true;throw Error('Injected legacy append fault');}};
+ assert.equal(h.call({...second,request_id:'LEGACY-APPEND-FAULT'}).code,'IMPORT_FAILED_ROLLED_BACK');assert.equal(business(h),beforeFailure);h.tables.fc_special_events.beforeWrite=null;
+ const result=h.call(second);assert.equal(result.success,true,JSON.stringify(result));assert.equal(result.data.reused_campaign,true);
+ assert.equal(JSON.stringify(h.rows('campaigns')),beforeHeader);assert.equal(JSON.stringify([h.rows('fc_special_events')[0]]),beforeA);
+ const before=business(h);assert.equal(h.call({...second,request_id:'DUPLICATE-APPEND'}).success,false);assert.equal(business(h),before);
+ assert.equal(h.call(second).replayed,true);assert.equal(business(h),before);
+});
+
 test('same named campaign accepts disjoint SKU additions, preserves header and replays without duplicate FC',()=>{
  const h=world(),first=body();first.scope.campaign_name='Winter';first.lines=[row('A')];assert(h.call(first).success);
  const header=JSON.stringify(h.rows('campaigns')),a=JSON.stringify(h.rows('fc_special_events')[0]);

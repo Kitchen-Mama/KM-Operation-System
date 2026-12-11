@@ -1,6 +1,6 @@
 (function(root,factory){var api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(typeof window!=='undefined'){window.KM=window.KM||{};window.KM.campaignBuilderCore=api;}})(this,function(){
   'use strict';
-  var TYPES=['Best Deal','Lightning Deal','Coupon','Price Discount','Prime Exclusive Discount'];
+  var TYPES=['Promotion','Best Deal','Lightning Deal','Coupon','Price Discount','Prime Exclusive Discount'];
   var FLAGS=['Normal','Spring Deal','Prime Day','Fall Prime','BFCM',"Mother's Day"];
   function s(v){return String(v==null?'':v).trim();}
   function get(r,k,c){r=r||{};return r[k]!==undefined?r[k]:r.raw&&r.raw[k]!==undefined?r.raw[k]:r[c];}

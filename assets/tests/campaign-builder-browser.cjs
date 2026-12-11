@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),
 const {world,body,scope}=require('./campaign-builder.test.cjs');
 const {parts}=require('./helpers/write-command-flight-world.cjs');
 const riskScript=fs.readFileSync('assets/js/core/supply-planning-country-identity.js','utf8')+'\n'+fs.readFileSync('assets/js/utils/promotion-risk-ratio.js','utf8')+'\nvar _crRiskEvidence={state:"READY",indexes:{},rows:["A","B"].flatMap(sku=>Array.from({length:30},(_,i)=>({sku,country:"US",marketplace:"Amazon",sales_units:1,snapshot_date:KM.promotionRiskRatio.shift("2026-11-26",i-30)})))};function _crDB(){return {getMarketplaces:()=>[{company:"KM",country:"US",marketplace:"Amazon"}]};}\n'+parts(fs.readFileSync('assets/js/pages/campaign-risk.js','utf8'),['calculateSkuRisk','_crMatchPromos','_crRiskIndex_']);
-const runtime='C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules';
+const runtime=process.env.KM_NODE_MODULES||'C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules';
 const {chromium}=require(require.resolve('playwright',{paths:[runtime]}));
 let checks=0,saves=0,readFails=0,writeUnknown=false;
 const eq=(a,b)=>{assert.deepEqual(a,b);checks++;};
@@ -36,7 +36,7 @@ async function run(){
   await field('save').click();await page.waitForFunction(()=>window.savedView===true);eq(saves,1);eq(h.rows('campaigns').length,2);eq(h.rows('fc_special_events').slice(-2).map(r=>r.fc_qty),[135,125]);
   eq(await field('review').isDisabled(),true);await field('close').click();
   await page.setViewportSize({width:390,height:844});await page.evaluate(()=>KM.campaignBuilder.open({origin:'forecast'}));await field('country').locator('option[value="US"]').waitFor({state:'attached'});await field('country').selectOption('US');await field('site').selectOption('SITE1');await page.waitForFunction(()=>!document.querySelector('[data-cb="type"]').disabled);await field('sku').locator('option[value="MA"]').waitFor({state:'attached'});
-  await field('type').selectOption('Best Deal');await field('start').fill('2027-01-01');await field('end').fill('2027-01-10');await field('sku').selectOption('MA');await field('add').click();await field('sku').selectOption('MB');await field('add').click();eq(await page.locator('[data-row]').count(),2);
+  await field('type').selectOption('Promotion');eq(await field('type').inputValue(),'Promotion');await field('start').fill('2027-01-01');await field('end').fill('2027-01-10');await field('sku').selectOption('MA');await field('add').click();await field('sku').selectOption('MB');await field('add').click();eq(await page.locator('[data-row]').count(),2);
   await field('discount').fill('20');await field('discount-apply').click();await page.locator('[data-field="newFc"]').first().fill('70');await page.locator('[data-field="newFc"]').last().fill('30');
   await page.screenshot({path:'output/campaign-builder-20261125/mobile.png',fullPage:true});
   eq(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);eq(await page.locator('.cb-dialog').evaluate(e=>e.getBoundingClientRect().width<=innerWidth),true);

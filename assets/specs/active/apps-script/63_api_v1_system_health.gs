@@ -1031,7 +1031,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "20_campaign_write_handlers.gs",
     "symbol": "CAMPAIGN_BUILD_VERSION_",
-    "expected": "CAMPAIGN-BUILDER-APPEND-20261126-V2",
+    "expected": "CAMPAIGN-EVENT-APPEND-20261211-V3",
     "owns": "the campaigns + campaign_sku_lines write path: the canonical window-based campaign identity (company|country|marketplace|year|start_date|end_date), the one-time legacy adoption of a window-less row, the script lock held around the WRITE only (resolve and classify run unlocked, and every zero-write outcome answers without taking it), the duplicate-identity and identity-mismatch refusals, the expected_row_version stale-write gate applied ONLY to a real header mutation, the resolve-and-reuse branch for an identical header, and the per-line unchanged short-circuit"
   },
   {
@@ -1055,7 +1055,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "90_generated_supply_planning_bundle.gs",
     "symbol": "KM_BUNDLE_CONTENT_HASH_",
-    "expected": "106fa9f62af3a248d83ff9b4cbd75a31e256396cb06a07999868dededbe8101e",
+    "expected": "384ffb00e18912e82705739cdda1da2f130cd2bf856d2471a201f5b8c50410fc",
     "owns": "the generated shared-core bundle (63 UMD modules), including mixed-carton packing, Site Inventory daily warehouse allocation and calendar-30 sales policy; identified by content hash"
   },
   {

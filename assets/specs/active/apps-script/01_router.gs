@@ -1773,7 +1773,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "CAMPAIGN_BUILD_VERSION_",
-      "expected": "CAMPAIGN-BUILDER-APPEND-20261126-V2",
+      "expected": "CAMPAIGN-EVENT-APPEND-20261211-V3",
       "optional": false
     },
     {
@@ -1793,7 +1793,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "KM_BUNDLE_CONTENT_HASH_",
-      "expected": "106fa9f62af3a248d83ff9b4cbd75a31e256396cb06a07999868dededbe8101e",
+      "expected": "384ffb00e18912e82705739cdda1da2f130cd2bf856d2471a201f5b8c50410fc",
       "optional": false
     },
     {
@@ -1924,7 +1924,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     ]
   },
   "order_planning_ai_plan_enabled": true,
-  "policy_sha256": "138c7528f8f8d44b079ab9139b28670c74f697373a3f0dc524d579aef57cd779"
+  "policy_sha256": "186439b66a4a43b7d0a4a991f1410426b8c868f350a977e55445d9bef6698487"
 };
 function rtrProductionRequestBody_(e) {
   var p = e && e.parameter || {};

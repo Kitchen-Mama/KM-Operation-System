@@ -656,6 +656,8 @@
                                         <option value="">+ New event</option>
                                     </select>
                                     <p class="fc-manual-help" id="event-existing-note" hidden></p>
+                                    <button type="button" id="event-catalog-retry" onclick="_evtRefreshCatalog_()" hidden>Retry Load</button>
+                                    <button type="button" id="event-append-skus-btn" onclick="_evtBeginAppend_()" hidden>Add SKUs to Event</button>
                                     <!-- S3-R13 §3/§5 - the DEFERRED campaign_sku_lines surface. Saved SKU
                                          lines are read when an existing event is opened, not when the
                                          builder opens, so their loading state and their failure belong
@@ -673,7 +675,7 @@
 
                             <!-- 2. Event Info -->
                             <div class="fc-form-section-label">Event Info</div>
-                            <div class="fc-form-row"><div class="fc-form-group"><label for="event-promotion-type">Promotion Type *</label><select id="event-promotion-type"><option value="">Select Promotion Type</option><option value="Best Deal">Best Deal</option><option value="Lightning Deal">Lightning Deal</option><option value="Coupon">Coupon</option><option value="Price Discount">Price Discount</option><option value="Prime Exclusive Discount">Prime Exclusive Discount</option></select></div></div>
+                            <div class="fc-form-row"><div class="fc-form-group"><label for="event-promotion-type">Promotion Type *</label><select id="event-promotion-type"><option value="">Select Promotion Type</option><option value="Promotion">Promotion</option><option value="Best Deal">Best Deal</option><option value="Lightning Deal">Lightning Deal</option><option value="Coupon">Coupon</option><option value="Price Discount">Price Discount</option><option value="Prime Exclusive Discount">Prime Exclusive Discount</option></select></div></div>
                             <div class="fc-form-row">
                                 <div class="fc-form-group">
                                     <label>Event Flag *</label>
@@ -740,10 +742,12 @@
                             <!-- 3a. Single SKU mode -->
                             <div id="event-mode-single">
                                 <div class="fc-form-section-label">SKU Rows <span class="fc-hint">(max 8 — SKU list is scoped to the selected Company / Country / Marketplace)</span></div>
+                                <div class="fc-event-sku-grid" role="region" aria-label="Event SKU entries" tabindex="0">
                                 <div class="fc-evt-rows-head fc-evt-rows-head--single">
                                     <span>SKU</span><span>Regular Price</span><span>Discount %</span><span>Deal Price</span><span>Forecast Qty</span><span>Cur</span><span></span>
                                 </div>
                                 <div id="event-sku-rows"></div>
+                                </div>
                                 <!-- Scoped SKU datalist (searchable). Populated on open / scope change from
                                      marketplace_skus matching Company + Country + Marketplace + active. -->
                                 <datalist id="event-sku-datalist"></datalist>

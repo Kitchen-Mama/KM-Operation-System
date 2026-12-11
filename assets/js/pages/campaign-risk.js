@@ -970,7 +970,7 @@ function _crOpenLegacyPromotionModal_() {
                     <div id="cr-add-batch-fields" style="display:none;"><div class="cr-form-row"><div class="cr-form-group"><label>Category</label><select id="cr-add-category" onchange="crUpdateBatchSeries();crBuildGroups()"><option value="all">All Categories</option>${categories.map(c=>`<option value="${c}">${c}</option>`).join('')}</select></div><div class="cr-form-group"><label>Series</label><select id="cr-add-series" onchange="crBuildGroups()"><option value="all">All Series</option></select></div></div><div id="cr-add-batch-count" class="cr-batch-count"></div></div>
                 </div>
                 <div class="cr-add-section"><div class="cr-add-section-title">3. Campaign Info</div>
-                    <div class="cr-form-row"><div class="cr-form-group"><label>Promotion Name</label><input type="text" id="cr-add-name" placeholder="Auto-generated if empty"></div><div class="cr-form-group"><label>Promotion Type *</label><select id="cr-add-type"><option value="">Select...</option><option value="Best Deal">Best Deal</option><option value="Lightning Deal">Lightning Deal</option><option value="Coupon">Coupon</option><option value="Price Discount">Price Discount</option><option value="PED">PED</option></select></div></div>
+                    <div class="cr-form-row"><div class="cr-form-group"><label>Promotion Name</label><input type="text" id="cr-add-name" placeholder="Auto-generated if empty"></div><div class="cr-form-group"><label>Promotion Type *</label><select id="cr-add-type"><option value="">Select...</option><option value="Promotion">Promotion</option><option value="Best Deal">Best Deal</option><option value="Lightning Deal">Lightning Deal</option><option value="Coupon">Coupon</option><option value="Price Discount">Price Discount</option><option value="PED">PED</option></select></div></div>
                     <div class="cr-form-row"><div class="cr-form-group"><label>Event Flag *</label><select id="cr-add-event"><option value="Normal">Normal</option><option value="Prime Day">Prime Day</option><option value="Fall Prime">Fall Prime</option><option value="BFCM">BFCM</option></select></div></div>
                     <div class="cr-form-row"><div class="cr-form-group"><label>Start Date *</label><input type="date" id="cr-add-start"></div><div class="cr-form-group"><label>End Date *</label><input type="date" id="cr-add-end"></div></div>
                 </div>
@@ -1374,7 +1374,7 @@ function _ensureCampaignRiskMarkup() {
     }
     if (window.KM && window.KM.partialLoader && window.KM.partialLoader.loadPartial) {
         return window.KM.partialLoader
-            .loadPartial('campaign-risk', 'assets/html/pages/campaign-risk.html?v=promo-ratio-20261126-v1', '#campaign-risk-mount')
+            .loadPartial('campaign-risk', 'assets/html/pages/campaign-risk.html?v=campaign-tracking-20261211-v1', '#campaign-risk-mount')
             .then(function() {
                 if (!document.getElementById('campaign-risk-section')) {
                     console.warn('[CampaignRisk] partial loaded but #campaign-risk-section not found');

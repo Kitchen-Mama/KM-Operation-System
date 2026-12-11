@@ -112,9 +112,9 @@ var KM_ROUTE_ASSETS_ = {
     'campaign-overview': {
         sectionId: 'campaign-overview-section',
         scripts: [
-            'assets/js/pages/campaign-overview.js?v=promo-ratio-20261126-v1'
+            'assets/js/pages/campaign-overview.js?v=campaign-tracking-20261211-v1'
         ],
-        partial: {key:'campaign-overview',url:'assets/html/pages/campaign-overview.html?v=promo-ratio-20261126-v1',target:'#campaign-overview-mount'},
+        partial: {key:'campaign-overview',url:'assets/html/pages/campaign-overview.html?v=campaign-tracking-20261211-v1',target:'#campaign-overview-mount'},
         label: 'Campaign Overview'
     },
     /* S4-R5 - THE TWO LARGEST ROUTE PAYLOADS IN THE BUILD.
@@ -158,7 +158,7 @@ var KM_ROUTE_ASSETS_ = {
             'assets/js/core/geo-name-resolver.js?v=map-texture3-r6-20260831',
             'assets/js/lib/km-geo-topology.js?v=map-texture3-r4-20260827',
             'assets/js/lib/km-globe.js?v=map-transporticons-r10-20260926',
-            'assets/js/pages/global-logistics-map.js?v=tracking-live-marketplace-20261130-v1'
+            'assets/js/pages/global-logistics-map.js?v=campaign-tracking-20261211-v1'
         ],
         partial: { key: 'global-logistics-map', url: 'assets/html/pages/global-logistics-map.html',
             target: '#global-logistics-map-mount' },

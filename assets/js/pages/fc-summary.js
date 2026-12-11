@@ -3688,12 +3688,43 @@ function _regularOnManualInput() {
 /* The edit session. Null = composing a NEW event, which is the default and the only state that may
    send a versionless save. When it is set, every id in it is carried through the save unchanged. */
 var _evtEditing_ = null;
+var _evtCatalog_ = { token: 0, key: '', state: 'IDLE', data: null, error: '' };
+
+function _evtCatalogKey_() { var s = _evtSelectedSite(); return JSON.stringify([s.company, s.country, s.marketplace]); }
+function _evtCatalogReady_() { return _evtCatalog_.key === _evtCatalogKey_() && _evtCatalog_.state === 'READY'; }
+async function _evtRefreshCatalog_() {
+  if (window.KM && window.KM.DemoData && window.KM.DemoData.isEnabled && window.KM.DemoData.isEnabled()) return;
+  var DB = window.KM && window.KM.DB;
+  if (!DB || !DB.getCampaignBuilder) return;
+  var site = _evtSelectedSite(), identity = _evtMarketplaceIdentity_(site), key = _evtCatalogKey_();
+  var token = _evtCatalog_.token + 1;
+  _evtCatalog_ = { token: token, key: key, state: 'LOADING', data: null, error: '' };
+  _evtPopulateExistingSelect();
+  try {
+    if (identity.state !== FC_ID_.READY_UNIQUE) throw Error('Select one Company / Country / Marketplace.');
+    var r = await DB.getCampaignBuilder(Object.assign({}, site, { marketplace_id: identity.marketplaceId }));
+    if (token !== _evtCatalog_.token || key !== _evtCatalogKey_()) return;
+    if (!r || !r.success || !r.data || !Array.isArray(r.data.campaigns) || !Array.isArray(r.data.campaignSkuLines) || !Array.isArray(r.data.fcSpecialEvents)) throw Error('Saved events could not be loaded.');
+    _evtCatalog_.data = {
+      campaigns: r.data.campaigns.map(normalizeCampaignRecord),
+      campaignSkuLines: r.data.campaignSkuLines.map(normalizeCampaignSkuLineRecord),
+      fcSpecialEvents: r.data.fcSpecialEvents.map(normalizeFcSpecialEventRecord)
+    };
+    _evtCatalog_.state = 'READY';
+  } catch (e) {
+    if (token !== _evtCatalog_.token || key !== _evtCatalogKey_()) return;
+    _evtCatalog_.state = 'ERROR'; _evtCatalog_.error = e.message || 'Saved events could not be loaded.';
+  }
+  _evtPopulateExistingSelect();
+}
 
 function _evtEditingActive_() { return !!(_evtEditing_ && _evtEditing_.campaignId); }
 
 /* The event rows the BUILDER may reason about. The workspace read model first; otherwise the tables
    the Special Event path's prerequisites loaded. `null` means unavailable and never means none. */
 function _evtBuilderEventRows_() {
+  // The report slice may be filtered by SKU/year. Authoring needs the complete selected-site catalogue.
+  if (_evtCatalog_.key === _evtCatalogKey_() && _evtCatalog_.state !== 'IDLE') return _evtCatalogReady_() ? _evtCatalog_.data.fcSpecialEvents : null;
   if (typeof _fcHas_ === 'function' && _fcHas_('fcSpecialEvents')) return _fcReadModel.fcSpecialEvents;
   if (!_fcPrereqLoadedPaths_ || !_fcPrereqLoadedPaths_.event) return null;
   var DB = window.KM && window.KM.DB;
@@ -3764,24 +3795,33 @@ function _evtDuplicateRefusalText_(hits, ctx) {
     + ' and edit it \u2014 its forecast, its deal price and its event period can all be changed there.';
 }
 function _evtCampaignRows_() {
+  if (_evtCatalogReady_()) return _evtCatalog_.data.campaigns;
   var DB = window.KM && window.KM.DB;
   return (DB && DB.getCampaigns) ? (DB.getCampaigns() || []) : [];
 }
 function _evtCampaignLineRows_() {
+  if (_evtCatalogReady_()) return _evtCatalog_.data.campaignSkuLines;
   var DB = window.KM && window.KM.DB;
   return (DB && DB.getCampaignSkuLines) ? (DB.getCampaignSkuLines() || []) : [];
 }
 
-/* Persisted events in the selected scope + year, grouped by campaign — one entry per WINDOW.
+/* Persisted events in the selected site, across saved years, grouped by campaign identity.
    Returns null when the underlying rows are unavailable. */
 function _evtExistingEvents_() {
   var rows = _evtBuilderEventRows_();
   if (!Array.isArray(rows)) return null;
   var site = _evtSelectedSite();
   var mkey = _fcResolveMarketplaceKey(site.marketplace);
-  var year = _trStrTok_((document.getElementById('event-target-year') || {}).value);
   function U(v) { return _trStrTok_(v).toUpperCase(); }
   var byCampaign = {};
+  if (typeof _evtCatalogReady_ === 'function' && _evtCatalogReady_()) _evtCatalog_.data.campaigns.forEach(function (c) {
+    var raw = c.raw || c, cid = _trStrTok_(raw.campaign_id || c.campaignId);
+    if (!cid || U(raw.company || c.company) !== U(site.company) || U(raw.country || c.country) !== U(site.country) || U(_fcResolveMarketplaceKey(raw.marketplace || c.marketplace)) !== U(mkey)) return;
+    byCampaign[cid] = { campaignId: cid, campaignName: raw.campaign_name || c.campaignName,
+      eventName: raw.event_flag || raw.major_event_flag || c.majorEventFlag || c.eventFlag,
+      startDate: raw.start_date || c.startDate, endDate: raw.end_date || c.endDate,
+      year: raw.year || String(raw.start_date || c.startDate || '').slice(0, 4), rows: [] };
+  });
   rows.forEach(function (r) {
     var raw = r.raw || {};
     var cid = _trStrTok_(r.campaignId || raw.campaign_id);
@@ -3789,7 +3829,6 @@ function _evtExistingEvents_() {
     if (U(raw.company || r.company) !== U(site.company)) return;
     if (U(raw.country || r.country) !== U(site.country)) return;
     if (U(_fcResolveMarketplaceKey(raw.marketplace || r.marketplace)) !== U(mkey)) return;
-    if (year && _trNumTok_(raw.year || r.year) !== _trNumTok_(year)) return;
     var g = byCampaign[cid];
     if (!g) {
       g = byCampaign[cid] = { campaignId: cid, eventName: _trStrTok_(raw.event_name || r.event),
@@ -3807,7 +3846,7 @@ function _evtExistingEvents_() {
    window is in the label — a list of three identical "BFCM" lines is not a chooser. */
 function _evtExistingLabel_(g) {
   var win = (g.startDate || '?') + ' → ' + (g.endDate || '?');
-  return (g.eventName || '(unnamed)') + '  ·  ' + win + '  ·  ' + g.rows.length + ' SKU'
+  return (g.campaignName || g.eventName || '(unnamed)') + '  ·  ' + win + '  ·  ' + g.rows.length + ' SKU'
     + (g.rows.length === 1 ? '' : 's');
 }
 
@@ -3817,10 +3856,12 @@ function _evtPopulateExistingSelect() {
   if (!sel) return;
   var groups = _evtExistingEvents_();
   var prev = sel.value;
+  var retry = document.getElementById('event-catalog-retry');
+  if (retry) retry.hidden = !(_evtCatalog_.key === _evtCatalogKey_() && _evtCatalog_.state === 'ERROR');
   if (groups === null) {
-    sel.innerHTML = '<option value="">— existing events could not be read —</option>';
+    sel.innerHTML = '<option value="">' + (_evtCatalog_.state === 'LOADING' ? 'Loading saved events...' : 'Saved events unavailable') + '</option>';
     sel.disabled = true;
-    if (note) { note.textContent = 'The persisted events for this scope are not loaded, so this builder cannot tell a new event from an existing one. Close and reopen once the data has loaded.'; note.hidden = false; }
+    if (note) { note.textContent = _evtCatalog_.error || 'Loading saved events for this site.'; note.hidden = false; }
     return;
   }
   sel.disabled = false;
@@ -3839,7 +3880,7 @@ function _evtPopulateExistingSelect() {
        SKU. Leaving the sentence there would advertise, on the picker itself, the create the server
        refuses. The count is per EVENT, which is what the list actually holds. */
     note.textContent = groups.length
-      ? (groups.length + ' saved event' + (groups.length === 1 ? '' : 's') + ' in this scope and year. Selecting one loads its saved values for editing.')
+      ? (groups.length + ' saved event' + (groups.length === 1 ? '' : 's') + ' in this site. Selecting one loads its saved values.')
       : '';
   }
 }
@@ -3897,19 +3938,21 @@ function _evtSetEditingChrome_() {
      it runs, how big it is, and what can be changed from here. Two short lines, and no vocabulary
      from the write path. */
   var banner = document.getElementById('event-editing-banner');
+  var appendBtn = document.getElementById('event-append-skus-btn');
+  if (appendBtn) appendBtn.hidden = !on;
   if (banner) {
     banner.hidden = !on;
     banner.innerHTML = '';
     if (on) {
       var n = _evtEditing_.skuCount;
       var l1 = document.createElement('div');
-      l1.textContent = 'Editing ' + (_evtEditing_.eventName || 'this event')
+      l1.textContent = (_evtEditing_.appendOnly ? 'Adding SKUs to ' : 'Editing ') + (_evtEditing_.eventName || 'this event')
         + ' · ' + _evtSavedWindowText_()
         + (n ? (' · ' + n + ' SKU' + (n === 1 ? '' : 's')) : '');
       var l2 = document.createElement('div');
       l2.textContent = 'Forecast quantities and prices can be edited here. '
         + 'To move the dates, tick “Change the event period”.';
-      banner.appendChild(l1); banner.appendChild(l2);
+      banner.appendChild(l1); if (!_evtEditing_.appendOnly) banner.appendChild(l2);
     }
   }
   // A3-R9 §4 — THE DATES ARE NO LONGER DISABLED. One event flag in one target year is one event, so the
@@ -3927,6 +3970,15 @@ function _evtSetEditingChrome_() {
   _evtSyncPeriodUi_();   // §10.2 — the ONE owner of both period rows, called after the tick is settled
   var addBtn = document.getElementById('evt-add-row-btn');
   if (addBtn && on) { addBtn.disabled = false; addBtn.style.opacity = ''; }
+}
+
+function _evtBeginAppend_() {
+  if (!_evtEditingActive_() || !_evtCatalogReady_()) return;
+  _evtEditing_.appendOnly = true;
+  var confirm = _evtWindowConfirmEl_(); if (confirm) confirm.checked = false;
+  var wrap = document.getElementById('event-sku-rows');
+  if (wrap) wrap.innerHTML = '';
+  _evtAddSingleRow(); _evtSetEditingChrome_();
 }
 
 /* Load one persisted event into the form: its window, its label, and one row per saved SKU carrying
@@ -3952,7 +4004,7 @@ function _evtHydrateExisting_(campaignId) {
      so it is fetched at the SAME boundary as the lines rather than at modal open. Both are awaited
      together: two sequential subsection waits for one operator action would move the cost rather than
      remove it, and at two lanes they cost the slower of the two. */
-  var _hydNeed = [_FC_DEFERRED_TABLES_.lines, _FC_DEFERRED_TABLES_.campaigns]
+  var _hydNeed = (_evtCatalogReady_() ? [] : [_FC_DEFERRED_TABLES_.lines, _FC_DEFERRED_TABLES_.campaigns])
     .filter(function (t) { return _fcDeferredPending_(t); });
   if (_hydNeed.length) {
     _evtShowSubsectionLoading_(EVT_LINES_HOST_, 'Loading the saved SKU lines for this event\u2026');
@@ -3993,6 +4045,7 @@ function _evtHydrateExisting_(campaignId) {
     campaignId: campaignId,
     campaignVersion: campRaw ? _cmpFingerprint_(campRaw) : '',
     campaignKnown: !!campRaw,
+    campaignName: campRaw ? campRaw.campaign_name : '',
     promotionType: campRaw ? campRaw.promotion_type : '',
     eventName: g.eventName, startDate: g.startDate, endDate: g.endDate, year: g.year,
     // §9 — how many SKUs the SAVED event holds. Counted here rather than from the form, which the
@@ -4088,7 +4141,7 @@ async function _evtCanonicalCreate_(campaign,lines) {
       if(receipt.status!=='COMMITTED')throw Error('Receipt status: '+receipt.status+'. No second save was sent.');
       result=JSON.parse(receipt.result_json);
     }else{
-      var scope={};['company','country','marketplace','marketplace_id','promotion_type','event_flag','start_date','end_date','campaign_name'].forEach(function(k){scope[k]=campaign[k];});scope.source='fc_summary_builder:'+_evtAssistMethod();
+      var scope={};['company','country','marketplace','marketplace_id','promotion_type','event_flag','start_date','end_date','campaign_name','append_campaign_id'].forEach(function(k){if(campaign[k]!==undefined)scope[k]=campaign[k];});scope.source='fc_summary_builder:'+_evtAssistMethod();
       var bytes=new Uint32Array(4);window.crypto.getRandomValues(bytes);
       pending={request_id:'FC-CB-'+Array.from(bytes).map(function(n){return n.toString(16);}).join('-'),scope:scope,lines:lines.map(function(l){return {marketplace_sku_id:l.marketplaceSkuId,sku:l.sku,regular_price:l.regularPrice,price_units:l.currency,promo_price:l.dealPrice,fc_qty:l.fcQty};})};remember(pending);
       var answer=await DB.saveCampaignBundle(Object.assign({builder_version:window.KM.campaignBuilderCore.VERSION},pending));
@@ -4146,6 +4199,7 @@ function _evtOpenLegacyModal_() {
   _evtSetEditingChrome_();
   _evtPopulateExistingSelect();
   showFcModal('fc-add-event-modal');
+  _evtRefreshCatalog_();
 }
 
 // Scope (country / marketplace) changed → regular prices depend on it; refresh the scoped SKU
@@ -4158,6 +4212,7 @@ function _evtOnScopeChange() {
   // campaign_id from the old scope would be applied to the new one.
   if (_evtEditingActive_()) _evtClearEditing_();
   _evtPopulateExistingSelect();
+  _evtRefreshCatalog_();
 }
 // Country changed → rebuild the Marketplace(site) options for that country, then re-scope.
 function _evtOnCountryChange() {
@@ -5647,7 +5702,7 @@ function _evtSyncPeriodUi_() {
   if (periodRow) periodRow.style.display = showDates ? '' : 'none';
 
   var confirmRow = document.getElementById('event-window-confirm-row');
-  if (confirmRow) confirmRow.hidden = !editing;
+  if (confirmRow) confirmRow.hidden = !editing || !!_evtEditing_.appendOnly;
 
   var help = document.getElementById('event-window-confirm-help');
   if (help) {
@@ -6134,7 +6189,7 @@ async function saveEventUpdate() {
   var eventMonth = (monthIdx == null) ? '' : (monthIdx + 1);   // fc_special_events.event_month (1–12)
 
   var campaignPayload = {
-    campaign_name: eventFlag + ' ' + targetYear, company: company, marketplace_id: marketplaceId,
+    campaign_name: (!_winEdit && _evtEditing_ && _evtEditing_.campaignName) || eventFlag + ' ' + targetYear, company: company, marketplace_id: marketplaceId,
     country: country, marketplace: mkey, promotion_type: promotionType || _evtEditing_ && _evtEditing_.promotionType || eventFlag, event_flag: eventFlag,
     major_event_flag: eventFlag, year: targetYear, start_date: eventStartDate, end_date: eventEndDate,
     event_period: eventPeriod, status: 'active', source: 'fc_summary_builder'
@@ -6152,6 +6207,15 @@ async function saveEventUpdate() {
   if (_evtEditingActive_() && !_winEdit) {
     campaignPayload.campaign_id = _evtEditing_.campaignId;
     campaignPayload.expected_row_version = _evtEditing_.campaignVersion;
+  }
+
+  if (_evtEditingActive_() && _evtEditing_.appendOnly) {
+    if (_winEdit) { alert('Add SKUs keeps the saved event period. Reopen the event to change its dates.'); return; }
+    var members = _evtCampaignLineRows_().filter(function (l) { return l.campaignId === _evtEditing_.campaignId; });
+    var duplicates = lines.filter(function (l) { return members.some(function (m) { return m.marketplaceSkuId === l.marketplaceSkuId || String(m.sku).toUpperCase() === String(l.sku).toUpperCase(); }); });
+    if (duplicates.length) { alert('These SKUs already belong to this event: ' + duplicates.map(function (l) { return l.sku; }).join(', ') + '. Open the saved event to edit them. Nothing was written.'); return; }
+    campaignPayload.append_campaign_id = _evtEditing_.campaignId;
+    if (!demoOn) { await _evtCanonicalCreate_(campaignPayload, lines); return; }
   }
 
   // ---- Demo ON → in-memory illustration only ----
@@ -7178,6 +7242,7 @@ function _fcReconcileFromReceipts_(scope) {
   return done;
 }
 function _fcResetSecondaryCache(scope) {
+  _evtCatalog_ = { token: _evtCatalog_.token + 1, key: '', state: 'IDLE', data: null, error: '' };
   _fcSecondaryLoaded = false;
   var slice = (scope && typeof scope === 'object') ? scope.slice : scope;
   var tables = (typeof slice === 'string') ? _fcSliceTables_(slice) : null;
@@ -9653,7 +9718,7 @@ function _ensureFcSummaryMarkup() {
     }
     if (window.KM && window.KM.partialLoader && window.KM.partialLoader.loadPartial) {
         return window.KM.partialLoader
-            .loadPartial('fc-summary', 'assets/html/pages/fc-summary.html?v=ops-repair-20261126-v1', '#fc-summary-mount')
+            .loadPartial('fc-summary', 'assets/html/pages/fc-summary.html?v=campaign-tracking-20261211-v1', '#fc-summary-mount')
             .then(function() {
                 if (!document.getElementById('fc-summary-section')) {
                     console.warn('[FCSummary] partial loaded but #fc-summary-section not found');
