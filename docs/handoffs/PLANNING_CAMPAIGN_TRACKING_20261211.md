@@ -42,14 +42,14 @@ The real business inputs and detailed calculation report are excluded from Git u
 ## Verification Scope
 
 - Live browser and native spreadsheet reads were read-only. Inputs were collected over multiple reads, not an atomic or historical snapshot.
-- Shopify: one requested SKU matches the saved gap. The other has a small stored-versus-current-replay discrepancy; carton suggestion is unchanged. Exact consistency is not certified.
+- Correction (2026-12-11, after release): both requested Shopify rows reproduce at the saved calculation date after including frozen shipping-plan receiver lineage. The earlier replay omitted lineage snapshots and incorrectly shared an arrival owned by another site. The next calculation day's rolling demand differs normally. No production calculation change is required. NON_ATOMIC read evidence does not certify an exact historical input snapshot.
 - Amazon Order Planning: the saved monthly arithmetic reproduces when its existing factory allocation is supplied. The last global run was cancelled, and its cross-site factory allocation was not reapproved. This is not a completed-run acceptance.
 - No recalculation, shipment confirmation, stock posting, document generation, PO send or campaign creation was performed against Live.
 
 ## Local Tests
 
 - Shared Promotion core and GS handler fixtures, including existing validation, rollback and idempotency.
-- Daily warehouse workspace: 70 checks.
+- Daily warehouse workspace: 78 checks, including frozen plan receiver ownership and exclusion from another site's incoming supply.
 - Monthly dated incoming: 14 cases; listing / condition isolation: 14 cases.
 - Existing V9 identity regressions plus exact V10 / new candidate identity tests, unsafe-target refusals, and published-bundle type parity.
 - Campaign Overview: 36 browser checks across 1440px and 390px, including expansion, scoped filters, zero/blank/ambiguous forecasts and duplicate campaign names.
@@ -62,6 +62,8 @@ All browser authoring writes were to isolated synthetic fixtures, not Live.
 Legacy test caveat: supply-planning-apps-script-bundle.test.js fails its old byte-for-byte generator and KMCID-owner assertions. Both failures were reproduced against untouched base 2d65be43. The published-bundle builder's AST equivalence check passes; this task does not rewrite those pre-existing published-core differences.
 
 ## Release Boundary
+
+Release follow-up (2026-12-11): the user subsequently authorized publishing 8a3542a5 to main. Remote main, the successful Pages build, and 14 changed frontend assets were verified against that release. Apps Script synchronization remains a separate user-owned operation, not inferred from the frontend release. The verification correction and regression follow-up are local-only and need no GS update. The instructions below describe the original pre-release boundary, not a fresh permission to push.
 
 No push or deployment is authorized in this task. Keep the candidate on its isolated codex/planning-campaign-tracking-20261211 branch until reviewed. Do not switch or reset the dirty main workspace. Remote integration and Apps Script synchronization remain user-owned separate steps.
 

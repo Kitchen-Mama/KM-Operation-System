@@ -130,6 +130,24 @@ eq(incomingTarget.horizons.map(h => h.incomingAddedQty), [0, 80, 80, 80]);
 eq(incomingTarget.currentStockQty, 0);
 eq(incomingTarget.overseasAllocation.siteAllocations.find(s => s.marketplace === 'Target').incomingQty, 80);
 eq(incomingTarget.horizons.map(h => h.gapQty), [180, 220, 370, 820]);
+// A dispatch's frozen plan receiver owns the arrival even when the header is not site-specific.
+const frozenIncoming = world({ stock: 0,
+  shipments: [{ shipment_id: 'FROZEN-SHIP', company: 'KM', country: 'US', marketplace: '',
+    status: 'in_transit', eta: '2026-12-13', destination_warehouse_id: 'WH',
+    record_origin: 'IMPORT_HISTORICAL', opening_supply_mode: 'DISPLAY_ONLY' }],
+  shipmentLines: [{ shipment_line_id: 'FROZEN-LINE', shipment_id: 'FROZEN-SHIP', sku: 'SKU',
+    shipping_plan_line_id: 'PLAN-LINE', shipment_qty: 100, shipment_received_qty: 20,
+    destination_warehouse_id: 'WH' }] });
+frozenIncoming.snapshots.shippingPlans = table([{ shipping_plan_id: 'PLAN', company: 'KM', country: 'US', marketplace: 'Target' }]);
+frozenIncoming.snapshots.shippingPlanLines = table([{ shipping_plan_line_id: 'PLAN-LINE', shipping_plan_id: 'PLAN', sku: 'SKU' }]);
+frozenIncoming.snapshots.shipmentPlanLinks = table([{ shipment_id: 'FROZEN-SHIP', shipping_plan_id: 'PLAN' }]);
+const frozenShop = frozenIncoming.handle('Shopify'), frozenTarget = frozenIncoming.handle('Target');
+eq([frozenShop.blocked, frozenTarget.blocked], [false, false]);
+eq([frozenShop.qualifiedIncomingQty, frozenTarget.qualifiedIncomingQty], [0, 80]);
+eq(frozenShop.horizons.map(h => h.gapQty), [180, 300, 450, 900]);
+eq(frozenTarget.horizons.map(h => h.gapQty), [180, 220, 370, 820]);
+eq(frozenShop.overseasAllocation.siteAllocations.find(s => s.marketplace === 'Shopify').incomingQty, 0);
+eq(frozenTarget.overseasAllocation.siteAllocations.find(s => s.marketplace === 'Target').incomingQty, 80);
 const planned = world({stock:0, shipments:[{shipment_id:'DRAFT',company:'KM',country:'US',marketplace:'Target',status:'ready_to_ship',
   eta:'2026-12-13',destination_warehouse_id:'WH'}],
   shipmentLines:[{shipment_line_id:'DL',shipment_id:'DRAFT',sku:'SKU',shipment_qty:80,shipment_received_qty:0,destination_warehouse_id:'WH'}]});
