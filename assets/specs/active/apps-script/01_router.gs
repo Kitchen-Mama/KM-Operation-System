@@ -1578,7 +1578,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "GAP_MAT_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2",
       "optional": false
     },
     {
@@ -1673,7 +1673,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "WAP_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R64-V3B4-A2D14C-AD1B-AD3",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R64-V3B4-A2D14C-AD1B-AD3-LISTINGFC2",
       "optional": false
     },
     {
@@ -1758,12 +1758,12 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "PROC_BUILD_VERSION_",
-      "expected": "PO-MAIN-20261209-13-V1",
+      "expected": "PO-MAIN-20261209-13-V1-LISTINGFC2",
       "optional": false
     },
     {
       "symbol": "FCREG_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R55-FCA1",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R73",
       "optional": false
     },
     {
@@ -1788,12 +1788,12 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "RECO_WS_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2",
       "optional": false
     },
     {
       "symbol": "KM_BUNDLE_CONTENT_HASH_",
-      "expected": "9c450a206345ee2834aa673c17a8270754bf51b5dba46e328d4ac59581f91110",
+      "expected": "106fa9f62af3a248d83ff9b4cbd75a31e256396cb06a07999868dededbe8101e",
       "optional": false
     },
     {
@@ -1818,7 +1818,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "APL_BUILD_VERSION_",
-      "expected": "PLANNING-REPAIR-20261210-APL-V1",
+      "expected": "PLANNING-REPAIR-20261210-APL-V1-LISTINGFC2",
       "optional": false
     },
     {
@@ -1898,7 +1898,12 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "SKU_CONDITION_BUILD_",
-      "expected": "REFURBISH-INVENTORY-20261211-V1",
+      "expected": "MARKETPLACE-SKU-CONDITION-20261211-V2",
+      "optional": false
+    },
+    {
+      "symbol": "FCR_LISTING_BUILD_",
+      "expected": "FC-RAW-NEW-LISTING-20261211-V2",
       "optional": false
     }
   ],
@@ -1919,7 +1924,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     ]
   },
   "order_planning_ai_plan_enabled": true,
-  "policy_sha256": "e981ba275eb714616423d8648e03208f63c33039c9eee5642ff7b48962087a1f"
+  "policy_sha256": "b6801a90ae9d222634d6c9cce1c11b2ed621f8135eb25df2fc20b60d751377c4"
 };
 function rtrProductionRequestBody_(e) {
   var p = e && e.parameter || {};

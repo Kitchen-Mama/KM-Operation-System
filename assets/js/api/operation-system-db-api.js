@@ -213,7 +213,6 @@ function normalizeSkuDetailsRecord(raw) {
         productLine: category,
         series: String(r.series || ''),
         lifecycle: String(r.lifecycle || 'Running in the Market'),
-        inventoryCondition: s(r.inventory_condition).toUpperCase() || 'NEW',
         image: String(r.image_url || ''),
         gs1Code: s(r.gs1_code),
         gs1Type: s(r.gs1_type),
@@ -382,6 +381,7 @@ function normalizeMarketplaceSkuRecord(raw) {
     var r = raw || {};
     return {
         marketplaceSkuId: String(r.marketplace_sku_id || '').trim(),
+        inventoryCondition: String(r.inventory_condition || 'NEW').trim().toUpperCase(),
         marketplaceId: String(r.marketplace_id || '').trim(),
         company: String(r.company || '').trim(),
         sku: String(r.sku || '').trim(),
@@ -709,6 +709,10 @@ function normalizeFcRegularForecastRecord(raw) {
     var r = raw || {};
     return {
         forecastId: String(r.forecast_id || '').trim(),
+        marketplaceSkuId: String(r.marketplace_sku_id || '').trim(),
+        siteSku: String(r.site_sku || '').trim(),
+        inventoryCondition: String(r.inventory_condition || 'NEW').trim().toUpperCase(),
+        forecastBindingStatus: String(r.forecast_binding_status || '').trim(),
         year: String(r.year || '').trim(),
         company: String(r.company || '').trim(),
         country: String(r.country || '').trim(),
@@ -7318,6 +7322,9 @@ window.KM.DB.importMarketplaceSkusBatch = async function(rows, options) {
 // handler, and the handler applies the same two defaults independently, so a caller that omits them
 // gets identical behaviour from either side.
 window.KM.DB.importFcRegularForecastBatch = async function(rows, options) {
+    if (window.KM_PRODUCTION_CONFIG_ && (!window.KM_PRODUCTION_GUARD_ || !window.KM_PRODUCTION_GUARD_.identity || window.KM_PRODUCTION_GUARD_.identity.policy_sha256 !== window.KM_PRODUCTION_CONFIG_.policy_sha256)) {
+        return {success:false,error:'FORECAST_LISTING_BACKEND_UPDATE_REQUIRED',zero_write:true};
+    }
     if (!isOperationDbApiConfigured()) {
         console.warn('[KM.DB] API not configured, importFcRegularForecastBatch skipped');
         return { success: false, error: 'API not configured' };

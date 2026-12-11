@@ -1,7 +1,7 @@
 {
   "release": "PO-MAIN-20261209-V1",
   "parent_policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb",
-  "policy_sha256": "e981ba275eb714616423d8648e03208f63c33039c9eee5642ff7b48962087a1f",
+  "policy_sha256": "b6801a90ae9d222634d6c9cce1c11b2ed621f8135eb25df2fc20b60d751377c4",
   "allowed_unchanged": false,
   "reads_unchanged": false,
   "new_po_actions_require_updated_backend": [
@@ -63,5 +63,20 @@
     "reads_added": [],
     "schema_changes": [],
     "build": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1"
+  },
+  "listing_fc_release": {
+    "parent_policy_sha256": "e981ba275eb714616423d8648e03208f63c33039c9eee5642ff7b48962087a1f",
+    "allowed_added": [],
+    "reads_added": [],
+    "binding_key": [
+      "year",
+      "marketplace_sku_id"
+    ],
+    "schema_changes": [
+      "marketplace_skus.inventory_condition",
+      "sku_details.legacy_inventory_condition (retired, hidden)",
+      "fc_regular_forecast.marketplace_sku_id/site_sku/inventory_condition/forecast_binding_status"
+    ],
+    "like_new_planning_writes_enabled": false
   }
 }

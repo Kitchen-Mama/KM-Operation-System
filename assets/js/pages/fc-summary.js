@@ -104,7 +104,7 @@ function filterFcRegular(data, filters) {
     if (!filters.countries.includes(item.country)) return false;
     if (!filters.categories.includes(item.category)) return false;
     if (!filters.series.includes(item.series)) return false;
-    if (filters.sku && !item.sku.toLowerCase().includes(filters.sku)) return false;
+    if (filters.sku && !item.sku.toLowerCase().includes(filters.sku) && !String(item.siteSku || '').toLowerCase().includes(filters.sku)) return false;
     return true;
   });
 }
@@ -193,6 +193,7 @@ var _FC_SHARE_MONTHS_ = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug',
 function _fcShareRowShape_(r) {
   if (!r) return null;
   var out = { company: r.company, country: r.country, marketplace: r.marketplace, sku: r.sku, year: r.year };
+  if (r.marketplaceSkuId) out.marketplaceSkuId = r.marketplaceSkuId;
   var i;
   if (Object.prototype.toString.call(r.months) === '[object Array]') {
     for (i = 0; i < 12; i++) out[_FC_SHARE_MONTHS_[i]] = Number(r.months[i]) || 0;
@@ -230,7 +231,7 @@ function _fcAnnualShareProjections_(rows, year) {
   });
   var proj = {};
   Object.keys(bySku).forEach(function (s) {
-    proj[s] = K.projectAnnual({ sku: bySku[s][0].sku, forecastRows: bySku[s], year: y.year });
+    proj[s] = K.projectAnnual({ sku: bySku[s][0].sku, forecastRows: bySku[s], year: y.year, listingGrain:true });
   });
   return { available: true, reason: '', bySku: proj };
 }
@@ -636,7 +637,7 @@ function renderFcRegularTable() {
   // Render fixed column (SKU)
   fixedBody.innerHTML = paginatedData.map(item => `
     <div class="fixed-row">
-      <div class="fixed-cell">${item.sku}</div>
+      <div class="fixed-cell" title="${_fcEscapeHtml(item.sku)}">${fcListingLabel_(item)}</div>
     </div>
   `).join('');
 
@@ -1049,7 +1050,15 @@ function _fcRegularEditSource() {
 // PURE — canonical full business identity for a Regular Forecast row (never SKU alone, never row index).
 function fcRowIdentityKey(row) {
   row = row || {};
+  if (row.marketplaceSkuId) return String(row.year) + '|LISTING|' + row.marketplaceSkuId;
+  if (row.forecastId) return String(row.year) + '|UNBOUND|' + row.forecastId;
   return [_fcUp(row.year), _fcUp(row.company), _fcUp(row.country), _fcUp(row.marketplace), _fcUp(row.sku)].join('|');
+}
+
+function fcListingLabel_(row) {
+  var label = row.siteSku || row.sku || '';
+  if (row.inventoryCondition === 'LIKE_NEW') label += ' (Like New)';
+  return _fcEscapeHtml(label);
 }
 
 // PURE — validate one Base-FC month input. fc_regular_forecast months are whole non-negative units. Explicit "0"
@@ -1071,6 +1080,9 @@ function fcBuildRegularWriteRows(dirtyEntries) {
   (dirtyEntries || []).forEach(function (e) {
     var id = e.identity || {};
     var row = { sku: id.sku, year: id.year, company: id.company, country: id.country, marketplace: id.marketplace };
+    if (id.marketplaceSkuId) row.marketplace_sku_id = id.marketplaceSkuId;
+    if (id.siteSku) row.site_sku = id.siteSku;
+    if (id.inventoryCondition) row.inventory_condition = id.inventoryCondition;
     for (var i = 0; i < REG_MONTH_KEYS.length; i++) {
       var override = e.months && Object.prototype.hasOwnProperty.call(e.months, i) ? e.months[i] : null;
       var baseVal = (e.base && e.base.months && e.base.months[i] != null) ? e.base.months[i] : 0;
@@ -1135,7 +1147,7 @@ function renderFcRegularTableEditable() {
 
   fixedBody.innerHTML = rows.map(item => `
     <div class="fixed-row">
-      <div class="fixed-cell fc-cell-readonly">${item.sku}</div>
+      <div class="fixed-cell fc-cell-readonly">${fcListingLabel_(item)}</div>
     </div>
   `).join('');
 
@@ -1187,7 +1199,7 @@ function updateFcMonth(inputEl) {
   if (!base) return;
 
   let entry = fcEditState.dirty.get(key);
-  if (!entry) { entry = { identity: { year: base.year, company: base.company, country: base.country, marketplace: base.marketplace, sku: base.sku }, base: { months: base.months.slice() }, months: {}, invalid: {} }; }
+  if (!entry) { entry = { identity: { year: base.year, company: base.company, country: base.country, marketplace: base.marketplace, sku: base.sku, marketplaceSkuId:base.marketplaceSkuId,siteSku:base.siteSku,inventoryCondition:base.inventoryCondition }, base: { months: base.months.slice() }, months: {}, invalid: {} }; }
 
   const v = fcValidateMonthRaw(inputEl.value);
   const baseVal = Number(base.months[mIdx]) || 0;
@@ -2960,12 +2972,14 @@ function _regularPrefillManual() {
   // R2-STABILITY §2 — the page's one Regular-forecast owner. In Workspace mode this is the read
   // model the table behind the modal is drawn from; in Legacy it is the broad cache, exactly as before.
   var rows = demoSrc || _fcGetRegularForecast();
-  var match = rows.filter(function(r){
-    return up(r.sku) === up(sku) && String(r.year) === String(year) &&
+  var matches = rows.filter(function(r){
+    return (up(r.siteSku || r.sku) === up(sku)) && String(r.year) === String(year) &&
       up(r.company) === up(company) &&
       up(r.country) === up(country) &&
       lo(r.marketplace) === lo(marketplace);
-  })[0];
+  });
+  if (matches.length > 1) { _setRegularSaveEnabled(false); _setRegularManualHelp('Select a distinct Site SKU.', '#b45309'); return; }
+  var match = matches[0];
 
   if (match) {
     months.forEach(function(m){
@@ -3140,7 +3154,7 @@ function _regularPopulateSkuDatalist() {
     if (site.company && up(m.company) !== up(site.company)) return;
     if (site.country && up(m.country) !== up(site.country)) return;
     if (mkey && lo(m.marketplace) !== lo(mkey)) return;
-    var s = String(m.sku || '').trim();
+    var s = String(m.siteSku || m.sku || '').trim();
     if (s && !seen[s]) { seen[s] = 1; opts.push(s); }
   });
   opts.sort();
@@ -3446,13 +3460,15 @@ function _regularFcRows() {
 }
 
 // Find the fc row for a full site identity + SKU + year (case-insensitive).
-function _regularFindFc(rows, company, country, marketplace, sku, year) {
+function _regularFindFc(rows, company, country, marketplace, sku, year, marketplaceSkuId) {
   function up(v){ return String(v==null?'':v).trim().toUpperCase(); }
   function lo(v){ return String(v==null?'':v).trim().toLowerCase(); }
-  return rows.filter(function(r){
+  var matches = rows.filter(function(r){
     return up(r.sku) === up(sku) && String(r.year) === String(year) &&
-      up(r.company) === up(company) && up(r.country) === up(country) && lo(r.marketplace) === lo(marketplace);
-  })[0] || null;
+      up(r.company) === up(company) && up(r.country) === up(country) && lo(r.marketplace) === lo(marketplace) &&
+      (!marketplaceSkuId || r.marketplaceSkuId === marketplaceSkuId);
+  });
+  return matches.length === 1 ? matches[0] : null;
 }
 
 // Existing 12-month values (raw where available so a blank stays blank on write). Missing row → all blank.
@@ -3477,9 +3493,11 @@ function _regularCandidateSkus(site) {
   var activeRows = demoOn ? [] : _fcActiveSkuRows_(site);
   if (_regularMode() === 'single') {
     var sku = ((document.getElementById('regular-sku') || {}).value || '').trim();
-    if (!sku || (!demoOn && !activeRows.some(function (r) { return up(r.sku) === up(sku); }))) return [];
-    var d = detBySku[up(sku)] || {};
-    return [{ sku: sku, category: d.category || '', series: d.series || '', company: site.company }];
+    if (!sku) return [];
+    var exact = activeRows.filter(function(r){return up(r.siteSku || r.sku) === up(sku);});
+    if (!demoOn && exact.length !== 1) return [];
+    var listing = exact[0] || {sku:sku}, d = detBySku[up(listing.sku)] || {};
+    return [{ sku: listing.sku, siteSku:listing.siteSku,marketplaceSkuId:listing.marketplaceSkuId,inventoryCondition:listing.inventoryCondition, category: d.category || '', series: d.series || '', company: site.company }];
   }
   var cats = _regularMsValues('category');   // null = All Category
   var series = _regularMsValues('series');   // null = All Series
@@ -3493,8 +3511,8 @@ function _regularCandidateSkus(site) {
     var d = detBySku[up(m.sku)] || {};
     if (cats && cats.indexOf(d.category || '') < 0) return;
     if (series && series.indexOf(d.series || '') < 0) return;
-    var k = up(m.sku); if (seen[k]) return; seen[k] = 1;
-    out.push({ sku: m.sku, category: d.category || '', series: d.series || '', company: m.company || site.company });
+    var k = m.marketplaceSkuId || up(m.siteSku || m.sku); if (seen[k]) return; seen[k] = 1;
+    out.push({ sku: m.sku, siteSku:m.siteSku,marketplaceSkuId:m.marketplaceSkuId,inventoryCondition:m.inventoryCondition, category: d.category || '', series: d.series || '', company: m.company || site.company });
   });
   return out;
 }
@@ -3555,13 +3573,13 @@ function _regularBuildPreview() {
   var basePeriod = (baseYear == null) ? '' : (baseYear + '-' + (baseMonth < 9 ? '0' : '') + (baseMonth + 1));
   var badBases = [];
   var previewRows = candidates.map(function(c){
-    var targetRow = _regularFindFc(rows, company, country, marketplace, c.sku, targetYear);
+    var targetRow = _regularFindFc(rows, company, country, marketplace, c.sku, targetYear,c.marketplaceSkuId);
     var existing = _regularExistingMonths(targetRow);
     var oldRaw = existing[REG_MONTH_KEYS[targetMonth]];
     var oldQty = (oldRaw === '' || oldRaw == null) ? null : (Math.round(Number(oldRaw)) || 0);
     var newQty = null, base = null;
     if (method === 'actual' || method === 'prevMonth') {
-      var baseRow = _regularFindFc(rows, company, country, marketplace, c.sku, baseYear);
+      var baseRow = _regularFindFc(rows, company, country, marketplace, c.sku, baseYear,c.marketplaceSkuId);
       var b = _regularBaseValue_(baseRow, baseMonth);
       if (!b.ok) { badBases.push({ sku: c.sku, period: basePeriod, code: b.code }); }
       else {
@@ -3569,7 +3587,7 @@ function _regularBuildPreview() {
         base = { year: baseYear, month: baseMonth, value: b.value };   // the proof Save checks for
       }
     } // manual → newQty stays null (user types it in the preview)
-    return { sku: c.sku, company: c.company || company, country: country, marketplace: marketplace,
+    return { sku: c.sku, siteSku:c.siteSku,marketplaceSkuId:c.marketplaceSkuId,inventoryCondition:c.inventoryCondition, company: c.company || company, country: country, marketplace: marketplace,
       category: c.category, series: c.series, existing: existing, oldQty: oldQty, newQty: newQty, base: base };
   });
   // FC1-R2 — one unusable base refuses the batch: no auto-zero, no silent skip, every bad SKU named.
@@ -3607,7 +3625,7 @@ function _regularRenderPreview() {
     // FC1-FINAL — the read-only reference. Computed here from the row in hand; never stored on the row.
     var ly = _fcPreviewLastYearCell_(r, _regularPreview.targetYear, _regularPreview.targetMonth,
       FC_HISTORY_SOURCE_, _fcHistoryRecordFor_);
-    return '<tr><td>' + _fmvEscapeHtml(r.sku) + '</td><td>' + _fmvEscapeHtml((r.category || '—') + ' / ' + (r.series || '—')) +
+    return '<tr><td>' + fcListingLabel_(r) + '</td><td>' + _fmvEscapeHtml((r.category || '—') + ' / ' + (r.series || '—')) +
       '</td><td class="fc-prev-ly" data-fc-history-state="' + ly.state + '" data-fc-ref-period="' +
       (ly.period ? ly.period.year + '-' + (ly.period.month < 9 ? '0' : '') + (ly.period.month + 1) : '') +
       '" title="' + _fcColEsc_(ly.title) + '">' + ly.text +
@@ -4415,13 +4433,14 @@ function _evtSetPreviewEnabled(on) {
 // Company is part of the scope key, so KM Amazon SKUs never leak into a ResUS Amazon scope.
 var _EVT_INACTIVE_STATUS = { inactive: 1, discontinued: 1, closed: 1, archived: 1, delisted: 1, inactive_sku: 1 };
 function _evtScopedMskus() {
-  if (!_fcActiveSkuDemo_() && !_fcActiveSkuHistorical_()) return _fcActiveSkuRows_(_evtSelectedSite());
+  if (!_fcActiveSkuDemo_() && !_fcActiveSkuHistorical_()) return _fcActiveSkuRows_(_evtSelectedSite()).filter(function(m){return String(m.inventoryCondition || 'NEW').toUpperCase() === 'NEW';});
   var site = _evtSelectedSite();
   function up(v){ return String(v==null?'':v).trim().toUpperCase(); }
   function lo(v){ return String(v==null?'':v).trim().toLowerCase(); }
   var mkey = _fcResolveMarketplaceKey(site.marketplace);
   var mskus = (window.KM && window.KM.DB && window.KM.DB.getMarketplaceSkus) ? window.KM.DB.getMarketplaceSkus() : [];
   return mskus.filter(function(m){
+    if (String(m.inventoryCondition || 'NEW').toUpperCase() !== 'NEW') return false;
     if (site.company && up(m.company) !== up(site.company)) return false;
     if (site.country && up(m.country) !== up(site.country)) return false;
     if (mkey && lo(m.marketplace) !== lo(mkey)) return false;
@@ -4671,6 +4690,7 @@ function _evtBaseFcForSku(sku, monthIdx, baseYear) {
   var mkey = _fcResolveMarketplaceKey(site.marketplace);
   var row = rows.filter(function(r){
     return up(r.sku) === up(sku) && String(r.year) === String(baseYear) &&
+      String(r.inventoryCondition || 'NEW').toUpperCase() === 'NEW' &&
       (!site.company || up(r.company) === up(site.company)) &&
       (!site.country || up(r.country) === up(site.country)) &&
       (!mkey || lo(r.marketplace) === lo(mkey));
@@ -6386,6 +6406,9 @@ function saveRegularUpdate() {
     var newQty = manual ? manualVals[i] : r.newQty;
     if (newQty == null) return;   // blank Manual / no computed value → Skip
     var row = { sku: r.sku, year: P.targetYear, company: r.company, country: r.country, marketplace: r.marketplace };
+    if (r.marketplaceSkuId) row.marketplace_sku_id = r.marketplaceSkuId;
+    if (r.siteSku) row.site_sku = r.siteSku;
+    if (r.inventoryCondition) row.inventory_condition = r.inventoryCondition;
     // Preserve every OTHER month from the existing row; replace ONLY the target month.
     REG_MONTH_KEYS.forEach(function(m){ row[m] = (r.existing[m] === '' || r.existing[m] == null) ? '' : r.existing[m]; });
     row[monthKey] = newQty;
@@ -8513,6 +8536,7 @@ function _getDbFcRegularData() {
     return fcRows.map(function(r) {
         return {
             sku: r.sku,
+            forecastId:r.forecastId,marketplaceSkuId:r.marketplaceSkuId,siteSku:r.siteSku,inventoryCondition:r.inventoryCondition,forecastBindingStatus:r.forecastBindingStatus,
             year: r.year,
             company: r.company,
             marketplace: r.marketplace,
@@ -9393,8 +9417,8 @@ function _parseFcCsv(text) {
 function downloadFcImportTemplate() {
     var res = _fcResolveImportMarketplace();
     if (!_fcImportResolved) { alert('Please select Country and Marketplace first.' + (res && res.error ? ('\n' + res.error) : '')); return; }
-    var headers = 'sku,jan,feb,mar,apr,may,jun,jul,aug,sep,oct,nov,dec';
-    var sample = 'SAMPLE-SKU,0,0,0,0,0,0,0,0,0,0,0,0';
+    var headers = 'site_sku,sku,marketplace_sku_id,jan,feb,mar,apr,may,jun,jul,aug,sep,oct,nov,dec';
+    var sample = 'SAMPLE-SITE-SKU,SAMPLE-SKU,,0,0,0,0,0,0,0,0,0,0,0,0';
     var csv = headers + '\n' + sample + '\n';
     var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     var url = URL.createObjectURL(blob);
@@ -9479,7 +9503,8 @@ function runFcImport() {
         if (!cells || cells.length < 2) { _fcRenderImportError('No data rows found (need a header row + at least one data row).'); return; }
         var headers = cells[0].map(function(h) { return String(h == null ? '' : h).trim().toLowerCase(); });
         var skuIdx = headers.indexOf('sku');
-        if (skuIdx === -1) { _fcRenderImportError('CSV is missing the required "sku" header.'); return; }
+        var siteIdx = headers.indexOf('site_sku'), listingIdx = headers.indexOf('marketplace_sku_id');
+        if (skuIdx === -1 && siteIdx === -1 && listingIdx === -1) { _fcRenderImportError('CSV requires site_sku or marketplace_sku_id.'); return; }
         var monthIdx = {};
         FC_IMPORT_MONTHS.forEach(function(m) { monthIdx[m] = headers.indexOf(m); });
 
@@ -9509,11 +9534,14 @@ function runFcImport() {
                 clientErrors.push({ rowIndex: dataRowNum, sku: sku, status: 'error', message: 'Non-numeric month value: ' + badMonth.col + '="' + badMonth.val + '"' });
                 continue;
             }
-            if (!sku) {
+            var siteSku = String(raw[siteIdx] || '').trim(), listingId = String(raw[listingIdx] || '').trim();
+            if (!sku && !siteSku && !listingId) {
                 clientErrors.push({ rowIndex: dataRowNum, sku: sku, status: 'error', message: 'SKU is required' });
                 continue;
             }
             var obj = { sku: sku, year: year, company: meta.company, country: meta.country, marketplace: meta.marketplace, marketplace_id: meta.marketplaceId };
+            if (siteSku) obj.site_sku = siteSku;
+            if (listingId) obj.marketplace_sku_id = listingId;
             FC_IMPORT_MONTHS.forEach(function(m) { obj[m] = monthVals[m]; });
             rows.push(obj);
         }

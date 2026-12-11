@@ -1256,7 +1256,7 @@ function resetReplenAddSkuForm() {
     var el = document.getElementById(id); if (el) el.value = '';
   });
   var siteEl = document.getElementById('replen-add-site-sku'); if (siteEl) siteEl.dataset.autofill = '1';
-  ['replen-add-model', 'replen-add-fulfillment'].forEach(function (id) {
+  ['replen-add-model', 'replen-add-fulfillment', 'replen-add-condition'].forEach(function (id) {
     var sel = document.getElementById(id); if (sel && sel.options && sel.options.length) sel.selectedIndex = 0;   // existing HTML default option
   });
 }
@@ -1289,6 +1289,8 @@ function saveReplenSku() {
   const model = document.getElementById('replen-add-model')?.value || 'sales_driven';
   const launchDate = document.getElementById('replen-add-launch-date')?.value || '';
   const fulfillmentModel = document.getElementById('replen-add-fulfillment')?.value || '';
+  const inventoryCondition = document.getElementById('replen-add-condition')?.value || 'NEW';
+  if (!_irConditionWriteReady_(inventoryCondition)) return;
   // SKU Domain v2.0: the field is a platform-neutral marketplace_product_id (UI may label it "ASIN"
   // for Amazon). We send marketplace_product_id and never write the legacy `asin` column.
   const asinEl = document.getElementById('replen-add-asin');
@@ -1338,6 +1340,7 @@ function saveReplenSku() {
       marketplace_sku_status: status,
       replenishment_model: model,
       fulfillment_model: fulfillmentModel,
+      inventory_condition: inventoryCondition,
       launch_date: launchDate
     };
     return _replenSkuSubmit_(function () { return window.KM.DB.importMarketplaceSkusBatch([oneRow], {
@@ -1370,6 +1373,9 @@ function saveReplenSku() {
       sku: sku,
       country: country,
       marketplace: marketplace,
+      company: company,
+      site_sku: siteSku,
+      inventory_condition: inventoryCondition,
       marketplace_sku_status: status,
       replenishment_model: model,
       launch_date: launchDate
@@ -3276,6 +3282,7 @@ function _irAdviceVsPlanHtml_(sku) {
 window._irAdviceVsPlanHtml_ = _irAdviceVsPlanHtml_;
 
 function _irExecPlanCardInnerHtml_(sku, ready) {
+    if (_irCurrentCondition_() === 'LIKE_NEW') return '<h4 class="replen-card__title">Current Execution Plan</h4><div class="replen-card__row">Pending listing-level planning</div>';
     var addBtn = ready
         ? '<button class="replen-card__add-route-btn" onclick="addExecutionRoute(event, \'' + sku + '\')" onmousedown="event.stopPropagation()">+ Add Route</button>'
         : '<button class="replen-card__add-route-btn" disabled aria-disabled="true" title="Loading the Execution Plan">+ Add Route</button>';
@@ -3719,6 +3726,7 @@ function createPlan(sku) {
 }
 
 async function submitReplenishmentPlans() {
+    if (_irCurrentCondition_() === 'LIKE_NEW') { alert('Like New planning is awaiting listing-level demand and shipment validation. No plan was submitted.'); return; }
     if (typeof _irSubmitPhase_ !== 'undefined' && _irSubmitPhase_) return;   // R71-FE-6: one Submit at a time (a double click sends once)
     if (typeof _irSetSubmitPhase_ === 'function') _irSetSubmitPhase_('CHECKING');
     try {   // R71-FE-6: CHECKING is cleared on every return that did not hand over to SUBMITTING (finally below)
@@ -9553,8 +9561,8 @@ function _execWarehouseCandidates(sku) {
     // site fulfils through the platform (hybrid: marketplace_skus per SKU; unresolved never platform). Without a SKU: the c2 answer.
     if (sku != null && String(sku).trim() !== '') {
         scope = Object.assign({}, scope, { sku: String(sku).trim(), marketplaces: _irWsGet('getMarketplaces') || [], marketplaceSkus: _execMarketplaceSkusIfLoaded_() });
-        var detail = (_irWsGet('getSkuDetails') || []).filter(function (r) { return String(r.sku) === String(sku).trim(); })[0];
-        scope.inventoryCondition = detail && detail.inventoryCondition || 'NEW';
+        var listing = (scope.marketplaceSkus || []).filter(function(r){return r.sku === scope.sku && r.company === scope.company && r.country === scope.country && r.marketplace === scope.marketplace;});
+        scope.inventoryCondition = listing.length === 1 ? listing[0].inventoryCondition || 'NEW' : null;
     }   // F1-7J-A2: warehouses from the scoped IR read-model (Workspace) / broad getter (Legacy)
 
     // One central candidate contract for EVERY site (System Repair 1) — see inventory-compat.js
@@ -11506,11 +11514,29 @@ function _irWsGet(name) {
     // this branch must not exist at all; where the mode cannot even be asked, the honest answer is the
     // behaviour that predates this round rather than a lazy cache nobody has populated.
     if (typeof _irEffectiveWorkspace === 'function' && _irEffectiveWorkspace() && IR_EXPOSURE_GETTER_TABLE_[name]) {
-        return _irExposureGet_(name);
+        return _irConditionRead_(name, _irExposureGet_(name));
     }
-    if (_irReadModel) return _irReadModel[name] || [];
+    if (_irReadModel) return _irConditionRead_(name, _irReadModel[name] || []);
     if (name === 'getMarketplaces' && typeof _irRegistry !== 'undefined' && _irRegistry && _irRegistry.model) return _irRegistry.model.getMarketplaces || [];
-    return (window.KM && window.KM.DB && window.KM.DB[name]) ? (window.KM.DB[name]() || []) : [];
+    return _irConditionRead_(name, (window.KM && window.KM.DB && window.KM.DB[name]) ? (window.KM.DB[name]() || []) : []);
+}
+function _irCurrentCondition_() { return typeof _irSearch !== 'undefined' && _irSearch.applied && _irSearch.applied.inventoryCondition === 'LIKE_NEW' ? 'LIKE_NEW' : 'NEW'; }
+function _irConditionWriteReady_(condition) {
+  if (!/^(NEW|LIKE_NEW)$/.test(condition)) { alert('Select New or Like New.'); return false; }
+  if (condition === 'LIKE_NEW' && window.KM_PRODUCTION_CONFIG_ &&
+      (!window.KM_PRODUCTION_GUARD_ || !window.KM_PRODUCTION_GUARD_.identity ||
+       window.KM_PRODUCTION_GUARD_.identity.policy_sha256 !== window.KM_PRODUCTION_CONFIG_.policy_sha256)) {
+    alert('Update the Live backend before saving Like New.'); return false;
+  }
+  return true;
+}
+function _irConditionRead_(name, rows) {
+  if (!Array.isArray(rows)) return rows;
+  var condition = _irCurrentCondition_();
+  if (name === 'getMarketplaceSkus' || /^(getFcRegularForecast|getFcSpecialEvents|getAmazon.*Snapshot)$/.test(name)) {
+    return rows.filter(function(r){return (r.forecastBindingStatus || (r.raw || r).forecast_binding_status) !== 'REVIEW_REQUIRED' && String(r.inventoryCondition || (r.raw || r).inventory_condition || 'NEW').trim().toUpperCase() === condition;});
+  }
+  return rows;
 }
 // ============================================================================
 // F1-7N-FB-3 §C — SLIM SCOPE REGISTRY: selector loading is now SEPARATE from inventory loading.
@@ -12260,7 +12286,9 @@ function _irSearchState_() { return _irSearch; }
 function _irPendingFilters_() {
     var c = document.getElementById('replenCountry');
     var m = document.getElementById('replenMarketplace');
-    return { country: (c && c.value) ? String(c.value) : '', marketplaceId: (m && m.value) ? String(m.value) : '' };
+    var pending = { country: (c && c.value) ? String(c.value) : '', marketplaceId: (m && m.value) ? String(m.value) : '' };
+    if ((document.getElementById('replenCondition') || {}).value === 'LIKE_NEW') pending.inventoryCondition = 'LIKE_NEW';
+    return pending;
 }
 // The render scope. Country + Marketplace come from the APPLIED filters — atomically: a selector change is
 // invisible to the table until the next successful Search. The LTS filter is DELIBERATELY read live: it is a
@@ -12300,7 +12328,7 @@ function _irAppliedScopeKey_() {
     var a = _irSearch.applied;
     if (!a) return '';
     return String(a.country == null ? '' : a.country).trim().toLowerCase() + '|' +
-        String(a.marketplaceId == null ? '' : a.marketplaceId).trim();
+        String(a.marketplaceId == null ? '' : a.marketplaceId).trim() + (_irCurrentCondition_() === 'LIKE_NEW' ? '|LIKE_NEW' : '');
 }
 // Does this async result belong to the scope the page is rendering RIGHT NOW? A missing stamp is a MISMATCH,
 // never a pass: an unstamped result is one whose scope nobody recorded, which is exactly the case to refuse.
@@ -12312,7 +12340,7 @@ window._irAppliedScopeKey_ = _irAppliedScopeKey_;
 window._irResultMatchesAppliedScope_ = _irResultMatchesAppliedScope_;
 function _irFiltersDiffer_(a, b) {
     if (!a || !b) return true;
-    return a.country !== b.country || a.marketplaceId !== b.marketplaceId;
+    return a.country !== b.country || a.marketplaceId !== b.marketplaceId || (a.inventoryCondition || 'NEW') !== (b.inventoryCondition || 'NEW');
 }
 // A selector changed. NO request, NO render — only a stale mark, so the user knows the displayed result no
 // longer matches the selectors and Search is required again. The last CONFIRMED result stays on screen.
@@ -13416,6 +13444,7 @@ function _irApplySearch_(pending, mySeq) {
         }
     } catch (_eGen) {}
     _irSearch.applied = { country: pending.country, marketplaceId: pending.marketplaceId };
+    if (pending.inventoryCondition === 'LIKE_NEW') _irSearch.applied.inventoryCondition = 'LIKE_NEW';
     _irActivateWarmCells_();
     _irSearch.pendingScope = null; _irSearchBlockedNotice_(null);   // FE-SI2
     // F1-7N-FB-4E-R3 §B.4 — remember the scope of a SUCCESSFUL Search, and only here. This is already the one
@@ -15246,6 +15275,7 @@ function _getCloudReplenishmentData() {
     var _irFactoryAllocCache = {};
     if (window.KM && window.KM.factoryAvailability) factory = window.KM.factoryAvailability.rows();
     function _irFactoryAllocFor_(sku, siteScope, factoryRows, whRows, siteRows, fcRowsIn) {
+        if (siteScope.inventoryCondition === 'LIKE_NEW') return { cn:null,tw:null,state:'NOT_APPLICABLE',projection:null };
         if (factoryRows === null) return { cn: null, tw: null, state: 'UNAVAILABLE', projection: null };
         var k = String(sku == null ? '' : sku).toUpperCase();
         if (!Object.prototype.hasOwnProperty.call(_irFactoryAllocCache, k)) {
@@ -15282,7 +15312,7 @@ function _getCloudReplenishmentData() {
         var scope = {
             company: scopeMkt.company, country: scopeMkt.country, marketplace: scopeMkt.marketplace, sku: mp.sku,
             marketplaceId: marketplaceId,
-            series: det.series || '', category: det.category || det.productLine || '', inventoryCondition: det.inventoryCondition || 'NEW'
+            series: det.series || '', category: det.category || det.productLine || '', inventoryCondition: mp.inventoryCondition || 'NEW'
         };
         // R5 — real Shipping Shipment buckets for THIS receiver (canonical company/country/marketplace/sku).
         // S8-R4B-2B FALSE-EMPTY #2 — the zeroed default is reached ONLY when the tables have been read and this
@@ -15654,7 +15684,8 @@ function openEditSkuModal() {
         replenishmentModel: mpRecord ? mpRecord.replenishmentModel : 'sales_driven',
         marketplaceSkuStatus: mpRecord ? mpRecord.marketplaceSkuStatus : 'active',
         launchDate: mpRecord ? mpRecord.launchDate : '',
-        fulfillmentModel: mpRecord ? mpRecord.fulfillmentModel : ''
+        fulfillmentModel: mpRecord ? mpRecord.fulfillmentModel : '',
+        inventoryCondition: mpRecord ? mpRecord.inventoryCondition || 'NEW' : 'NEW'
     };
 
     // Populate modal
@@ -15663,6 +15694,7 @@ function openEditSkuModal() {
     document.getElementById('edit-sku-model').value = _editSkuTarget.replenishmentModel || 'sales_driven';
     document.getElementById('edit-sku-status').value = _editSkuTarget.marketplaceSkuStatus || 'active';
     document.getElementById('edit-sku-launch-date').value = _editSkuTarget.launchDate || '';
+    document.getElementById('edit-sku-condition').value = _editSkuTarget.inventoryCondition;
 
     // Fulfillment Model with the same lock rule, resolved from the marketplace registry.
     var _mpReg = _irWsGet('getMarketplaces').find(function(m) {   // F1-7J-A: read-model-first — BEFORE==AFTER
@@ -15700,6 +15732,8 @@ function saveEditSku() {
     if (!_editSkuTarget) { alert('No SKU selected'); return; }
 
     var model = document.getElementById('edit-sku-model').value;
+    var condition = document.getElementById('edit-sku-condition').value;
+    if (!_irConditionWriteReady_(condition)) return;
     var status = document.getElementById('edit-sku-status').value;
     var launchDate = document.getElementById('edit-sku-launch-date').value;
     var fulfillmentModel = document.getElementById('edit-sku-fulfillment') ? document.getElementById('edit-sku-fulfillment').value : '';
@@ -15709,6 +15743,8 @@ function saveEditSku() {
         sku: _editSkuTarget.sku,
         country: _editSkuTarget.country,
         marketplace: _editSkuTarget.marketplace,
+        company: _editSkuTarget.company,
+        inventory_condition: condition,
         replenishment_model: model,
         marketplace_sku_status: status,
         fulfillment_model: fulfillmentModel,
@@ -16740,7 +16776,7 @@ function _irAggregateActionableRecommendedQty(lines) {
 // read policy. The storage key moves with the shape so that records written by the previous build are not
 // merely ignored but unreachable, and the superseded key is dropped rather than left to sit in the
 // operator's session for the rest of the day.
-var _IR_RECO_CACHE_SHAPE = 'horizonBasis.siteDaily.refurb.v3';
+var _IR_RECO_CACHE_SHAPE = 'horizonBasis.siteDaily.listing.v4';
 var _IR_RECO_CACHE_KEY = 'km_ir_reco_cache_' + _IR_RECO_CACHE_SHAPE;
 var _IR_RECO_CACHE_SUPERSEDED_KEYS = ['km_ir_reco_cache_v1', 'km_ir_reco_cache_horizonBasis.siteDaily.3pl.v1'];
 // S8-B3-R3-CP2T-R1 — THE SHAPE IS NOT THE COMPUTATION, AND A MATCHING SHAPE IS NOT A COMPATIBLE ANSWER.
@@ -17144,7 +17180,9 @@ function _irRecoIsConfigCode(code) {
 function _irRecoScopeRequest() {
   var model = (typeof updateReplenRecoContext === 'function') ? updateReplenRecoContext() : _irctxLastContext;
   if (!model || !window.IRContext || typeof window.IRContext.toScopeRequest !== 'function') return null;
-  return window.IRContext.toScopeRequest(model);
+  var scope = window.IRContext.toScopeRequest(model);
+  if (scope && _irCurrentCondition_() === 'LIKE_NEW') scope.inventoryCondition = 'LIKE_NEW';
+  return scope;
 }
 // Map ONE canonical destination-node API line → the fields the summary renders (direct passthrough; no ||0).
 function _irRecoMapLine(L) {
@@ -18136,6 +18174,7 @@ function _irRecoSummaryCardBody14_(skuData) {
 // NO gap math in the browser. recommendation.workspace.get is demoted to the batch owner + a diagnostic/fallback.
 // Flag USE_MATERIALIZED_GAP_READ (default true) changes the READ SOURCE only — it is NOT a second engine.
 function _irUseMaterializedGapRead() {
+  if (_irCurrentCondition_() === 'LIKE_NEW') return false;
   if (typeof window !== 'undefined' && window.KM_FLAGS && typeof window.KM_FLAGS.USE_MATERIALIZED_GAP_READ === 'boolean') return window.KM_FLAGS.USE_MATERIALIZED_GAP_READ;
   return true;
 }
@@ -18237,7 +18276,7 @@ function _irMatNum(v) { if (v === '' || v === null || v === undefined) return nu
 // silent recalculation on expansion — a stale row is shown with a subtle indicator, never recomputed.
 function _irMatExpectedCalcDate() { return (typeof window !== 'undefined' && window.KM_FLAGS && window.KM_FLAGS.EXPECTED_CALCULATION_DATE) ? String(window.KM_FLAGS.EXPECTED_CALCULATION_DATE) : null; }
 function _irMatFormulaCurrent_(row) {
-  return !!row && String(row.note || '').indexOf('FORMULA=SITE_DAILY_V2') !== -1 && String(row.note || '').indexOf('ALLOC=WAREHOUSE_STOCK_18D_FC_V1') !== -1 && String(row.note || '').indexOf('FC_MISSING=ZERO') !== -1 && String(row.note || '').indexOf('CONDITION=SKU_V1') !== -1;
+  return !!row && String(row.note || '').indexOf('FORMULA=SITE_DAILY_V2') !== -1 && String(row.note || '').indexOf('ALLOC=WAREHOUSE_STOCK_18D_FC_V1') !== -1 && String(row.note || '').indexOf('FC_MISSING=ZERO') !== -1 && String(row.note || '').indexOf('CONDITION=MPSKU_V2') !== -1;
 }
 function _irMatIsStale(row) {
   if (!row) return false;
@@ -18996,6 +19035,7 @@ function _irAiActionTitle_(action) { return action === 'aiplan' ? 'AI Plan' : 'R
 // user picks a CONCRETE Country / Marketplace before running; on Confirm they delegate to the SAME existing
 // handlers (no new route/engine). "Recalculate All Sites" is unchanged (runs directly against the all-sites job).
 function runReplenAiSupport(kind) {
+    if (_irCurrentCondition_() === 'LIKE_NEW') { alert('Like New planning is awaiting listing-level demand validation. New listings were not recalculated.'); return; }
     _replenAiClose(false);
     _irClearAiSupportNotice_();
     if (kind === 'aiplan') return _openReplenScopeModal('aiplan');
@@ -19122,7 +19162,7 @@ function _ensureInventoryReplenishmentMarkup() {
     }
     if (window.KM && window.KM.partialLoader && window.KM.partialLoader.loadPartial) {
         return window.KM.partialLoader
-            .loadPartial('inventory-replenishment', 'assets/html/pages/inventory-replenishment.html', '#inventory-replenishment-mount')
+            .loadPartial('inventory-replenishment', 'assets/html/pages/inventory-replenishment.html?v=live-v10-20261211', '#inventory-replenishment-mount')
             .then(function() {
                 if (!document.getElementById('ops-section')) {
                     console.warn('[Replenishment] partial loaded but #ops-section not found');
@@ -19554,7 +19594,7 @@ function _irSiteOverseasProject_(summary, siteKey, physical) {
   function fail(code) { return { ok: false, reason: code }; }
   function whole(q) { return typeof q === 'number' && isFinite(q) && q >= 0 && Math.floor(q) === q; }
   if (!summary || ['DAILY_3PL_V1','WAREHOUSE_STOCK_18D_FC_V1'].indexOf(summary.version) === -1) return fail('ALLOCATION_NOT_CONFIRMED');
-  if (summary.conditionPolicy !== 'SKU_CONDITION_V1') return fail('WAREHOUSE_CONDITION_POLICY_UPDATE_REQUIRED');
+  if (summary.conditionPolicy !== 'MARKETPLACE_SKU_CONDITION_V2') return fail('WAREHOUSE_CONDITION_POLICY_UPDATE_REQUIRED');
   if (summary.roundingPolicy !== 'FLOOR_PER_WAREHOUSE') return fail('ALLOCATION_ROUNDING_POLICY_UNCONFIRMED');
   var names = {}, sites = {}, rows = [], seen = {}, totals = {}, pool = 0, unallocated = 0, selected = 0, error = null;
   (physical || []).forEach(function (r) { if (r.warehouseId) names[r.warehouseId] = r.warehouseName || r.warehouseId; });

@@ -77,7 +77,7 @@ function faulted(src, from, to, label) {
 // =========================================================================================================
 var FC_HEADERS = ['forecast_id', 'year', 'company', 'country', 'marketplace', 'sku', 'category', 'series',
   'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec',
-  'total_fc', 'fc_share', 'forecast_status', 'source', 'created_at', 'updated_at'];
+  'total_fc', 'fc_share', 'forecast_status', 'source', 'created_at', 'updated_at', 'marketplace_sku_id', 'site_sku', 'inventory_condition', 'forecast_binding_status'];
 var SKU_HEADERS = ['sku', 'category', 'series'];
 var MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
@@ -112,11 +112,13 @@ function sheetWorld(fcRows, skuRows, opts) {
   var log = [], lockEvents = [];
   var fc = mkSheet(FC_HEADERS, fcRows, log, 'fc');
   var sku = mkSheet(SKU_HEADERS, skuRows, log, 'sku');
+  var listingHeaders = ['marketplace_sku_id','sku','company','country','marketplace','site_sku','inventory_condition'];
+  var listing = mkSheet(listingHeaders, skuRows.map(function(r){return ['ID-'+r[0],r[0],'ResUS','US','Amazon',r[0],'NEW'];}), log, 'listing');
   var sb = {
     console: console, JSON: JSON, String: String, Number: Number, Array: Array, Object: Object,
     Math: Math, Date: Date, isNaN: isNaN, parseFloat: parseFloat, parseInt: parseInt, RegExp: RegExp,
     SpreadsheetApp: { getActiveSpreadsheet: function () { return { getSheetByName: function (n) {
-      return n === 'fc_regular_forecast' ? fc : (n === 'sku_details' ? sku : null); } }; } },
+      return n === 'fc_regular_forecast' ? fc : (n === 'sku_details' ? sku : n === 'marketplace_skus' ? listing : null); } }; } },
     Utilities: { formatDate: function () { return '2026-09-22'; },
                  getUuid: (function () { var n = 0; return function () { n++; return 'uuid' + n + '-bbbb-cccc-dddd-eeeeeeeeeeee'; }; })() },
     Session: { getScriptTimeZone: function () { return 'UTC'; } },
@@ -143,7 +145,7 @@ function inRow(sku, jan, over) {
 }
 function stored(sku, over) {
   return fcRow(Object.assign({ forecast_id: 'FC-OLD-' + sku, year: '2026', company: 'ResUS', country: 'US',
-    marketplace: 'Amazon', sku: sku, category: 'Opener', series: 'SER', jan: 1, total_fc: 1,
+    marketplace: 'Amazon', sku: sku, marketplace_sku_id:'ID-'+sku,site_sku:sku,inventory_condition:'NEW',forecast_binding_status:'BOUND', category: 'Opener', series: 'SER', jan: 1, total_fc: 1,
     fc_share: '=RUNTIME_FORMULA()', forecast_status: '', source: 'old',
     created_at: '2020-01-01', updated_at: '2020-01-01' }, over || {}));
 }
@@ -334,7 +336,7 @@ function mutations(fcRows, skus, rows) {
 })();
 (function () {
   var m = mutations([stored('A1')], SKUS3, [inRow('A1', 5)]);
-  eq(m.c.getDataRange, 2, 'D5  exactly two full reads: the reference table and the authority');
+  eq(m.c.getDataRange, 4, 'D5  bounded reads: master, listing lookup, locked FC, locked listing revalidation');
   eq(m.res.data.write_plan, { updated_rows: 1, inserted_rows: 0, set_values_calls: 3,
     append_row_calls: 0, set_value_calls: 0 }, 'D6  and the receipt reports the plan it executed');
 })();

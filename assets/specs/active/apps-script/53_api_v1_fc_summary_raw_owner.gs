@@ -38,6 +38,7 @@
  * `handleFcSummaryRawGet_(body, io)` takes an injectable `io` so it runs against fixtures with ZERO SpreadsheetApp.
  */
 
+var FCR_LISTING_BUILD_ = 'FC-RAW-NEW-LISTING-20261211-V2';
 var FCR_SEQ_ = 0;   // API diagnostic-layer server correlation counter (not business runtime)
 
 var FCR_TABLES_ = [
@@ -163,7 +164,7 @@ function fcrBuildEnvelope_(ok, data, errors, meta) {
 //   payload.skus [ ... ] (REQUIRED) — the SKUs to answer (per-site call).
 function fcrBuild_(tables, payload) {
   tables = tables || {}; payload = payload || {};
-  var fcRows = tables.fc_regular_forecast || [], eventRows = tables.fc_special_events || [];
+  var fcRows = (tables.fc_regular_forecast || []).filter(function(r){return String(r.inventory_condition || 'NEW').toUpperCase() === 'NEW' && r.forecast_binding_status !== 'REVIEW_REQUIRED';}), eventRows = tables.fc_special_events || [];
   var scope = (payload.scope && typeof payload.scope === 'object') ? payload.scope : {};
   var country = fcrStr_(scope.country), marketplace = fcrStr_(scope.marketplace), company = fcrStr_(scope.company);
 

@@ -29,8 +29,8 @@ function world(options = {}) {
   if (options.missingForecast) snapshots.fcRegularForecast = table([], snapshots.fcRegularForecast.headers);
   const ss = { getSheetByName: () => null };
   const shared = {};
-  function handle(marketplace) {
-    const r = H.handle({ requestId: 'FIXTURE', payload: { scope: { company: 'KM', country: 'US', marketplace }, pagination: { page: 1, size: 100 } } }, {
+  function handle(marketplace, inventoryCondition) {
+    const r = H.handle({ requestId: 'FIXTURE', payload: { scope: { company: 'KM', country: 'US', marketplace, inventoryCondition }, pagination: { page: 1, size: 100 } } }, {
       now: () => 0, nextSeq: () => 1, openTarget: () => ss, configMonth: () => '2026-11', configDate: () => '2026-11-24',
       inventoryContextForScope: () => ({ calculationDate: '2026-11-24', calculationMonth: '2026-11', planningCycle: 'RECO-2026-11', timezone: 'America/Los_Angeles' }),
       readCanonicalSnapshots: () => ({ snapshots, __dailyWarehouseCache: shared })

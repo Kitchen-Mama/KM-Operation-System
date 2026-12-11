@@ -285,7 +285,7 @@ return weeklyAiPlanDiagResponse_(h, { success: false, errors: [weeklyAiPlanErr_(
 
 
 
-var WAP_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R64-V3B4-A2D14C-AD1B-AD3';
+var WAP_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R64-V3B4-A2D14C-AD1B-AD3-LISTINGFC2';
 
 
 
@@ -4018,6 +4018,7 @@ var calcMonth = weeklyAiPlanStr_(scope.planningCycle).slice(5);
 var months = (typeof KMPCX !== 'undefined' && KMPCX && typeof KMPCX._forecastWeightMonths === 'function') ? KMPCX._forecastWeightMonths(calcMonth) : null;
 if (!months || months.length < 2) { errors.push(weeklyAiPlanErr_('FORECAST_MONTHS_UNRESOLVED', 'KMPCX._forecastWeightMonths unavailable')); return { fatal: true }; }
 var fcRows = (typeof gapReadObjects_ === 'function') ? gapReadObjects_(ss, 'fc_regular_forecast') : [];
+fcRows = fcRows.filter(function(r){return String(r.inventory_condition || 'NEW').toUpperCase() === 'NEW' && r.forecast_binding_status !== 'REVIEW_REQUIRED';});
 var warehouses = (typeof gapReadObjects_ === 'function') ? gapReadObjects_(ss, 'warehouses') : [];
 
 var receivers = [], horizonRows = [], sourceDataAsOf = null;

@@ -791,7 +791,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "43_api_v1_gap_materialization.gs",
     "symbol": "GAP_MAT_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1",
+    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2",
     "owns": "gap materialization (43_): D5-V3 r5h (V3 gap lines, token flags); joint-r6 R72 pin (Owner pinsAll 2026-11-18)"
   },
   {
@@ -911,7 +911,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "61_api_v1_weekly_ai_plan.gs",
     "symbol": "WAP_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R64-V3B4-A2D14C-AD1B-AD3",
+    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R64-V3B4-A2D14C-AD1B-AD3-LISTINGFC2",
     "owns": "weekly AI Plan harvest + canonical readiness refusal + K2 generation + the KMFCN forecast normalization gate"
   },
   {
@@ -1013,13 +1013,13 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "13_procurement_handlers.gs",
     "symbol": "PROC_BUILD_VERSION_",
-    "expected": "PO-MAIN-20261209-13-V1",
+    "expected": "PO-MAIN-20261209-13-V1-LISTINGFC2",
     "owns": "PO receipt factory-stock handoff + the typed PO_RECEIPT_EXCEEDS_REMAINING_QTY refusal (no silent clamp) + the procurement forecast’s per-month Target Rule delegation to the shared KMPD resolver (no local matcher). R56: the receipt dedupe is read in the lock and its content verified (D3), only an issued PO receives (D6), and a PO from Send carries its factory warehouse (D2)."
   },
   {
     "file": "04_marketplace_forecast_import.gs",
     "symbol": "FCREG_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R55-FCA1",
+    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R73",
     "owns": "the Regular Forecast batch writer: validate-all-before-first-mutation, the script lock over the authoritative read and the writes, column-bounded range writes and the one append block — AND the canonical pricing_list creation contract: base_currency read from sku_details, rate 1 where the currencies are identical and the stored coefficient where they are not - read ONCE per import so a batch cannot mix versions - still fail-closed PENDING_FX when the book holds no rate, and the ownership flags written FALSE at creation so the first reconciliation can finish the row"
   },
   {
@@ -1049,13 +1049,13 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "42_api_v1_recommendation_workspace.gs",
     "symbol": "RECO_WS_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1",
+    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2",
     "owns": "the recommendation workspace READ transport: two Sheets v4 calls for the twelve tables whose date columns 60_ has proven, the per-sheet reader for the rest, the named refusals for a malformed batch reply, the capped non-silent fallback, and the bounded canonicalRead diagnostic. It owns NO formula and NO line shape - RECO_WS_HANDLER_VERSION_ names that contract and did not move. R56: the day horizons take incoming to their own cutoff (F7, answer dc2-r2-f7) and the read echoes its source revision."
   },
   {
     "file": "90_generated_supply_planning_bundle.gs",
     "symbol": "KM_BUNDLE_CONTENT_HASH_",
-    "expected": "9c450a206345ee2834aa673c17a8270754bf51b5dba46e328d4ac59581f91110",
+    "expected": "106fa9f62af3a248d83ff9b4cbd75a31e256396cb06a07999868dededbe8101e",
     "owns": "the generated shared-core bundle (63 UMD modules), including mixed-carton packing, Site Inventory daily warehouse allocation and calendar-30 sales policy; identified by content hash"
   },
   {
@@ -1085,7 +1085,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "56_api_v1_ai_plan_first_layer.gs",
     "symbol": "APL_BUILD_VERSION_",
-    "expected": "PLANNING-REPAIR-20261210-APL-V1",
+    "expected": "PLANNING-REPAIR-20261210-APL-V1-LISTINGFC2",
     "owns": "Order Planning AI Plan first layer + the KMFSA factory site-allocation share"
   },
   {
@@ -1165,10 +1165,16 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   },
   {
     "symbol": "SKU_CONDITION_BUILD_",
-    "expected": "REFURBISH-INVENTORY-20261211-V1",
+    "expected": "MARKETPLACE-SKU-CONDITION-20261211-V2",
     "optional": false,
     "file": "03_master_data_handlers.gs",
     "owns": "Verified Live V8 runtime dependency"
+  },
+  {
+    "file": "53_api_v1_fc_summary_raw_owner.gs",
+    "symbol": "FCR_LISTING_BUILD_",
+    "expected": "FC-RAW-NEW-LISTING-20261211-V2",
+    "owns": "Listing-bound FC: New-only ordinary procurement raw demand"
   }
 ];
 

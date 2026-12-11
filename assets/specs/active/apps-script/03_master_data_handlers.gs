@@ -197,14 +197,14 @@ function handleUpdateSkuLifecycle_(body) {
 // full SKU Details editor field set (2026-07); `lifecycle` = the Status field edited via the modal.
 // NOTE: this endpoint edits ONLY sku_details — it does NOT create marketplace_skus / pricing_list /
 // FC / factory_stock rows (those side effects belong to the Inventory Replenishment Add SKU flow).
-var SKU_CONDITION_BUILD_ = 'REFURBISH-INVENTORY-20261211-V1';
+var SKU_CONDITION_BUILD_ = 'MARKETPLACE-SKU-CONDITION-20261211-V2';
 var SKU_DETAILS_UPSERT_FIELDS_ = [
   'lifecycle', 'product_name', 'product_name_cn', 'series', 'category', 'gs1_code', 'gs1_type',
   'item_length', 'item_width', 'item_height', 'item_dimension_unit', 'item_weight', 'item_weight_unit',
   'package_length', 'package_width', 'package_height', 'package_dimension_unit', 'package_weight', 'package_weight_unit',
   'carton_length', 'carton_width', 'carton_height', 'carton_dimension_unit', 'carton_weight', 'carton_weight_unit',
   'units_per_carton', 'product_use', 'material', 'battery_type', 'magnet_type',
-  'minimum_price', 'msrp', 'selling_price', 'base_currency', 'pm', 'image_url', 'inventory_condition'
+  'minimum_price', 'msrp', 'selling_price', 'base_currency', 'pm', 'image_url'
 ];
 
 // Canonical lifecycle value that triggers the Factory Stock baseline ensure (SKU_DETAILS_ADD_EDIT_SPEC §15).
@@ -329,8 +329,7 @@ function ensureFactoryStockBaseline_(ss, sku) {
 function handleUpsertSkuDetail_(body) {
   var sku = String((body && body.sku) || '').trim();
   if (!sku) return jsonResponse_({ success: false, error_code: 'missing_sku', error: 'Missing sku' });
-  if (body.inventory_condition !== undefined && !/^(NEW|LIKE_NEW)$/.test(String(body.inventory_condition || '').trim().toUpperCase())) return jsonResponse_({ success: false, error_code: 'invalid_inventory_condition', error: 'Inventory condition must be NEW or LIKE_NEW' });
-  if (body.inventory_condition !== undefined) body = Object.assign({}, body, { inventory_condition: String(body.inventory_condition).trim().toUpperCase() });
+  if (body.inventory_condition !== undefined) return jsonResponse_({ success: false, error_code: 'condition_belongs_to_marketplace_sku', error: 'Set inventory_condition on the marketplace listing, not sku_details' });
   var mode = String((body && body.mode) || '').trim().toLowerCase();  // 'add' | 'edit' | ''
 
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -410,6 +409,8 @@ function handleUpsertSkuDetail_(body) {
  * Optional: site_sku, asin, currency, regular_price, minimum_price, msrp, marketplace_sku_status, replenishment_model, launch_date
  */
 function handleUpsertMarketplaceSku_(body) {
+  var condition = String(body.inventory_condition == null ? 'NEW' : body.inventory_condition).trim().toUpperCase();
+  if (!/^(NEW|LIKE_NEW)$/.test(condition)) return jsonResponse_({ success: false, error_code: 'invalid_inventory_condition', error: 'Condition must be NEW or LIKE_NEW' });
   var sku = String(body.sku || '').trim();
   var country = String(body.country || '').trim();
   var marketplace = String(body.marketplace || '').trim();
@@ -433,6 +434,10 @@ function handleUpsertMarketplaceSku_(body) {
   var skuCol = col('sku');
   var countryCol = col('country');
   var mpCol = col('marketplace');
+  var company = String(body.company || '').trim();
+  var conditionCol = col('inventory_condition'), siteCol = col('site_sku'), companyCol = col('company');
+  if (!company) return jsonResponse_({ success: false, error: 'Missing company' });
+  if (condition === 'LIKE_NEW' && conditionCol < 0) return jsonResponse_({ success: false, error: 'marketplace_skus.inventory_condition schema update required' });
 
   if (skuCol === -1 || countryCol === -1 || mpCol === -1) {
     return jsonResponse_({ success: false, error: 'Required columns (sku, country, marketplace) not found in header' });
@@ -441,7 +446,9 @@ function handleUpsertMarketplaceSku_(body) {
   for (var i = 1; i < data.length; i++) {
     if (String(data[i][skuCol]).trim() === sku &&
         String(data[i][countryCol]).trim() === country &&
-        String(data[i][mpCol]).trim() === marketplace) {
+        String(data[i][mpCol]).trim() === marketplace &&
+        (companyCol < 0 || String(data[i][companyCol]).trim() === company) &&
+        (conditionCol < 0 ? 'NEW' : String(data[i][conditionCol] || 'NEW').trim().toUpperCase()) === condition) {
       return jsonResponse_({ success: false, error: 'Duplicate: ' + sku + ' already exists for ' + country + '-' + marketplace });
     }
   }
@@ -459,9 +466,14 @@ function handleUpsertMarketplaceSku_(body) {
   var siteSkuVal = String(body.site_sku || '').trim();
   var productIdVal = String(body.marketplace_product_id || body.asin || '').trim();   // accept legacy input; never write asin
   try {
-    var regLk = (typeof skuRegionalLookup_ === 'function') ? skuRegionalLookup_(ss, sku, company, country, marketplace) : null;
+    var regLk = condition === 'NEW' && (typeof skuRegionalLookup_ === 'function') ? skuRegionalLookup_(ss, sku, company, country, marketplace) : null;
     if (regLk) { if (regLk.siteSku) siteSkuVal = regLk.siteSku; if (regLk.marketplaceProductId) productIdVal = regLk.marketplaceProductId; }
   } catch (e) {}
+  for (var si = 1; si < data.length; si++) {
+    if (siteCol >= 0 && String(data[si][siteCol]).trim() === (siteSkuVal || sku) &&
+        String(data[si][countryCol]).trim() === country && String(data[si][mpCol]).trim() === marketplace &&
+        (companyCol < 0 || String(data[si][companyCol]).trim() === company)) return jsonResponse_({ success: false, error: 'Site SKU already belongs to another listing' });
+  }
 
   if (col('marketplace_sku_id') !== -1) newRow[col('marketplace_sku_id')] = id;
   if (skuCol !== -1) newRow[skuCol] = sku;
@@ -469,6 +481,7 @@ function handleUpsertMarketplaceSku_(body) {
   if (countryCol !== -1) newRow[countryCol] = country;
   if (mpCol !== -1) newRow[mpCol] = marketplace;
   if (col('site_sku') !== -1) newRow[col('site_sku')] = siteSkuVal;
+  if (conditionCol >= 0) newRow[conditionCol] = condition;
   // Canonical marketplace_product_id (never write legacy asin).
   if (col('marketplace_product_id') !== -1) newRow[col('marketplace_product_id')] = productIdVal;
   if (col('currency') !== -1) newRow[col('currency')] = String(body.currency || 'USD').trim();
@@ -487,7 +500,7 @@ function handleUpsertMarketplaceSku_(body) {
 
   // SKU Domain v2.0 — Flow A: ensure a matching sku_regional_details row (copy identity; no overwrite).
   try {
-    if (typeof skuRegionalEnsure_ === 'function') {
+    if (condition === 'NEW' && typeof skuRegionalEnsure_ === 'function') {
       skuRegionalEnsure_(ss, { sku: sku, company: company, country: country, marketplace: marketplace, site_sku: siteSkuVal, marketplace_product_id: productIdVal });
     }
   } catch (e) {}
@@ -503,6 +516,8 @@ function handleUpsertMarketplaceSku_(body) {
  * Matching: marketplace_sku_id (preferred) or country + marketplace + sku (fallback).
  */
 function handleUpdateMarketplaceSkuModel_(body) {
+  var condition = body.inventory_condition === undefined ? null : String(body.inventory_condition).trim().toUpperCase();
+  if (condition !== null && !/^(NEW|LIKE_NEW)$/.test(condition)) return jsonResponse_({ success: false, error_code: 'invalid_inventory_condition', error: 'Condition must be NEW or LIKE_NEW' });
   var id = String(body.marketplace_sku_id || '').trim();
   var sku = String(body.sku || '').trim();
   var country = String(body.country || '').trim();
@@ -529,23 +544,37 @@ function handleUpdateMarketplaceSkuModel_(body) {
 
   // Find target row
   var targetRow = -1;
+  var targetMatches = 0;
   for (var i = 1; i < data.length; i++) {
     if (id && idCol !== -1 && String(data[i][idCol]).trim() === id) {
       targetRow = i + 1;
-      break;
+      targetMatches++;
     }
     if (!id && skuCol !== -1 && countryCol !== -1 && mpCol !== -1) {
       if (String(data[i][skuCol]).trim() === sku &&
           String(data[i][countryCol]).trim() === country &&
-          String(data[i][mpCol]).trim() === marketplace) {
+          String(data[i][mpCol]).trim() === marketplace &&
+          (!body.company || String(data[i][col('company')]).trim() === String(body.company).trim())) {
         targetRow = i + 1;
-        break;
+        targetMatches++;
       }
     }
   }
 
+  if (targetMatches > 1) return jsonResponse_({success:false,error:'Ambiguous listing; provide marketplace_sku_id'});
   if (targetRow === -1) return jsonResponse_({ success: false, error: 'Row not found' });
+  if (condition !== null) {
+    if (col('inventory_condition') < 0) return jsonResponse_({ success: false, error: 'marketplace_skus.inventory_condition schema update required' });
+    for (var ci = 1; ci < data.length; ci++) {
+      if (ci === targetRow - 1) continue;
+      var target = data[targetRow - 1];
+      if (['company','country','marketplace','sku'].every(function(k){var c=col(k);return c>=0 && String(data[ci][c]).trim()===String(target[c]).trim();}) &&
+          String(data[ci][col('inventory_condition')] || 'NEW').trim().toUpperCase() === condition) return jsonResponse_({ success:false,error:'A listing with this SKU and condition already exists for this site' });
+    }
+  }
 
+  var listingMetaPlan = condition !== null && typeof fcRegListingMetaPlan_ === 'function' ? fcRegListingMetaPlan_(ss,String(data[targetRow-1][idCol] || '').trim(),condition,null) : null;
+  if (listingMetaPlan && !listingMetaPlan.ok) return jsonResponse_({success:false,error:listingMetaPlan.error});
   var now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
 
   // Update allowed fields only
@@ -579,6 +608,8 @@ function handleUpdateMarketplaceSkuModel_(body) {
   }
 
   // Always update updated_at
+  if (condition !== null) sheet.getRange(targetRow, col('inventory_condition') + 1).setValue(condition);
+  if (listingMetaPlan) fcRegApplyListingMeta_(listingMetaPlan);
   if (col('updated_at') !== -1) {
     sheet.getRange(targetRow, col('updated_at') + 1).setValue(now);
   }

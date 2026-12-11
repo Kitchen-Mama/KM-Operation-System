@@ -131,11 +131,11 @@
     meta.calculationMonth = vr.calculationMonth; meta.planningCycle = vr.planningCycle; meta.sourceDataAsOf = vr.sourceDataAsOf; meta.formulaVersion = vr.formulaVersion;
 
     var snaps = isObj(rawSnapshots.snapshots) ? rawSnapshots.snapshots : rawSnapshots; // accept {snapshots:{…}} or {…}
-    var mskRows = toRowObjects(snaps.marketplaceSkus);
+    var mskRows = toRowObjects(snaps.marketplaceSkus).filter(function(r){return str(r.inventory_condition || 'NEW').toUpperCase() === 'NEW';});
     var skuRows = toRowObjects(snaps.skuDetails);
     var whRows = toRowObjects(snaps.warehouses);
     var mktRows = toRowObjects(snaps.marketplaces);
-    var fcRows = toRowObjects(snaps.fcRegularForecast);
+    var fcRows = toRowObjects(snaps.fcRegularForecast).filter(function(r){return str(r.inventory_condition || 'NEW').toUpperCase() === 'NEW' && r.forecast_binding_status !== 'REVIEW_REQUIRED';});
     var evtRows = toRowObjects(snaps.fcSpecialEvents);
 
     var upcBySku = {}; skuRows.forEach(function (r) { if (nonEmpty(r.sku)) upcBySku[str(r.sku)] = r.units_per_carton; });

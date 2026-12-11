@@ -682,7 +682,7 @@
     var raw = w.raw || w, purpose = up(w.warehousePurpose || raw.warehouse_purpose) || 'GENERAL';
     var enabled = w.isReplenishmentEnabled !== undefined ? w.isReplenishmentEnabled : raw.is_replenishment_enabled;
     if (String(enabled == null ? '' : enabled).trim() && !(enabled === true || /^(TRUE|YES|Y|1)$/.test(up(enabled)))) return false;
-    var condition = up(scope && scope.inventoryCondition) || 'NEW';
+    var condition = scope && Object.prototype.hasOwnProperty.call(scope, 'inventoryCondition') ? up(scope.inventoryCondition) : 'NEW';
     return condition === 'NEW' ? purpose === 'GENERAL' : condition === 'LIKE_NEW' && purpose === 'REFURBISH';
   }
   var IRWarehouse = {

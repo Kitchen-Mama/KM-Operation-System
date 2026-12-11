@@ -44,6 +44,13 @@
                                  and the materialized gap authority never consumes a UI target-days value. The internal
                                  default (REPLEN_TARGET_DAYS = 90) lives in inventory-replenishment.js for the legacy
                                  shipping-plan snapshot metadata that still records a target-days figure. -->
+                            <div class="filter-group">
+                                <label for="replenCondition">Condition</label>
+                                <select id="replenCondition" onchange="_irMarkSearchStale_()">
+                                    <option value="NEW">New</option>
+                                    <option value="LIKE_NEW">Like New</option>
+                                </select>
+                            </div>
                             <div class="filter-group filter-group--lts">
                                 <label>LTS Filter</label>
                                 <select id="replenLTSFilter" onchange="renderReplenishment()">
@@ -171,6 +178,15 @@
                                             <option value="forecast_driven">Forecast</option>
                                         </select>
                                     </div>
+                                    <div class="fc-form-group">
+                                        <label for="replen-add-condition">Condition *</label>
+                                        <select id="replen-add-condition">
+                                            <option value="NEW">New</option>
+                                            <option value="LIKE_NEW">Like New</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="fc-form-row">
                                     <div class="fc-form-group">
                                         <label>Launch Date</label>
                                         <input type="date" id="replen-add-launch-date" placeholder="YYYY-MM-DD">
@@ -312,6 +328,12 @@
                                     <div class="fc-form-group">
                                         <label>Country / Marketplace</label>
                                         <input type="text" id="edit-sku-site" readonly style="background:#f1f5f9;">
+                                    </div>
+                                </div>
+                                <div class="fc-form-row">
+                                    <div class="fc-form-group">
+                                        <label for="edit-sku-condition">Condition *</label>
+                                        <select id="edit-sku-condition"><option value="NEW">New</option><option value="LIKE_NEW">Like New</option></select>
                                     </div>
                                 </div>
                                 <div class="fc-form-row">

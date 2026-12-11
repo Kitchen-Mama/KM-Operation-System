@@ -699,7 +699,6 @@ var SKU_FORM_FIELDS_ = [
     { key: 'category', label: 'Category', tab: 'basic', group: 'Identity & Status', type: 'combo', source: 'category' },
     // Basic — Product attributes
     { key: 'gs1_code', label: 'GS1 Code', tab: 'basic', group: 'Product Attributes', type: 'text' },
-    { key: 'inventory_condition', label: 'Inventory Condition', tab: 'basic', group: 'Product Attributes', type: 'enum', options: ['NEW', 'LIKE_NEW'], labels: { NEW: 'New', LIKE_NEW: 'Like New' } },
     { key: 'gs1_type', label: 'GS1 Type', tab: 'basic', group: 'Product Attributes', type: 'enum', options: SKU_GS1_ENUM_ },
     { key: 'material', label: 'Material', tab: 'basic', group: 'Product Attributes', type: 'tags', presets: SKU_MATERIAL_PRESETS_, help: 'Pick presets or type a custom value (Enter / comma). Stored as " + "-joined text (e.g. ABS Plastic + Stainless Steel).' },
     { key: 'product_use', label: 'Product Use (用途 / 報關用途)', tab: 'basic', group: 'Product Attributes', type: 'tags', presets: SKU_PRODUCT_USE_PRESETS_, help: 'Pick presets or type a custom value (Enter / comma). Customs-facing.' },
@@ -1033,7 +1032,6 @@ function skuTagKey(key, ev) {
 }
 
 function _skuLoadValue(rec, key) {
-    if (key === 'inventory_condition') return (rec && rec.raw && rec.raw.inventory_condition) || (rec && rec.inventoryCondition) || 'NEW';
     if (!rec) return '';
     if (key === 'sku') return rec.sku || '';
     if (key === 'lifecycle') {
@@ -1414,7 +1412,6 @@ function _skuCollectAndValidate(overlay) {
         var el = overlay.querySelector('#sku-f-' + f.key);
         if (!el) return;
         var v = String(el.value == null ? '' : el.value).trim();
-        if (f.key === 'inventory_condition' && v === 'LIKE_NEW' && window.KM_PRODUCTION_CONFIG_ && (!window.KM_PRODUCTION_GUARD_ || !window.KM_PRODUCTION_GUARD_.identity || window.KM_PRODUCTION_GUARD_.identity.policy_sha256 !== window.KM_PRODUCTION_CONFIG_.policy_sha256)) mark('basic', 'sku-f-inventory_condition', 'Update the Live backend before saving Like New.');
         if (f.key === 'lifecycle') {
             if (_skuValidLifecycles().indexOf(v) === -1) mark('basic', 'sku-f-lifecycle', 'Select a valid Status.');
         }

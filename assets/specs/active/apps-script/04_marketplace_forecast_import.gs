@@ -141,6 +141,14 @@ function handleImportMarketplaceSkusBatch_(body) {
   if (!rows || !rows.length) {
     return jsonResponse_({ success: false, error: 'No rows provided' });
   }
+  var suppliedListingIds = {};
+  for (var cv = 0; cv < rows.length; cv++) {
+    var suppliedListingId = String((rows[cv] || {}).marketplace_sku_id || '').trim();
+    if (suppliedListingId && suppliedListingIds[suppliedListingId]) return jsonResponse_({success:false,error:'Duplicate marketplace_sku_id in batch',zero_write:true});
+    if (suppliedListingId) suppliedListingIds[suppliedListingId] = true;
+    if (rows[cv] && rows[cv].inventory_condition !== undefined &&
+        !/^(NEW|LIKE_NEW)$/.test(String(rows[cv].inventory_condition).trim().toUpperCase())) return jsonResponse_({ success:false,error:'Condition must be NEW or LIKE_NEW',error_code:'invalid_inventory_condition' });
+  }
 
   var options = body.options || {};
   var updateExisting = options.updateExisting !== false; // default true
@@ -211,6 +219,7 @@ function handleImportMarketplaceSkusBatch_(body) {
       mp_prodid = mpCol('marketplace_product_id'), mp_asin = mpCol('asin');
   var mpKeyToRow = {};
   var mpIdToRow = {};
+  var mpSiteToId = {};
   var mpAsinByComposite = {}; // company|country|marketplace|sku -> non-empty product id
   var mpAsinByIdSku = {};     // marketplace_id||sku -> non-empty product id
   for (var i = 1; i < mpData.length; i++) {
@@ -219,11 +228,13 @@ function handleImportMarketplaceSkusBatch_(body) {
       mp_company !== -1 ? String(mpData[i][mp_company] || '').trim() : '',
       mp_country !== -1 ? String(mpData[i][mp_country] || '').trim() : '',
       mp_mp !== -1 ? String(mpData[i][mp_mp] || '').trim() : '',
-      rowSku
+      rowSku,
+      mpCol('inventory_condition') >= 0 ? String(mpData[i][mpCol('inventory_condition')] || 'NEW').trim().toUpperCase() : 'NEW'
     ].join('|');
     var existingId = mp_id !== -1 ? String(mpData[i][mp_id] || '').trim() : '';
     mpKeyToRow[ck] = { row: i + 1, id: existingId };
-    if (existingId) mpIdToRow[existingId] = { row: i + 1, key: ck };
+    if (existingId) mpIdToRow[existingId] = { row: i + 1, key: ck, id: existingId, condition: ck.split('|').pop() };
+    if (existingId && mpCol('site_sku') >= 0) mpSiteToId[ck.split('|').slice(0,3).concat(String(mpData[i][mpCol('site_sku')] || '').trim()).join('|')] = existingId;
     // Capture existing non-empty product ids (marketplace_product_id first, legacy asin fallback).
     var existingAsin = (mp_prodid !== -1 ? String(mpData[i][mp_prodid] || '').trim() : '') ||
                        (mp_asin !== -1 ? String(mpData[i][mp_asin] || '').trim() : '');
@@ -263,13 +274,7 @@ function handleImportMarketplaceSkusBatch_(body) {
       fc_mp = fcCol('marketplace'), fc_sku = fcCol('sku');
   var fcKeys = {};
   for (var i = 1; i < fcData.length; i++) {
-    var fk0 = [
-      fc_year !== -1 ? String(fcData[i][fc_year] || '').trim() : '',
-      fc_company !== -1 ? String(fcData[i][fc_company] || '').trim() : '',
-      fc_country !== -1 ? String(fcData[i][fc_country] || '').trim() : '',
-      fc_mp !== -1 ? String(fcData[i][fc_mp] || '').trim() : '',
-      fc_sku !== -1 ? String(fcData[i][fc_sku] || '').trim() : ''
-    ].join('|');
+    var fk0 = [String(fcData[i][fc_year] || '').trim(), String(fcData[i][fcCol('marketplace_sku_id')] || '').trim()].join('|');
     fcKeys[fk0] = true;
   }
 
@@ -279,7 +284,7 @@ function handleImportMarketplaceSkusBatch_(body) {
     sku_details: ['sku', 'category', 'series', 'selling_price', 'minimum_price', 'msrp'],
     marketplace_skus: ['marketplace_sku_id', 'marketplace_id', 'sku', 'company', 'country', 'marketplace', 'site_sku', 'marketplace_product_id', 'currency', 'marketplace_sku_status', 'replenishment_model', 'launch_date', 'created_at', 'updated_at'],
     pricing_list: ['pricing_id', 'marketplace_sku_id', 'sku', 'country', 'marketplace', 'site_sku', 'marketplace_product_id', 'currency', 'base_currency', 'base_regular_price', 'base_minimum_price', 'base_msrp', 'fx_rate', 'fx_rate_date', 'auto_regular_price', 'auto_minimum_price', 'auto_msrp', 'regular_price', 'minimum_price', 'msrp', 'price_source', 'price_status', 'created_by', 'created_at', 'updated_by', 'updated_at', 'note'],
-    fc_regular_forecast: ['forecast_id', 'year', 'company', 'country', 'marketplace', 'sku', 'category', 'series', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec', 'total_fc', 'fc_share', 'forecast_status', 'source', 'created_at', 'updated_at']
+    fc_regular_forecast: ['forecast_id', 'year', 'company', 'country', 'marketplace', 'sku', 'category', 'series', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec', 'total_fc', 'fc_share', 'forecast_status', 'source', 'created_at', 'updated_at', 'marketplace_sku_id', 'site_sku', 'inventory_condition', 'forecast_binding_status']
   };
   var headerSets = {
     sku_details: skuHeaders,
@@ -337,6 +342,9 @@ function handleImportMarketplaceSkusBatch_(body) {
     var marketplace = String(row.marketplace || '').trim();
     var siteSku = String(row.site_sku || '').trim();
     var currency = String(row.currency || '').trim();
+    var providedId = String(row.marketplace_sku_id || '').trim();
+    var condition = String(row.inventory_condition === undefined && providedId && mpIdToRow[providedId] ? mpIdToRow[providedId].condition : row.inventory_condition || 'NEW').trim().toUpperCase();
+    if (condition === 'LIKE_NEW' && mpCol('inventory_condition') < 0) { results.push({rowIndex:rowIndex,sku:sku,status:'error',message:'marketplace_skus.inventory_condition schema update required'}); continue; }
 
     // Required fields
     var missing = [];
@@ -357,7 +365,7 @@ function handleImportMarketplaceSkusBatch_(body) {
       continue;
     }
 
-    var compositeKey = [company, country, marketplace, sku].join('|');
+    var compositeKey = [company, country, marketplace, sku, condition].join('|');
 
     // Duplicate within this batch
     if (batchProcessed[compositeKey]) {
@@ -380,7 +388,7 @@ function handleImportMarketplaceSkusBatch_(body) {
 
     // SKU Domain v2.0 — Flow B: sku_regional_details is the HIGHER-PRIORITY source for site_sku /
     // marketplace_product_id. If a regional row already exists, its values override the operational input.
-    var reg = skuRegionalLookup_(ss, sku, company, country, marketplace);
+    var reg = condition === 'NEW' ? skuRegionalLookup_(ss, sku, company, country, marketplace) : null;
     if (reg) {
       if (reg.siteSku) siteSku = reg.siteSku;
       if (reg.marketplaceProductId) resolvedAsin = reg.marketplaceProductId;
@@ -391,6 +399,16 @@ function handleImportMarketplaceSkusBatch_(body) {
     var existing = null;
     if (providedId && mpIdToRow[providedId]) existing = mpIdToRow[providedId];
     else if (mpKeyToRow[compositeKey]) existing = mpKeyToRow[compositeKey];
+    if (existing && existing.key && existing.key.split('|').slice(0,4).join('|') !== [company,country,marketplace,sku].join('|')) {
+      results.push({rowIndex:rowIndex,sku:sku,status:'error',message:'Listing identity does not match supplied company/site/SKU'});continue;
+    }
+    if (providedId && mpKeyToRow[compositeKey] && mpKeyToRow[compositeKey].id !== providedId) {
+      results.push({rowIndex:rowIndex,sku:sku,status:'error',message:'Another listing already uses this condition for the site SKU'});continue;
+    }
+    var listingSiteKey = [company,country,marketplace,siteSku].join('|');
+    if (mpSiteToId[listingSiteKey] && (!existing || mpSiteToId[listingSiteKey] !== (existing.id || providedId))) {
+      results.push({rowIndex:rowIndex,sku:sku,status:'error',message:'Site SKU already belongs to another listing; use a distinct Site SKU for Like New'});continue;
+    }
 
     // ---- Existing: update allowed marketplace fields only (no pricing/forecast change) ----
     if (existing) {
@@ -399,6 +417,9 @@ function handleImportMarketplaceSkusBatch_(body) {
         continue;
       }
       var trow = existing.row;
+      var listingMetaPlan = fcRegListingMetaPlan_(ss, existing.id || providedId, condition, siteSku);
+      if (!listingMetaPlan.ok) { results.push({rowIndex:rowIndex,sku:sku,status:'error',message:listingMetaPlan.error});continue; }
+      if (mpCol('inventory_condition') >= 0 && row.inventory_condition !== undefined) mpSheet.getRange(trow, mpCol('inventory_condition') + 1).setValue(condition);
       if (mpCol('site_sku') !== -1) mpSheet.getRange(trow, mpCol('site_sku') + 1).setValue(siteSku);
       // Product id: write to canonical marketplace_product_id only (NEVER asin). Only when non-empty.
       if (resolvedAsin && mp_prodid !== -1) mpSheet.getRange(trow, mp_prodid + 1).setValue(resolvedAsin);
@@ -409,6 +430,7 @@ function handleImportMarketplaceSkusBatch_(body) {
       if (row.fulfillment_model !== undefined && String(row.fulfillment_model).trim() !== '' && mpCol('fulfillment_model') !== -1) mpSheet.getRange(trow, mpCol('fulfillment_model') + 1).setValue(String(row.fulfillment_model).trim());
       if (row.launch_date !== undefined && mpCol('launch_date') !== -1) mpSheet.getRange(trow, mpCol('launch_date') + 1).setValue(String(row.launch_date).trim());
       if (mpCol('updated_at') !== -1) mpSheet.getRange(trow, mpCol('updated_at') + 1).setValue(now);
+      fcRegApplyListingMeta_(listingMetaPlan);
 
       // Sync resolved ASIN to the matching pricing_list row (by marketplace_sku_id), when safe.
       // Only touches asin (+ metadata); never clears, never touches prices.
@@ -427,7 +449,7 @@ function handleImportMarketplaceSkusBatch_(body) {
 
       // SKU Domain v2.0 — operational edit → regional: keep sku_regional_details identity in sync
       // (creates the regional row if absent). Regional stays the higher-priority source.
-      try { skuRegionalSyncIdentity_(ss, sku, company, country, marketplace, siteSku, resolvedAsin, resolvedProductUrl); } catch (e) {}
+      try { if (condition === 'NEW') skuRegionalSyncIdentity_(ss, sku, company, country, marketplace, siteSku, resolvedAsin, resolvedProductUrl); } catch (e) {}
 
       results.push({ rowIndex: rowIndex, sku: sku, status: 'updated', message: 'marketplace_skus updated' + (asinSynced ? ' + pricing_list product id synced' : '') + ' (prices untouched)', marketplace_sku_id: existingMpSkuId, pricing_id: '', forecast_id: '' });
       continue;
@@ -447,6 +469,7 @@ function handleImportMarketplaceSkusBatch_(body) {
     if (mpCol('country') !== -1) newMp[mpCol('country')] = country;
     if (mpCol('marketplace') !== -1) newMp[mpCol('marketplace')] = marketplace;
     if (mpCol('site_sku') !== -1) newMp[mpCol('site_sku')] = siteSku;
+    if (mpCol('inventory_condition') >= 0) newMp[mpCol('inventory_condition')] = condition;
     if (mp_prodid !== -1) newMp[mp_prodid] = resolvedAsin;   // canonical marketplace_product_id (never asin)
     if (mpCol('currency') !== -1) newMp[mpCol('currency')] = currency;
     if (mpCol('marketplace_sku_status') !== -1) newMp[mpCol('marketplace_sku_status')] = String(row.marketplace_sku_status || 'active').trim();
@@ -458,12 +481,13 @@ function handleImportMarketplaceSkusBatch_(body) {
     if (mpCol('updated_at') !== -1) newMp[mpCol('updated_at')] = now;
     mpSheet.appendRow(newMp);
     mpKeyToRow[compositeKey] = { row: -1, id: mpId };
-    mpIdToRow[mpId] = { row: -1, key: compositeKey };
+    mpIdToRow[mpId] = { row: -1, key: compositeKey, id: mpId, condition: condition };
+    mpSiteToId[listingSiteKey] = mpId;
 
     // SKU Domain v2.0 — Flow A: ensure/update the matching sku_regional_details row. Syncs identity
     // (site_sku / marketplace_product_id / product_url) creating the row if absent; NEVER overwrites
     // compliance-document fields. Regional stays the higher-priority source.
-    try { skuRegionalSyncIdentity_(ss, sku, company, country, marketplace, siteSku, resolvedAsin, resolvedProductUrl); } catch (e) {}
+    try { if (condition === 'NEW') skuRegionalSyncIdentity_(ss, sku, company, country, marketplace, siteSku, resolvedAsin, resolvedProductUrl); } catch (e) {}
 
     // pricing_list (create if missing; never overwrite existing)
     var pricingId = '';
@@ -593,7 +617,7 @@ function handleImportMarketplaceSkusBatch_(body) {
 
     // fc_regular_forecast (create if missing for current year; never overwrite existing)
     var forecastId = '';
-    var fk = [currentYear, company, country, marketplace, sku].join('|');
+    var fk = [currentYear, mpId].join('|');
     if (!fcKeys[fk]) {
       forecastId = 'FC-' + currentYear + '-' + Utilities.getUuid().substring(0, 8);
       var newFc = new Array(fcHeaders.length).fill('');
@@ -603,6 +627,10 @@ function handleImportMarketplaceSkusBatch_(body) {
       if (fcCol('country') !== -1) newFc[fcCol('country')] = country;
       if (fcCol('marketplace') !== -1) newFc[fcCol('marketplace')] = marketplace;
       if (fcCol('sku') !== -1) newFc[fcCol('sku')] = sku;
+      newFc[fcCol('marketplace_sku_id')] = mpId;
+      newFc[fcCol('site_sku')] = siteSku;
+      newFc[fcCol('inventory_condition')] = condition;
+      newFc[fcCol('forecast_binding_status')] = 'BOUND';
       if (fcCol('category') !== -1) newFc[fcCol('category')] = skuMap[sku].category;
       if (fcCol('series') !== -1) newFc[fcCol('series')] = skuMap[sku].series;
       for (var m = 0; m < months.length; m++) {
@@ -674,7 +702,25 @@ function handleImportMarketplaceSkusBatch_(body) {
 // SHEET HEADER at runtime, so a reordered sheet changes the blocks rather than corrupting a column.
 
 var FC_REG_LOCK_MS_ = 30000;   // matches the campaign and target-rule writers
-var FCREG_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R55';
+var FCREG_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R73';
+
+// Labels/condition follow listing edits; forecast quantities and forecast_id never move.
+function fcRegListingMetaPlan_(ss, id, condition, siteSku) {
+  var sh=ss.getSheetByName('fc_regular_forecast');
+  if (!sh) return {ok:true,ops:[]};
+  var data=sh.getDataRange().getValues(),h=data[0].map(function(v){return String(v).trim().toLowerCase();});
+  var ci=h.indexOf('inventory_condition'),si=h.indexOf('site_sku'),ii=h.indexOf('marketplace_sku_id');
+  if (ci<0 || si<0 || ii<0) return {ok:false,error:'FORECAST_LISTING_SCHEMA_REQUIRED'};
+  var ops=[];
+  data.slice(1).forEach(function(r,i){if(String(r[ii] || '').trim()===id){
+    if(condition != null && r[ci]!==condition)ops.push({row:i+2,col:ci+1,value:condition});
+    if(siteSku != null && r[si]!==siteSku)ops.push({row:i+2,col:si+1,value:siteSku});
+  }});
+  return {ok:true,sheet:sh,ops:ops};
+}
+function fcRegApplyListingMeta_(plan) {
+  (plan.ops || []).forEach(function(op){plan.sheet.getRange(op.row,op.col).setValue(op.value);});
+}
 
 /**
  * Group {c: zeroBasedCol, v: value} pairs into MAXIMAL CONTIGUOUS runs.
@@ -746,7 +792,10 @@ function handleImportFcRegularForecastBatch_(body) {
   }
 
   var currentYear = String(new Date().getFullYear());
-  var bk = function (y, co, cn, mp, sk) { return [y, co, cn, mp, sk].join('|'); };
+  var bk = function (y, id) { return [y, id].join('|'); };
+  var listingRef = ss.getSheetByName('marketplace_skus');
+  var listingRefData = listingRef ? listingRef.getDataRange().getValues() : [[]];
+  var listingRefHeaders = listingRefData[0].map(function(h){return String(h).trim().toLowerCase();});
 
   // Normalise + validate EVERY row before anything is written. `plan[i]` is null for a row that will
   // not be written; `results[i]` always exists and always describes row i.
@@ -761,6 +810,15 @@ function handleImportFcRegularForecastBatch_(body) {
     var country = String(row.country || '').trim();
     var marketplace = String(row.marketplace || '').trim();
     var sku = String(row.sku || '').trim();
+    if (!sku && (row.site_sku || row.marketplace_sku_id)) {
+      var candidates = listingRefData.slice(1).filter(function(l){
+        function val(k){return String(l[listingRefHeaders.indexOf(k)] || '').trim();}
+        return val('company') === company && val('country') === country && val('marketplace') === marketplace &&
+          (!row.site_sku || val('site_sku') === String(row.site_sku).trim()) &&
+          (!row.marketplace_sku_id || val('marketplace_sku_id') === String(row.marketplace_sku_id).trim());
+      });
+      if (candidates.length === 1) sku = String(candidates[0][listingRefHeaders.indexOf('sku')] || '').trim();
+    }
     var baseResult = { rowIndex: idx + 1, year: year, company: company, country: country,
                        marketplace: marketplace, sku: sku };
 
@@ -781,7 +839,8 @@ function handleImportFcRegularForecastBatch_(body) {
       continue;
     }
 
-    var key = bk(year, company, country, marketplace, sku);
+    // Resolve the listing under the same lock as the authoritative FC read below.
+    var key = [year, company, country, marketplace, sku, row.marketplace_sku_id || '', row.site_sku || ''].join('|');
     // A duplicate WITHIN the batch is not an invalid batch — it is one row asked for twice, and the
     // established answer is to write the first and skip the rest. Unchanged from before.
     if (batchSeen[key]) {
@@ -790,10 +849,12 @@ function handleImportFcRegularForecastBatch_(body) {
     }
     batchSeen[key] = true;
 
-    var monthVals = months.map(function (m) { var v = parseFloat(row[m]); return isNaN(v) ? 0 : v; });
+    var invalidMonth = months.some(function(m){var v=row[m];return v !== '' && v != null && (!isFinite(Number(v)) || Number(v)<0);});
+    if (invalidMonth) { invalid.push('row '+(idx+1)+': INVALID_FORECAST_QUANTITY'); continue; }
+    var monthVals = months.map(function (m) { return Math.ceil(Number(row[m]) || 0); });
     var totalFc = monthVals.reduce(function (a, b) { return a + b; }, 0);
     plan[idx] = { key: key, base: baseResult, meta: skuMap[sku], monthVals: monthVals, totalFc: totalFc,
-                  year: year, company: company, country: country, marketplace: marketplace, sku: sku };
+                  year: year, company: company, country: country, marketplace: marketplace, sku: sku, input: row };
   }
 
   // §15.1 — ONE INVALID ROW MEANS THE BATCH WRITES NOTHING.
@@ -839,25 +900,54 @@ function handleImportFcRegularForecastBatch_(body) {
 
     var requiredFc = ['forecast_id', 'year', 'company', 'country', 'marketplace', 'sku', 'category', 'series']
       .concat(months)
-      .concat(['total_fc', 'fc_share', 'forecast_status', 'source', 'created_at', 'updated_at']);
+      .concat(['total_fc', 'fc_share', 'forecast_status', 'source', 'created_at', 'updated_at', 'marketplace_sku_id', 'site_sku', 'inventory_condition', 'forecast_binding_status']);
     var missingFc = [];
     requiredFc.forEach(function (h) { if (fcHeaders.indexOf(h) === -1) missingFc.push('fc_regular_forecast.' + h); });
     if (missingFc.length) {
       return jsonResponse_({ success: false, error: 'Missing required header(s): ' + missingFc.join(', '), zero_write: true });
     }
 
-    // --- existing fc_regular_forecast business-key map (race-sensitive: read under the lock) ---
+    var listingSheet = ss.getSheetByName('marketplace_skus');
+    if (!listingSheet) return jsonResponse_({success:false,error:'FORECAST_LISTING_AUTHORITY_MISSING',zero_write:true});
+    var listingData = listingSheet.getDataRange().getValues(), listingHeaders = listingData[0].map(function(h){return String(h).trim().toLowerCase();});
+    if (['marketplace_sku_id','sku','company','country','marketplace','site_sku','inventory_condition'].some(function(h){return listingHeaders.indexOf(h)<0;}))
+      return jsonResponse_({success:false,error:'FORECAST_LISTING_SCHEMA_REQUIRED',zero_write:true});
+    var listings = listingData.slice(1).map(function(r){var o={};listingHeaders.forEach(function(h,i){o[h]=String(r[i] == null ? '' : r[i]).trim();});return o;});
+    var resolvedSeen = {}, bindingErrors = [];
+    plan.forEach(function(it, ix){
+      if (!it) return;
+      var id = String(it.input.marketplace_sku_id || '').trim(), siteSku = String(it.input.site_sku || '').trim();
+      var matches = listings.filter(function(l){
+        return l.marketplace_sku_id && ['company','country','marketplace','sku'].every(function(k){return l[k] === it[k];}) &&
+          (!id || l.marketplace_sku_id === id) && (!siteSku || l.site_sku === siteSku);
+      });
+      if (matches.length !== 1 || !/^(NEW|LIKE_NEW)$/.test(matches[0].inventory_condition || 'NEW')) {
+        bindingErrors.push('row '+(ix+1)+': FORECAST_LISTING_AMBIGUOUS_OR_MISSING; supply marketplace_sku_id or distinct site_sku'); return;
+      }
+      var l = matches[0], condition = l.inventory_condition || 'NEW';
+      if (it.input.inventory_condition && String(it.input.inventory_condition).trim().toUpperCase() !== condition) {
+        bindingErrors.push('row '+(ix+1)+': FORECAST_CONDITION_MISMATCH'); return;
+      }
+      it.listing = l; it.key = bk(it.year,l.marketplace_sku_id);
+      it.base.marketplace_sku_id = l.marketplace_sku_id; it.base.site_sku = l.site_sku; it.base.inventory_condition = condition;
+      if (resolvedSeen[it.key]) { bindingErrors.push('row '+(ix+1)+': FORECAST_DUPLICATE_LISTING_YEAR'); return; }
+      resolvedSeen[it.key] = true;
+    });
+    if (bindingErrors.length) return jsonResponse_({success:false,error:'REGULAR_FORECAST_BATCH_INVALID',detail:bindingErrors.join('; '),zero_write:true});
+
+    // Bound listing + year is the only write key. Unbound legacy rows remain untouched.
     var bkToRow = {};
     for (var r = 1; r < fcData.length; r++) {
       var rsku = String(fcData[r][fcCol('sku')] || '').trim();
       if (!rsku) continue;
-      var key0 = bk(
-        String(fcData[r][fcCol('year')] || '').trim(),
-        String(fcData[r][fcCol('company')] || '').trim(),
-        String(fcData[r][fcCol('country')] || '').trim(),
-        String(fcData[r][fcCol('marketplace')] || '').trim(),
-        rsku
-      );
+      var boundId = String(fcData[r][fcCol('marketplace_sku_id')] || '').trim();
+      if (!boundId && String(fcData[r][fcCol('forecast_binding_status')] || '') !== 'REVIEW_REQUIRED' && String(fcData[r][fcCol('inventory_condition')] || 'NEW').toUpperCase() === 'NEW') {
+        var legacy = listings.filter(function(l){return (l.inventory_condition || 'NEW') === 'NEW' && ['company','country','marketplace','sku'].every(function(k){return l[k] === String(fcData[r][fcCol(k)] || '').trim();});});
+        if (legacy.length === 1) boundId = legacy[0].marketplace_sku_id;
+      }
+      if (!boundId) continue;
+      var key0 = bk(String(fcData[r][fcCol('year')] || '').trim(), boundId);
+      if (bkToRow[key0]) return jsonResponse_({success:false,error:'FORECAST_DUPLICATE_LISTING_YEAR',zero_write:true});
       bkToRow[key0] = {
         row: r + 1,
         forecastId: String(fcData[r][fcCol('forecast_id')] || '').trim(),
@@ -879,6 +969,10 @@ function handleImportFcRegularForecastBatch_(body) {
         // UPDATE — only the columns this writer owns. fc_share and created_at are absent by
         // construction: they are never added to `pairs`, so no run can span them.
         var pairs = [];
+        pairs.push({c:fcCol('marketplace_sku_id'),v:it.listing.marketplace_sku_id});
+        pairs.push({c:fcCol('site_sku'),v:it.listing.site_sku});
+        pairs.push({c:fcCol('inventory_condition'),v:it.listing.inventory_condition || 'NEW'});
+        pairs.push({c:fcCol('forecast_binding_status'),v:'BOUND'});
         if (fcCol('category') !== -1) pairs.push({ c: fcCol('category'), v: it.meta.category });
         if (fcCol('series') !== -1) pairs.push({ c: fcCol('series'), v: it.meta.series });
         for (var mi = 0; mi < months.length; mi++) {
@@ -901,6 +995,10 @@ function handleImportFcRegularForecastBatch_(body) {
         if (fcCol('country') !== -1) newRow[fcCol('country')] = it.country;
         if (fcCol('marketplace') !== -1) newRow[fcCol('marketplace')] = it.marketplace;
         if (fcCol('sku') !== -1) newRow[fcCol('sku')] = it.sku;
+        newRow[fcCol('marketplace_sku_id')] = it.listing.marketplace_sku_id;
+        newRow[fcCol('site_sku')] = it.listing.site_sku;
+        newRow[fcCol('inventory_condition')] = it.listing.inventory_condition || 'NEW';
+        newRow[fcCol('forecast_binding_status')] = 'BOUND';
         if (fcCol('category') !== -1) newRow[fcCol('category')] = it.meta.category;
         if (fcCol('series') !== -1) newRow[fcCol('series')] = it.meta.series;
         for (var mj = 0; mj < months.length; mj++) {

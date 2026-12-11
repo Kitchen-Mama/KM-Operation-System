@@ -492,7 +492,7 @@ function _roIncomingProjection_(item) {
 // Risk / Remaining / Suggested Order stay placeholders (null → "--"; no formula). Missing source → null.
 function _buildRequestOrderRowsFromDb() {
   if (!_roUseDb()) return [];
-  var mskus = window.KM.DB.getMarketplaceSkus() || [];
+  var mskus = (window.KM.DB.getMarketplaceSkus() || []).filter(_roNewListingFc_);
   if (!mskus.length) return [];
   var DB = window.KM.DB;
 
@@ -501,7 +501,7 @@ function _buildRequestOrderRowsFromDb() {
   details.forEach(function(d) { detailBySku[d.sku] = d; });
 
   // fc_regular_forecast indexed by sku|country|marketplace → rows (one per year).
-  var fc = (DB.getFcRegularForecast && DB.getFcRegularForecast()) || [];
+  var fc = ((DB.getFcRegularForecast && DB.getFcRegularForecast()) || []).filter(_roNewListingFc_);
   var fcByKey = {};
   fc.forEach(function(r) {
     var k = _roUpper(r.sku) + '|' + _roUpper(r.country) + '|' + _roLower(r.marketplace);
@@ -2323,7 +2323,7 @@ function renderExpandPanel(item) {
   var DB = (window.KM && window.KM.DB) || {};
 
   // fc_regular_forecast rows for this SKU + country + marketplace (one per year).
-  var fcRows = ((DB.getFcRegularForecast && DB.getFcRegularForecast()) || []).filter(function(r) {
+  var fcRows = ((DB.getFcRegularForecast && DB.getFcRegularForecast()) || []).filter(_roNewListingFc_).filter(function(r) {
     return _roUpper(r.sku) === _roUpper(sku) &&
       (!r.country || !country || _roUpper(r.country) === _roUpper(country)) &&
       (!r.marketplace || !marketplace || _roLower(r.marketplace) === _roLower(marketplace));
@@ -4786,10 +4786,13 @@ function _roSaveTargetPct(item, edits) {
 
 // Canonical Base FC write (per year). Reuses importFcRegularForecastBatch (business key year+company+
 // country+marketplace+sku). Preserves the other 11 months from the existing row; sets only edited months.
+function _roNewListingFc_(r) {
+  return String(r.inventoryCondition || (r.raw || r).inventory_condition || 'NEW').toUpperCase() === 'NEW' && (r.forecastBindingStatus || (r.raw || r).forecast_binding_status) !== 'REVIEW_REQUIRED';
+}
 function _roSaveFc(item, edits) {
   var DB = (window.KM && window.KM.DB) || {};
   if (!DB.importFcRegularForecastBatch) throw new Error('Regular forecast write API not available.');
-  var fcRows = ((DB.getFcRegularForecast && DB.getFcRegularForecast()) || []).filter(function(r) {
+  var fcRows = ((DB.getFcRegularForecast && DB.getFcRegularForecast()) || []).filter(_roNewListingFc_).filter(function(r) {
     return _roUpper(r.sku) === _roUpper(item.sku) &&
       (!r.country || !item.country || _roUpper(r.country) === _roUpper(item.country)) &&
       (!r.marketplace || !item.marketplace || _roLower(r.marketplace) === _roLower(item.marketplace)) &&
@@ -4800,8 +4803,16 @@ function _roSaveFc(item, edits) {
   var years = Object.keys(byYear);
   if (!years.length) throw new Error('No changes entered.');
   var toWrite = years.map(function(yr) {
-    var existing = fcRows.filter(function(r) { return String(r.year) === String(yr); })[0];
+    var matches = fcRows.filter(function(r) { return String(r.year) === String(yr); });
+    if (matches.length > 1) throw new Error('Select the distinct Site SKU in FC Summary.');
+    var existing = matches[0];
     var row = { sku: item.sku, year: parseInt(yr, 10), company: item.company || '', country: item.country || '', marketplace: item.marketplace || '' };
+    if (existing && existing.marketplaceSkuId) row.marketplace_sku_id = existing.marketplaceSkuId;
+    else {
+      var listings = ((DB.getMarketplaceSkus && DB.getMarketplaceSkus()) || []).filter(_roNewListingFc_).filter(function(l){return l.sku === item.sku && l.company === item.company && l.country === item.country && l.marketplace === item.marketplace;});
+      if (listings.length !== 1 || !listings[0].marketplaceSkuId) throw new Error('Select the distinct Site SKU in FC Summary.');
+      row.marketplace_sku_id = listings[0].marketplaceSkuId;
+    }
     RO_MONTH_KEYS.forEach(function(mk) { var v = existing ? existing[mk] : ''; row[mk] = (v === '' || v == null) ? '' : v; });
     byYear[yr].forEach(function(e) { row[RO_MONTH_KEYS[e.mo.idx]] = Math.round(e.val); });
     return row;
@@ -4835,7 +4846,7 @@ function handleFcUpdate(sku, country, marketplace) {
   if (!_roUseDb()) { _roOpenModal('FC Update', '<p class="ro-modal-note">Base FC editing requires the live Operation DB (Demo mode is read-only here).</p>'); return; }
   var DB = (window.KM && window.KM.DB) || {};
   var item = _roFindItem(sku, country, marketplace);
-  var fcRows = ((DB.getFcRegularForecast && DB.getFcRegularForecast()) || []).filter(function(r) {
+  var fcRows = ((DB.getFcRegularForecast && DB.getFcRegularForecast()) || []).filter(_roNewListingFc_).filter(function(r) {
     return _roUpper(r.sku) === _roUpper(sku) &&
       (!r.country || !country || _roUpper(r.country) === _roUpper(country)) &&
       (!r.marketplace || !marketplace || _roLower(r.marketplace) === _roLower(marketplace));
@@ -5127,7 +5138,7 @@ function _roAllocTierYm_(item, bucket) {
 function _roFcForItemMonth(item, mo) {
   if (!mo) return null;
   var DB = (window.KM && window.KM.DB) || {};
-  var rows = ((DB.getFcRegularForecast && DB.getFcRegularForecast()) || []).filter(function(r) {
+  var rows = ((DB.getFcRegularForecast && DB.getFcRegularForecast()) || []).filter(_roNewListingFc_).filter(function(r) {
     return _roUpper(r.sku) === _roUpper(item.sku) &&
       (!r.country || !item.country || _roUpper(r.country) === _roUpper(item.country)) &&
       (!r.marketplace || !item.marketplace || _roLower(r.marketplace) === _roLower(item.marketplace));

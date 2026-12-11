@@ -41,7 +41,7 @@
  */
 
 // Release identity for the reviewed composer, including fulfillmentModel. Keep 01_/63_ pinned to this value.
-var APL_BUILD_VERSION_ = 'PLANNING-REPAIR-20261210-APL-V1';
+var APL_BUILD_VERSION_ = 'PLANNING-REPAIR-20261210-APL-V1-LISTINGFC2';
 var APL_SEQ_ = 0;   // API diagnostic-layer server correlation counter (not business runtime)
 
 var APL_TABLES_ = [
@@ -118,7 +118,7 @@ function aplOpenPoRemaining_(linesBySku, poById, sku) {
 function aplBuild_(tables, payload) {
   tables = tables || {}; payload = payload || {};
   var mskus = tables.marketplace_skus || [], skuDetails = tables.sku_details || [];
-  var fcRows = tables.fc_regular_forecast || [], eventRows = tables.fc_special_events || [];
+  var fcRows = (tables.fc_regular_forecast || []).filter(function(r){return String(r.inventory_condition || 'NEW').toUpperCase() === 'NEW' && r.forecast_binding_status !== 'REVIEW_REQUIRED';}), eventRows = tables.fc_special_events || [];
   var amzRows = tables.amazon_inventory_snapshot || [], overseasRows = tables.overseas_inventory_snapshot || [];
   var factoryRows = tables.factory_stock || [], whRows = tables.warehouses || [];
   var poRows = tables.purchase_orders || [], poLineRows = tables.purchase_order_lines || [], splRows = tables.supplier_price_list || [];

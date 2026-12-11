@@ -171,10 +171,11 @@
 
     // ---- normalize canonical inputs (structural; fail-closed on malformed shapes) --------------------------
     var skuRows = normalizeCanonical(snaps.skuDetails, 'sourceSnapshots.skuDetails');
-    var mskRows = normalizeCanonical(snaps.marketplaceSkus, 'sourceSnapshots.marketplaceSkus');
+    var mskRows = normalizeCanonical(snaps.marketplaceSkus, 'sourceSnapshots.marketplaceSkus').filter(function(r){return str(r.inventory_condition || 'NEW').toUpperCase() === 'NEW';});
     var whRows = normalizeCanonical(snaps.warehouses, 'sourceSnapshots.warehouses');
     var mktRows = normalizeCanonical(snaps.marketplaces, 'sourceSnapshots.marketplaces');
     var fcReg = normalizeCanonical(snaps.fcRegularForecast, 'sourceSnapshots.fcRegularForecast');
+    fcReg = fcReg.filter(function(r){return str(r.inventory_condition || 'NEW').toUpperCase() === 'NEW' && r.forecast_binding_status !== 'REVIEW_REQUIRED';});
     var fcEvt = normalizeCanonical(snaps.fcSpecialEvents, 'sourceSnapshots.fcSpecialEvents');
     var fba = normalizeCanonical(snaps.amazonInventorySnapshot, 'sourceSnapshots.amazonInventorySnapshot');
     var ovs = normalizeCanonical(snaps.overseasInventorySnapshot, 'sourceSnapshots.overseasInventorySnapshot');

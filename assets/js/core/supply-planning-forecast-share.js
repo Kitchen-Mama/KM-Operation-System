@@ -200,6 +200,8 @@
   function annualBasis(idx, site, year) {
     var rows = idx[fcKey(site.company, site.country, site.marketplace, site.sku, year)];
     if (!rows || !rows.length) return { qty: 0, negative: false, matchedRows: 0 };
+    if (rows && site.marketplaceSkuId) rows = rows.filter(function(r){return str(r.marketplaceSkuId || r.marketplace_sku_id) === site.marketplaceSkuId;});
+    if (!rows || !rows.length) return { qty: 0, negative: false, matchedRows: 0 };
     var total = 0;
     for (var i = 0; i < rows.length; i++) {
       for (var j = 0; j < MONTH_KEYS.length; j++) { total += numOr0(rows[i][MONTH_KEYS[j]]); }
@@ -210,11 +212,14 @@
   // ---- site normalization -------------------------------------------------------------------------------
   function normSite(s) {
     s = s || {};
-    return {
+    var out = {
       marketplaceId: str(s.marketplaceId !== undefined ? s.marketplaceId : s.marketplace_id),
       company: str(s.company), country: str(s.country), marketplace: str(s.marketplace),
       sku: str(s.sku), year: str(s.year)
     };
+    var id = str(s.marketplaceSkuId || s.marketplace_sku_id);
+    if (id) out.marketplaceSkuId = id;
+    return out;
   }
   function siteIsExplicitlyInactive(s) {
     var v = (s && s.isActive !== undefined) ? s.isActive : (s ? s.is_active : undefined);
@@ -235,6 +240,7 @@
         return;
       }
       var k = FSA.siteKey(s);
+      if (input.listingGrain && s.marketplaceSkuId) k += '|LISTING|'+s.marketplaceSkuId;
       if (seen[k]) return;
       seen[k] = 1;
       sites.push({ key: k, site: s, fromFcRow: !!fromFcRow });
@@ -442,7 +448,7 @@
     });
 
     return {
-      sku: sku, year: yr, grain: GRAIN_ANNUAL_, bySite: bySite,
+      sku: sku, year: yr, grain: GRAIN_ANNUAL_, bySite: bySite, listingGrain:input.listingGrain === true,
       denominators: { byCompanyKey: byCompanyKey, allSites: allSites },
       issues: issues, version: VERSION
     };
@@ -471,7 +477,8 @@
   // so a caller that reaches for the wrong one gets `undefined` and an em dash rather than a plausible
   // number computed over the wrong months.
   function annualSiteShares(projection, site) {
-    var k = FSA.siteKey(normSite(site));
+    var normalized = normSite(site);
+    var k = FSA.siteKey(normalized) + (projection && projection.listingGrain && normalized.marketplaceSkuId ? '|LISTING|'+normalized.marketplaceSkuId : '');
     var e = projection && projection.bySite ? projection.bySite[k] : null;
     if (!e) {
       return { siteKey: k, resolved: false, annualForecastQty: null,

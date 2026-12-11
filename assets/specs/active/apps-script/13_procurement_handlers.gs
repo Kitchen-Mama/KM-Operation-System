@@ -458,6 +458,7 @@ var windows = [];
 for (var k = 1; k <= 3; k++) { var mm = mNow + k; windows.push({ year: yNow + Math.floor(mm / 12), mi: ((mm % 12) + 12) % 12 }); }
 for (var i = 1; i < data.length; i++) {
 var rowYear = cYear !== -1 ? parseInt(String(data[i][cYear]).trim(), 10) : NaN;
+if (String(data[i][h.indexOf('inventory_condition')] || 'NEW').trim().toUpperCase() !== 'NEW' || data[i][h.indexOf('forecast_binding_status')] === 'REVIEW_REQUIRED') continue;
 var add = 0;
 for (var w = 0; w < windows.length; w++) {
 
@@ -2972,7 +2973,7 @@ return jsonResponse_({ success: true, data: { updated: updated, skipped: skipped
 
 
 
-var PROC_BUILD_VERSION_ = 'PO-MAIN-20261209-13-V1';
+var PROC_BUILD_VERSION_ = 'PO-MAIN-20261209-13-V1-LISTINGFC2';
 
 function poReceiptEvaluateLine_(inp) {
 inp = inp || {};

@@ -46,7 +46,7 @@ var RECO_WS_HANDLER_VERSION_ = 'dc2-r2-f7';
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2";
 
 
 
@@ -185,6 +185,8 @@ function validateRecommendationWorkspaceRequest_(payload) {
 payload = recoWsIsObj_(payload) ? payload : {};
 var scope = recoWsIsObj_(payload.scope) ? payload.scope : {};
 var company = recoWsStr_(scope.company), country = recoWsStr_(scope.country), marketplace = recoWsStr_(scope.marketplace);
+var viewCondition = recoWsStr_(scope.inventoryCondition).toUpperCase() || 'NEW';
+if (!/^(NEW|LIKE_NEW)$/.test(viewCondition)) return { ok:false,error:recoWsErr_('INVALID_INVENTORY_CONDITION','Condition must be NEW or LIKE_NEW') };
 if (!company || !country || !marketplace) return { ok: false, error: recoWsErr_('VALIDATION_FAILED', 'scope.company/country/marketplace are mandatory (no implicit first company/marketplace)', { scope: scope }) };
 if (recoWsIsObj_(payload.filters) && payload.filters.demandDriver && recoWsStr_(payload.filters.demandDriver).toUpperCase() !== 'FORECAST') {
 return { ok: false, error: recoWsErr_('UNSUPPORTED_PHASE1_DEMAND_DRIVER', 'Phase-1 demandDriver is FORECAST only; no client override') };
@@ -195,7 +197,7 @@ var size = recoWsNum_(pg.size); size = (size && size > 0) ? Math.min(Math.floor(
 var page = recoWsNum_(pg.page); page = (page && page > 0) ? Math.floor(page) : 1;
 return {
 ok: true,
-scope: { company: company, country: country, marketplace: marketplace, sku: recoWsStr_(scope.sku) || recoWsStr_(filters.sku) || null, siteSku: recoWsStr_(scope.siteSku) || recoWsStr_(filters.siteSku) || null },
+scope: { company: company, country: country, marketplace: marketplace, inventoryCondition: viewCondition, sku: recoWsStr_(scope.sku) || recoWsStr_(filters.sku) || null, siteSku: recoWsStr_(scope.siteSku) || recoWsStr_(filters.siteSku) || null },
 filters: { sku: recoWsStr_(scope.sku) || recoWsStr_(filters.sku) || null, siteSku: recoWsStr_(scope.siteSku) || recoWsStr_(filters.siteSku) || null, category: recoWsStr_(filters.category) || null, series: recoWsStr_(filters.series) || null },
 page: page, size: size, include: recoWsIsObj_(payload.include) ? payload.include : {},
 formulaVersion: recoWsStr_(payload.formulaVersion) || null, sourceDataAsOf: recoWsStr_(payload.sourceDataAsOf) || null,
@@ -1678,9 +1680,9 @@ return rows.length > 0 && rows.every(function (r) { return recoWsStr_(r.marketpl
 // Daily self-fulfilled membership follows the warehouse master; quantities remain owned by KMDWA.
 // Monthly procurement rules and platform replenishment destinations are unchanged.
 function recoWsEffectiveWarehouseRules_(read, calc, sku) {
-var condition = recoWsInventoryCondition_(read, sku), byId = {};
+var byId = {};
 recoWsRows_(read, 'warehouses').forEach(function (w) { byId[recoWsStr_(w.warehouse_id)] = w; });
-var original = recoWsRows_(read, 'replenishmentDemandAllocationRules').filter(function (r) { var w = byId[recoWsStr_(r.destination_warehouse_id)]; return !w || recoWsWarehouseConditionEligible_(w, condition); });
+var original = recoWsRows_(read, 'replenishmentDemandAllocationRules').filter(function (r) { var w = byId[recoWsStr_(r.destination_warehouse_id)]; return !w || recoWsWarehouseConditionEligible_(w, recoWsInventoryCondition_(read, sku, r)); });
 if (!calc.siteInventoryDaily) return original;
 function norm(v) { return recoWsStr_(v).toLowerCase(); }
 function truth(v) { return v === true || /^(true|yes|y|1)$/.test(norm(v)); }
@@ -1688,6 +1690,7 @@ var mappings = recoWsRows_(read, 'marketplaceSkus'), warehouses = recoWsRows_(re
 recoWsRows_(read, 'marketplaces').forEach(function (m) {
 if (['', 'active', 'true'].indexOf(norm(m.status)) < 0) return;
 var sc = { company: recoWsStr_(m.company), country: recoWsStr_(m.country), marketplace: recoWsStr_(m.marketplace) };
+var condition = recoWsInventoryCondition_(read, sku, sc);
 if (!sc.company || !sc.country || !sc.marketplace) return;
 var model = norm(m.fulfillment_model);
 if (model === 'hybrid') model = norm(recoWsFulfillmentModelBySku_(mappings, sc)[sku]);
@@ -1707,9 +1710,40 @@ destination_warehouse_id: recoWsStr_(w.warehouse_id), forecast_allocation_ratio:
 });
 return original.filter(function (r) { return !sites[recoWsSiteKey_(r.company, r.country, r.marketplace)]; }).concat(generated);
 }
-function recoWsInventoryCondition_(read, sku) {
+function recoWsApplyConditionView_(read, condition) {
+condition = condition || 'NEW';
+read.__conditionView = condition;
+var cache = read.__rowCache || (read.__rowCache = {});
+var source = read.__conditionRawSnapshots || read.snapshots || {};
+read.__conditionRawSnapshots = source;
+read.snapshots = Object.assign({}, source);
+var listings = recoWsToRowObjects_(source.marketplaceSkus), byId = {};
+listings.forEach(function(l){var id=recoWsStr_(l.marketplace_sku_id);if(id) (byId[id] || (byId[id]=[])).push(l);});
+// Legacy facts belong to New. Missing Like New FC remains zero under the daily policy,
+// never a copy of the New listing's demand or Amazon stock.
+['marketplaceSkus','fcRegularForecast','fcSpecialEvents','amazonDailySalesSnapshot','amazonWeeklySalesSnapshot','amazonInventorySnapshot'].forEach(function(key){
+var snap = source[key], filtered = recoWsToRowObjects_(snap).filter(function(r){
+if (key === 'fcRegularForecast') {
+var id = recoWsStr_(r.marketplace_sku_id), candidates = id ? (byId[id] || []) : listings.filter(function(l){
+return ['company','country','marketplace','sku'].every(function(k){return recoWsStr_(l[k]) === recoWsStr_(r[k]);}) && (recoWsStr_(l.inventory_condition).toUpperCase() || 'NEW') === 'NEW';
+});
+if (recoWsStr_(r.forecast_binding_status) === 'REVIEW_REQUIRED') return false;
+if (!id && !listings.length) return (recoWsStr_(r.inventory_condition).toUpperCase() || 'NEW') === condition;
+if (candidates.length !== 1 || !['company','country','marketplace','sku'].every(function(k){return recoWsStr_(candidates[0][k]) === recoWsStr_(r[k]);})) return false;
+return (recoWsStr_(candidates[0].inventory_condition).toUpperCase() || 'NEW') === condition;
+}
+var c = recoWsStr_(r.inventory_condition).toUpperCase() || 'NEW';
+return c === condition || (key === 'marketplaceSkus' && condition === 'NEW' && !/^(NEW|LIKE_NEW)$/.test(c));
+});
+cache[key] = filtered;
+if (snap) read.snapshots[key] = { headers:snap.headers.slice(),rows:filtered.map(function(r){return snap.headers.map(function(k){return r[k];});}) };
+});
+}
+function recoWsInventoryCondition_(read, sku, scope) {
 var values = {};
-recoWsRows_(read, 'skuDetails').filter(function (r) { return recoWsStr_(r.sku) === sku; }).forEach(function (r) { values[recoWsStr_(r.inventory_condition).toUpperCase() || 'NEW'] = 1; });
+recoWsRows_(read, 'marketplaceSkus').filter(function (r) {
+return scope && recoWsStr_(r.sku) === sku && ['company','country','marketplace'].every(function(k){ return recoWsStr_(r[k]).toLowerCase() === recoWsStr_(scope[k]).toLowerCase(); });
+}).forEach(function (r) { values[recoWsStr_(r.inventory_condition).toUpperCase() || 'NEW'] = 1; });
 var keys = Object.keys(values);
 return !keys.length ? 'NEW' : keys.length === 1 && /^(NEW|LIKE_NEW)$/.test(keys[0]) ? keys[0] : null;
 }
@@ -1720,7 +1754,7 @@ return condition === 'NEW' ? purpose === 'GENERAL' : condition === 'LIKE_NEW' &&
 }
 function recoWsDailyWarehouse_(read, ss, scope, sku, siteSku, calc, vmeta) {
 var cache = read.__dailyWarehouseCache || (read.__dailyWarehouseCache = {});
-var groupKey = [scope.company, scope.country, sku, calc.calculationDate].join('||');
+var groupKey = [scope.company, scope.country, sku, read.__conditionView || '', calc.calculationDate].join('||');
 var wanted = recoWsSiteKey_(scope.company, scope.country, scope.marketplace);
 function blocked(code, more) {   // B15-M1: `more` = the further reasons of the same refusal ([{ code, message }])
 return { lines: [recoWsCarryReasons_(KMDR.buildRecommendationLine({ destination: { destinationType: 'WAREHOUSE', company: scope.company,
@@ -1855,7 +1889,7 @@ var a = allocation.bySite[key], c = candidates[key], s = sites[key];
 if (s.model !== 'self_fulfilled') return; // a platform's reserve never enters FBA sellable stock
 var summary = { version: allocation.version, allocationPolicy: allocation.allocationPolicy, roundingPolicy: allocation.roundingPolicy, calculationDate: calc.calculationDate, horizonDays: 90,
 priority: s.priority, openingQty: a.openingQty, allocatedQty: a.allocatedQty, exactQty: a.exactQty,
-conditionPolicy: 'SKU_CONDITION_V1', inventoryCondition: recoWsInventoryCondition_(read, sku), warehouseQty: a.warehouses, receiverCount: keys.length, reconciliation: allocation.reconciliation };
+conditionPolicy: 'MARKETPLACE_SKU_CONDITION_V2', inventoryCondition: recoWsInventoryCondition_(read, sku, s.scope), warehouseQty: a.warehouses, receiverCount: keys.length, reconciliation: allocation.reconciliation };
 summary.siteAllocations = keys.map(function (receiverKey) {
 var receiver = sites[receiverKey], result = allocation.bySite[receiverKey];
 var incomingByWarehouse = {};
@@ -2573,6 +2607,7 @@ var ss = io.openTarget();
 
 var read = io.readCanonicalSnapshots ? io.readCanonicalSnapshots(ss) : KMPS.readCanonicalSnapshots(ss, null);
 if (read) read.__siteInventoryDaily = calc.siteInventoryDaily === true;
+if (read) recoWsApplyConditionView_(read, v.scope.inventoryCondition);
 if (read && !read.__poHeaderSs) read.__poHeaderSs = ss;
 var tablesRead = read && read.snapshots ? Object.keys(read.snapshots).length : 0;
 
@@ -2647,7 +2682,7 @@ seen[ln.recommendationLineId] = 1; lines.push(ln);
 if (!lines.length && issues.length) return recoWsEnvelope_(false, null, issues, { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
 
 var vm = recommendationWorkspaceBuild_(v, calc, lines);
-return recoWsEnvelope_(true, vm, [], { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, calculationDate: calc.calculationDate, siteTimeZone: calc.siteTimeZone || null, horizonFormula: calc.siteInventoryDaily ? 'SITE_DAILY_V2' : null, missingForecastPolicy: calc.siteInventoryDaily ? 'ZERO_FOR_SITE_DAILY' : null, warehouseConditionPolicy: 'SKU_CONDITION_V1', warehouseAllocationVersion: calc.siteInventoryDaily ? 'WAREHOUSE_STOCK_18D_FC_V1' : null, conflicts: issues.length, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
+return recoWsEnvelope_(true, vm, [], { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, calculationDate: calc.calculationDate, siteTimeZone: calc.siteTimeZone || null, horizonFormula: calc.siteInventoryDaily ? 'SITE_DAILY_V2' : null, missingForecastPolicy: calc.siteInventoryDaily ? 'ZERO_FOR_SITE_DAILY' : null, warehouseConditionPolicy: 'MARKETPLACE_SKU_CONDITION_V2', warehouseAllocationVersion: calc.siteInventoryDaily ? 'WAREHOUSE_STOCK_18D_FC_V1' : null, conflicts: issues.length, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
 } catch (e) {
 var code = (e && (e.safetyToken || e.apiCode || e.validationCode)) || 'INTERNAL_ERROR';
 return recoWsEnvelope_(false, null, [recoWsErr_(code, String(e && e.message || e), (e && e.schemaDetail) || null)], { requestId: reqId, serverDurationMs: (io.now() - t0) });
