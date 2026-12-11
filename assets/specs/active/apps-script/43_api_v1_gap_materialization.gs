@@ -49,7 +49,7 @@ var OP_GAP_HEADERS_ = ['company', 'country', 'marketplace', 'sku', 'calculation_
 
 
 
-var GAP_MATERIALIZATION_HANDLER_VERSION_ = 'inventory-ongoing-warning-20261124';
+var GAP_MATERIALIZATION_HANDLER_VERSION_ = 'new-only-planning-20261211';
 
 var GAP_KEY_COLS_ = ['company', 'country', 'marketplace', 'sku'];
 var GAP_MAX_SKUS_ = 5000;
@@ -221,6 +221,13 @@ for (var i = 1; i < segs.length; i++) { var add = ' | ' + segs[i]; if (out.lengt
 if (dropped) out += ' | NOTE_TRUNCATED: ' + dropped;
 return out + tail;
 }
+function gapSkippedReason_(lines) {
+if (!lines || !lines.length) return '';
+var reason = lines[0] && lines[0].blockedReason;
+return /^(SKU_INACTIVE|LIKE_NEW_NOT_PLANNED)$/.test(reason || '') && lines.every(function (l) {
+return l && l.skipped === true && l.blockedReason === reason;
+}) ? reason : '';
+}
 function gapInvMapFromLines_(lines, scope, sku, calcDate) {
 var base = {
 company: scope.company, country: scope.country, marketplace: scope.marketplace, sku: sku,
@@ -229,8 +236,9 @@ d18_gap_qty: null, d18_suggested_qty: null, d30_gap_qty: null, d30_suggested_qty
 d45_gap_qty: null, d45_suggested_qty: null, d90_gap_qty: null, d90_suggested_qty: null, note: ''
 };
 if (!lines || !lines.length) { base.calculation_status = 'BLOCKED'; base.note = 'RECOMMENDATION_LINE_NOT_FOUND'; return base; }
-if (lines.every(function (l) { return l && l.skipped === true && l.blockedReason === 'SKU_INACTIVE'; })) {
-base.calculation_status = 'SKIPPED'; base.note = 'SKU_INACTIVE'; return base;
+var skippedReason = gapSkippedReason_(lines);
+if (skippedReason) {
+base.calculation_status = 'SKIPPED'; base.note = skippedReason; return base;
 }
 var acc = { D18: { g: 0, s: 0 }, D30: { g: 0, s: 0 }, D45: { g: 0, s: 0 }, D90: { g: 0, s: 0 } };
 var blockedReason = null, ongoingWarnings = [];
@@ -280,6 +288,8 @@ factory_available_qty_snapshot: null, reallocation_in_qty_snapshot: null, reallo
 // R11: a BLOCKED row blanks the optional merged-production columns too (an approved sheet must not keep a stale READY ledger).
 (typeof OP_GAP_MERGED_PRODUCTION_COLS_ !== 'undefined' ? OP_GAP_MERGED_PRODUCTION_COLS_ : []).forEach(function (c) { base[c] = (c === 'production_basis') ? '' : null; });
 if (!lines || !lines.length) { base.calculation_status = 'BLOCKED'; base.note = 'RECOMMENDATION_LINE_NOT_FOUND'; return base; }
+var skippedReason = gapSkippedReason_(lines);
+if (skippedReason) { base.calculation_status = 'SKIPPED'; base.note = skippedReason; return base; }
 
 
 var fsr = null; for (var fx = 0; fx < lines.length; fx++) { if (lines[fx] && lines[fx].factorySurplusReallocation) { fsr = lines[fx].factorySurplusReallocation; break; } }
@@ -602,7 +612,7 @@ var acc = gapProcessScopeSlice_(scopes, io, sheet, cfg, runId);
 
 var summary = { product: cfg.product, materializationRunId: runId, startedAt: startedAt, finishedAt: acc.calculatedAt,
 calculationAuthority: acc.calculationAuthority, totalScopes: scopes.length, scopesCalculated: acc.scopesCalculated,
-ready: acc.ready, blocked: acc.blocked, errors: acc.errors, written: acc.written, calculatedAt: acc.calculatedAt, scopeErrors: acc.scopeErrors };
+ready: acc.ready, blocked: acc.blocked, skipped: acc.skipped, errors: acc.errors, written: acc.written, calculatedAt: acc.calculatedAt, scopeErrors: acc.scopeErrors };
 return gapBatchEnvelope_(true, summary);
 } catch (e) {
 var token = (e && e.safetyToken) ? e.safetyToken : (e && e.schemaStatus) ? e.schemaStatus : 'GAP_BATCH_ERROR';
@@ -1148,7 +1158,7 @@ var pendingRows = [];
 // R12 §4/§5: the merged calculation runs ONLY on a complete header manifest - before any read, allocation or write. Both owners
 // (monolithic batch, 46_ job slices) pass through here; a refusal throws the named code (46_ retries then FAILED with it).
 gapOpRequireMergedSchema_(sheet);
-var acc = { scopesCalculated: 0, written: 0, ready: 0, blocked: 0, errors: 0, scopeErrors: [], allocationIssues: [], receiversConsidered: 0, scopesReprojected: 0, calculatedAt: null, contendedSkuCount: 0, contendedReceiverCount: 0 };
+var acc = { scopesCalculated: 0, written: 0, ready: 0, blocked: 0, skipped: 0, errors: 0, scopeErrors: [], allocationIssues: [], receiversConsidered: 0, scopesReprojected: 0, calculatedAt: null, contendedSkuCount: 0, contendedReceiverCount: 0 };
 var ts = gapBatchTimestamp_(io);
 acc.calculatedAt = ts;
 
@@ -1219,7 +1229,8 @@ var rc = refusedBy[rcKey], rcAll = rc ? (refusedAll[rcKey] || []) : [];
 // staying READY on a silently missing pool. Inventory is never modified here.
 if (!rc) { var piW = {}; (poolFacts && poolFacts.poolIssues || []).forEach(function (pi) { if (gapStr_(pi.sku) !== sku2) return; var c_ = gapStr_(pi.code) || 'FACTORY_RESERVED_STOCK_INVALID'; (piW[c_] = piW[c_] || []); if (piW[c_].indexOf(gapStr_(pi.warehouseId)) === -1) piW[c_].push(gapStr_(pi.warehouseId)); });   // b5: each pool issue keeps its own code
 if (Object.keys(piW).length) rc = Object.keys(piW).sort().map(function (c_) { return c_ + ': ' + piW[c_].sort().join(','); }).join('; '); }
-var row = map(rc ? [rcAll.length > 1 ? { blocked: true, blockedReason: rc, blockedReasonList: rcAll } : { blocked: true, blockedReason: rc }] : bySku[sku2], scope, sku2, calcAuthority);
+// Excluded listings consume no supply and must not inherit unrelated factory-pool errors.
+var row = map(!gapSkippedReason_(bySku[sku2]) && rc ? [rcAll.length > 1 ? { blocked: true, blockedReason: rc, blockedReasonList: rcAll } : { blocked: true, blockedReason: rc }] : bySku[sku2], scope, sku2, calcAuthority);
 if (!rc && row.calculation_status === 'READY') { var phn_ = gapOpPoolHeldNote_(poolFacts, scope, sku2, bySku[sku2]); if (phn_) row.note = row.note ? row.note + phn_ : phn_.slice(3); }   // b4
 row.calculated_at = ts; row.updated_at = ts;
 row.note = gapNoteFinalize_(row.note, gapNoteIdentity_((env2.meta && env2.meta.calculationDate) || '', ts, runId, gapNoteTz_(io)), row.calculation_status !== 'READY');   // D5-V3-R5G/R5H
@@ -1227,6 +1238,7 @@ pendingRows.push(row);
 acc.written++;
 if (row.calculation_status === 'READY') acc.ready++;
 else if (row.calculation_status === 'BLOCKED') { acc.blocked++; gapTallyBlocked_(acc, row.note); }
+else if (row.calculation_status === 'SKIPPED') acc.skipped++;
 else acc.errors++;
 }
 }
@@ -1253,7 +1265,7 @@ var scopes = io.enumerateScopes ? io.enumerateScopes(ss) : gapEnumerateScopes_(s
 var poolFacts = io.readSupplyPoolFacts ? io.readSupplyPoolFacts(ss) : gapOpReadSupplyPoolFacts_(ss);
 var opRunId = gapRunId_('ORDER_PLANNING', io);   // D5-V3-R5G: the OP batch now names its run like the Inventory batch
 var acc = gapProcessOrderPlanningScopeSlice_(scopes, io, ss, sheet, poolFacts, gapOpMapFromLines_, undefined, opRunId);
-var summary = { product: 'ORDER_PLANNING', materializationRunId: opRunId, totalScopes: scopes.length, scopesCalculated: acc.scopesCalculated, ready: acc.ready, blocked: acc.blocked, errors: acc.errors, written: acc.written, calculatedAt: acc.calculatedAt, scopeErrors: acc.scopeErrors, allocationIssues: acc.allocationIssues, receiversConsidered: acc.receiversConsidered, scopesReprojected: acc.scopesReprojected };
+var summary = { product: 'ORDER_PLANNING', materializationRunId: opRunId, totalScopes: scopes.length, scopesCalculated: acc.scopesCalculated, ready: acc.ready, blocked: acc.blocked, skipped: acc.skipped, errors: acc.errors, written: acc.written, calculatedAt: acc.calculatedAt, scopeErrors: acc.scopeErrors, allocationIssues: acc.allocationIssues, receiversConsidered: acc.receiversConsidered, scopesReprojected: acc.scopesReprojected };
 return gapBatchEnvelope_(true, summary);
 } catch (e) {
 var token = (e && e.safetyToken) ? e.safetyToken : (e && e.schemaStatus) ? e.schemaStatus : 'GAP_BATCH_ERROR';
@@ -1274,7 +1286,8 @@ var srcRev = (typeof kmSrcRevGet_ === 'function') ? kmSrcRevGet_() : null;
 try {
 var payload = (body && body.payload) || body || {};
 var scope = payload.scope || payload || {};
-if (scope.inventoryCondition && gapStr_(scope.inventoryCondition).toUpperCase() !== 'NEW') return gapBatchEnvelope_(false, null, 'GAP_LISTING_SCOPE_REQUIRED', 'Like New requires listing-level planning; no New gap row was returned');
+if (gapStr_(scope.inventoryCondition).toUpperCase() === 'LIKE_NEW') return gapBatchEnvelope_(false, null, 'LIKE_NEW_NOT_PLANNED', 'Like New is excluded from gap and order recommendations; no New gap row was returned');
+if (scope.inventoryCondition && gapStr_(scope.inventoryCondition).toUpperCase() !== 'NEW') return gapBatchEnvelope_(false, null, 'INVALID_INVENTORY_CONDITION', 'inventoryCondition must be NEW or LIKE_NEW');
 var company = gapStr_(scope.company), country = gapStr_(scope.country), marketplace = gapStr_(scope.marketplace), sku = gapStr_(scope.sku);
 if (!company || !country || !marketplace) return gapBatchEnvelope_(false, null, 'INVALID_SCOPE', 'company + country + marketplace required');
 var ss = io.openTarget();
@@ -1319,7 +1332,7 @@ return res;
 
 
 
-var GAP_MAT_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2-BATCHWRITE1';   // Registered in 01 and 63.
+var GAP_MAT_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2-BATCHWRITE1-NEWONLY1';   // Registered in 01 and 63.
 
 var OP_GAP_PRODUCTION_BASIS_NOTE_ = 'PRODUCTION_BASIS: MERGED_BATCH_V1';
 

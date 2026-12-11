@@ -83,6 +83,17 @@ test('exact pre-quantity policy retains non-AI actions but cannot start an uncor
     await assert.rejects(b.post('getTable',{table:'request_orders'}),/PRODUCTION_IDENTITY_MISMATCH/);
   }
 });
+test('exact pre-New-only backend retains non-AI actions without identity mismatch',async()=>{
+  const previous='1e2012c92c42746ca4047eee3eee1c6e4c465c26e3cee03adb088b7d3b599f8f';
+  const h=browser({policy_sha256:previous});await h.window.KM_PRODUCTION_GUARD_.ready();
+  for(const a of h.C.allowed) assert.equal(h.window.KM_PRODUCTION_GUARD_.isActionAllowed(a),!actions.includes(a),a);
+  await assert.rejects(h.post(actions[0],{scope}),/PRODUCTION_ORDER_AI_BACKEND_UPDATE_REQUIRED/);
+  assert.equal(h.buttons['#ro-ai-plan-btn'].hidden,true);
+  for(const bad of [{db_fp:'WRONG'},{module_stamps_ok:false},{bound_equals_constant:false},{flat_v2:false},{administration_enabled:true}]) {
+    await assert.rejects(browser({policy_sha256:previous,...bad}).window.KM_PRODUCTION_GUARD_.ready(),/PRODUCTION_IDENTITY_MISMATCH/);
+  }
+});
+
 test('owner-approved exact parent preserves only its frozen existing actions; AI still requires new GS',async()=>{
   const h=browser({policy_sha256:'a258fd47865482ba1a197a759ed3bd4d9012c7e1d32ca6eedad219f518c5b7a5'});
   await h.window.KM_PRODUCTION_GUARD_.ready();

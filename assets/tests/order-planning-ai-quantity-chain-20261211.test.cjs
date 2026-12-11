@@ -100,6 +100,16 @@ test('fully covered demand creates no AI order draft', () => {
   assert.equal(h.readback().data.drafts.length, 0);
 });
 
+test('excluded Like New rows never create AI drafts, even with stale positive quantities', () => {
+  const h = world(), { row } = h.project();
+  const excluded = { ...row, calculation_status: 'SKIPPED', note: 'LIKE_NEW_NOT_PLANNED | ' + row.note };
+  h.sheet('order_planning_gap', Object.keys(excluded), [excluded]);
+  assert.equal(h.c.reqDraftJobStart_(h.c.reqDraftJobDefaultEnv_(), scope, {}).code, 'REQUEST_ORDER_DRAFT_EMPTY_SCOPE');
+  assert.equal(h.writes(), 0);
+  assert.equal(h.readback().data.drafts.length, 0);
+  assert.equal(h.c.KMREC.generateOrderPlanningRecommendation(excluded, { unitsPerCarton: 40 }).totalRecommendedQty, null);
+});
+
 test('cancelled gap run and unprovable row lineage cannot create drafts', () => {
   const h = world(); h.project(); h.gapState.status = 'CANCELLED';
   const start = h.c.reqDraftJobStart_(h.c.reqDraftJobDefaultEnv_(), scope, {});

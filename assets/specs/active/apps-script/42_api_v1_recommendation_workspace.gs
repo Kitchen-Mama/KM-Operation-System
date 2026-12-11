@@ -39,14 +39,14 @@ var RECO_WS_PAGE_DEFAULT_ = 50;
 
 
 
-var RECO_WS_HANDLER_VERSION_ = 'dc2-r2-f7';
+var RECO_WS_HANDLER_VERSION_ = 'new-only-planning-20261211';
 
 
 
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1";
 
 
 
@@ -1739,6 +1739,19 @@ cache[key] = filtered;
 if (snap) read.snapshots[key] = { headers:snap.headers.slice(),rows:filtered.map(function(r){return snap.headers.map(function(k){return r[k];});}) };
 });
 }
+// Owner 2026-12-11: Like New is stock-only, not a planning receiver. A shared legacy
+// gap key belongs to New when both conditions exist; never overwrite its New result.
+function recoWsPlanningExcludedSkus_(read, scope, newSkus) {
+var raw = read.__conditionRawSnapshots || read.snapshots || {}, excluded = {};
+recoWsToRowObjects_(raw.marketplaceSkus).forEach(function (r) {
+if (!['company','country','marketplace'].every(function (k) { return recoWsStr_(r[k]).toLowerCase() === recoWsStr_(scope[k]).toLowerCase(); })) return;
+var sku = recoWsStr_(r.sku);
+if (!sku || (scope.sku && sku !== scope.sku) || recoWsStr_(r.inventory_condition).toUpperCase() !== 'LIKE_NEW') return;
+if (scope.inventoryCondition !== 'LIKE_NEW' && newSkus.indexOf(sku) >= 0) return;
+excluded[sku] = recoWsStr_(r.site_sku) || null;
+});
+return excluded;
+}
 function recoWsInventoryCondition_(read, sku, scope) {
 var values = {};
 recoWsRows_(read, 'marketplaceSkus').filter(function (r) {
@@ -2635,6 +2648,8 @@ read.__dupScan = _dc.scan;
 if (_dc.views.shipments !== snaps.shipments || _dc.views.shipmentLines !== snaps.shipmentLines) { var _own = Object.assign({}, snaps); if (_dc.views.shipments) _own.shipments = _dc.views.shipments; if (_dc.views.shipmentLines) _own.shipmentLines = _dc.views.shipmentLines; read.snapshots = snaps = _own; }
 
 var scopeSkus = recoWsScopeSkus_(snaps.marketplaceSkus, v.scope, v.scope.sku || null);
+var excludedSkus = recoWsPlanningExcludedSkus_(read, v.scope, scopeSkus);
+Object.keys(excludedSkus).forEach(function (sku) { if (scopeSkus.indexOf(sku) < 0) scopeSkus.push(sku); });
 if (!scopeSkus.length) return recoWsEnvelope_(false, null, [recoWsErr_('MISSING_SKU_MAPPING', 'no marketplace_skus row for the scope (company/country/marketplace)')], { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
 var siteSkuBySku = recoWsSiteSkuBySku_(recoWsToRowObjects_(snaps.marketplaceSkus), v.scope);
 var ful = recoWsResolveFulfillment_(recoWsToRowObjects_(snaps.marketplaces), v.scope);
@@ -2653,6 +2668,13 @@ var fulfillmentBySku = isHybridMarketplace ? recoWsFulfillmentModelBySku_(recoWs
 var lines = [], seen = {}, issues = [];
 for (var i = 0; i < scopeSkus.length; i++) {
 var sku = scopeSkus[i], siteSku = siteSkuBySku[sku] || null, produced;
+if (Object.prototype.hasOwnProperty.call(excludedSkus, sku)) {
+var excludedLine = KMDR.buildRecommendationLine({ destination: { destinationType: 'MARKETPLACE', company: v.scope.company,
+country: v.scope.country, marketplace: v.scope.marketplace, destinationKey: 'EXCLUDED_LIKE_NEW||' + v.scope.company + '||' + v.scope.country + '||' + v.scope.marketplace + '||' + sku },
+recommendationMode: 'EXCLUDED', sku: sku, siteSku: excludedSkus[sku], blocked: true, blockedReason: 'LIKE_NEW_NOT_PLANNED',
+formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf });
+excludedLine.skipped = true; excludedLine.inventoryCondition = 'LIKE_NEW'; lines.push(excludedLine); continue;
+}
 if (calc.siteInventoryDaily && recoWsSkuInactive_(read, v.scope, sku)) {
 var inactiveLine = KMDR.buildRecommendationLine({ destination: { destinationType: 'MARKETPLACE', company: v.scope.company,
 country: v.scope.country, marketplace: v.scope.marketplace, destinationKey: 'INACTIVE||' + v.scope.company + '||' + v.scope.country + '||' + v.scope.marketplace + '||' + sku },

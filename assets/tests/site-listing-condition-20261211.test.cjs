@@ -15,15 +15,15 @@ function dual(){
  w.snapshots.fcRegularForecast=table(objects(w.snapshots.fcRegularForecast).flatMap(r=>[{...r,marketplace_sku_id:r.marketplace+'-NEW',inventory_condition:'NEW'},{...r,marketplace_sku_id:r.marketplace+'-LIKE',inventory_condition:'LIKE_NEW'}]));
  return w;
 }
-test('same site and master SKU: New and Like New retain different Site SKU and physical pools',()=>{
+test('same site and master SKU: New plans against its pool; Like New remains stock-only',()=>{
  const w=dual(),before=JSON.stringify(w.snapshots);
  const n=w.handle('Shopify','NEW'),l=w.handle('Shopify','LIKE_NEW');
- assert.equal(n.blocked,false);assert.equal(l.blocked,false);
+ assert.equal(n.blocked,false);assert.equal(l.skipped,true);assert.equal(l.blockedReason,'LIKE_NEW_NOT_PLANNED');
  assert.equal(n.siteSku,'SKU');assert.equal(l.siteSku,'SKU-USED');
  assert(n.overseasAllocation.reconciliation.every(r=>r.warehouseId==='WH'));
- assert(l.overseasAllocation.reconciliation.every(r=>r.warehouseId==='REF'));
  assert.equal(n.overseasAllocation.reconciliation.reduce((a,r)=>a+r.poolQty,0),100);
- assert.equal(l.overseasAllocation.reconciliation.reduce((a,r)=>a+r.poolQty,0),1000);
+ assert.equal(l.overseasAllocation,undefined);assert.equal(l.horizons,undefined);assert.equal(l.monthlyProjection,undefined);
+ assert.equal(objects(w.snapshots.overseasInventorySnapshot).find(r=>r.warehouse_id==='REF').wh_available_stock,1000);
  assert.equal(JSON.stringify(w.snapshots),before);
 });
 test('cache query order cannot lend New stock to Like New or vice versa',()=>{
@@ -32,16 +32,14 @@ test('cache query order cannot lend New stock to Like New or vice versa',()=>{
  assert.equal(ln.currentStockQty,b.handle('Shopify','LIKE_NEW').currentStockQty);
  assert.equal(nn.currentStockQty,b.handle('Shopify','NEW').currentStockQty);
  assert(nn.currentStockQty+a.handle('Target','NEW').currentStockQty<=100);
- assert(ln.currentStockQty+a.handle('Target','LIKE_NEW').currentStockQty<=1000);
+ assert.equal(ln.skipped,true);assert.equal(a.handle('Target','LIKE_NEW').skipped,true);
 });
-test('missing Like New FC does not reuse the New listing demand',()=>{
+test('Like New with missing FC is skipped and does not reuse the New listing demand',()=>{
  const w=dual();
  w.snapshots.fcRegularForecast=m.exports.table(objects(w.snapshots.fcRegularForecast).filter(r=>r.inventory_condition==='NEW'));
  const l=w.handle('Shopify','LIKE_NEW');
- assert.equal(l.blocked,false);
- assert(l.horizons.every(r=>r.demandQty===0));
- assert.equal(l.currentStockQty,0);
- assert(l.overseasAllocation.reconciliation.every(r=>r.allocatedQty===0&&r.unallocatedQty===r.poolQty));
+ assert.equal(l.skipped,true);assert.equal(l.blockedReason,'LIKE_NEW_NOT_PLANNED');
+ assert.equal(l.horizons,undefined);assert.equal(l.overseasAllocation,undefined);
 });
 test('condition field exists only on the marketplace adapter and Add/Edit UI',()=>{
  const code=read('assets/js/api/operation-system-db-api.js');
