@@ -1,7 +1,7 @@
 {
   "release": "PO-MAIN-20261209-V1",
   "parent_policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb",
-  "policy_sha256": "76a6acef00b154134b8c959db492b86231a7bfa6f9332020b054ecd75b7673a1",
+  "policy_sha256": "4e1ad624679af1d1f6867c8dc6372af62e73b8cee10a211b1a0c3c00daefc1af",
   "allowed_unchanged": false,
   "reads_unchanged": false,
   "new_po_actions_require_updated_backend": [
@@ -101,5 +101,16 @@
       "KM/US/Target"
     ],
     "frozen_calculation_month": true
+  },
+  "ongoing_company_release": {
+    "release": "ongoing-company-t2-20261212-v1",
+    "parent_policy_sha256": "76a6acef00b154134b8c959db492b86231a7bfa6f9332020b054ecd75b7673a1",
+    "allowed_added": [],
+    "schema_changes": [],
+    "completion_availability": "NEXT_MONTH_T2_FLOOR",
+    "header_company": "FACTORY_OWNER",
+    "line_company": "DEMAND_RIGHTS",
+    "stock_writes": false,
+    "job_input_drift_guard": true
   }
 }

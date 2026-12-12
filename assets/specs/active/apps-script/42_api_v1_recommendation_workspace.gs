@@ -39,14 +39,14 @@ var RECO_WS_PAGE_DEFAULT_ = 50;
 
 
 
-var RECO_WS_HANDLER_VERSION_ = 'platform-overseas-20261212';
+var RECO_WS_HANDLER_VERSION_ = 'ongoing-company-t2-20261212';
 
 
 
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21";
 
 
 
@@ -204,6 +204,7 @@ formulaVersion: recoWsStr_(payload.formulaVersion) || null, sourceDataAsOf: reco
 
 
 supplyAllocationByReceiver: recoWsIsObj_(payload.supplyAllocationByReceiver) ? payload.supplyAllocationByReceiver : null,
+planningProduct: payload.planningProduct === 'ORDER_PLANNING' ? 'ORDER_PLANNING' : 'INVENTORY',
 deprecatedCompat: { destinationWarehouseId: recoWsStr_(payload.destinationWarehouseId) || null, calculationMonth: recoWsStr_(payload.calculationMonth) || null, planningCycle: recoWsStr_(payload.planningCycle) || null }
 };
 }
@@ -1177,6 +1178,7 @@ return read.__rowCache[key];
 
 
 function recoWsOngoingIncomingForReceiver_(read, scope, sku, siteSku, months, calc) {
+if (read.__noOngoing) return [];
 var poRows = recoWsRows_(read, 'purchaseOrderLines');
 if (!poRows.length) return [];
 if (!recoWsFormalPoLines_(read).rows.length) return [];
@@ -1191,9 +1193,82 @@ return (res && res.byReceiver && res.byReceiver[rk]) ? res.byReceiver[rk] : [];
 
 
 
+function recoWsOngoingGlobal_(read, sku, months, calc) {
+var memo = read.__poCache || read, cache = memo.__ongoingGlobal || (memo.__ongoingGlobal = {});
+var cacheKey = sku + '|' + months.join('|') + '|' + calc.calculationDate;
+if (cache[cacheKey]) { read.__ogOut = Object.assign(read.__ogOut || {}, cache[cacheKey].admissionByKey || {}); return cache[cacheKey]; }
+var formal = recoWsFormalPoLines_(read), rows = formal.rows.filter(function (l) { return recoWsStr_(l.sku) === sku; });
+var base = Object.assign({}, read, { __noOngoing: true, __dailyWarehouseCache: {}, __rowCache: {}, __ogOut: {} });
+var mappings = recoWsRows_(read, 'marketplaceSkus'), seen = {}, receivers = [], platformReceivers = [], unknown = {}, companies = {}, byFactoryKey = {};
+var vm = { formulaVersion: 'ONGOING_BASELINE_V1', sourceDataAsOf: calc.calculationDate };
+var poolFacts = memo.__ongoingPools;
+if (!poolFacts && typeof gapOpReadSupplyPoolFacts_ === 'function' && read.__poHeaderSs) poolFacts = memo.__ongoingPools = gapOpReadSupplyPoolFacts_(read.__poHeaderSs, calc.calculationMonth);
+mappings.forEach(function (m) {
+if (recoWsStr_(m.sku) !== sku || recoWsStr_(m.marketplace_sku_status).toLowerCase() === 'inactive' || recoWsStr_(m.inventory_condition).toUpperCase() === 'LIKE_NEW') return;
+var sc = { company: recoWsStr_(m.company), country: recoWsStr_(m.country), marketplace: recoWsStr_(m.marketplace) };
+var key = [sc.company,sc.country,sc.marketplace,recoWsStr_(m.site_sku)].join('||');
+if (seen[key]) return; seen[key] = true; companies[sc.company] = true;
+var rawFc = recoWsToRowObjects_((read.__conditionRawSnapshots || read.snapshots).fcRegularForecast);
+if (recoWsMissingForecastScope_(rawFc, sc, calc.calculationMonth) || recoWsSkuInactive_(read, sc, sku)) return;
+var f = recoWsResolveFulfillment_(recoWsRows_(read, 'marketplaces'), sc), model = recoWsStr_(f && f.row && f.row.fulfillment_model).toLowerCase();
+if (model === 'hybrid') model = recoWsStr_(m.fulfillment_model).toLowerCase();
+var line;
+if (model === 'platform_fulfilled') line = recoWsExpandMarketplace_(base, sc, sku, recoWsStr_(m.site_sku), calc, vm, null);
+else if (model === 'self_fulfilled') line = (recoWsExpandWarehouse_(base, read.__poHeaderSs, sc, sku, recoWsStr_(m.site_sku), calc, vm).lines || [])[0];
+var projection = line && line.monthlyProjection;
+if (!line || line.blocked || !projection || projection.length !== 4 || projection.some(function (p) { return typeof p.remainingGapQty !== 'number' || !isFinite(p.remainingGapQty); })) { unknown[sc.company] = true; return; }
+var fk = [sc.company,sc.country,sc.marketplace,sku].join('||');
+var r = { key: key, company: sc.company, marketplace: sc.marketplace, priority: 0, needs: projection.map(function (p) { return Math.max(0,p.remainingGapQty); }), factoryKey: fk };
+receivers.push(r); byFactoryKey[fk] = r;
+if (model === 'platform_fulfilled' && poolFacts) {
+var need = {}; ['T1','T2','T3','T4'].forEach(function (t,i) { need[t] = r.needs[i]; });
+r.priority = Math.max(0,poolFacts.priorityByMkt[sc.company+'||'+sc.country+'||'+sc.marketplace] || 0);
+platformReceivers.push({ key: fk, company: sc.company, country: sc.country, marketplace: sc.marketplace, sku: sku,
+demandQty: line.allocatedForecastQty, gapQty: line.calculatedGap, tierNeed: need, requiredByDate: months[0]+'-01', allocationPriority:r.priority });
+}
+});
+// Protect only the need left after the existing conserved current-stock authority.
+// These are planning credits, never new physical stock or receipt rows.
+if (platformReceivers.length && poolFacts) {
+var current = gapOpBuildSupplyAllocation_(platformReceivers, poolFacts, gapOpComputeFactoryContention_(platformReceivers,poolFacts,{calculationDate:calc.calculationDate}));
+(current.issues || []).forEach(function (i) { (i.receiverKeys || []).forEach(function (k) { if (byFactoryKey[k]) unknown[byFactoryKey[k].company] = true; }); });
+Object.keys(current.byReceiverKey || {}).forEach(function (k) {
+var r = byFactoryKey[k], a = current.byReceiverKey[k]; if (!r) return;
+var left = (a.factoryCoveredQty || 0) + (a.overseasCoveredQty || 0);
+r.needs = r.needs.map(function (n) { var q = Math.min(left,n); left -= q; return n-q; });
+});
+}
+var wh = {}, whSeen = {}; recoWsRows_(read,'warehouses').forEach(function (w) { var id = recoWsStr_(w.warehouse_id); if (whSeen[id]) wh[id] = null; else wh[id] = w; whSeen[id] = true; });
+var lots = [], ids = {}, admission = {};
+rows.forEach(function (l) {
+var co = recoWsStr_(l.company), q = recoWsNum_(l.ordered_qty), c = recoWsNum_(l.completed_qty), wid = recoWsStr_(l.supplier_warehouse_id), w = wh[wid];
+function reject(code) { unknown[co] = true; var k = co+'|'+sku; (admission[k] = admission[k] || []).push({ line:l.__physicalLineId || l.purchase_order_line_id,po:l.purchase_order_id,code:code,qty:q===null||c===null?null:Math.max(0,q-c) }); }
+if (q === null || c === null || q < c || q < 0 || c < 0) return reject('ONGOING_LIFECYCLE_QTY_INVALID');
+if (q === c) return;
+if (!w || !/^(true|yes|1)$/i.test(recoWsStr_(w.is_factory_warehouse))) return reject('ONGOING_FACTORY_WAREHOUSE_UNRESOLVED');
+if (!KMFSA.policyFor(recoWsStr_(w.country))) return reject('ONGOING_SOURCE_POLICY_UNRESOLVED');
+var date = KMOOP.ongoingAvailableDate(recoWsStr_(l.expected_completion_date),months);
+if (!date) return reject('ONGOING_ETA_UNRESOLVED');
+if (!companies[co] && !mappings.length) return reject('ONGOING_OWNER_DEMAND_UNKNOWN');
+var id = recoWsStr_(l.purchase_order_line_id); if (!id || ids[id]) throw new Error('ONGOING_DUPLICATE_LINE'); ids[id] = true;
+lots.push({ id:id, physicalLineId:l.__physicalLineId || id, company:co,qty:q-c,availableDate:date,warehouseId:wid,sourceCountry:recoWsStr_(w.country),
+originalDate:recoWsStr_(l.expected_completion_date),dateSource:l.__ongoingDateSource || 'PO_LINE' });
+});
+Object.keys(formal.excluded).forEach(function (k) { if (k.slice(k.indexOf('|')+1) === sku && formal.excluded[k].some(function (e) { return e.code !== 'ONGOING_PO_DRAFT'; })) unknown[k.split('|')[0]] = true; });
+var result = KMOOP.allocateDatedCompanySurplus({ masterSku:sku, months:months,lots:lots,receivers:receivers,unknownCompanies:Object.keys(unknown),allocator:KMALLOC,sourcePolicy:KMFSA });
+read.__ogOut = Object.assign(read.__ogOut || {},admission);
+result.ready = true; cache[cacheKey] = result;
+result.admissionByKey = admission;
+return result;
+}
+
 function recoWsOngoingRun_(read, company, sku, months, calc) {
 var poRows = recoWsFormalPoLines_(read).rows;
 var okey = company + '|' + sku, ograw = (read.__ogOut = read.__ogOut || {});
+if (read.__siteInventoryDaily === false && !read.__noOngoing && calc && typeof KMOOP.allocateDatedCompanySurplus === 'function') {
+try { return recoWsOngoingGlobal_(read, sku, months, calc); }
+catch (eG) { ograw[okey] = [{ line: '(SKU)', po: '', qty: null, code: 'ONGOING_GLOBAL_PLAN_UNAVAILABLE', detail: String(eG && eG.message || eG) }]; return null; }
+}
 if (typeof KMOOR === 'undefined' || !KMOOR || typeof KMOOR.projectOngoingIncomingForSku !== 'function') {
 if (!ograw[okey]) ograw[okey] = recoWsOngoingUnaccounted_(poRows, company, sku, null, 'ONGOING_RUNTIME_UNAVAILABLE', '');
 return null;
@@ -1244,6 +1319,7 @@ return res;
 
 
 function recoWsOngoingAdmission_(read, company, sku) {
+if (read.__noOngoing) return null;
 if (!recoWsRows_(read, 'purchaseOrderLines').length) return null;
 var fp = recoWsFormalPoLines_(read), k = company + '|' + sku, ogOut = (fp.excluded[k] || []).concat((read.__ogOut || {})[k] || []), wo = (fp.writtenOff || {})[k] || [];
 if (!ogOut.length && !wo.length) return null;
@@ -1263,12 +1339,12 @@ try {
 if (typeof KMPS === 'undefined' || !KMPS || typeof KMPS.readCanonicalSnapshots !== 'function') { out.code = 'ONGOING_CHECK_RUNTIME_UNAVAILABLE'; return out; }
 var read = KMPS.readCanonicalSnapshots(ss, { only: ['purchaseOrderLines'] }), has = {};
 read.__poHeaderSs = ss;
-recoWsRows_(read, 'purchaseOrderLines').forEach(function (l) { has[recoWsStr_(l.company) + '|' + recoWsStr_(l.sku)] = 1; });
+recoWsRows_(read, 'purchaseOrderLines').forEach(function (l) { recoWsPoCompanies_(l).forEach(function (co) { has[co + '|' + recoWsStr_(l.sku)] = 1; }); });
 var want = (keys || []).filter(function (k) { if (has[k]) return true; out.byKey[k] = { complete: true, excluded: [] }; return false; });
 if (want.length) {
 var calc = recoWsResolveCalcContext_(io || recommendationWorkspaceDefaultIo_());
 if (!calc.ok) { out.code = 'ONGOING_CHECK_CALC_CONTEXT_UNAVAILABLE'; return out; }
-var more = KMPS.readCanonicalSnapshots(ss, { only: ['requestOrderLineSources', 'fcRegularForecast', 'marketplaceSkus'] }).snapshots || {};
+var more = KMPS.readCanonicalSnapshots(ss, { only: ['requestOrderLineSources', 'fcRegularForecast', 'marketplaceSkus', 'warehouses'] }).snapshots || {};
 Object.keys(more).forEach(function (t) { read.snapshots[t] = more[t]; });
 var months = (typeof KMPCX !== 'undefined' && KMPCX._forecastWeightMonths) ? KMPCX._forecastWeightMonths(calc.calculationMonth) : [];
 var formal = recoWsFormalPoLines_(read).rows, hasFormal = {};
@@ -1338,10 +1414,23 @@ return recoWsValidYmd_(day) && new Date(day + 'T00:00:00Z').toISOString().slice(
 function recoWsPoTimingLine_(read, line, header) {
 var copy = Object.assign({}, line), raw = line.expected_completion_date;
 var fromHeader = raw == null || recoWsStr_(raw) === '';
-if (fromHeader) raw = recoWsStr_(header.company) && recoWsStr_(header.company) !== recoWsStr_(line.company) ? '' : header.expected_completion_date;
+if (fromHeader) {
+var owner = recoWsStr_(header.company), lineCompany = recoWsStr_(line.company), ownerVerified = false;
+if (owner && owner !== lineCompany) {
+var whId = recoWsStr_(header.warehouse_id || header.factory_id), lineWh = recoWsStr_(line.supplier_warehouse_id);
+var wh = recoWsRows_(read, 'warehouses').filter(function (w) { return recoWsStr_(w.warehouse_id) === whId; });
+ownerVerified = whId && whId === lineWh && wh.length === 1 && recoWsStr_(wh[0].company) === owner && /^(true|1|yes)$/i.test(recoWsStr_(wh[0].is_factory_warehouse));
+}
+raw = owner && owner !== lineCompany && !ownerVerified ? '' : header.expected_completion_date;
+}
 copy.expected_completion_date = recoWsPoTimingDate_(read, raw);
 copy.__ongoingDateSource = fromHeader ? 'PO_HEADER' : 'PO_LINE';
 return copy;
+}
+function recoWsPoCompanies_(line) {
+var names = ['KM','ResUS','ResTW'], columns = ['km_qty','resus_qty','restw_qty'];
+var result = names.filter(function (co,i) { return recoWsNum_(line[columns[i]]) > 0; });
+return result.length ? result : recoWsStr_(line.company) ? [recoWsStr_(line.company)] : names;
 }
 function recoWsFormalPoLines_(read) {
 if (read.__formalPo) return read.__formalPo;
@@ -1372,20 +1461,33 @@ code = 'ONGOING_PO_STATUS_QUANTITY_CONFLICT'; detail = st + (rest === null ? ' q
 }
 else { code = 'ONGOING_PO_STATUS_UNKNOWN'; detail = st || '(blank)'; }
 }
-var k = recoWsStr_(l.company) + '|' + recoWsStr_(l.sku), q = recoWsNum_(l.ordered_qty), c = recoWsNum_(l.completed_qty);
+var q = recoWsNum_(l.ordered_qty), c = recoWsNum_(l.completed_qty);
+recoWsPoCompanies_(l).forEach(function (co) {
+var k = co + '|' + recoWsStr_(l.sku);
 (out.excluded[k] = out.excluded[k] || []).push({ line: recoWsStr_(l.purchase_order_line_id) || '#' + (i + 1), po: recoWsStr_(l.purchase_order_id), code: code, detail: detail,
 qty: q === null || c === null ? null : Math.max(0, q - c) });
+});
 });
 
 Object.keys(memo.__poDriftNew || {}).forEach(function (k) {
 (memo.__poDriftNew[k] || []).forEach(function (x) { (out.excluded[k] = out.excluded[k] || []).push({ line: x.line, po: x.po, code: 'ONGOING_PO_READ_DRIFT', detail: 'line added after the snapshot', qty: null }); });
+});
+var companySplit = KMOOP.splitCompanyPoLines(out.rows);
+out.rows = companySplit.rows;
+companySplit.issues.forEach(function (x) {
+['KM','ResUS','ResTW'].forEach(function (co) { var k = co + '|' + x.sku; (out.excluded[k] = out.excluded[k] || []).push({ line: x.poLineId, po: '', code: x.code, qty: null }); });
+});
+companySplit.residuals.forEach(function (x) {
+var original = recoWsRows_(read,'purchaseOrderLines').filter(function (l) { return recoWsStr_(l.purchase_order_line_id) === x.poLineId; })[0];
+if (!original) return;
+recoWsPoCompanies_(original).forEach(function (co) { var k = co+'|'+recoWsStr_(original.sku); (out.excluded[k] = out.excluded[k] || []).push({line:x.poLineId,po:original.purchase_order_id,code:'ONGOING_COMPANY_RECEIPT_SPLIT_UNRESOLVED',qty:x.qty}); });
 });
 read.__formalPo = out;
 return out;
 }
 
 
-var RECO_WS_PO_LINE_FIELDS_ = ['purchase_order_line_id', 'purchase_order_id', 'request_order_line_id', 'company', 'sku', 'ordered_qty', 'requested_qty',
+var RECO_WS_PO_LINE_FIELDS_ = ['purchase_order_line_id', 'purchase_order_id', 'request_order_line_id', 'company', 'sku', 'ordered_qty', 'requested_qty', 'km_qty', 'resus_qty', 'restw_qty',
 'completed_qty', 'shipped_qty', 'expected_completion_date', 'supplier_warehouse_id', 'line_status', 'status'];
 var RECO_WS_PO_LOCK_WAIT_MS_ = 10000;
 function recoWsPoLineSig_(o) {
@@ -1565,6 +1667,7 @@ if (mOngoing.length) mIncoming = mIncoming.concat(mOngoing);
 mLine.ongoingTimingSources = mOngoing.filter(function (e) { return e.ongoingTiming; }).map(function (e) {
 return Object.assign({ incomingId: e.incomingId, qty: e.qty }, e.ongoingTiming);
 });
+mLine.ongoingAllocationVersion = read.__siteInventoryDaily === false && !read.__noOngoing ? 'ONGOING_COMPANY_T2_V1' : null;
 
 
 
@@ -2257,6 +2360,8 @@ return siteBlocked_('WAREHOUSE_SHARE_UNKNOWN: ' + sbCodeW.join(','), 'allocation
 recoWsWarnDefaults_({ inventoryShares: shareApplied, inventoryShareUnknown: shareUnknown, inventoryShareReconciliation: shareRecon, incomingAttribution: incomingAttribution, memberWarehouses: members.slice().sort(), crossCompanyLinks: crossCoLinks,
 shareBlockedParts: shareBlockW.map(function (u) { return { warehouseId: u.warehouseId, reason: u.reason, excludedStockQty: u.excludedStockQty, excludedIncomingQty: u.excludedIncomingQty, unassignedIncomingQty: unasgInW[u.warehouseId] || 0, excludedPlannedShipmentQty: plannedUnkByWh[u.warehouseId] ? null : (plannedSkipByWh[u.warehouseId] || 0), plannedShipmentQtyUnknownRows: plannedUnkByWh[u.warehouseId] || 0 }; }) })); }
 siteIncoming = newIncoming.concat(siteIncoming.filter(function (e) { return members.indexOf(recoWsStr_(e.warehouseId)) === -1; }));
+var selfOngoing = calc.siteInventoryDaily ? [] : recoWsOngoingIncomingForReceiver_(read, scope, sku, siteSku, months, calc);
+siteIncoming = siteIncoming.concat(selfOngoing);
 var single = memberNodes.length === 1;
 var lineDest = single ? memberNodes[0] : siteDest;
 var inQty = 0; siteIncoming.forEach(function (e) { var q = recoWsNum_(e.qty); if (q !== null) inQty += q; });
@@ -2268,6 +2373,10 @@ formulaVersion: fwVer || vmeta.formulaVersion, sourceDataAsOf: asOf || vmeta.sou
 diagnostics: { issues: single ? [] : [{ code: 'DESTINATION_WAREHOUSE_USER_CHOICE', message: 'several valid destination warehouses (' + members.slice().sort().join(', ') + ') - the user chooses one; the quantity is not split' }] }
 });
 siteLine.siteLevel = true;
+siteLine.ongoingAllocationVersion = read.__siteInventoryDaily === false && !read.__noOngoing ? 'ONGOING_COMPANY_T2_V1' : null;
+if (!calc.siteInventoryDaily) siteLine.ongoingTimingSources = selfOngoing.map(function (e) { return Object.assign({ incomingId: e.incomingId, qty: e.qty }, e.ongoingTiming || {}); });
+var selfAdmission = calc.siteInventoryDaily ? null : recoWsOngoingAdmission_(read, scope.company, sku);
+if (selfAdmission) siteLine.ongoingAdmission = selfAdmission;
 siteLine.supplyBreakdown = recoWsSupplyBreakdown_(siteIncoming, statusByIdW);
 siteLine.memberWarehouses = members.slice().sort();
 if (daily) siteLine.overseasAllocation = daily.summary;
@@ -2661,6 +2770,7 @@ readCanonicalSnapshots: function (ss) { return recoWsCanonicalRead_(ss, function
 var RECO_WS_SRC_REV_ = null;
 function handleRecommendationWorkspaceGet_(body, io) {
 RECO_WS_SRC_REV_ = (typeof kmSrcRevGet_ === 'function') ? kmSrcRevGet_() : null;
+var usingDefaultIo = !io;
 io = io || recommendationWorkspaceDefaultIo_();
 var t0 = io.now();
 var reqId = recoWsRequestId_(body && body.requestId, io);
@@ -2670,11 +2780,16 @@ return recoWsEnvelope_(false, null, [recoWsErr_('RECOMMENDATION_RUNTIME_BLOCKED'
 }
 var v = validateRecommendationWorkspaceRequest_(body && body.payload);
 if (!v.ok) return recoWsEnvelope_(false, null, [v.error], { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: 0, sourceReadCount: 0 });
+if (usingDefaultIo && v.planningProduct === 'ORDER_PLANNING') {
+var orderContext = gapCalcResolveContext_('ORDER_PLANNING');
+if (!orderContext.ok) throw new Error(orderContext.code || 'ORDER_PLANNING_CONTEXT_UNAVAILABLE');
+io.configMonth = function () { return orderContext.calculationMonth; }; io.configDate = function () { return orderContext.calculationDate; };
+}
 var calc = recoWsResolveCalcContext_(io);
 if (!calc.ok) return recoWsEnvelope_(false, null, [calc.error], { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: 0, sourceReadCount: 0, calculationMonth: null, planningCycle: null });
 var cdRes = recoWsResolveCalcDate_(io);
 calc.calculationDate = cdRes.ok ? cdRes.calculationDate : null;
-if (io.inventoryContextForScope) {
+if (io.inventoryContextForScope && v.planningProduct !== 'ORDER_PLANNING') {
 var siteContext = io.inventoryContextForScope(v.scope);
 calc.calculationDate = siteContext.calculationDate;
 calc.calculationMonth = siteContext.calculationMonth;

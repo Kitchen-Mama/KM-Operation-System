@@ -120,6 +120,7 @@ function gapJobResultTableFor_(product) {
 function gapJobNewState_(product, runId, ctx, scopesTotal, nowStr, nowMs, requestedScope, appliedScope) {
   return {
     runId: runId, product: product, status: 'PENDING',
+    planningRuleVersion: product === 'ORDER_PLANNING' ? 'ONGOING_COMPANY_T2_V1' : null,
     scopeCursor: 0, scopesTotal: scopesTotal, scopesProcessed: 0,
     rowsProcessed: 0, readyCount: 0, blockedCount: 0, skippedCount: 0, errorCount: 0,
     calculationDate: ctx.calculationDate || '', calculationMonth: ctx.calculationMonth || '', planningCycle: ctx.planningCycle || '',
@@ -691,6 +692,8 @@ function gapJobProcessSlice_(product, sliceScopes, ss, sheet, ctx) {
     // R2G-B — inject the persisted contention partition so contended Factory skus consume the pre-pass cross-company
     // allocation (uncontended skus stay on the company-local path). Present-but-empty ⇒ no contention (never re-inline).
     var contention = (ctx && ctx.factoryContention) ? ctx.factoryContention : { contendedSkus: {}, partition: {} };
+    if (!contention.ongoingInputFingerprint) throw new Error('ONGOING_JOB_RESTART_REQUIRED');
+    io.expectedOngoingFingerprint = contention.ongoingInputFingerprint || null;
     // R13 §3 - hand the job's runId to the slice writer: every row this job writes then carries RUN=<runId> in its note
     // identity, which is the lineage the readiness contract checks a DONE state against (43_ already accepted the arg).
     return gapProcessOrderPlanningScopeSlice_(sliceScopes, io, ss, sheet, poolFacts, gapOpMapFromLines_, contention, (ctx && ctx.runId) || undefined);
@@ -707,7 +710,9 @@ function gapJobRunFactoryPrepass_(product, ss, ctx) {
   var io = gapMaterializationDefaultIo_(calcContext);
   io.openTarget = function () { return ss; };                                           // share the already-open spreadsheet
   var poolFacts = gapOpReadSupplyPoolFacts_(ss, ctx.calculationMonth);
-  return gapOpRunFactoryContentionPrepass_(io, ss, poolFacts);
+  var result = gapOpRunFactoryContentionPrepass_(io, ss, poolFacts);
+  result.contention.ongoingInputFingerprint = io.ongoingFingerprint(ss);
+  return result;
 }
 
 // ---- PRODUCTION side-effect adapters (Apps Script globals; not exercised by Node tests) ----------------------
@@ -891,6 +896,9 @@ function gapJobReadStateChecked_(env, product) {
   var parsed;
   try { parsed = JSON.parse(raw); } catch (e2) { out.read = 'CORRUPT'; out.code = 'GAP_JOB_STATE_MALFORMED_JSON'; return out; }
   if (!parsed || typeof parsed !== 'object' || Object.prototype.toString.call(parsed) === '[object Array]') { out.read = 'CORRUPT'; out.code = 'GAP_JOB_STATE_NOT_OBJECT'; return out; }
+  if (product === 'ORDER_PLANNING' && parsed.status === 'DONE' && parsed.planningRuleVersion !== 'ONGOING_COMPANY_T2_V1') {
+    out.read = 'INCOMPATIBLE'; out.code = 'GAP_JOB_RULE_VERSION_MISMATCH'; out.state = parsed; return out;
+  }
   out.read = 'OK'; out.state = parsed; return out;
 }
 
@@ -939,4 +947,4 @@ function gapJobPartitionStore_(env, product, state, contention, generationId) {
   return { meta: { version: GAP_JOB_PARTITION_VERSION_, generationId: generationId, chunkCount: chunks.length, byteLength: gapJobUtf8Len_(json), checksum: gapJobFnv1a_(json) }, preCleaned: pre.removed, preLeft: pre.left, bytesNeeded: need, storeUsedBefore: used };
 }
 
-var GAP_JOB_BUILD_VERSION_ = 'PO-MAIN-20261209-R13-CHECKED-STATE-BATCHWRITE1-PLATFORM3PL1';
+var GAP_JOB_BUILD_VERSION_ = 'PO-MAIN-20261209-R13-CHECKED-STATE-BATCHWRITE1-PLATFORM3PL1-ONGOINGT21';

@@ -1904,8 +1904,9 @@ body && body.purchase_setup ? '' : roVal('factory_id'), 'new');
 if (!poWh.ok) return jsonResponse_({ success: false, error: poWh.reason, stage: 'warehouse', detail: poWh.value || '', zero_write: true });
 warehouseId = poWh.warehouse_id; factoryId = warehouseId;
 var fw = procurementFactoryMap_(ss)[warehouseId.toLowerCase()];
+if (!fw || fw.dup || !fw.company || RO_COMPANIES_.indexOf(fw.company) < 0) return jsonResponse_({ success: false, error: 'PO_FACTORY_OWNER_UNRESOLVED', stage: 'warehouse', zero_write: true });
 var ctx = { tx: tx, rolSheet: rolSheet, poLineIdBackCol: poLineIdBackCol, data: data, lc: lc,
-now: now, today: today, roId: roId, actor: actor, company: company, supplierId: supplierId,
+now: now, today: today, roId: roId, actor: actor, company: fw.company, supplierId: supplierId,
 requestOrderDate: poRequestSubmissionDate_(roVal('submitted_at')),
 supplierName: supplierName, warehouseId: warehouseId, factoryId: factoryId, currency: currency,
 factoryWh: (fw && fw.isFactory && fw.isActive) ? fw.warehouseId : '' };
@@ -2973,7 +2974,7 @@ return jsonResponse_({ success: true, data: { updated: updated, skipped: skipped
 
 
 
-var PROC_BUILD_VERSION_ = 'PO-MAIN-20261209-13-V1-LISTINGFC2';
+var PROC_BUILD_VERSION_ = 'PO-MAIN-20261209-13-V1-LISTINGFC2-ONGOINGT21';
 
 function poReceiptEvaluateLine_(inp) {
 inp = inp || {};

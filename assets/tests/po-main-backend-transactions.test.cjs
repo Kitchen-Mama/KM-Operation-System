@@ -47,6 +47,20 @@ test('non-full-carton units survive real Request Save -> Submit -> Approve -> PO
   assert.equal(h.rows('request_order_lines')[0].requested_qty, 40);
   const writes = h.writes(); assert.equal(convert(h, id).data.reused, true); assert.equal(h.writes(), writes);
 });
+
+test('PO header company follows the selected factory owner while line company and rights remain the demand company',()=>{
+  const h=host(),id=approved(h),wh=h.tables.warehouses.grid,co=wh[0].indexOf('company');
+  wh.slice(1).forEach(row=>row[co]='ResTW');
+  const before=h.rows('request_order_lines').map(r=>({company:r.company,km_qty:r.km_qty,resus_qty:r.resus_qty,restw_qty:r.restw_qty}));
+  const result=convert(h,id);assert.equal(result.success,true,JSON.stringify(result));
+  assert(h.rows('purchase_orders').every(p=>p.company==='ResTW'));
+  assert.deepEqual(h.rows('purchase_order_lines').map(r=>({company:r.company,km_qty:r.km_qty,resus_qty:r.resus_qty,restw_qty:r.restw_qty})),before);
+});
+
+test('a factory with unknown owner refuses conversion before any PO write',()=>{
+  const h=host(),id=approved(h),wh=h.tables.warehouses.grid,co=wh[0].indexOf('company');wh.slice(1).forEach(row=>row[co]='');
+  const before=snapshot(h),result=convert(h,id);assert.equal(result.success,false);assert.equal(result.error,'PO_FACTORY_OWNER_UNRESOLVED');assert.equal(snapshot(h),before);
+});
 function fail(h, name, op, predicate = () => true, after = false, times = 1) {
   const sh = h.tables[name]; let remaining = times;
   function invoke(event, run) {

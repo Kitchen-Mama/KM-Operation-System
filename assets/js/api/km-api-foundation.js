@@ -1080,7 +1080,7 @@
       params = params || {};
       var scope = isObj(params.scope) ? params.scope : {};
       var f = isObj(params.filters) ? params.filters : {};
-      return {
+      var dto = {
         apiVersion: API_VERSION, action: 'recommendation.workspace.get', requestId: makeRequestId(params.requestId),
         payload: {
           scope: {
@@ -1093,6 +1093,8 @@
         },
         context: { actor: (params.context && params.context.actor) || null, clientVersion: (params.context && params.context.clientVersion) || null }
       };
+      if (params.planningProduct === 'ORDER_PLANNING') dto.payload.planningProduct = 'ORDER_PLANNING';
+      return dto;
     }
     function recommendationResolver(params, helpers, opts) {
       var signal = opts && opts.signal, seq = opts && opts.sequence;

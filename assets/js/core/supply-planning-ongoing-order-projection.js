@@ -182,5 +182,101 @@
     };
   }
 
-  return { projectOngoingOrderSupply: projectOngoingOrderSupply };
+  // Read-side company rights, not receipt attribution or a rewrite of the physical PO.
+  function splitCompanyPoLines(input) {
+    var rows = [], issues = [], residuals = [], names = ['KM', 'ResUS', 'ResTW'], fields = ['km_qty', 'resus_qty', 'restw_qty'];
+    function qty(v) { return s(v) !== '' && Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : null; }
+    (input || []).forEach(function (r) {
+      if (r.__companySplitNormalized) { rows.push(r); return; }
+      var shares = fields.map(function (f) { return s(r[f]) === '' ? 0 : qty(r[f]); });
+      var q = qty(r.ordered_qty), completed = qty(r.completed_qty), sum = shares.reduce(function (a, x) { return a + (x || 0); }, 0);
+      var id = s(r.purchase_order_line_id), physical = s(r.__physicalLineId) || id;
+      function fail(code) { issues.push({ code: code, poLineId: physical, company: s(r.company), sku: s(r.sku) }); }
+      if (shares.some(function (x) { return x === null; })) return fail('ONGOING_COMPANY_SPLIT_INVALID');
+      // Legacy rows with no rights columns retain their explicit line company.
+      if (!sum) { rows.push(Object.assign({}, r, { __companySplitNormalized: true, __physicalLineId: physical })); return; }
+      if (q === null || completed === null || completed > q || sum !== q || !Number.isSafeInteger(sum)) return fail('ONGOING_COMPANY_SPLIT_MISMATCH');
+      if (s(r.shipped_qty) !== '' && (qty(r.shipped_qty) === null || qty(r.shipped_qty) > completed)) return fail('ONGOING_LIFECYCLE_QTY_INVALID');
+      var multiple = shares.filter(function (x) { return x > 0; }).length > 1, used = 0;
+      shares.forEach(function (share, i) {
+        if (!share) return;
+        var unfinished = Math.floor((q - completed) * share / q); used += unfinished;
+        var copy = Object.assign({}, r, { company: names[i], ordered_qty: share, completed_qty: share - unfinished,
+          purchase_order_line_id: multiple ? id + '~' + names[i] : id, __physicalLineId: physical, __companySplitNormalized: true });
+        if (multiple || !s(r.request_order_line_id)) copy.requested_qty = -1;
+        if (multiple) copy.shipped_qty = 0; // company receipt identity is not known; never persist this view
+        rows.push(copy);
+      });
+      if (q - completed > used) residuals.push({ poLineId: physical, qty: q - completed - used, code: 'ONGOING_COMPANY_FLOOR_RESIDUAL' });
+    });
+    return { rows: rows, issues: issues, residuals: residuals };
+  }
+
+  function ongoingAvailableDate(completionDate, months) {
+    var day = s(completionDate);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !months || !/^\d{4}-\d{2}$/.test(months[1] || '')) return null;
+    var date = new Date(day + 'T00:00:00Z');
+    if (!isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== day) return null;
+    var next = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
+    return next < months[1] + '-01' ? months[1] + '-01' : next;
+  }
+
+  // Reuse the canonical FIFO allocator for dated rights: own-company protection,
+  // then legal cross-company surplus. Future production never enters current stock.
+  function allocateDatedCompanySurplus(input) {
+    var months = input.months, lots = input.lots.slice().sort(function (a,b) { return cmpStr(a.id,b.id); });
+    var receivers = input.receivers.slice().sort(function (a,b) { return cmpStr(a.key,b.key); });
+    var left = {}, needs = {}, byReceiver = {}, allocations = [], unknown = input.unknownCompanies || [], policy = input.sourcePolicy;
+    var total = 0, seen = {};
+    lots.forEach(function (l) {
+      if (!l.id || seen[l.id] || !Number.isSafeInteger(l.qty) || l.qty < 0 || !/^\d{4}-\d{2}-\d{2}$/.test(l.availableDate || '')) throw new RangeError('ONGOING_LOT_INVALID');
+      seen[l.id] = 1; left[l.id] = l.qty; total += l.qty;
+    });
+    receivers.forEach(function (r) {
+      if (needs[r.key] || !Array.isArray(r.needs) || r.needs.length !== 4 || r.needs.some(function (n) { return typeof n !== 'number' || !isFinite(n) || n < 0; })) throw new RangeError('ONGOING_RECEIVER_NEED_UNKNOWN');
+      needs[r.key] = r.needs.map(function (n) { return Math.ceil(n); }); byReceiver[r.key] = [];
+    });
+    function legal(l, r, tier, own) {
+      var p = policy.policyFor(l.sourceCountry);
+      return !!p && policy.isEligibleReceiver(p, r.company) && l.availableDate <= months[tier] + '-01' &&
+        (own ? l.company === r.company : unknown.indexOf(l.company) < 0);
+    }
+    function run(own) {
+      var demands = [], slots = {};
+      receivers.forEach(function (r) { [1,2].forEach(function (tier) {
+        var ids = lots.filter(function (l) { return left[l.id] > 0 && legal(l,r,tier,own); }).map(function (l) { return l.id; });
+        if (!needs[r.key][tier] || !ids.length) return;
+        var key = r.key + '@T' + (tier + 1); slots[key] = { r: r, tier: tier };
+        demands.push({ demandKey: key, company: r.company, marketplace: r.marketplace, destinationWarehouseId: r.key,
+          requiredByDate: months[tier] + '-01', allocationPriority: Math.max(0, r.priority || 0), demandQty: needs[r.key][tier], eligibleFactoryWarehouseIds: ids });
+      }); });
+      var lotByPool = {};
+      var pools = lots.map(function (l) {
+        var p = policy.policyFor(l.sourceCountry), restricted = p && p.receiverCompanyKeys !== null;
+        // Preserve scarce early receipts for early deficits. Restricted sources
+        // are consumed first; latest eligible production funds later own needs.
+        var key = (restricted ? '0' : '1')+'|'+String(99999999-Number(l.availableDate.replace(/-/g,''))).padStart(8,'0')+'|'+l.id;
+        lotByPool[key] = l;
+        return { poolKey:key,poolType:'FACTORY',warehouseId:l.id,effectiveSupplyQty:left[l.id] };
+      });
+      var result = input.allocator.allocateFactoryDeterministic({ masterSku: input.masterSku,factoryPools:pools,demands:demands });
+      result.allocations.forEach(function (a) {
+        var slot = slots[a.demandKey], l = lotByPool[a.sourcePoolKey], q = a.allocatedQty;
+        left[l.id] -= q; needs[slot.r.key][slot.tier] -= q;
+        var record = { lotId: l.id, receiverKey: slot.r.key, company: slot.r.company, ownerCompany: l.company, tier: slot.tier, qty: q, mode: own ? 'OWN_COMPANY' : 'SURPLUS_TRANSFER' };
+        allocations.push(record);
+        byReceiver[slot.r.key].push({ incomingId: l.id + '||' + slot.r.key + '||T' + (slot.tier + 1), eta: months[slot.tier] + '-01', qty: q,
+          sourceType: 'ONGOING_ORDER', ongoingTiming: { originalDate: l.originalDate || null, effectiveDate: months[slot.tier] + '-01', dateSource: l.dateSource || 'PO_LINE',
+            assumption: 'COMPLETION_NEXT_MONTH_T2_FLOOR', ownerCompany: l.company, allocationMode: record.mode, physicalLineId: l.physicalLineId || l.id } });
+      });
+    }
+    run(true); run(false);
+    var unused = Object.keys(left).reduce(function (n,k) { return n + left[k]; }, 0), allocated = allocations.reduce(function (n,a) { return n + a.qty; }, 0);
+    if (allocated + unused !== total) throw new RangeError('ONGOING_SUPPLY_NOT_CONSERVED');
+    return { version: 'ONGOING_COMPANY_T2_V1', byReceiver: byReceiver, allocations: allocations, unusedByLot: left,
+      totals: { supply: total, allocated: allocated, unused: unused } };
+  }
+
+  return { projectOngoingOrderSupply: projectOngoingOrderSupply, splitCompanyPoLines: splitCompanyPoLines,
+    ongoingAvailableDate: ongoingAvailableDate, allocateDatedCompanySurplus: allocateDatedCompanySurplus };
 });
