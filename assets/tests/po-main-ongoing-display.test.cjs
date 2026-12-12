@@ -34,12 +34,12 @@ test('published page loads the actual Ongoing owner before request-order and dis
 });
 
 test('canonical monthly result replaces ownership-only display with cross-company planned quantity',()=>{
- const code=extract(source,n=>['_roApplyOngoingPlan_','_roOngoingCellHtml','_roFmt'].includes(n),()=>false).map(x=>x.text).join('\n');
+ const code=extract(source,n=>['_roApplyOngoingPlan_','_roOngoingCellHtml','_roFmt','_roEsc'].includes(n),()=>false).map(x=>x.text).join('\n');
  const c=vm.createContext({});vm.runInContext(code,c);
  const item={sku:'S',totalOngoingOrders:0,ongoingDetail:{site:[],skuTotal:600,draft:{qty:0,lines:0}}};
  c._roApplyOngoingPlan_(item,[{sku:'S',ongoingAllocationVersion:'ONGOING_COMPANY_T2_V1',ongoingTimingSources:[{incomingId:'L~ResTW||KM||T2',qty:100,effectiveDate:'2027-02-01',allocationMode:'SURPLUS_TRANSFER'}]}]);
  assert.match(c._roOngoingCellHtml(item),/>100<\/span>/);assert.match(c._roOngoingCellHtml(item),/original site share: 0/);assert.equal(item.ongoingDetail.site[0].date,'2027-02-01');
- c._roApplyOngoingPlan_(item,[{sku:'S',ongoingTimingSources:[]}]);assert.equal(c._roOngoingCellHtml(item),'Unavailable');
+ c._roApplyOngoingPlan_(item,[{sku:'S',ongoingTimingSources:[]}]);assert.match(c._roOngoingCellHtml(item),/Unavailable/);assert.match(c._roOngoingCellHtml(item),/ONGOING_RESULT_NOT_CONFIRMED/);
 });
 
 test('API DTO preserves an explicit monthly product but never a client calculation date',()=>{

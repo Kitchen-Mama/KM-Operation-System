@@ -41,7 +41,7 @@
  */
 
 // Release identity for the reviewed composer, including fulfillmentModel. Keep 01_/63_ pinned to this value.
-var APL_BUILD_VERSION_ = 'PLANNING-REPAIR-20261210-APL-V1-LISTINGFC2';
+var APL_BUILD_VERSION_ = 'PLANNING-REPAIR-20261210-APL-V1-LISTINGFC2-READFIX1';
 var APL_SEQ_ = 0;   // API diagnostic-layer server correlation counter (not business runtime)
 
 var APL_TABLES_ = [
@@ -75,11 +75,23 @@ function aplSiteHasMatch_(amzBySku, sku, country, marketplace) {
   var rows = amzBySku[aplUpper_(sku)]; if (!rows || !rows.length) return false;
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i];
-    if (country && aplUpper_(r.country) !== aplUpper_(country)) continue;
+    if (country && !(typeof KMCID !== 'undefined' && KMCID ? KMCID.countryMatches(r.country,country) : aplUpper_(r.country) === aplUpper_(country))) continue;
     if (marketplace && aplLower_(r.marketplace || 'Amazon') !== aplLower_(marketplace)) continue;
     return true;
   }
   return false;
+}
+
+function aplSiteStock_(amzBySku, sku, country, marketplace, company) {
+  if (!aplSiteHasMatch_(amzBySku,sku,country,marketplace)) {
+    var authority = typeof KMDR !== 'undefined' && KMDR ? KMDR.resolveMarketplaceCurrentStock({rows:amzBySku[aplUpper_(sku)] || [],scope:{company:company,country:country,marketplace:marketplace,sku:sku}}) : null;
+    return authority && authority.ready && authority.policy ? authority.qty : null;
+  }
+  var rows = (amzBySku[aplUpper_(sku)] || []).filter(function (r) {
+    return !country || (typeof KMCID !== 'undefined' && KMCID ? KMCID.countryMatches(r.country,country) : aplUpper_(r.country) === aplUpper_(country));
+  }).map(function (r) { return Object.assign({},r,{country:country || r.country}); });
+  var scoped = {}; scoped[aplUpper_(sku)] = rows;
+  return rivSiteStock_(scoped,sku,country,marketplace);
 }
 
 // Did any overseas_inventory_snapshot row for this SKU match? (presence for the overseas null convention — same predicate
@@ -213,7 +225,7 @@ function aplBuild_(tables, payload) {
     var specialEventsFc = anyScopedEvent ? fcrSpecialRawQty_(skuEvents, evScope, windowKeys) : null;
 
     // Site / Overseas (raw): null when no matching row; else the reused aggregation.
-    var siteStock = aplSiteHasMatch_(amzBySku, sku, country, marketplace) ? rivSiteStock_(amzBySku, sku, country, marketplace) : null;
+    var siteStock = aplSiteStock_(amzBySku, sku, country, marketplace, company);
     var skuOverseas = overseasBySku[aplUpper_(sku)] || APL_EMPTY_;   // §F: this SKU's candidates only
     var thirdPartyStock = aplOverseasHasMatch_(skuOverseas, whById, sku, country) ? rivOverseasStock_(skuOverseas, whById, sku, country) : null;
 

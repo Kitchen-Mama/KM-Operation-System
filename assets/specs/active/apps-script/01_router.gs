@@ -1788,12 +1788,12 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "RECO_WS_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1",
       "optional": false
     },
     {
       "symbol": "KM_BUNDLE_CONTENT_HASH_",
-      "expected": "455b2fe16f613536cbe052c9221b364a32d7bbe41df93e884c9a91ae1a7dd2ec",
+      "expected": "13acac5b4848c7471f9799e03ebdc50d494b4ff04957dfc934ec3a1cd7433664",
       "optional": false
     },
     {
@@ -1818,7 +1818,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "APL_BUILD_VERSION_",
-      "expected": "PLANNING-REPAIR-20261210-APL-V1-LISTINGFC2",
+      "expected": "PLANNING-REPAIR-20261210-APL-V1-LISTINGFC2-READFIX1",
       "optional": false
     },
     {
@@ -1868,7 +1868,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "GAP_JOB_BUILD_VERSION_",
-      "expected": "PO-MAIN-20261209-R13-CHECKED-STATE-BATCHWRITE1-PLATFORM3PL1-ONGOINGT21",
+      "expected": "PO-MAIN-20261209-R13-CHECKED-STATE-BATCHWRITE1-PLATFORM3PL1-ONGOINGT21-READFIX1",
       "optional": false
     },
     {
@@ -1924,7 +1924,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     ]
   },
   "order_planning_ai_plan_enabled": true,
-  "policy_sha256": "4e1ad624679af1d1f6867c8dc6372af62e73b8cee10a211b1a0c3c00daefc1af"
+  "policy_sha256": "1dae4b8a91b0a65f7f976942b5d01ecebeec65d9c0396a18beee2d41006c51ac"
 };
 function rtrProductionRequestBody_(e) {
   var p = e && e.parameter || {};

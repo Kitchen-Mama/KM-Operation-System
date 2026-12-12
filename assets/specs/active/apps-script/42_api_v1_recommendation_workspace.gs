@@ -46,7 +46,7 @@ var RECO_WS_HANDLER_VERSION_ = 'ongoing-company-t2-20261212';
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1";
 
 
 
@@ -1198,6 +1198,10 @@ var memo = read.__poCache || read, cache = memo.__ongoingGlobal || (memo.__ongoi
 var cacheKey = sku + '|' + months.join('|') + '|' + calc.calculationDate;
 if (cache[cacheKey]) { read.__ogOut = Object.assign(read.__ogOut || {}, cache[cacheKey].admissionByKey || {}); return cache[cacheKey]; }
 var formal = recoWsFormalPoLines_(read), rows = formal.rows.filter(function (l) { return recoWsStr_(l.sku) === sku; });
+if (!rows.some(function (l) { return recoWsNum_(l.ordered_qty) !== recoWsNum_(l.completed_qty); })) {
+var empty = { version:'ONGOING_COMPANY_T2_V1', ready:true, byReceiver:{}, allocations:[], unusedByLot:{}, admissionByKey:{}, totals:{supply:0,allocated:0,unused:0} };
+cache[cacheKey] = empty; return empty;
+}
 var base = Object.assign({}, read, { __noOngoing: true, __dailyWarehouseCache: {}, __rowCache: {}, __ogOut: {} });
 var mappings = recoWsRows_(read, 'marketplaceSkus'), seen = {}, receivers = [], platformReceivers = [], unknown = {}, companies = {}, byFactoryKey = {};
 var vm = { formulaVersion: 'ONGOING_BASELINE_V1', sourceDataAsOf: calc.calculationDate };
@@ -1649,6 +1653,7 @@ calculatedGap: L.calculatedGap, recommendedQty: L.recommendedQty, provisionalOrd
 blocked: L.blocked === true, blockedReason: blockedReason, formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf,
 diagnostics: { issues: (res.issues || []).map(function (x) { return { code: x.code, message: x.message }; }) }
 });
+if (L.platformStockPolicy) mLine.platformStockPolicy = L.platformStockPolicy;
 
 
 
@@ -1738,7 +1743,7 @@ if (planModel === 'sales_driven') { if (sr.ok) salesRate = sr.avgSalesPerDay; el
 
 var horizonOpening = recoWsNum_(L.currentStockQty);
 if (horizonOpening === null && typeof KMDR.resolveMarketplaceCurrentStock === 'function') {
-var siteRes = KMDR.resolveMarketplaceCurrentStock({ rows: amazonRows, scope: { country: scope.country, marketplace: scope.marketplace, sku: sku } });
+var siteRes = KMDR.resolveMarketplaceCurrentStock({ rows: amazonRows, scope: { company:scope.company,country: scope.country, marketplace: scope.marketplace, sku: sku } });
 if (siteRes && siteRes.ready && typeof siteRes.qty === 'number') horizonOpening = siteRes.qty;
 }
 
@@ -1857,7 +1862,7 @@ if (sites[key]) return;
 if (!mappings.some(function (l) { return recoWsStr_(l.sku) === sku && recoWsSiteKey_(l.company, l.country, l.marketplace) === key && norm(l.marketplace_sku_status) !== 'inactive'; })) return;
 if (model === 'platform_fulfilled' && original.some(function (r) { return recoWsSiteKey_(r.company, r.country, r.marketplace) === key; })) return;
 if (model === 'platform_fulfilled') {
-var platformStock = KMDR.resolveMarketplaceCurrentStock({ rows: recoWsRows_(read, 'amazonInventorySnapshot'), scope: { country: sc.country, marketplace: sc.marketplace, sku: sku } });
+var platformStock = KMDR.resolveMarketplaceCurrentStock({ rows: recoWsRows_(read, 'amazonInventorySnapshot'), scope: { company:sc.company,country: sc.country, marketplace: sc.marketplace, sku: sku } });
 if (!platformStock || !platformStock.ready) return; // no automatic receiver without its own inventory authority
 }
 sites[key] = true;

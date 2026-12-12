@@ -95,11 +95,13 @@
     }
     var rows = Array.isArray(input.rows) ? input.rows : [];
     var country = s(scope.country), marketplace = s(scope.marketplace), sku = s(scope.sku);
-    var vals = {}, matched = 0;
+    var vals = {}, matched = 0, scopedRows = 0;
     rows.forEach(function (r) {
       if (!isObj(r)) return;
       // exclude anything that is not the amazon FBA marketplace-level source (has a warehouse identity → overseas/factory)
       if (nonEmpty(r.warehouseId) || nonEmpty(r.warehouse_id)) return;
+      if (!(countryEqv(r.country, country) && eqv(r.marketplace, marketplace) && eqv(r.sku, sku))) return;
+      scopedRows++;
       var hasAvail = has(r, 'availableQty') || has(r, 'available_qty');
       if (!hasAvail) return;
       if (!(countryEqv(r.country, country) && eqv(r.marketplace, marketplace) && eqv(r.sku, sku))) return;
@@ -112,6 +114,9 @@
       vals[String(site)] = site;
     });
     var distinct = Object.keys(vals);
+    // Owner 2026-12-12: this one site starts at zero without a platform report.
+    // An existing invalid row is still unknown; no other site inherits this rule.
+    if (scopedRows === 0 && nonEmpty(sku) && eqv(scope.company,'KM') && eqv(country,'US') && eqv(marketplace,'KM Walmart')) return {ready:true,qty:0,missing:false,conflict:false,issues:[],policy:'KM_WALMART_ZERO_PLATFORM_V1'};
     if (matched === 0) return { ready: false, qty: null, missing: true, conflict: false, issues: [] };
     if (distinct.length > 1) return { ready: false, qty: null, missing: false, conflict: true, issues: [iss('MARKETPLACE_STOCK_CONFLICT', 'conflicting amazon Site Stock for ' + [country, marketplace, sku].join('/') + ': ' + distinct.join(','))] };
     return { ready: true, qty: vals[distinct[0]], missing: false, conflict: false, issues: issues };
@@ -308,11 +313,12 @@
         if (!dres.ready) return { ready: false, destination: dest, recommendationMode: 'MARKETPLACE_ORDER_NEED', line: null, issues: dres.issues, meta: meta };
         demandQty = dres.qty;
       }
-      var stockRes = resolveMarketplaceCurrentStock({ rows: (rawSnapshots.amazonInventory !== undefined ? rawSnapshots.amazonInventory : options.amazonInventory), scope: { country: dest.country, marketplace: dest.marketplace, sku: scope.sku } });
+      var stockRes = resolveMarketplaceCurrentStock({ rows: (rawSnapshots.amazonInventory !== undefined ? rawSnapshots.amazonInventory : options.amazonInventory), scope: { company:dest.company,country: dest.country, marketplace: dest.marketplace, sku: scope.sku } });
       var qir = resolveMarketplaceQualifiedIncoming({ candidates: (rawSnapshots.marketplaceIncomingCandidates !== undefined ? rawSnapshots.marketplaceIncomingCandidates : options.marketplaceIncomingCandidates), marketplaces: authorities.marketplaces, scope: dest, requiredByDate: options.requiredByDate || request.requiredByDate, externalIncomingResults: options.externalIncomingResults });
       var mrec = resolveMarketplaceRecommendation({ demandQty: demandQty, currentStockQty: stockRes.qty, confirmedQualifiedIncomingQty: qir.confirmedQualifiedIncomingQty, incomingCompleteness: qir.incomingCompleteness, approvedCommittedSupplyQty: options.approvedCommittedSupplyQty, unitsPerCarton: options.unitsPerCarton });
       var mline = { destination: dest, recommendationMode: mrec.recommendationMode, calculatedGap: mrec.calculatedGap, recommendedQty: mrec.recommendedQty, provisionalOrderNeed: mrec.provisionalOrderNeed, blocked: mrec.blocked, blockedReason: mrec.blockedReason, incomingCompleteness: mrec.incomingCompleteness, currentStockQty: stockRes.qty, confirmedQualifiedIncomingQty: qir.confirmedQualifiedIncomingQty, unresolvedIncomingCount: qir.unresolvedIncomingCount, unresolvedIncomingRefs: qir.unresolvedIncomingRefs, unknownStatusIncomingRefs: qir.unknownStatusIncomingRefs || [], qualifiedEvents: qir.qualifiedEvents || [] };
       var mIssues = (mrec.issues || []).concat(stockRes.issues || []).concat(qir.issues || []);
+      if (stockRes.policy) mline.platformStockPolicy = stockRes.policy;
       return { ready: !mrec.blocked, destination: dest, recommendationMode: 'MARKETPLACE_ORDER_NEED', line: mline, issues: mIssues, meta: meta };
     }
 

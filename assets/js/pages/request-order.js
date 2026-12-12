@@ -149,8 +149,9 @@ function _roFmt(v) {
 }
 // The first layer is the verified site quantity only. Review / unallocated / uncounted PO facts remain in Incoming.
 function _roOngoingCellHtml(item) {
+  if (item && item.ongoingPlanningState === 'RECALCULATING') return 'Recalculating...';
   if (item && item.ongoingPlanningState === 'LOADING') return 'Calculating...';
-  if (item && item.ongoingPlanningState === 'ERROR') return 'Unavailable';
+  if (item && item.ongoingPlanningState === 'ERROR') return item.ongoingPlanningError ? '<span title="'+_roEsc(item.ongoingPlanningError)+'">Unavailable</span>' : 'Unavailable';
   if (item && item.ongoingPlanningState === 'SKIPPED') return '--';
   var t = item && item.totalOngoingOrders;
   if (item && item.ongoingPlanningState === 'READY' && typeof t === 'number' && isFinite(t) && t >= 0) {
@@ -586,7 +587,8 @@ function _buildRequestOrderRowsFromDb() {
       // match it. A blank snapshot country/marketplace must NOT wildcard-match — that was the mechanism
       // by which a US (or blank) snapshot bled into a CA/Amazon row. Missing → no match → "--", never a
       // wrong-site number.
-      if (country && _roUpper(r.country || '') !== _roUpper(country)) return;
+      var cid = window.KM && window.KM.countryIdentity;
+      if (country && !(cid && cid.countryMatches ? cid.countryMatches(r.country,country) : _roUpper(r.country || '') === _roUpper(country))) return;
       if (marketplace && _roLower(r.marketplace || '') !== _roLower(marketplace)) return;
       if (!best || String(r.snapshotDate) > String(best.snapshotDate)) best = r;
     });
@@ -3094,6 +3096,7 @@ function _opRecoKey(scope) { return scope ? JSON.stringify(scope) : null; }
 
 var _roOverseasReads_ = {}, _roOverseasAllocationEpoch_ = 0, _roOverseasScopes_ = {};
 var _roOverseasQueue_ = [], _roOverseasActive_ = 0;
+var _roAllocationVisibleItems_ = [];
 var _roSiteOnWayReader_ = null;
 function _roFulfillment_(item) {
   var model = String(item.fulfillmentModel || '').toLowerCase();
@@ -3141,6 +3144,7 @@ function _roAllocationPages_(first, fetchPage, scope, valid) {
   var lines = [], seen = {}, version, total, pages;
   function accept(env, page) {
     if (!valid()) throw Error('ALLOCATION_SUPERSEDED');
+    if (env && env.success === false) throw Error((env.errors || []).map(function (e) { return String(e.code || 'ALLOCATION_READ_FAILED') + (e.message ? ': ' + e.message : ''); }).join('; ') || 'ALLOCATION_READ_FAILED');
     var d = env && env.data, p = d && d.pagination, s = d && d.scope;
     if (!env || env.success !== true || !env.meta || ['DAILY_3PL_V1','WAREHOUSE_STOCK_18D_FC_V1'].indexOf(env.meta.warehouseAllocationVersion) === -1 || !d || !Array.isArray(d.lines) || !p || !s) throw Error('ALLOCATION_RESPONSE_INCOMPLETE');
     if (['company','country','marketplace'].some(function (k) { return s[k] !== scope[k]; })) throw Error('ALLOCATION_SCOPE_MISMATCH');
@@ -3148,6 +3152,7 @@ function _roAllocationPages_(first, fetchPage, scope, valid) {
     if (page === 1) { version = v; total = p.total; pages = p.totalPages; }
     if (p.page !== page || !Number.isSafeInteger(total) || total < 0 || !Number.isSafeInteger(pages) || pages < 0 || pages > 100 || p.total !== total || p.totalPages !== pages || version !== v) throw Error('ALLOCATION_PAGINATION_CHANGED');
     d.lines.forEach(function (line) {
+      if (scope.sku && line.sku !== scope.sku) throw Error('ALLOCATION_SKU_MISMATCH');
       var id = line.recommendationLineId;
       if (!id || seen[id]) throw Error('ALLOCATION_LINE_ID_INVALID');
       seen[id] = true; lines.push(line);
@@ -3199,16 +3204,21 @@ function roCheckOverseasAllocation(button) {
 if (typeof window !== 'undefined') window.roCheckOverseasAllocation = roCheckOverseasAllocation;
 function _roApplyOngoingPlan_(item, lines) {
   var mine = (lines || []).filter(function (l) { return l.sku === item.sku; });
+  item.ongoingPlanningError = null;
   if (mine.length && mine.every(function (l) { return l.skipped === true; })) { item.ongoingPlanningState = 'SKIPPED'; return; }
   if (!mine.length || mine.some(function (l) { return l.blocked || l.ongoingAllocationVersion !== 'ONGOING_COMPANY_T2_V1' ||
-      !Array.isArray(l.ongoingTimingSources) || l.ongoingAdmission && !l.ongoingAdmission.complete; })) { item.ongoingPlanningState = 'ERROR'; return; }
+      !Array.isArray(l.ongoingTimingSources) || l.ongoingAdmission && !l.ongoingAdmission.complete; })) {
+    item.ongoingPlanningState = 'ERROR';
+    item.ongoingPlanningError = mine.map(function (l) { return l.blockedReason || (l.ongoingAdmission && l.ongoingAdmission.reason); }).filter(Boolean).join('; ') || 'ONGOING_RESULT_NOT_CONFIRMED';
+    return;
+  }
   var events = [], ids = {}, invalid = false;
   mine.forEach(function (l) { l.ongoingTimingSources.forEach(function (e) {
     if (!e.incomingId || !Number.isSafeInteger(e.qty) || e.qty < 0 || !/^\d{4}-\d{2}-\d{2}$/.test(e.effectiveDate || '')) { invalid = true; return; }
     if (ids[e.incomingId]) { if (ids[e.incomingId].qty !== e.qty || ids[e.incomingId].effectiveDate !== e.effectiveDate) invalid = true; return; }
     ids[e.incomingId] = e; events.push(e);
   }); });
-  if (invalid) { item.ongoingPlanningState = 'ERROR'; return; }
+  if (invalid) { item.ongoingPlanningState = 'ERROR'; item.ongoingPlanningError = 'ONGOING_EVENT_INVALID'; return; }
   var old = item.ongoingOwnershipDetail || item.ongoingDetail || {};
   item.ongoingOwnershipDetail = old;
   item.totalOngoingOrders = events.reduce(function (n,e) { return n + e.qty; },0);
@@ -3218,7 +3228,8 @@ function _roApplyOngoingPlan_(item, lines) {
 }
 
 function _roOngoingDetailHtml_(item) {
-  if (item.ongoingPlanningState === 'LOADING' || item.ongoingPlanningState === 'ERROR') return '<div class="ro-expand-empty">' + _roOngoingCellHtml(item) + '</div>';
+  if (item.ongoingPlanningState === 'ERROR') return '<div class="ro-subtitle">Incoming Supply</div><div class="ro-ongoing-issues">'+_roEsc(item.ongoingPlanningError || 'ONGOING_RESULT_NOT_CONFIRMED')+'</div>';
+  if (item.ongoingPlanningState === 'LOADING' || item.ongoingPlanningState === 'RECALCULATING') return '<div class="ro-expand-empty">' + _roOngoingCellHtml(item) + '</div>';
   var inc = _roIncomingProjection_(item);
   if (!inc.ready) return '<div class="ro-expand-empty">--</div>';
   var bands = [['Overdue',function (b) { return b.overdue; }],['This month ('+inc.thisLabel+')',function (b) { return b.thisMonth; }]];
@@ -3237,25 +3248,34 @@ function _roOngoingDetailHtml_(item) {
 }
 
 function _roReadOverseasAllocation_(item) {
+  function recalculating() { return typeof _opGapRun_ !== 'undefined' && _opGapRun_.phase === 'RUNNING' && (typeof _opGapRunAffects_ !== 'function' || _opGapRunAffects_(item)); }
+  if (recalculating()) {
+    item.ongoingPlanningState = 'RECALCULATING'; item.ongoingPlanningError = null;
+    _roOverseasReads_[_roOverseasKey_(item)] = {state:'LOADING'};
+    return Promise.resolve();
+  }
   var s = _opRecoScopeFor(item);
   if (!s) {
+    item.ongoingPlanningState = 'ERROR'; item.ongoingPlanningError = 'ALLOCATION_SCOPE_NOT_READY';
     _roOverseasReads_[_roOverseasKey_(item)] = {state:'ERROR',error:'ALLOCATION_SCOPE_NOT_READY'};
     return Promise.resolve();
   }
-  var scope = {company:s.company,country:s.country,marketplace:s.marketplace}, key = JSON.stringify(scope);
+  var scope = {company:s.company,country:s.country,marketplace:s.marketplace,sku:s.sku}, key = JSON.stringify(scope);
+  function currentItems() { return (requestOrderState.data || []).filter(function (r) { return r.company === s.company && r.country === s.country && r.marketplace === s.marketplace && r.sku === s.sku; }); }
   if (!(window.KM && window.KM.api && window.KM.api.getWorkspace)) {
+    item.ongoingPlanningState = 'ERROR'; item.ongoingPlanningError = 'ALLOCATION_API_UNAVAILABLE';
     _roOverseasReads_[_roOverseasKey_(item)] = {state:'ERROR',error:'ALLOCATION_API_UNAVAILABLE'};
     return Promise.resolve();
   }
-  if (_roOverseasScopes_[key] && _roOverseasScopes_[key].epoch === _roOverseasAllocationEpoch_ && Date.now() - _roOverseasScopes_[key].at < 300000) {
+  if (_roOverseasScopes_[key] && _roOverseasScopes_[key].state !== 'DEFERRED' && _roOverseasScopes_[key].epoch === _roOverseasAllocationEpoch_ && Date.now() - _roOverseasScopes_[key].at < 300000) {
     var cached = _roOverseasScopes_[key];
-    (requestOrderState.data || []).filter(function (r) { return r.company === s.company && r.country === s.country && r.marketplace === s.marketplace; }).forEach(function (r) {
-      if (cached.lines) _roApplyOngoingPlan_(r,cached.lines); else r.ongoingPlanningState = cached.state === 'ERROR' ? 'ERROR' : 'LOADING';
+    currentItems().forEach(function (r) {
+      if (cached.lines) _roApplyOngoingPlan_(r,cached.lines); else { r.ongoingPlanningState = cached.state === 'ERROR' ? 'ERROR' : 'LOADING'; r.ongoingPlanningError = cached.error || null; }
     });
     repaint(); return cached.promise;
   }
   var epoch = _roOverseasAllocationEpoch_, record = {state:'LOADING',epoch:_roOverseasAllocationEpoch_,at:Date.now()};
-  var items = (requestOrderState.data || []).filter(function (r) { return r.company === s.company && r.country === s.country && r.marketplace === s.marketplace; });
+  var items = currentItems();
   _roOverseasScopes_[key] = record;
   items.forEach(function (r) {
     r.ongoingPlanningState = 'LOADING';
@@ -3282,16 +3302,17 @@ function _roReadOverseasAllocation_(item) {
     scope:scope, planningProduct:'ORDER_PLANNING', filters:{}, pagination:{page:page,size:100}, include:{diagnostics:true}
   }); }
   record.promise = new Promise(function (resolve) { _roOverseasQueue_.push({epoch:epoch,resolve:resolve,run:function () {
+  if (recalculating()) { record.state = 'DEFERRED'; currentItems().forEach(function (r) { r.ongoingPlanningState = 'RECALCULATING'; _roOverseasReads_[_roOverseasKey_(r)] = {state:'LOADING'}; }); repaint(); return Promise.resolve(); }
   return Promise.resolve().then(function () { return fetchPage(1); }).then(function (env) {
     return _roAllocationPages_(env, fetchPage, scope, function () { return epoch === _roOverseasAllocationEpoch_; });
   }).then(function (env) {
     if (epoch !== _roOverseasAllocationEpoch_) return;
-    items = (requestOrderState.data || []).filter(function (r) { return r.company === s.company && r.country === s.country && r.marketplace === s.marketplace; });
+    items = currentItems();
     if (!env || env.success !== true || !env.meta || ['DAILY_3PL_V1','WAREHOUSE_STOCK_18D_FC_V1'].indexOf(env.meta.warehouseAllocationVersion) === -1) throw Error(env && env.errors && env.errors.map(function (e) { return e.message || e.code; }).join('; ') || 'ALLOCATION_NOT_CONFIRMED');
     var lines = env.data && env.data.lines || [];
     record.lines = lines;
     lines.forEach(function (line) {
-      var a = line && !line.blocked && line.overseasAllocation;
+      var a = line && line.overseasAllocation;
       if (!a || ['DAILY_3PL_V1','WAREHOUSE_STOCK_18D_FC_V1'].indexOf(a.version) === -1 || !Array.isArray(a.siteAllocations)) return;
       a.siteAllocations.forEach(function (r) {
         if (r.company !== scope.company || r.country !== scope.country || r.sku !== line.sku ||
@@ -3312,8 +3333,12 @@ function _roReadOverseasAllocation_(item) {
     });
     record.state = 'READY';
   }).catch(function (error) {
+    if (recalculating()) { record.state = 'DEFERRED'; currentItems().forEach(function (r) { r.ongoingPlanningState = 'RECALCULATING'; _roOverseasReads_[_roOverseasKey_(r)] = {state:'LOADING'}; }); return; }
+    record.error = String(error && error.message || error);
+    items = currentItems();
     if (epoch === _roOverseasAllocationEpoch_) items.forEach(function (r) {
       r.ongoingPlanningState = 'ERROR';
+      r.ongoingPlanningError = record.error;
       var k = _roOverseasKey_(r); if (!_roOverseasReads_[k] || _roOverseasReads_[k].state !== 'READY') _roOverseasReads_[k] = {state:'ERROR',error:String(error && error.message || error)};
     });
     record.state = 'ERROR';
@@ -3333,6 +3358,7 @@ function _roDrainOverseasAllocation_() {
   }
 }
 function _roAutoOverseasAllocation_(items) {
+  _roAllocationVisibleItems_ = items || [];
   if (!requestOrderState.searched || !_roUseDb()) return;
   _roRefreshSiteInventory_(items);
   (items || []).forEach(function (item) { _roReadOverseasAllocation_(item); });
@@ -4000,7 +4026,13 @@ function _opRepaintSuggestOrderCells_() {
 // store as well as the current one. Leaving the store behind would answer the next expand from rows
 // the recalculation has just replaced.
 // R11 §2.1: the cells are repainted at the invalidation itself - until the re-read lands the old totals are not current.
-function refreshOrderPlanningGapAfterRecalc_() { _roOverseasReads_ = {}; _roOverseasAllocationEpoch_++; _opMatCache = { key: null, bySku: {} }; _opInvalidateL2Scopes_(); _opRecoInvalidate('LOADING'); _opRepaintSuggestOrderCells_(); var item = _opRecoExpandedItem(); if (item) { _opLoadMaterializedGap(item); _roReadOverseasAllocation_(item); } if (typeof _opPrefetchL2ForCurrentScopes_ === 'function') { try { _opPrefetchL2ForCurrentScopes_(); } catch (e) {} } }
+function refreshOrderPlanningGapAfterRecalc_() {
+  _roOverseasReads_ = {}; _roOverseasAllocationEpoch_++; _opMatCache = { key: null, bySku: {} };
+  _opInvalidateL2Scopes_(); _opRecoInvalidate('LOADING'); _opRepaintSuggestOrderCells_();
+  var item = _opRecoExpandedItem(); if (item) { _opLoadMaterializedGap(item); _roReadOverseasAllocation_(item); }
+  if (typeof _roAllocationVisibleItems_ !== 'undefined' && typeof _roAutoOverseasAllocation_ === 'function') _roAutoOverseasAllocation_(_roAllocationVisibleItems_);
+  if (typeof _opPrefetchL2ForCurrentScopes_ === 'function') { try { _opPrefetchL2ForCurrentScopes_(); } catch (e) {} }
+}
 if (typeof window !== 'undefined') { window.refreshOrderPlanningGapAfterRecalc_ = refreshOrderPlanningGapAfterRecalc_; }
 
 // The read: at most ONE scope-only recommendation.workspace.get per expanded row. Deduped, stale-guarded.

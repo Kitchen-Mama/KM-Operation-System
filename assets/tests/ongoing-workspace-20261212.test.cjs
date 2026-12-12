@@ -104,3 +104,9 @@ test('explicit Order Planning uses the server monthly context, not the default d
  assert.equal(result.success,true,JSON.stringify(result));assert.equal(result.meta.calculationMonth,'2026-12');
  assert.equal(result.data.lines[0].ongoingAllocationVersion,'ONGOING_COMPANY_T2_V1');assert.equal(result.data.lines[0].monthlyProjection[0].month,'2027-01');
 });
+test('KM Walmart without a platform row starts from Owner-approved zero and retains dated PO cover',()=>{
+ const w=world({mixed:true});w.rows.amazonInventorySnapshot=w.rows.amazonInventorySnapshot.filter(r=>r.company!=='KM');
+ const l=w.run('KM');assert.equal(l.blocked,false,l.blockedReason);assert.equal(l.currentStockQty,0);
+ assert.equal(l.platformStockPolicy,'KM_WALMART_ZERO_PLATFORM_V1');assert.equal(l.monthlyProjection[0].remainingGapQty,100);
+ assert.equal(l.monthlyProjection[1].remainingGapQty,0);
+});
