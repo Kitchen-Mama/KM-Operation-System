@@ -1,7 +1,7 @@
 {
   "release": "PO-MAIN-20261209-V1",
   "parent_policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb",
-  "policy_sha256": "186439b66a4a43b7d0a4a991f1410426b8c868f350a977e55445d9bef6698487",
+  "policy_sha256": "81b6dbe2dd123464292021209da6ab9fc61558bf3de4e206f06e8e7b14d860df",
   "allowed_unchanged": false,
   "reads_unchanged": false,
   "new_po_actions_require_updated_backend": [
@@ -78,5 +78,14 @@
       "fc_regular_forecast.marketplace_sku_id/site_sku/inventory_condition/forecast_binding_status"
     ],
     "like_new_planning_writes_enabled": false
+  },
+  "monthly_warehouse_release": {
+    "release": "monthly-warehouse-allocation-20261212-v1",
+    "parent_policy_sha256": "94ae91bcf9074cd7bba7de7bb7e0f8493993b3bba2173efead76ef4cd2bb0a80",
+    "allowed_added": [],
+    "reads_added": [],
+    "schema_changes": [],
+    "stock_allocation": "STOCK_18D_THEN_FC",
+    "monthly_projection_unchanged": true
   }
 }

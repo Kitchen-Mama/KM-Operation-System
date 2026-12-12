@@ -39,14 +39,14 @@ var RECO_WS_PAGE_DEFAULT_ = 50;
 
 
 
-var RECO_WS_HANDLER_VERSION_ = 'po-ongoing-timing-20261211';
+var RECO_WS_HANDLER_VERSION_ = 'monthly-warehouse-allocation-20261212';
 
 
 
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1";
 
 
 
@@ -1720,13 +1720,13 @@ recoWsStr_(r.marketplace) === scope.marketplace && recoWsStr_(r.sku) === sku;
 return rows.length > 0 && rows.every(function (r) { return recoWsStr_(r.marketplace_sku_status).toLowerCase() === 'inactive'; });
 }
 
-// Daily self-fulfilled membership follows the warehouse master; quantities remain owned by KMDWA.
-// Monthly procurement rules and platform replenishment destinations are unchanged.
+// Self-fulfilled membership follows the warehouse master; KMDWA owns stock attribution
+// for both products. Procurement keeps its separate monthly demand and carton ledger.
 function recoWsEffectiveWarehouseRules_(read, calc, sku) {
 var byId = {};
 recoWsRows_(read, 'warehouses').forEach(function (w) { byId[recoWsStr_(w.warehouse_id)] = w; });
 var original = recoWsRows_(read, 'replenishmentDemandAllocationRules').filter(function (r) { var w = byId[recoWsStr_(r.destination_warehouse_id)]; return !w || recoWsWarehouseConditionEligible_(w, recoWsInventoryCondition_(read, sku, r)); });
-if (!calc.siteInventoryDaily) return original;
+if (!calc.siteInventoryDaily && !calc.warehouseStockAllocation) return original;
 function norm(v) { return recoWsStr_(v).toLowerCase(); }
 function truth(v) { return v === true || /^(true|yes|y|1)$/.test(norm(v)); }
 var mappings = recoWsRows_(read, 'marketplaceSkus'), warehouses = recoWsRows_(read, 'warehouses'), sites = {}, generated = [];
@@ -1810,7 +1810,9 @@ return condition === 'NEW' ? purpose === 'GENERAL' : condition === 'LIKE_NEW' &&
 }
 function recoWsDailyWarehouse_(read, ss, scope, sku, siteSku, calc, vmeta) {
 var cache = read.__dailyWarehouseCache || (read.__dailyWarehouseCache = {});
-var groupKey = [scope.company, scope.country, sku, read.__conditionView || '', calc.calculationDate].join('||');
+var groupKey = [scope.company, scope.country, sku, read.__conditionView || '', calc.calculationDate,
+calc.calculationMonth, calc.planningCycle, calc.siteInventoryDaily ? 'INVENTORY' : 'ORDER_PLANNING'].join('||');
+var allocationCalc = Object.assign({}, calc, { siteInventoryDaily: true });
 var wanted = recoWsSiteKey_(scope.company, scope.country, scope.marketplace);
 function blocked(code, more) {   // B15-M1: `more` = the further reasons of the same refusal ([{ code, message }])
 return { lines: [recoWsCarryReasons_(KMDR.buildRecommendationLine({ destination: { destinationType: 'WAREHOUSE', company: scope.company,
@@ -1879,7 +1881,7 @@ recoWsLineReasons_(c.lines).forEach(function (r) { var full = 'DAILY_ALLOCATION_
 return; }
 var hp = c.dailySource.projection;
 if (s.model === 'platform_fulfilled') {
-var p = recoWsExpandMarketplace_(read, s.scope, sku, s.siteSku, calc, vmeta, null);
+var p = recoWsExpandMarketplace_(Object.assign({}, read), s.scope, sku, s.siteSku, allocationCalc, vmeta, null);
 hp = p && !p.blocked ? p.__allocationProjection : null;
 }
 if (!hp || !hp.ready || hp.horizons.some(function (h) { return h.demandQty === null; })) { error = 'DAILY_ALLOCATION_DEMAND_UNKNOWN: ' + key; return; }
@@ -1944,6 +1946,7 @@ keys.forEach(function (key) {
 var a = allocation.bySite[key], c = candidates[key], s = sites[key];
 if (s.model !== 'self_fulfilled') return; // a platform's reserve never enters FBA sellable stock
 var summary = { version: allocation.version, allocationPolicy: allocation.allocationPolicy, roundingPolicy: allocation.roundingPolicy, calculationDate: calc.calculationDate, horizonDays: 90,
+planningProduct: calc.siteInventoryDaily ? 'INVENTORY' : 'ORDER_PLANNING',
 priority: s.priority, openingQty: a.openingQty, allocatedQty: a.allocatedQty, exactQty: a.exactQty,
 conditionPolicy: 'MARKETPLACE_SKU_CONDITION_V2', inventoryCondition: recoWsInventoryCondition_(read, sku, s.scope), warehouseQty: a.warehouses, receiverCount: keys.length, reconciliation: allocation.reconciliation };
 summary.siteAllocations = keys.map(function (receiverKey) {
@@ -1964,7 +1967,7 @@ return results[wanted] || blocked('DAILY_ALLOCATION_RESULT_MISSING');
 }
 
 function recoWsExpandWarehouse_(read, ss, scope, sku, siteSku, calc, vmeta) {
-if (calc.siteInventoryDaily && !read.__dailyAllocationCollect) return recoWsDailyWarehouse_(read, ss, scope, sku, siteSku, calc, vmeta);
+if ((calc.siteInventoryDaily || calc.warehouseStockAllocation) && !read.__dailyAllocationCollect) return recoWsDailyWarehouse_(read, ss, scope, sku, siteSku, calc, vmeta);
 var snaps = read.snapshots || {}, lines = [];
 var whRows = recoWsRows_(read, 'warehouses'), ruleRows = recoWsEffectiveWarehouseRules_(read, calc, sku), fcRows = recoWsRows_(read, 'fcRegularForecast');
 var skuDetailRowsW = recoWsRows_(read, 'skuDetails');
@@ -2180,7 +2183,9 @@ siteIncoming.push({ incomingId: lk, eta: eta, qty: q, sourceType: 'SHIPPED_IN_TR
 // each event scaled the same way. A warehouse whose share is unknown contributes NOTHING and is flagged; the rest of
 // the site is still calculated. Never normalised, never weighted by demand (KMMSA is not used), never guessed.
 if (read.__dailyAllocationCollect) {
-var dailyProjection = recoWsBuildHorizons_(calc, fcRows, tgtRowsW, evtRowsW, skuMetaW, scope, sku, 0, [], upc, siteDest, whPlanModel, whSalesRate, true);
+// Allocation uses the same 90-day demand in both products; finishSite_ still closes
+// over the original calc, preserving procurement's prep dates and T1-T4 ledger.
+var dailyProjection = recoWsBuildHorizons_(Object.assign({}, calc, { siteInventoryDaily: true }), fcRows, tgtRowsW, evtRowsW, skuMetaW, scope, sku, 0, [], upc, siteDest, whPlanModel, whSalesRate, true);
 return { lines: [], dailySource: { members: members, openingByWarehouse: opByWh, incoming: siteIncoming, projection: dailyProjection },
 finishDaily: finishSite_ };
 }
@@ -2656,6 +2661,7 @@ calc.siteTimeZone = siteContext.timezone;
 }
 
 var ss = io.openTarget();
+calc.warehouseStockAllocation = true;
 
 
 
@@ -2663,6 +2669,7 @@ var ss = io.openTarget();
 
 var read = io.readCanonicalSnapshots ? io.readCanonicalSnapshots(ss) : KMPS.readCanonicalSnapshots(ss, null);
 if (read) read.__siteInventoryDaily = calc.siteInventoryDaily === true;
+if (read) read.__monthlyOpeningSupply = calc.siteInventoryDaily !== true;
 if (read) recoWsApplyConditionView_(read, v.scope.inventoryCondition);
 if (read && !read.__poHeaderSs) read.__poHeaderSs = ss;
 var tablesRead = read && read.snapshots ? Object.keys(read.snapshots).length : 0;

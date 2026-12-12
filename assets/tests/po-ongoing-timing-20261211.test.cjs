@@ -112,3 +112,17 @@ test('different line dates in the same PO remain independent', () => {
  const h = world({ extraLines: [extra] }), events = h.events(h.run());
  assert.deepEqual(events.map(e => e.eta).sort(), ['2026-12-31','2027-02-15']); assert.equal(events.reduce((n,e) => n + e.qty,0),200); h.unchanged();
 });
+
+test('blank mixed-company PO header preserves line company and admits its dated supply', () => {
+ const h = world({ header: { company: '' } }), r = h.run();
+ assert.equal(r.totals.totalTimedIncomingQty, 100);
+ assert.equal(h.poLine.company, scope.company);
+ assert.equal(h.c.recoWsOngoingAdmission_(h.read, scope.company, sku), null); h.unchanged();
+});
+
+test('optional supplier date is not required and never replaces the completion date', () => {
+ for (const supplier_expected_ready_date of ['', '2027-04-15']) {
+  const h = world({ line: { expected_completion_date: '2027-01-15', supplier_expected_ready_date } });
+  assert.equal(h.events(h.run())[0].eta, '2027-01-15'); h.unchanged();
+ }
+});
