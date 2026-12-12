@@ -238,6 +238,6 @@
       "ROUTE_INIT"
     ]
   },
-  "policy_sha256": "1dae4b8a91b0a65f7f976942b5d01ecebeec65d9c0396a18beee2d41006c51ac",
+  "policy_sha256": "c6085bb436b34ca2795894a2f731c0c9d42e15bcbb86bd1456a4e263aad2e0a6",
   "order_planning_ai_plan_enabled": true
 }; Object.freeze(c.allowed); Object.freeze(c.reads); window.KM_PRODUCTION_CONFIG_ = Object.freeze(c); window.KM = window.KM || {}; window.KM.config = window.KM.config || {}; Object.defineProperty(window.KM.config, 'operationDbWebAppUrl', { value: c.endpoint, writable: false, configurable: false }); })();

@@ -1094,6 +1094,7 @@
         context: { actor: (params.context && params.context.actor) || null, clientVersion: (params.context && params.context.clientVersion) || null }
       };
       if (params.planningProduct === 'ORDER_PLANNING') dto.payload.planningProduct = 'ORDER_PLANNING';
+      if (params.planningProduct === 'ORDER_PLANNING' && params.readPurpose === 'STOCK_DISPLAY') dto.payload.readPurpose = 'STOCK_DISPLAY';
       return dto;
     }
     function recommendationResolver(params, helpers, opts) {

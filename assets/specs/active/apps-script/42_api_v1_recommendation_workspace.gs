@@ -39,14 +39,14 @@ var RECO_WS_PAGE_DEFAULT_ = 50;
 
 
 
-var RECO_WS_HANDLER_VERSION_ = 'ongoing-company-t2-20261212';
+var RECO_WS_HANDLER_VERSION_ = 'planning-stock-display-20261212-v1';
 
 
 
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1";
 
 
 
@@ -205,6 +205,7 @@ formulaVersion: recoWsStr_(payload.formulaVersion) || null, sourceDataAsOf: reco
 
 supplyAllocationByReceiver: recoWsIsObj_(payload.supplyAllocationByReceiver) ? payload.supplyAllocationByReceiver : null,
 planningProduct: payload.planningProduct === 'ORDER_PLANNING' ? 'ORDER_PLANNING' : 'INVENTORY',
+readPurpose: payload.planningProduct === 'ORDER_PLANNING' && payload.readPurpose === 'STOCK_DISPLAY' ? 'STOCK_DISPLAY' : null,
 deprecatedCompat: { destinationWarehouseId: recoWsStr_(payload.destinationWarehouseId) || null, calculationMonth: recoWsStr_(payload.calculationMonth) || null, planningCycle: recoWsStr_(payload.planningCycle) || null }
 };
 }
@@ -1703,8 +1704,8 @@ var rAlloc = (recoWsIsObj_(supplyAllocationByReceiver) && rKey && recoWsIsObj_(s
 var ovAlloc_ = rAlloc ? (recoWsNum_(rAlloc.overseasCoveredQty) || 0) : 0, fcAlloc_ = rAlloc ? (recoWsNum_(rAlloc.factoryCoveredQty) || 0) : 0;   // b4
 var composition = recoWsComposeOpeningSupply_(siteStockQty, RECO_WS_OVERSEAS_TO_PLATFORM_OPENING_ ? ovAlloc_ : 0, RECO_WS_FACTORY_STOCK_TO_PLATFORM_OPENING_ ? fcAlloc_ : 0);
 composition.overseasTransferOfferedQty = RECO_WS_OVERSEAS_TO_PLATFORM_OPENING_ ? 0 : ovAlloc_; composition.factoryOffsetOfferedQty = RECO_WS_FACTORY_STOCK_TO_PLATFORM_OPENING_ ? 0 : fcAlloc_;   // b4: offered, not in the opening
-var mTiming = recoWsProductionTimingInput_(read, sku, calc);   // R12 §5: timing input, lead / transit unknown -> null, never 0
-var mProj = recoWsBuildMonthlyProjection_(months, composition.openingSupplyQty, (haveAll ? demandByMonth : null), mIncoming, upc, nd.destination, preT1Demand, preT1Date, composition.overseasTransferOfferedQty, composition.factoryOffsetOfferedQty, mTiming);
+var mTiming = read.__stockDisplay ? null : recoWsProductionTimingInput_(read, sku, calc);   // R12 §5: timing input, lead / transit unknown -> null, never 0
+var mProj = read.__stockDisplay ? null : recoWsBuildMonthlyProjection_(months, composition.openingSupplyQty, (haveAll ? demandByMonth : null), mIncoming, upc, nd.destination, preT1Demand, preT1Date, composition.overseasTransferOfferedQty, composition.factoryOffsetOfferedQty, mTiming);
 if (mProj) { mLine.monthlyProjection = mProj; mLine.openingSupplyComposition = composition; mLine.productionTiming = recoWsProductionTimingSummary_(mProj, mTiming);
   var ovUsed_ = mProj.reduce(function (a, x) { return a + (x.overseasCoveredQty || 0); }, 0);   // b4: the suggested transfer (FIFO-consumed part of the offer)
   if (composition.overseasTransferOfferedQty > 0) mLine.overseasTransfer = { offeredQty: composition.overseasTransferOfferedQty, suggestedQty: ovUsed_, legDate: 'UNKNOWN', reason: 'FBA_LEG_UNDECIDED_B_Q1', platformSellable: false };
@@ -1936,7 +1937,7 @@ return condition === 'NEW' ? purpose === 'GENERAL' : condition === 'LIKE_NEW' &&
 function recoWsDailyWarehouse_(read, ss, scope, sku, siteSku, calc, vmeta) {
 var cache = read.__dailyWarehouseCache || (read.__dailyWarehouseCache = {});
 var groupKey = [scope.company, scope.country, sku, read.__conditionView || '', calc.calculationDate,
-calc.calculationMonth, calc.planningCycle, calc.siteInventoryDaily ? 'INVENTORY' : 'ORDER_PLANNING'].join('||');
+calc.calculationMonth, calc.planningCycle, calc.siteInventoryDaily ? 'INVENTORY' : 'ORDER_PLANNING', read.__stockDisplay ? 'STOCK_DISPLAY' : 'FULL'].join('||');
 var allocationCalc = Object.assign({}, calc, { siteInventoryDaily: true });
 var wanted = recoWsSiteKey_(scope.company, scope.country, scope.marketplace);
 function blocked(code, more) {   // B15-M1: `more` = the further reasons of the same refusal ([{ code, message }])
@@ -2087,7 +2088,15 @@ return { siteKey: receiverKey, company: receiver.scope.company, country: receive
 sku: sku, fulfillmentModel: receiver.model, openingQty: result.openingQty, base18Qty:result.base18Qty, surplusQty:result.surplusQty, demandCoveredQty:result.demandCoveredQty,
 incomingQty: Object.keys(incomingByWarehouse).reduce(function (n, wid) { return n + Math.floor(incomingByWarehouse[wid]); }, 0), warehouseQty: result.warehouses };
 });
-if (s.model === 'platform_fulfilled') {
+if (read.__stockDisplay) {
+var stockLine = KMDR.buildRecommendationLine({ destination: { destinationType: s.model === 'platform_fulfilled' ? 'MARKETPLACE' : 'WAREHOUSE',
+company: s.scope.company, country: s.scope.country, marketplace: s.scope.marketplace,
+destinationKey: 'STOCK_DISPLAY||' + key }, recommendationMode: 'STOCK_DISPLAY', sku: sku, siteSku: s.siteSku,
+currentStockQty: s.model === 'platform_fulfilled' ? c.collector.platformLine.currentStockQty : a.openingQty,
+blocked: false, formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf });
+stockLine.overseasAllocation = summary;
+results[key] = { lines: [stockLine] };
+} else if (s.model === 'platform_fulfilled') {
 // Reserve attribution is exposed separately; it never becomes sellable FBA stock.
 c.collector.platformLine.overseasAllocation = summary;
 results[key] = { lines: [c.collector.platformLine] };
@@ -2540,8 +2549,9 @@ return null;
 }
 
 
-function recoWsCanonSplit_() {
+function recoWsCanonSplit_(options) {
 var reg = (typeof KMPS !== 'undefined' && KMPS && KMPS.CANONICAL_TABLES) || [];
+if (options && options.only) reg = reg.filter(function (r) { return options.only.indexOf(r.key) !== -1; });
 var batch = [], rest = [];
 for (var i = 0; i < reg.length; i++) {
 if (sirWsIsB1Table_(reg[i].sheet)) batch.push(reg[i]); else rest.push(reg[i]);
@@ -2562,7 +2572,7 @@ return sirWsPadRows_(values, w);
 
 
 
-function recoWsCanonicalRead_(ss, nowFn) {
+function recoWsCanonicalRead_(ss, nowFn, options) {
 var now = (typeof nowFn === 'function') ? nowFn : function () { return Date.now(); };
 var t0 = now();
 var canFull = (typeof KMPS !== 'undefined' && KMPS && typeof KMPS.readCanonicalSnapshots === 'function');
@@ -2570,7 +2580,7 @@ if (!canFull) return { snapshots: {}, issues: [], profile: recoWsCanonProfile_('
 
 var full = function (mode, reason, wasted, startedAt, why) {
 var fr = now();
-var r = KMPS.readCanonicalSnapshots(ss, null);
+var r = KMPS.readCanonicalSnapshots(ss, options || null);
 var nTables = Object.keys(r.snapshots || {}).length;
 r.profile = recoWsCanonProfile_(mode, 0, nTables, nTables, (now() - (startedAt === undefined ? fr : startedAt)), 0,
 reason ? { count: RECO_WS_CANON_FALLBACKS_, max: RECO_WS_CANON_MAX_FALLBACK_, reason: reason,
@@ -2596,7 +2606,7 @@ if (!(function () {
 try { return KMPS.tablesFor({ only: [] }).length === 0; } catch (e) { return false; }
 })()) return full('PER_SHEET', null, 0, t0, 'BUNDLE_SUBSET_READ_UNSUPPORTED');
 
-var split = recoWsCanonSplit_();
+var split = recoWsCanonSplit_(options);
 if (!split.batch.length) return full('PER_SHEET', null, 0, t0, 'NO_PROVEN_DATE_MAP_TABLES');
 
 var snapshots = {}, issues = [], id = ss.getId(), emptyBack = [], probeReads = 0;
@@ -2768,7 +2778,7 @@ return ss;
 
 
 
-readCanonicalSnapshots: function (ss) { return recoWsCanonicalRead_(ss, function () { return Date.now(); }); }
+readCanonicalSnapshots: function (ss, options) { return recoWsCanonicalRead_(ss, function () { return Date.now(); }, options); }
 };
 }
 
@@ -2810,7 +2820,10 @@ calc.warehouseStockAllocation = true;
 
 
 
-var read = io.readCanonicalSnapshots ? io.readCanonicalSnapshots(ss) : KMPS.readCanonicalSnapshots(ss, null);
+// Stock display needs the same monthly receiver graph, but never PO reads or PO allocation.
+var stockOptions = v.readPurpose === 'STOCK_DISPLAY' ? { only: KMPS.CANONICAL_TABLES.filter(function (t) { return t.key !== 'purchaseOrderLines'; }).map(function (t) { return t.key; }) } : null;
+var read = io.readCanonicalSnapshots ? io.readCanonicalSnapshots(ss, stockOptions) : KMPS.readCanonicalSnapshots(ss, stockOptions);
+if (read && v.readPurpose === 'STOCK_DISPLAY') { read.__noOngoing = true; read.__stockDisplay = true; }
 if (read) read.__siteInventoryDaily = calc.siteInventoryDaily === true;
 if (read) read.__monthlyOpeningSupply = calc.siteInventoryDaily !== true;
 if (read) recoWsApplyConditionView_(read, v.scope.inventoryCondition);
@@ -2891,7 +2904,10 @@ var skuFm = recoWsStr_(fulfillmentBySku[sku]).toLowerCase();
 effectiveModel = skuFm;
 effectiveMode = (skuFm === 'platform_fulfilled') ? 'MARKETPLACE' : (skuFm === 'self_fulfilled') ? 'WAREHOUSE' : null;
 }
-if (effectiveMode === 'MARKETPLACE') {
+if (v.readPurpose === 'STOCK_DISPLAY' && (effectiveMode === 'MARKETPLACE' || effectiveMode === 'WAREHOUSE')) {
+produced = recoWsStockDisplay_(read, ss, v.scope, sku, siteSku, calc, vmeta, effectiveMode).lines;
+}
+else if (effectiveMode === 'MARKETPLACE') {
 produced = [recoWsExpandMarketplace_(read, v.scope, sku, siteSku, calc, vmeta, v.supplyAllocationByReceiver)];
 var reserveRules = recoWsEffectiveWarehouseRules_(read, calc, sku).filter(function (r) { return recoWsSiteKey_(r.company, r.country, r.marketplace) === recoWsSiteKey_(v.scope.company, v.scope.country, v.scope.marketplace); });
 if (reserveRules.length) {
@@ -2912,11 +2928,34 @@ seen[ln.recommendationLineId] = 1; lines.push(ln);
 if (!lines.length && issues.length) return recoWsEnvelope_(false, null, issues, { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
 
 var vm = recommendationWorkspaceBuild_(v, calc, lines);
+if (v.readPurpose === 'STOCK_DISPLAY') {
+var stockEnvelope = recoWsEnvelope_(true, vm, [], { requestId: reqId, readPurpose: 'STOCK_DISPLAY', serverDurationMs: io.now() - t0,
+tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle,
+calculationDate: calc.calculationDate, warehouseAllocationVersion: 'WAREHOUSE_STOCK_18D_FC_V1', canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
+return stockEnvelope;
+}
 return recoWsEnvelope_(true, vm, [], { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, calculationDate: calc.calculationDate, siteTimeZone: calc.siteTimeZone || null, horizonFormula: calc.siteInventoryDaily ? 'SITE_DAILY_V2' : null, missingForecastPolicy: calc.siteInventoryDaily ? 'ZERO_FOR_SITE_DAILY' : null, warehouseConditionPolicy: 'MARKETPLACE_SKU_CONDITION_V2', warehouseAllocationVersion: (calc.siteInventoryDaily || calc.warehouseStockAllocation) ? 'WAREHOUSE_STOCK_18D_FC_V1' : null, conflicts: issues.length, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
 } catch (e) {
 var code = (e && (e.safetyToken || e.apiCode || e.validationCode)) || 'INTERNAL_ERROR';
 return recoWsEnvelope_(false, null, [recoWsErr_(code, String(e && e.message || e), (e && e.schemaDetail) || null)], { requestId: reqId, serverDurationMs: (io.now() - t0) });
 }
+}
+
+function recoWsStockDisplay_(read, ss, scope, sku, siteSku, calc, vmeta, mode) {
+if (mode === 'MARKETPLACE') {
+var rules = recoWsEffectiveWarehouseRules_(read, calc, sku).filter(function (r) {
+return recoWsSiteKey_(r.company, r.country, r.marketplace) === recoWsSiteKey_(scope.company, scope.country, scope.marketplace);
+});
+if (!rules.length) {
+var line = KMDR.buildRecommendationLine({ destination: { destinationType: 'MARKETPLACE', company: scope.company, country: scope.country,
+marketplace: scope.marketplace, destinationKey: 'STOCK_DISPLAY||' + recoWsSiteKey_(scope.company, scope.country, scope.marketplace) },
+recommendationMode: 'STOCK_DISPLAY', sku: sku, siteSku: siteSku, blocked: false,
+formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf });
+line.platformOverseasStatus = { state: 'EMPTY', reason: 'NO_ELIGIBLE_3PL_POOL' };
+return { lines: [line] };
+}
+}
+return recoWsDailyWarehouse_(read, ss, scope, sku, siteSku, calc, vmeta);
 }
 
 // XCO-R15G (42_): the server recommendation path passes the same ever-merged link counts.

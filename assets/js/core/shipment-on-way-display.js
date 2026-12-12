@@ -39,6 +39,11 @@
       if (!model || GETTERS.some(function (g) { return !Array.isArray(model[g]); })) reject('MODEL_INCOMPLETE');
       var ships = index(model.getShipments, 'shipmentId'), plans = index(model.getShippingPlans, 'shippingPlanId');
       var planLines = index(model.getShippingPlanLines, 'shippingPlanLineId'); index(model.getShipmentLines, 'shipmentLineId');
+      var warehouses = null;
+      if (options && options.platformOnly) {
+        if (!Array.isArray(model.getWarehouses)) reject('WAREHOUSE_TYPES_UNAVAILABLE');
+        warehouses = index(model.getWarehouses, 'warehouseId');
+      }
       var totals = Object.create(null), wanted = scopeKey(site);
       model.getShipmentLines.forEach(function (line) {
         var shipment = ships.get(str(line.shipmentId)); if (!shipment) reject('SHIPMENT_UNRESOLVED');
@@ -58,6 +63,14 @@
           if (/^(draft|ready_to_ship|approved|pending)$/.test(status)) return;
           if (!/^(shipped|in_transit|arrived|partial_received|partially_received|stuck)$/.test(status)) reject('SHIPMENT_STATUS_UNKNOWN');
         }
+        if (warehouses) {
+          // Same authority as Site Inventory: saved destination warehouse master type,
+          // FBA (including WFS) versus 3PL. Never infer a type from marketplace text.
+          var destination = str(shipment.destinationWarehouseId || shipment.warehouseId);
+          var warehouse = warehouses.get(destination), type = warehouse && str(warehouse.warehouseType).toUpperCase();
+          if (type === '3PL') return;
+          if (type !== 'FBA') reject('SHIPMENT_DESTINATION_TYPE_UNKNOWN');
+        }
         var sku = key(line.sku); if (!sku) reject('SKU_MISSING');
         var total = (totals[sku] || 0) + remaining;
         if (!isFinite(total) || total > Number.MAX_SAFE_INTEGER) reject('QUANTITY_INVALID');
@@ -76,16 +89,33 @@
     return d;
   }
   function createReader(options) {
-    var opts = options || {}, cache = new Map();
+    var opts = options || {}, cache = new Map(), warehouseRead = null;
+    function warehouseTypes() {
+      if (!opts.platformOnly) return Promise.resolve(null);
+      if (warehouseRead && Date.now() - warehouseRead.at < (opts.ttlMs || 300000)) return warehouseRead.promise;
+      warehouseRead = { at: Date.now(), promise: Promise.resolve().then(function () {
+        return opts.api.getWorkspace('inventoryReplenishment', { only: ['warehouses'], include: { summary: false } });
+      }).then(function (env) {
+        var d = env && env.data, only = d && d.requestEcho && d.requestEcho.only;
+        if (!env || env.success !== true || !d || !Array.isArray(d.warehouses) || !d.capped || d.capped.warehouses !== false || !Array.isArray(only) || only.length !== 1 || only[0] !== 'warehouses') reject('WAREHOUSE_TYPES_UNVERIFIED');
+        var model = opts.adapt(d);
+        if (!model || !Array.isArray(model.getWarehouses) || model.getWarehouses.length !== d.warehouses.length) reject('WAREHOUSE_TYPES_UNVERIFIED');
+        return model.getWarehouses;
+      }) };
+      return warehouseRead.promise;
+    }
     function start(site, id) {
-      var entry = { result: Object.freeze({ state: 'LOADING' }), promise: null }; cache.set(id, entry);
+      var entry = { result: Object.freeze({ state: 'LOADING' }), promise: null, at: Date.now() }; cache.set(id, entry);
       entry.promise = Promise.resolve().then(function () {
         if (!opts.api || typeof opts.api.getWorkspace !== 'function' || typeof opts.adapt !== 'function') reject('READER_UNAVAILABLE');
         return opts.api.getWorkspace('inventoryReplenishment', { only: TABLES.slice(), siteScope: site, include: { summary: false } });
       }).then(function (env) {
         var raw = validate(env, site), model = opts.adapt(raw);
         if (!model || GETTERS.some(function (g, i) { return !Array.isArray(model[g]) || model[g].length !== raw[TABLES[i]].length; })) reject('ADAPTER_DATA_UNVERIFIED');
-        return project(model, site, opts);
+        return warehouseTypes().then(function (warehouses) {
+          if (warehouses) model = Object.assign({}, model, { getWarehouses: warehouses });
+          return project(model, site, opts);
+        });
       }).catch(function (e) { return fail(e && e.onWayCode || 'READ_FAILED'); }).then(function (result) {
         if (cache.get(id) !== entry) return fail('READ_SUPERSEDED');
         entry.result = result; return result;
@@ -94,14 +124,17 @@
     return {
       read: function (scope) {
         var site = scopeOf(scope); if (!site) return Promise.resolve(fail('SCOPE_INVALID'));
-        var id = scopeKey(site), entry = cache.get(id); return entry ? entry.promise : start(site, id);
+        var id = scopeKey(site), entry = cache.get(id);
+        return entry && (!opts.ttlMs || Date.now() - entry.at < opts.ttlMs) ? entry.promise : start(site, id);
       },
       peek: function (scope) {
         var site = scopeOf(scope); if (!site) return fail('SCOPE_INVALID');
-        var entry = cache.get(scopeKey(site)); return entry ? entry.result : Object.freeze({ state: 'NOT_LOADED' });
+        var entry = cache.get(scopeKey(site)); return entry && (!opts.ttlMs || Date.now() - entry.at < opts.ttlMs) ? entry.result : Object.freeze({ state: 'NOT_LOADED' });
       },
       retry: function (scope) {
-        var site = scopeOf(scope); return site ? start(site, scopeKey(site)) : Promise.resolve(fail('SCOPE_INVALID'));
+        var site = scopeOf(scope);
+        if (site && opts.platformOnly) warehouseRead = null;
+        return site ? start(site, scopeKey(site)) : Promise.resolve(fail('SCOPE_INVALID'));
       }
     };
   }

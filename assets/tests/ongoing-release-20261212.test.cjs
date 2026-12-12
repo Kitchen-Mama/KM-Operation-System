@@ -7,7 +7,7 @@ test('PO, recommendation, gap worker, generated bundle and frontend policy are o
  assert.equal(crypto.createHash('sha256').update(JSON.stringify(p)).digest('hex'),r.RTR_PRODUCTION_PROFILE_.policy_sha256);
  const health=JSON.parse(/var SYS_MODULE_BUILD_STAMPS_ = (\[[\s\S]*?\n\]);/.exec(read(gs+'63_api_v1_system_health.gs'))[1]);
  for(const [file,symbol]of [['13_procurement_handlers.gs','PROC_BUILD_VERSION_'],['42_api_v1_recommendation_workspace.gs','RECO_WS_BUILD_VERSION_'],['43_api_v1_gap_materialization.gs','GAP_MAT_BUILD_VERSION_'],['46_api_v1_gap_materialization_job.gs','GAP_JOB_BUILD_VERSION_']]){
-  const stamp=new RegExp('var '+symbol+' = ["\x27]([^"\x27]+)["\x27]').exec(read(gs+file))[1];assert.match(stamp,/-ONGOINGT21(?:-READFIX1)?$/);
+  const stamp=new RegExp('var '+symbol+' = ["\x27]([^"\x27]+)["\x27]').exec(read(gs+file))[1];assert.match(stamp,/-ONGOINGT21(?:-READFIX1)?(?:-STOCKDISPLAY1)?$/);
   assert.equal(p.module_stamps.find(s=>s.symbol===symbol).expected,stamp);assert.equal(health.find(s=>s.symbol===symbol).expected,stamp);
  }
  const bundle=builder().buildBundleFromDisk(require('node:path').resolve(__dirname,'../js/core'));
