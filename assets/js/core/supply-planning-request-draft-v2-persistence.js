@@ -387,6 +387,7 @@
     // SCHEDULED refresh (49_ -> 48_ -> here), which has no operator by design and predates S5. What it may
     // write is already confined - `refresh` skips any tier a user edited, and nothing on this path creates a
     // Request Order. Operator authorization is planOperatorDecision's question, on the decision path.
+    var zeroRefresh = false;
     if (isObj(command.recommendation)) {
       var rec = command.recommendation;
       var e = actionAuthorizesOrderWrite(rec.action);
@@ -398,13 +399,25 @@
         return { success: true, wrote: false, persisted: false, outcome: 'STALE_RECOMMENDATION',
           reason: DECISION_REFUSAL.RECOMMENDATION_STALE, detail: 'REFRESH_REQUIRED', recommendationAction: str(rec.action) };
       }
-      if (!e.eligible) {
+      // NO_ACTION may retire an existing suggestion, never create an order or erase a manual decision.
+      if (!e.eligible && str(rec.action) === 'NO_ACTION' && active && active.status === 'REUSE' && active.draft) {
+        var zeroTiers = facts && facts.tiers;
+        if (!zeroTiers && facts && Array.isArray(facts.lines)) {
+          var zs = facts.lines.filter(function (l) { return TIERS.indexOf(str(l.request_bucket || l.requestBucket).toUpperCase()) !== -1; });
+          if (zs.length === 3 && zs.every(function (l) { return (l.recommendedQty !== undefined ? l.recommendedQty : l.recommended_qty) === 0; })) zeroTiers = tiersFromFactLines(zs).tiers;
+        }
+        zeroRefresh = !!facts && facts.ready === true && !!zeroTiers && TIERS.every(function (t) {
+          var z = zeroTiers[t], expectedMonth = active.draft[t.toLowerCase() + '_month'];
+          return !!z && z.recommendedQty === 0 && str(z.month) !== '' && str(z.month) === str(expectedMonth);
+        }) && scopeMatches_(active.draft, scope, cycle) && str(scope.sku) !== '';
+      }
+      if (!e.eligible && !zeroRefresh) {
         return { success: true, wrote: false, persisted: false, outcome: 'NOT_ELIGIBLE',
           reason: e.reason, detail: e.detail, recommendationAction: str(rec.action) };
       }
     }
     var manual = command.mode === 'manual' || command.mode === 'MANUAL';
-    var action = command.action || (/REGENERATE/i.test(str(command.mode)) ? 'regenerate' : 'refresh');
+    var action = zeroRefresh ? 'regenerate' : (command.action || (/REGENERATE/i.test(str(command.mode)) ? 'regenerate' : 'refresh'));
     var plan = planFlat({
       existingRow: (active && active.draft) ? active.draft : null,
       scope: { company: str(scope.company), country: str(scope.country), marketplace: str(scope.marketplace), sku: str(scope.sku), draft_purpose: str(scope.draft_purpose) || 'regular' },
@@ -412,7 +425,7 @@
       unitsPerCarton: facts && facts.unitsPerCarton,
       provenance: (facts && facts.provenance) || { formulaVersion: facts && facts.formulaVersion, sourceDataAsOf: facts && facts.sourceDataAsOf },
       generationType: command.generationType || (manual ? 'manual' : 'ai_plan'), mode: manual ? 'manual' : 'ai_plan',
-      action: action, confirmRegenerateOverUserEdits: command.confirmRegenerateOverUserEdits === true,
+      action: action, confirmRegenerateOverUserEdits: !zeroRefresh && command.confirmRegenerateOverUserEdits === true,
       actor: command.actor || 'system', now: command.now, businessScopeKey: active && active.businessScopeKey
     });
 

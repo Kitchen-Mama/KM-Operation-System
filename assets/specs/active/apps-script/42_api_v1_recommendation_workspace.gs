@@ -46,7 +46,7 @@ var RECO_WS_HANDLER_VERSION_ = 'planning-stock-display-20261212-v1';
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1";
 
 
 
@@ -813,6 +813,17 @@ return rows_;
 
 
 
+// Same-run, read-only evidence. This never supplies an input to allocation or procurement.
+function recoWsGapEvidence_(projection, opening, current, incoming, demand, calculationDate, source) {
+if (!projection || projection.length !== 4) return null;
+var fields = ['tier', 'month', 'openingSupplyQty', 'incomingAddedQty', 'demandQty', 'coveredQty', 'remainingSupplyQty', 'destinationGapQty', 'overseasCoveredQty', 'factoryCoveredQty', 'remainingGapQty', 'newProductionNeedQty', 'productionBatchQty', 'productionUnitsPerCarton', 'periodUseQty', 'carryInQty', 'carryOutQty'];
+return { calculationDate: calculationDate, openingQty: opening, openingSource: source,
+currentMonth: current && current.ready ? { month: current.ym, remainingDays: current.remainingDays, requiredByDate: current.requiredByDate, demandQty: Math.round(current.demand) } : null,
+incoming: (incoming || []).slice(0, 60).map(function (e) { return { id: recoWsStr_(e.incomingId), date: recoWsStr_(e.eta), qty: recoWsNum_(e.qty), source: recoWsStr_(e.sourceType) }; }),
+omittedIncomingCount: Math.max(0, (incoming || []).length - 60),
+tiers: projection.map(function (r) { var o = {}; fields.forEach(function (f) { o[f] = r[f]; }); var d = demand && demand[r.month];
+o.forecast = d ? { regularBase: d.regularBase, targetPct: d.targetPct, adjustedRegular: d.adjustedRegular, special: d.special } : null; return o; }) };
+}
 function recoWsShipmentLineCandidates_(read) {
 if (read.__slCandidates) return read.__slCandidates;
 var snaps = read.snapshots || {};
@@ -1713,6 +1724,7 @@ if (mProj) { mLine.monthlyProjection = mProj; mLine.openingSupplyComposition = c
   if (composition.factoryOffsetOfferedQty > 0 || ovUsed_ > 0) mLine.factoryShip = { stockOfferedQty: composition.factoryOffsetOfferedQty, shipQty: sum_('factoryShipQty'), fromStockQty: sum_('factoryShipFromStockQty'), newPurchaseQty: sum_('newPurchaseQty'), platformSellable: false }; }
 
 
+if (mProj && !read.__ongoingBaseline && !read.__stockDisplay) mLine.gapEvidence = recoWsGapEvidence_(mProj, composition.openingSupplyQty, cmr, mIncoming, pdmMap, calc.calculationDate, 'platform stock: available + FC transfer + FC processing');
 if (rAlloc && (rAlloc.reallocationInQty != null || rAlloc.reallocationOutQty != null || rAlloc.factoryAvailableQtySnapshot != null)) {
 mLine.factorySurplusReallocation = { factoryAvailableQtySnapshot: recoWsNum_(rAlloc.factoryAvailableQtySnapshot), reallocationInQtySnapshot: recoWsNum_(rAlloc.reallocationInQty), reallocationOutQtySnapshot: recoWsNum_(rAlloc.reallocationOutQty) };
 }
@@ -2419,6 +2431,7 @@ siteLine.destinationChoiceRequired = !single;
 siteLine.destinationCandidates = single ? [] : members.slice().sort();
 var wProj = recoWsBuildMonthlyProjection_(months, siteOpening, (haveAllW ? demandByMonthW : null), siteIncoming, upc, lineDest, preT1W, preT1W !== null ? cmrW.requiredByDate : null);
 if (wProj) siteLine.monthlyProjection = wProj;
+if (wProj && !read.__ongoingBaseline && !read.__stockDisplay) siteLine.gapEvidence = recoWsGapEvidence_(wProj, siteOpening, cmrW, siteIncoming, pdmW, calc.calculationDate, 'allocated overseas warehouse stock (not the shared whole pool)');
 if (preT1W !== null) siteLine.currentMonthRemaining = { requiredByDate: cmrW.requiredByDate, month: cmrW.ym, remainingDays: cmrW.remainingDays, demandQty: preT1W };
 var wHz = read.__ongoingBaseline || (whPlanModel === 'sales_driven' && whSalesRate === null) ? null
 : recoWsBuildHorizons_(calc, fcRows, tgtRowsW, evtRowsW, skuMetaW, scope, sku, siteOpening, siteIncoming, upc, lineDest, whPlanModel, whSalesRate);

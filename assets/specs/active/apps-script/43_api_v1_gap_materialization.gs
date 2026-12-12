@@ -226,10 +226,15 @@ return code + rest.split('|').join('/').split('CALC D=').join('CALC_D=');
 // D5-V3-R5H: a segment that does not fit is dropped and counted, LATER segments that still fit are kept (order unchanged).
 function gapNoteFinalize_(note, identity, isReason) {
 var segs = isReason ? [gapNoteReason_(note)] : String(note == null ? '' : note).split(' | ').map(function (x) { return x.split('CALC D=').join('CALC_D='); });
+// Keep the historical warning budget unchanged. Complete evidence is a separate bounded
+// segment; never truncate its JSON or let it displace a warning / final run identity.
+var proofs = isReason ? [] : segs.slice(1).filter(function (s) { return s.indexOf('GAP_TRACE_V1:') === 0; });
+segs = segs.filter(function (s, i) { return i === 0 || s.indexOf('GAP_TRACE_V1:') !== 0; });
 var tail = ' | ' + identity, out = segs[0], dropped = 0, room = GAP_NOTE_MAX_ - tail.length - 32;
 if (out.length > room) out = out.slice(0, room - 3) + '...';
 for (var i = 1; i < segs.length; i++) { var add = ' | ' + segs[i]; if (out.length + add.length <= room) out += add; else dropped++; }
 if (dropped) out += ' | NOTE_TRUNCATED: ' + dropped;
+if (proofs.length === 1 && proofs[0].length < 40000 && out.length + proofs[0].length + tail.length + 3 < 45000) out += ' | ' + proofs[0];
 return out + tail;
 }
 function gapSkippedReason_(lines) {
@@ -352,6 +357,13 @@ var fsrNum = function (v) { return (typeof v === 'number' && isFinite(v)) ? v : 
 base.factory_available_qty_snapshot = fsrNum(fsr.factoryAvailableQtySnapshot);
 base.reallocation_in_qty_snapshot = fsrNum(fsr.reallocationInQtySnapshot);
 base.reallocation_out_qty_snapshot = fsrNum(fsr.reallocationOutQtySnapshot);
+}
+// Optional evidence lives in the existing note cell; no sheet migration. Oversize or missing
+// evidence leaves a valid calculation intact, but cannot claim a complete explanation.
+if (lines.every(function (l) { return l && l.gapEvidence; })) {
+var proof = { version: 1, company: scope.company, country: scope.country, marketplace: scope.marketplace, sku: sku, calculationMonth: calcMonth, parts: lines.map(function (l) { return l.gapEvidence; }) };
+var proofText = ' | GAP_TRACE_V1:' + encodeURIComponent(JSON.stringify(proof));
+if (base.note.length + proofText.length < 40000) base.note += proofText;
 }
 return base;
 }
@@ -1374,7 +1386,7 @@ return res;
 
 
 
-var GAP_MAT_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2-BATCHWRITE1-NEWONLY1-POTIMING1-PLATFORM3PL1-ONGOINGT21-ONGOINGPERF1';   // Registered in 01 and 63.
+var GAP_MAT_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2-BATCHWRITE1-NEWONLY1-POTIMING1-PLATFORM3PL1-ONGOINGT21-ONGOINGPERF1-GAPPROOF1';   // Registered in 01 and 63.
 
 var OP_GAP_PRODUCTION_BASIS_NOTE_ = 'PRODUCTION_BASIS: MERGED_BATCH_V1';
 

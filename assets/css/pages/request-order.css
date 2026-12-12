@@ -2322,3 +2322,25 @@
   #request-order-section .ro-sku-expand-grid--v6 .ro-block { min-width: 0; overflow-x: auto; }
   #request-order-section .ro-fixed-expand-spacer { height: auto !important; }
 }
+.ro-gap-link {
+  border: 0;
+  background: transparent;
+  color: #245bc4;
+  padding: 0;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ro-gap-link:focus-visible { outline: 2px solid #245bc4; outline-offset: 3px; }
+.ro-date-modal.ro-gap-modal { box-sizing: border-box; width: 760px; min-width: 0; max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); overflow: auto; border-radius: 8px; }
+.ro-gap-proof { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.ro-gap-proof p { margin: 12px 0; }
+.ro-gap-proof h4 { margin: 16px 0 8px; font-size: 16px; }
+.ro-gap-proof-part + .ro-gap-proof-part { border-top: 1px solid #d1d5db; margin-top: 20px; }
+.ro-gap-context { color: #526174; font-size: 12px; }
+.ro-gap-table-wrap { overflow-x: auto; margin: 12px 0; }
+.ro-gap-proof table { border-collapse: collapse; width: 100%; margin: 0; border-radius: 0; box-shadow: none; font-size: 12px; }
+.ro-gap-proof th, .ro-gap-proof td { border-bottom: 1px solid #d1d5db; padding: 6px 8px; text-align: right; min-width: 70px; }
+.ro-gap-proof th:first-child, .ro-gap-proof td:first-child { text-align: left; }
+.ro-gap-proof summary { cursor: pointer; font-weight: 600; }

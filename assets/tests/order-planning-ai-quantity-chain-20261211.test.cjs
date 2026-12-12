@@ -167,6 +167,21 @@ test('AI regeneration does not overwrite an operator quantity or duplicate a dra
   assert.equal(after[0].tiers[2].orderQty, 160);
 });
 
+test('fresh NO_ACTION clears a previous system suggestion through the real AI job and locked GS writer', () => {
+  const h = world(); h.project(); h.run();
+  const before = h.readback().data.drafts[0];
+  assert.equal(before.tiers[2].recommendedQty, 120);
+  const { row } = h.project({ opening: 1000 });
+  assert.equal(h.c.KMREC.generateOrderPlanningRecommendation(row, { unitsPerCarton: 40 }).recommendationAction, 'NO_ACTION');
+  for (let i = 0; i < 2; i++) {
+    const done = h.run(); assert.equal(done.data.counts.regenerated, 1, JSON.stringify(done));
+    const drafts = h.readback().data.drafts; assert.equal(drafts.length, 1);
+    assert.equal(drafts[0].draftId, before.draftId);
+    assert.deepEqual(plain(drafts[0].tiers.map(t => t.recommendedQty)), [0, 0, 0]);
+    assert.deepEqual(plain(drafts[0].tiers.map(t => t.orderQty)), [0, 0, 0]);
+  }
+});
+
 test('actual recommendation card displays the same net total, not demand or raw gap', () => {
   const h = world(), { row } = h.project();
   const dto = h.c.KMREC.generateOrderPlanningRecommendation(row, { unitsPerCarton: 40 });

@@ -55,7 +55,7 @@ test('performance release matches changed GS modules and fences the exact prior 
  const vm=require('node:vm'),crypto=require('node:crypto'),r={};vm.runInNewContext(H.read('assets/specs/active/apps-script/01_router.gs'),r);
  const profile={...r.RTR_PRODUCTION_PROFILE_};delete profile.policy_sha256;
  assert.equal(crypto.createHash('sha256').update(JSON.stringify(profile)).digest('hex'),r.RTR_PRODUCTION_PROFILE_.policy_sha256);
- for(const symbol of ['RECO_WS_BUILD_VERSION_','GAP_MAT_BUILD_VERSION_'])assert.match(profile.module_stamps.find(s=>s.symbol===symbol).expected,/-ONGOINGPERF1$/);
+ for(const symbol of ['RECO_WS_BUILD_VERSION_','GAP_MAT_BUILD_VERSION_'])assert.match(profile.module_stamps.find(s=>s.symbol===symbol).expected,/-ONGOINGPERF1(?:-GAPPROOF1)?$/);
  const window={KM:{passwordAccess:{assertWriteAllowed(){}}}},c=vm.createContext({window,URL,location:{href:'https://fixture.invalid/'},navigator:{},document:{readyState:'loading',addEventListener(){},querySelectorAll:()=>[]}});
  vm.runInContext(H.read('production-config.js'),c);const config=window.KM_PRODUCTION_CONFIG_;
  window.fetch=async()=>({json:async()=>({success:true,production_gate:{...config,environment:'KM_PRODUCTION',policy_sha256:'c6085bb436b34ca2795894a2f731c0c9d42e15bcbb86bd1456a4e263aad2e0a6',bound_equals_constant:true,module_stamps_ok:true,flat_v2:true,administration_enabled:false,ai_plan_enabled:false,order_planning_ai_plan_enabled:true}})});

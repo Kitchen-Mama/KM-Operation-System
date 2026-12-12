@@ -1,7 +1,7 @@
 {
   "release": "PO-MAIN-20261209-V1",
   "parent_policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb",
-  "policy_sha256": "5d3ce0bd3191f0580e4ea695972ca6389147b83aeb75272167b82c66d11b5b24",
+  "policy_sha256": "e08697948189d6b6d75a5361841cfd978c0ccff527b1790aa87cf0693b47586a",
   "allowed_unchanged": false,
   "reads_unchanged": false,
   "new_po_actions_require_updated_backend": [
@@ -136,5 +136,15 @@
     "schema_changes": [],
     "stock_writes": false,
     "bundle_rebuild_required": false
+  },
+  "gap_proof_release": {
+    "release": "planning-gap-proof-20261212-v1",
+    "parent_commit": "f60835f2",
+    "parent_policy_sha256": "5d3ce0bd3191f0580e4ea695972ca6389147b83aeb75272167b82c66d11b5b24",
+    "evidence_contract": "GAP_TRACE_V1",
+    "schema_changes": [],
+    "bundle_rebuild_required": true,
+    "zero_refresh": "existing fresh NO_ACTION only; preserve manual and terminal tiers",
+    "factory_display": "same-run consumed credit, never forecast-weighted pool share"
   }
 }

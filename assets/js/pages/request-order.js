@@ -2284,7 +2284,7 @@ function renderRequestOrderTable() {
                Request Order; that concern lives on the Inventory Replenishment / 貨物庫存表 page. -->
           <div class="scroll-cell ro-group-start" data-ro-site-stock="${_roEsc(_roOverseasKey_(item))}">${_roSiteInventoryCell_(item)}</div>
           <div class="scroll-cell" data-overseas-allocation>${_roOverseasCell_(item)}</div>
-          <div class="scroll-cell">${_roFmt(item.factoryStock)}</div>
+          <div class="scroll-cell" data-ro-factory-stock title="Factory stock applied in this calculation (T1-T4)">${_roFactoryAppliedText_(item)}</div>
           <div class="scroll-cell" data-ongoing-allocation>${_roOngoingCellHtml(item)}</div>
           <!-- Coverage & Time 欄位 (2個): Remaining 起始群組邊界 (placeholder) / Lead Time (supplier_price_list) -->
           <div class="scroll-cell ro-group-start">${_roFmt(item.remaining)}</div>
@@ -2483,7 +2483,7 @@ function renderExpandPanel(item) {
   var demandRows = ['T1', 'T2', 'T3', 'T4'].map(function (t, i) {
     var mo = recoOn ? (_roMoFromYm_(_dsYm[i]) || next4b[i]) : next4b[i], ct = _roCanonTier(t), dm = ' data-ro-month="' + _roYm(mo) + '"';
     if (recoOn) return '<tr><td data-ro-dsum-label="' + t + '">' + t + ' · ' + mo.label + '</td><td data-ro-demand-tier="' + t + '"' + dm + '>' + _dsQty(ct, 'demandQty') + '</td>' +
-      '<td data-ro-gap-tier="' + t + '"' + dm + '>' + _dsQty(ct, 'remainingGapQty') + '</td>' +
+      '<td data-ro-gap-tier="' + t + '"' + dm + '>' + _roGapLink_(t, ct ? ct.remainingGapQty : null, recoLoading) + '</td>' +
       '<td data-ro-suggested-tier="' + t + '" data-ro-batch-tier="' + t + '"' + dm + '>' + _roEsc(_roBatchCellText_(recoProj, t, recoLoading)) + '</td>' +
       '<td data-ro-use-tier="' + t + '"' + dm + '>' + _roEsc(_roLedgerCellText_(recoProj, t, 'periodUseQty', recoLoading)) + '</td>' +
       '<td data-ro-carry-tier="' + t + '"' + dm + '>' + _roEsc(_roLedgerCellText_(recoProj, t, 'carryOutQty', recoLoading)) + '</td>' +
@@ -3654,6 +3654,81 @@ function _opMatToLine(row, scope) {
     calculationMonth: (row.calculation_month == null || row.calculation_month === '') ? null : String(row.calculation_month),
     calculatedAt: (row.calculated_at == null || row.calculated_at === '') ? null : String(row.calculated_at) };
 }
+// Decode only evidence attached to this exact stored result. A legacy or mismatched note
+// is not a license to reconstruct a historical calculation from today's data.
+function _roGapEvidence_(row) {
+  if (!row || row.calculation_status !== 'READY') return null;
+  var segments = String(row.note || '').split(' | ').filter(function (s) { return s.indexOf('GAP_TRACE_V1:') === 0; });
+  if (segments.length !== 1 || segments[0].length > 40000) return null;
+  try {
+    var p = JSON.parse(decodeURIComponent(segments[0].slice(13)));
+    if (p.version !== 1 || !Array.isArray(p.parts) || !p.parts.length || p.parts.length > 40) return null;
+    if (!['company', 'country', 'marketplace', 'sku'].every(function (k) { return p[k] === row[k]; }) || p.calculationMonth !== _opYmOf_(row.calculation_month)) return null;
+    function qty(v) { return typeof v === 'number' && isFinite(v) && v >= 0; }
+    var fields = ['openingSupplyQty', 'incomingAddedQty', 'demandQty', 'coveredQty', 'remainingSupplyQty', 'destinationGapQty', 'overseasCoveredQty', 'factoryCoveredQty', 'remainingGapQty', 'newProductionNeedQty', 'productionBatchQty', 'periodUseQty', 'carryInQty', 'carryOutQty'];
+    if (!p.parts.every(function (part) {
+      return /^\d{4}-\d{2}-\d{2}$/.test(part.calculationDate || '') && qty(part.openingQty) &&
+        (!part.currentMonth || (part.currentMonth.month === p.calculationMonth && qty(part.currentMonth.demandQty) && Number.isInteger(part.currentMonth.remainingDays) && part.currentMonth.remainingDays >= 0 && part.currentMonth.remainingDays <= 31)) &&
+        Array.isArray(part.incoming) && part.incoming.length <= 60 &&
+        Number.isInteger(part.omittedIncomingCount) && part.omittedIncomingCount >= 0 && Array.isArray(part.tiers) && part.tiers.length === 4 &&
+        part.incoming.every(function (e) { return qty(e.qty) && /^\d{4}-\d{2}-\d{2}$/.test(e.date || ''); }) && part.tiers.every(function (t, i) {
+          return t.tier === 'T' + (i + 1) && t.month === _opYmOf_(row['t' + (i + 1) + '_month']) && fields.every(function (f) { return qty(t[f]); }) &&
+            t.remainingGapQty === Math.max(0, t.demandQty - t.coveredQty) && t.destinationGapQty === t.remainingGapQty &&
+            t.newProductionNeedQty === Math.max(0, t.destinationGapQty - t.overseasCoveredQty - t.factoryCoveredQty) &&
+            t.periodUseQty === t.newProductionNeedQty && Math.round((t.carryInQty + t.productionBatchQty - t.periodUseQty) * 1e9) / 1e9 === t.carryOutQty &&
+            (t.productionBatchQty === 0 || (Number.isInteger(t.productionUnitsPerCarton) && t.productionUnitsPerCarton > 0));
+        });
+    })) return null;
+    if (!['T1', 'T2', 'T3', 'T4'].every(function (tier, i) {
+      return [['demandQty', 'demand_qty'], ['remainingGapQty', 'gap_qty'], ['productionBatchQty', 'suggested_qty'], ['newProductionNeedQty', 'new_production_need_qty'], ['periodUseQty', 'period_use_qty'], ['carryOutQty', 'carry_out_qty']].every(function (f) {
+        return p.parts.reduce(function (n, part) { return n + part.tiers[i][f[0]]; }, 0) === _opNumOrNull(row[tier.toLowerCase() + '_' + f[1]]);
+      });
+    })) return null;
+    var identity = _opNoteParse_(row.note);
+    if (!identity.identity || identity.calcSegments !== 1 || p.parts.some(function (part) { return part.calculationDate !== identity.identity.d; })) return null;
+    return p;
+  } catch (e) { return null; }
+}
+function _roFactoryAppliedText_(item) {
+  var row = _opMatRowFor_(item);
+  if (_opGapProvisionalFor_(item) || !_opMatRowIsCurrent_(row)) return '--';
+  var p = _roGapEvidence_(row);
+  if (!p) return 'Recalc needed';
+  return p.parts.reduce(function (sum, part) { return sum + part.tiers.reduce(function (n, t) { return n + t.factoryCoveredQty; }, 0); }, 0).toLocaleString();
+}
+function _roGapLink_(tier, value, loading) {
+  if (typeof value !== 'number' || !isFinite(value)) return _opRecoFmtQty(null, loading);
+  return '<button type="button" class="ro-gap-link" data-gap-proof="' + tier + '" onclick="roOpenGapProof(this)" aria-label="Explain ' + tier + ' gap ' + value + '">' + _roEsc(value.toLocaleString()) + '</button>';
+}
+function roOpenGapProof(button) {
+  var item = _opRecoExpandedItem(), tier = button && button.getAttribute('data-gap-proof');
+  if (!item || !/^T[1-4]$/.test(tier || '')) return;
+  var row = _opMatRowFor_(item), p = !_opGapProvisionalFor_(item) && _opMatRowIsCurrent_(row) ? _roGapEvidence_(row) : null;
+  var html = '<p>Historical calculation detail is unavailable. Run Calculate again after installing the updated backend. No values have been reconstructed from current stock.</p>';
+  if (p) {
+    var ix = Number(tier.slice(1)) - 1, num = function (n) { return _roEsc(n.toLocaleString()); };
+    html = '<p class="ro-gap-context">' + _roEsc([row.company, row.country, row.marketplace, row.sku].join(' / ')) + '<br>' + _roEsc(tier + ' / ' + _opYmOf_(row[tier.toLowerCase() + '_month']) + ' / calculated ' + p.parts[0].calculationDate) + '</p>';
+    p.parts.forEach(function (part, index) {
+      var t = part.tiers[ix], f = t.forecast;
+      html += '<section class="ro-gap-proof-part"><h4>' + (p.parts.length > 1 ? 'Supply line ' + (index + 1) : 'Calculation') + '</h4>';
+      if (f && [f.regularBase, f.targetPct, f.adjustedRegular, f.special].every(function (n) { return typeof n === 'number' && isFinite(n); })) html += '<p>Demand = round(' + num(f.regularBase) + ' &times; ' + num(f.targetPct) + '%) + ' + num(f.special) + ' special = <strong>' + num(t.demandQty) + '</strong></p>';
+      html += '<p>Gap = max(0, demand &minus; supply used by its due date)<br>= max(0, ' + num(t.demandQty) + ' &minus; ' + num(t.coveredQty) + ') = <strong>' + num(t.remainingGapQty) + '</strong></p>' +
+        '<p>New production need = max(0, gap &minus; allocated overseas &minus; factory stock used)<br>= max(0, ' + num(t.destinationGapQty) + ' &minus; ' + num(t.overseasCoveredQty) + ' &minus; ' + num(t.factoryCoveredQty) + ') = <strong>' + num(t.newProductionNeedQty) + '</strong></p>' +
+        (Number.isInteger(t.productionUnitsPerCarton) && t.productionUnitsPerCarton > 0 ? '<p>Batch = ceil(max(0, ' + num(t.newProductionNeedQty) + ' &minus; ' + num(t.carryInQty) + ') / ' + num(t.productionUnitsPerCarton) + ') &times; ' + num(t.productionUnitsPerCarton) + ' = <strong>' + num(t.productionBatchQty) + '</strong></p>' : '') +
+        '<p>Batch ' + num(t.productionBatchQty) + ' + prior batch carry ' + num(t.carryInQty) + ' &minus; used ' + num(t.periodUseQty) + ' = carry ' + num(t.carryOutQty) + '</p>';
+      html += '<details open><summary>Same-run supply sources</summary><p>Opening stock: ' + num(part.openingQty) + ' (' + _roEsc(part.openingSource) + ').</p>';
+      if (part.currentMonth) html += '<p>Before T1: ' + _roEsc(part.currentMonth.month) + ' remaining demand ' + num(part.currentMonth.demandQty) + ' (' + num(part.currentMonth.remainingDays) + ' days).</p>';
+      html += '<div class="ro-gap-table-wrap"><table><thead><tr><th>Period</th><th>Opening balance</th><th>Dated incoming</th><th>Used for demand</th><th>Ending balance</th></tr></thead><tbody>' + part.tiers.slice(0, ix + 1).map(function (r) { return '<tr><th>' + _roEsc(r.tier) + '</th><td>' + num(r.openingSupplyQty) + '</td><td>' + num(r.incomingAddedQty) + '</td><td>' + num(r.coveredQty) + '</td><td>' + num(r.remainingSupplyQty) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      if (part.incoming.length) html += '<div class="ro-gap-table-wrap"><table><thead><tr><th>Source / reference</th><th>Available date</th><th>Allocated qty</th></tr></thead><tbody>' + part.incoming.map(function (e) { return '<tr><td>' + _roEsc((e.source || 'Incoming') + ' / ' + e.id) + '</td><td>' + _roEsc(e.date) + '</td><td>' + num(e.qty) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      if (part.omittedIncomingCount) html += '<p>' + num(part.omittedIncomingCount) + ' more source references omitted; the period totals above include all admitted incoming.</p>';
+      html += '</details></section>';
+    });
+    html += '<p>Gap is the destination shortage before overseas and factory offsets, not the final purchase quantity. Current-month demand is consumed first. Later arrivals cannot cover an earlier due date. Batches are rounded to whole cartons with carry shared across periods. Sources: fc_regular_forecast, fc_target_rules, fc_special_events; stock and dated shipment / PO allocations from this run.</p>' +
+      '<p class="ro-gap-context">' + _roEsc(_opNoteParse_(row.note).identity.run) + '</p>';
+  }
+  _roOpenModal('Gap calculation', '<div class="ro-gap-proof">' + html + '</div>', { gapProof: true });
+}
+if (typeof window !== 'undefined') window.roOpenGapProof = roOpenGapProof;
 function _opLoadMaterializedGap(item) {
   var scope = _opRecoScopeFor(item);
   if (!scope) { _opRecoInvalidate('CONTEXT_NOT_READY'); _opRecoRerender(); return null; }
@@ -4040,6 +4115,7 @@ function _opRepaintSuggestOrderCells_() {
   Array.prototype.forEach.call(wraps, function (w) {
     var cell = w.querySelector('.ro-request-order-value'); if (!cell) return;
     var it = byKey[w.getAttribute('data-rowkey')]; if (!it) return;
+    var factory = w.querySelector('[data-ro-factory-stock]'); if (factory) factory.textContent = _roFactoryAppliedText_(it);
     var d = _opSuggestDisplay_(it);
     if (cell.textContent !== d.text) cell.textContent = d.text;
     if (cell.setAttribute) cell.setAttribute('data-ro-suggest', d.state);
@@ -4276,7 +4352,7 @@ function _opRecoPatchCanonicalCells(item) {
     function put(sel, field) {
       all(sel).forEach(function (el) {
         var cm = monthOf(el), same = !!pt && (!cm || !pm || cm === pm);
-        el.innerHTML = _opRecoFmtQty(same ? pt[field] : null, loading && !pt);
+        el.innerHTML = field === 'remainingGapQty' ? _roGapLink_(tier, same ? pt[field] : null, loading && !pt) : _opRecoFmtQty(same ? pt[field] : null, loading && !pt);
       });
     }
     put('[data-ro-gap-tier="' + tier + '"]', 'remainingGapQty');
@@ -4545,6 +4621,7 @@ function _opWarnNoteItems_(line) {
     if (b && b[1] === 'SHIPMENT_DUPLICATE_CONFLICT') list(b[2]).forEach(function (x) { if (!more(b[1], x)) add('SHIPMENT_DUPLICATE_CONFLICT', 'Conflicting shipment rows — fix the shipment to calculate (' + x + ')'); });
   }
   p.segs.forEach(function (seg) {
+    if (seg.indexOf('GAP_TRACE_V1:') === 0) return;
     var r = /^RECON (\S+) (STOCK|INCOMING) (.*)$/.exec(seg);
     if (r) {   // #15 - the remainder, so stock never looks like it vanished
       var f = {}; r[3].split(' ').forEach(function (kv) { var e = kv.indexOf('='); if (e > 0) f[kv.slice(0, e)] = kv.slice(e + 1); });
@@ -4769,9 +4846,26 @@ function _roOpenModal(title, bodyHtml, opts) {
       defaultActions +
     '</div>';
   document.body.appendChild(modal);
+  if (opts && opts.gapProof) {
+    modal.classList.add('ro-gap-modal');
+    modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-label', title);
+    var previous = document.activeElement;
+    var keyHandler = function (event) {
+      if (event.key === 'Escape') { event.preventDefault(); _roCloseModal(); }
+      if (event.key === 'Tab') {
+        var focusable = Array.prototype.slice.call(modal.querySelectorAll('button, summary, [tabindex="0"]'));
+        var first = focusable[0], last = focusable[focusable.length - 1];
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === modal.querySelector('h3'))) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }
+    };
+    document.addEventListener('keydown', keyHandler);
+    modal._roCleanup = function () { document.removeEventListener('keydown', keyHandler); if (previous && previous.isConnected) previous.focus(); };
+    var heading = modal.querySelector('h3'); heading.setAttribute('tabindex', '-1'); heading.focus(); modal.scrollTop = 0;
+  }
 }
 function _roCloseModal() {
-  var m = document.querySelector('.ro-modal'); if (m) m.remove();
+  var m = document.querySelector('.ro-modal'); if (m) { if (m._roCleanup) m._roCleanup(); m.remove(); }
   var o = document.querySelector('.ro-modal-overlay'); if (o) o.remove();
 }
 

@@ -57,7 +57,7 @@ test('the new matched release fences the old DONE and exact prior deployment fro
  assert.equal(crypto.createHash('sha256').update(JSON.stringify(p)).digest('hex'),r.RTR_PRODUCTION_PROFILE_.policy_sha256);
  for(const[file,symbol]of[['42_api_v1_recommendation_workspace.gs','RECO_WS_BUILD_VERSION_'],['46_api_v1_gap_materialization_job.gs','GAP_JOB_BUILD_VERSION_'],['56_api_v1_ai_plan_first_layer.gs','APL_BUILD_VERSION_']]){
   const stamp=new RegExp('var '+symbol+' = ["\x27]([^"\x27]+)["\x27]').exec(read('assets/specs/active/apps-script/'+file))[1];
-  assert.match(stamp,/-READFIX1(?:-STOCKDISPLAY1)?(?:-ONGOINGPERF1)?$/);assert.equal(p.module_stamps.find(s=>s.symbol===symbol).expected,stamp);
+  assert.match(stamp,/-READFIX1(?:-STOCKDISPLAY1)?(?:-ONGOINGPERF1)?(?:-GAPPROOF1)?$/);assert.equal(p.module_stamps.find(s=>s.symbol===symbol).expected,stamp);
  }
  const window={KM:{passwordAccess:{assertWriteAllowed(){}}}},c=vm.createContext({window,URL,location:{href:'https://fixture.invalid/'},navigator:{},document:{readyState:'loading',addEventListener(){},querySelectorAll:()=>[]}});
  vm.runInContext(read('production-config.js'),c);const config=window.KM_PRODUCTION_CONFIG_;

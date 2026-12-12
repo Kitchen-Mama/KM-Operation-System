@@ -38,7 +38,7 @@ test('site inventory composes platform stock and exact-SKU on-way without mutati
   assert.match(c._roSiteInventoryCell_(item), />100</);
   assert.match(c._roSiteInventoryCell_(item), /stock 20 \+ shipment on the way 80/);
   assert.equal(item.siteStock, 20);
-  assert.equal(c._roSiteInventoryCell_({ ...item, fulfillmentModel: 'self_fulfilled' }), '20');
+  assert.equal(c._roSiteInventoryCell_({ ...item, fulfillmentModel: 'self_fulfilled' }), '0', 'Owner-approved overseas fulfillment keeps its stock in Overseas Inventory only');
   assert.match(c._roSiteInventoryCell_({ ...item, siteStock: null }), /Unavailable/);
 });
 test('overseas inventory adds only canonical allocated incoming, never the shared raw pool', () => {
