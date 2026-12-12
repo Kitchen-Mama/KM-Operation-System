@@ -511,9 +511,10 @@ _ss = ss; return ss;
 
 
 
-workspaceGet: function (body, sharedSs) {
+workspaceGet: function (body, sharedSs, internalOptions) {
 if (api.expectedOngoingFingerprint && api.ongoingFingerprint(sharedSs) !== api.expectedOngoingFingerprint) throw new Error('ONGOING_INPUT_DRIFT');
 var recoIo = recommendationWorkspaceDefaultIo_();
+if (internalOptions && Array.isArray(internalOptions.skuAllowlist)) recoIo.skuAllowlist = internalOptions.skuAllowlist.slice();
 recoIo.openTarget = function () { return sharedSs; };
 // Order Planning must not inherit the interactive Inventory daily policy.
 if (ctx) recoIo.inventoryContextForScope = ctx.jobType === 'INVENTORY'
@@ -1147,7 +1148,7 @@ var receivers = [], envByScope = {}, s, scope, env, lines, calcMonth = '', calcD
 for (s = 0; s < scopes.length; s++) {
 scope = scopes[s];
 var reqBody = { requestId: 'GAP-OP-H-' + (scope.company + '/' + scope.country + '/' + scope.marketplace), payload: { scope: { company: scope.company, country: scope.country, marketplace: scope.marketplace }, pagination: { page: 1, size: GAP_MAX_SKUS_ } } };
-try { env = gapWorkspaceGetAll_(io, reqBody, ss); } catch (e) { env = null; }   // B13: every page, or a failed scope (no partial receivers)
+try { env = gapWorkspaceGetAll_(io, reqBody, ss, skuFilter ? {skuAllowlist:Object.keys(skuFilter)} : null); } catch (e) { env = null; }   // B13: every page, or a failed scope (no partial receivers)
 envByScope[scope.company + '||' + scope.country + '||' + scope.marketplace] = env;
 if (!env || env.success !== true) continue;
 if (!calcMonth && env.meta && env.meta.calculationMonth) calcMonth = gapStr_(env.meta.calculationMonth);
@@ -1373,7 +1374,7 @@ return res;
 
 
 
-var GAP_MAT_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2-BATCHWRITE1-NEWONLY1-POTIMING1-PLATFORM3PL1-ONGOINGT21';   // Registered in 01 and 63.
+var GAP_MAT_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2-BATCHWRITE1-NEWONLY1-POTIMING1-PLATFORM3PL1-ONGOINGT21-ONGOINGPERF1';   // Registered in 01 and 63.
 
 var OP_GAP_PRODUCTION_BASIS_NOTE_ = 'PRODUCTION_BASIS: MERGED_BATCH_V1';
 
@@ -1444,8 +1445,8 @@ gapPagination: { code: code, page: page, totalPages: pages, cause: cause || null
 
 function gapWsPageCount_(n) { return (typeof n === 'number' && isFinite(n) && n >= 0 && n % 1 === 0) ? n : null; }
 
-function gapWorkspaceGetAll_(io, reqBody, ss) {
-var env = io.workspaceGet(reqBody, ss);   // page 1: a throw reaches the caller's own catch, as before
+function gapWorkspaceGetAll_(io, reqBody, ss, internalOptions) {
+var env = io.workspaceGet(reqBody, ss, internalOptions);   // page 1: a throw reaches the caller's own catch, as before
 if (!env || env.success !== true) return env;
 var pg = env.data && env.data.pagination;
 if (!pg || typeof pg !== 'object') return env;   // no pagination block: one answer (nothing to page)
@@ -1467,7 +1468,7 @@ for (var p = 1; p <= pages; p++) {
 var e = env;
 if (p > 1) {
 var body = { requestId: reqBody.requestId, payload: Object.assign({}, basePayload, { pagination: { page: p, size: askSize } }) };
-try { e = io.workspaceGet(body, ss); }
+try { e = io.workspaceGet(body, ss, internalOptions); }
 catch (err) { return gapWsPageFail_('SCOPE_PAGE_FAILED', p, pages, 'EXCEPTION', err && err.message ? String(err.message) : String(err)); }
 if (!e || e.success !== true) { var e0 = (e && e.errors && e.errors[0]) || {}; return gapWsPageFail_('SCOPE_PAGE_FAILED', p, pages, gapStr_(e0.code) || 'NO_ANSWER', e0.message); }
 if (gapWsPageIdentity_(e) !== identity) return gapWsPageFail_('SCOPE_PAGE_VERSION_DRIFT', p, pages, null, 'page 1 ' + identity + ' / page ' + p + ' ' + gapWsPageIdentity_(e));

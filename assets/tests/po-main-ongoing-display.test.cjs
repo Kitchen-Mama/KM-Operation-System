@@ -49,6 +49,7 @@ test('API DTO preserves an explicit monthly product but never a client calculati
  const dto=new Function('isObj','normName','API_VERSION','makeRequestId',src.slice(found.start,found.end)+';return buildRecommendationRequestDTO;')(x=>x&&typeof x==='object',x=>String(x||'').trim(),'v1',()=> 'SYNTHETIC');
  assert.equal(dto({planningProduct:'ORDER_PLANNING',calculationMonth:'2099-01'}).payload.planningProduct,'ORDER_PLANNING');
  assert.equal(dto({planningProduct:'ORDER_PLANNING',readPurpose:'STOCK_DISPLAY'}).payload.readPurpose,'STOCK_DISPLAY');
+ assert.equal(dto({planningProduct:'ORDER_PLANNING',readPurpose:'ONGOING_DISPLAY'}).payload.readPurpose,'ONGOING_DISPLAY');
  assert.equal(dto({readPurpose:'STOCK_DISPLAY'}).payload.readPurpose,undefined);
  assert.equal(dto({}).payload.planningProduct,undefined);assert.equal(dto({calculationMonth:'2099-01'}).payload.calculationMonth,undefined);
 });

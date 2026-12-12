@@ -801,6 +801,13 @@
     gap: 6px;
 }
 
+.ro-table [data-ro-stock-stale] small {
+    display: block;
+    font-size: 11px;
+    line-height: 14px;
+    color: #6b7280;
+}
+
 .ro-request-order-value {
     font-weight: 600;
     color: #1f2937;

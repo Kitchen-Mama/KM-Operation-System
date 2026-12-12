@@ -46,7 +46,7 @@ var RECO_WS_HANDLER_VERSION_ = 'planning-stock-display-20261212-v1';
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1";
 
 
 
@@ -205,7 +205,7 @@ formulaVersion: recoWsStr_(payload.formulaVersion) || null, sourceDataAsOf: reco
 
 supplyAllocationByReceiver: recoWsIsObj_(payload.supplyAllocationByReceiver) ? payload.supplyAllocationByReceiver : null,
 planningProduct: payload.planningProduct === 'ORDER_PLANNING' ? 'ORDER_PLANNING' : 'INVENTORY',
-readPurpose: payload.planningProduct === 'ORDER_PLANNING' && payload.readPurpose === 'STOCK_DISPLAY' ? 'STOCK_DISPLAY' : null,
+readPurpose: payload.planningProduct === 'ORDER_PLANNING' && ['STOCK_DISPLAY','ONGOING_DISPLAY'].indexOf(payload.readPurpose) !== -1 ? payload.readPurpose : null,
 deprecatedCompat: { destinationWarehouseId: recoWsStr_(payload.destinationWarehouseId) || null, calculationMonth: recoWsStr_(payload.calculationMonth) || null, planningCycle: recoWsStr_(payload.planningCycle) || null }
 };
 }
@@ -1203,17 +1203,17 @@ if (!rows.some(function (l) { return recoWsNum_(l.ordered_qty) !== recoWsNum_(l.
 var empty = { version:'ONGOING_COMPANY_T2_V1', ready:true, byReceiver:{}, allocations:[], unusedByLot:{}, admissionByKey:{}, totals:{supply:0,allocated:0,unused:0} };
 cache[cacheKey] = empty; return empty;
 }
-var base = Object.assign({}, read, { __noOngoing: true, __dailyWarehouseCache: {}, __rowCache: {}, __ogOut: {} });
+var base = Object.assign({}, read, { __noOngoing: true, __ongoingBaseline: true, __dailyWarehouseCache: {}, __rowCache: Object.assign({}, read.__rowCache || {}), __ogOut: {} });
 var mappings = recoWsRows_(read, 'marketplaceSkus'), seen = {}, receivers = [], platformReceivers = [], unknown = {}, companies = {}, byFactoryKey = {};
 var vm = { formulaVersion: 'ONGOING_BASELINE_V1', sourceDataAsOf: calc.calculationDate };
 var poolFacts = memo.__ongoingPools;
 if (!poolFacts && typeof gapOpReadSupplyPoolFacts_ === 'function' && read.__poHeaderSs) poolFacts = memo.__ongoingPools = gapOpReadSupplyPoolFacts_(read.__poHeaderSs, calc.calculationMonth);
+var rawFc = recoWsToRowObjects_((read.__conditionRawSnapshots || read.snapshots).fcRegularForecast);
 mappings.forEach(function (m) {
 if (recoWsStr_(m.sku) !== sku || recoWsStr_(m.marketplace_sku_status).toLowerCase() === 'inactive' || recoWsStr_(m.inventory_condition).toUpperCase() === 'LIKE_NEW') return;
 var sc = { company: recoWsStr_(m.company), country: recoWsStr_(m.country), marketplace: recoWsStr_(m.marketplace) };
 var key = [sc.company,sc.country,sc.marketplace,recoWsStr_(m.site_sku)].join('||');
 if (seen[key]) return; seen[key] = true; companies[sc.company] = true;
-var rawFc = recoWsToRowObjects_((read.__conditionRawSnapshots || read.snapshots).fcRegularForecast);
 if (recoWsMissingForecastScope_(rawFc, sc, calc.calculationMonth) || recoWsSkuInactive_(read, sc, sku)) return;
 var f = recoWsResolveFulfillment_(recoWsRows_(read, 'marketplaces'), sc), model = recoWsStr_(f && f.row && f.row.fulfillment_model).toLowerCase();
 if (model === 'hybrid') model = recoWsStr_(m.fulfillment_model).toLowerCase();
@@ -1732,7 +1732,7 @@ var salesRate = null, salesReason = null;
 
 
 
-var sr = recoWsResolveSalesRate_(read, scope, sku, calc.calculationDate);
+var sr = (read.__ongoingBaseline || read.__stockDisplay) && planModel === 'forecast_driven' ? { ok:false, reason:'NOT_REQUIRED_FOR_FORECAST_BASELINE' } : recoWsResolveSalesRate_(read, scope, sku, calc.calculationDate);
 if (planModel === 'sales_driven') { if (sr.ok) salesRate = sr.avgSalesPerDay; else salesReason = (sr.reason || 'SALES_BASIS_UNAVAILABLE') + (sr.detail ? ': ' + sr.detail : ''); }
 
 
@@ -1756,7 +1756,7 @@ var c90 = new Date(Date.parse(calc.calculationDate + 'T00:00:00Z') + 90 * 864e5)
 hzIncoming = (KMDR.resolveMarketplaceQualifiedIncoming({ candidates: shipmentRows, marketplaces: mktRows, scope: nd.destination, requiredByDate: c90 }).qualifiedEvents || [])
 .map(function (e) { return { incomingId: e.incomingId, eta: e.eta, qty: e.eligibleQty, sourceType: e.sourceType }; }).concat(mOngoing);
 }
-var mHz = (planModel === 'sales_driven' && salesRate === null) ? null
+var mHz = (read.__ongoingBaseline && !read.__dailyAllocationCollect) || (planModel === 'sales_driven' && salesRate === null) ? null
 : recoWsBuildHorizons_(calc, fcRows, tgtRows, evtRows, skuMeta, scope, sku, horizonOpening, hzIncoming, upc, nd.destination, planModel, salesRate);
 if (mHz) mLine.horizons = mHz;
 if (read.__dailyAllocationCollect) mLine.__allocationProjection = recoWsBuildHorizons_(calc, fcRows, tgtRows, evtRows, skuMeta, scope, sku, horizonOpening, hzIncoming, upc, nd.destination, planModel, salesRate, true);
@@ -1765,7 +1765,7 @@ if (read.__dailyAllocationCollect) mLine.__allocationProjection = recoWsBuildHor
 
 
 else mLine.horizonsBlockedReason = salesReason || 'HORIZON_PROJECTION_UNAVAILABLE';
-if (mHz) { var gM = recoWsAiGateEvents_(evtRows, scope, sku, calc); if (gM.gated.length) { mLine.aiGatedEvents = gM.gated;   // D5-V3-R3 (m5)
+if (mHz && !read.__ongoingBaseline && !read.__stockDisplay) { var gM = recoWsAiGateEvents_(evtRows, scope, sku, calc); if (gM.gated.length) { mLine.aiGatedEvents = gM.gated;   // D5-V3-R3 (m5)
 mLine.aiHorizons = recoWsBuildHorizons_(calc, fcRows, tgtRows, gM.rows, skuMeta, scope, sku, horizonOpening, hzIncoming, upc, nd.destination, planModel, salesRate) || null; } }
 // D5-V3-R2 (review m1): planned / shipped / ongoing labelled separately (quantities unchanged)
 var stById = {}; shipmentRows.forEach(function (c) { var lk = recoWsStr_(c.lineageKey); if (lk) stById[lk] = c.status; });
@@ -2133,7 +2133,7 @@ var scopeObj = { company: scope.company, country: scope.country, marketplace: sc
 
 
 var whPlanModel = recoWsResolvePlanningModel_(read, scope, sku);
-var wsr = recoWsResolveSalesRate_(read, scope, sku, calc.calculationDate);
+var wsr = (read.__ongoingBaseline || read.__stockDisplay) && whPlanModel === 'forecast_driven' ? { ok:false, reason:'NOT_REQUIRED_FOR_FORECAST_BASELINE' } : recoWsResolveSalesRate_(read, scope, sku, calc.calculationDate);
 var whBasis = recoWsBasisOf_(wsr, whPlanModel);
 function whReturn_(ls) { ls.forEach(function (ln) { ln.horizonBasis = whBasis; }); return { lines: ls }; }
 var whSalesRate = null, whSalesReason = null;
@@ -2420,7 +2420,7 @@ siteLine.destinationCandidates = single ? [] : members.slice().sort();
 var wProj = recoWsBuildMonthlyProjection_(months, siteOpening, (haveAllW ? demandByMonthW : null), siteIncoming, upc, lineDest, preT1W, preT1W !== null ? cmrW.requiredByDate : null);
 if (wProj) siteLine.monthlyProjection = wProj;
 if (preT1W !== null) siteLine.currentMonthRemaining = { requiredByDate: cmrW.requiredByDate, month: cmrW.ym, remainingDays: cmrW.remainingDays, demandQty: preT1W };
-var wHz = (whPlanModel === 'sales_driven' && whSalesRate === null) ? null
+var wHz = read.__ongoingBaseline || (whPlanModel === 'sales_driven' && whSalesRate === null) ? null
 : recoWsBuildHorizons_(calc, fcRows, tgtRowsW, evtRowsW, skuMetaW, scope, sku, siteOpening, siteIncoming, upc, lineDest, whPlanModel, whSalesRate);
 if (wHz) siteLine.horizons = wHz;
 else siteLine.horizonsBlockedReason = whSalesReason || 'HORIZON_PROJECTION_UNAVAILABLE';
@@ -2856,6 +2856,8 @@ if (_dc.views.shipments !== snaps.shipments || _dc.views.shipmentLines !== snaps
 var scopeSkus = recoWsScopeSkus_(snaps.marketplaceSkus, v.scope, v.scope.sku || null);
 var excludedSkus = recoWsPlanningExcludedSkus_(read, v.scope, scopeSkus);
 Object.keys(excludedSkus).forEach(function (sku) { if (scopeSkus.indexOf(sku) < 0) scopeSkus.push(sku); });
+// Internal pre-pass restriction, supplied by the materialization IO, never by a client payload.
+if (Array.isArray(io.skuAllowlist)) scopeSkus = scopeSkus.filter(function (sku) { return io.skuAllowlist.indexOf(sku) !== -1; });
 if (!scopeSkus.length) return recoWsEnvelope_(false, null, [recoWsErr_('MISSING_SKU_MAPPING', 'no marketplace_skus row for the scope (company/country/marketplace)')], { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
 var siteSkuBySku = recoWsSiteSkuBySku_(recoWsToRowObjects_(snaps.marketplaceSkus), v.scope);
 var ful = recoWsResolveFulfillment_(recoWsToRowObjects_(snaps.marketplaces), v.scope);
@@ -2904,7 +2906,10 @@ var skuFm = recoWsStr_(fulfillmentBySku[sku]).toLowerCase();
 effectiveModel = skuFm;
 effectiveMode = (skuFm === 'platform_fulfilled') ? 'MARKETPLACE' : (skuFm === 'self_fulfilled') ? 'WAREHOUSE' : null;
 }
-if (v.readPurpose === 'STOCK_DISPLAY' && (effectiveMode === 'MARKETPLACE' || effectiveMode === 'WAREHOUSE')) {
+if (v.readPurpose === 'ONGOING_DISPLAY' && (effectiveMode === 'MARKETPLACE' || effectiveMode === 'WAREHOUSE')) {
+produced = [recoWsOngoingDisplay_(read, v.scope, sku, siteSku, calc, vmeta)];
+}
+else if (v.readPurpose === 'STOCK_DISPLAY' && (effectiveMode === 'MARKETPLACE' || effectiveMode === 'WAREHOUSE')) {
 produced = recoWsStockDisplay_(read, ss, v.scope, sku, siteSku, calc, vmeta, effectiveMode).lines;
 }
 else if (effectiveMode === 'MARKETPLACE') {
@@ -2928,8 +2933,8 @@ seen[ln.recommendationLineId] = 1; lines.push(ln);
 if (!lines.length && issues.length) return recoWsEnvelope_(false, null, issues, { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
 
 var vm = recommendationWorkspaceBuild_(v, calc, lines);
-if (v.readPurpose === 'STOCK_DISPLAY') {
-var stockEnvelope = recoWsEnvelope_(true, vm, [], { requestId: reqId, readPurpose: 'STOCK_DISPLAY', serverDurationMs: io.now() - t0,
+if (v.readPurpose) {
+var stockEnvelope = recoWsEnvelope_(true, vm, [], { requestId: reqId, readPurpose: v.readPurpose, serverDurationMs: io.now() - t0,
 tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle,
 calculationDate: calc.calculationDate, warehouseAllocationVersion: 'WAREHOUSE_STOCK_18D_FC_V1', canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
 return stockEnvelope;
@@ -2939,6 +2944,22 @@ return recoWsEnvelope_(true, vm, [], { requestId: reqId, serverDurationMs: (io.n
 var code = (e && (e.safetyToken || e.apiCode || e.validationCode)) || 'INTERNAL_ERROR';
 return recoWsEnvelope_(false, null, [recoWsErr_(code, String(e && e.message || e), (e && e.schemaDetail) || null)], { requestId: reqId, serverDurationMs: (io.now() - t0) });
 }
+}
+
+function recoWsOngoingDisplay_(read, scope, sku, siteSku, calc, vmeta) {
+var months = KMPCX._forecastWeightMonths(calc.calculationMonth);
+var events = recoWsOngoingIncomingForReceiver_(read, scope, sku, siteSku, months, calc);
+var admission = recoWsOngoingAdmission_(read, scope.company, sku);
+var blocked = !!(admission && !admission.complete);
+var reason = blocked ? 'ONGOING_INCOMPLETE: ' + admission.excluded.map(function (e) { return e.code; }).join('; ') : null;
+var line = KMDR.buildRecommendationLine({ destination: { destinationType:'MARKETPLACE', company:scope.company, country:scope.country,
+marketplace:scope.marketplace, destinationKey:'ONGOING_DISPLAY||' + recoWsSiteKey_(scope.company,scope.country,scope.marketplace) },
+recommendationMode:'ONGOING_DISPLAY', sku:sku, siteSku:siteSku, blocked:blocked, blockedReason:reason,
+formulaVersion:vmeta.formulaVersion, sourceDataAsOf:vmeta.sourceDataAsOf });
+line.ongoingAllocationVersion = 'ONGOING_COMPANY_T2_V1';
+line.ongoingTimingSources = events.map(function (e) { return Object.assign({incomingId:e.incomingId,qty:e.qty},e.ongoingTiming || {}); });
+if (admission) line.ongoingAdmission = admission;
+return line;
 }
 
 function recoWsStockDisplay_(read, ss, scope, sku, siteSku, calc, vmeta, mode) {

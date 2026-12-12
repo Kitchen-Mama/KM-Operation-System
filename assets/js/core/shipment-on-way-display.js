@@ -92,8 +92,10 @@
     var opts = options || {}, cache = new Map(), warehouseRead = null;
     function warehouseTypes() {
       if (!opts.platformOnly) return Promise.resolve(null);
-      if (warehouseRead && Date.now() - warehouseRead.at < (opts.ttlMs || 300000)) return warehouseRead.promise;
-      warehouseRead = { at: Date.now(), promise: Promise.resolve().then(function () {
+      if (warehouseRead && (warehouseRead.pending || Date.now() - warehouseRead.at < (opts.ttlMs || 300000))) return warehouseRead.promise;
+      var typeEntry = { at: Date.now(), pending: true, promise: null };
+      warehouseRead = typeEntry;
+      typeEntry.promise = Promise.resolve().then(function () {
         return opts.api.getWorkspace('inventoryReplenishment', { only: ['warehouses'], include: { summary: false } });
       }).then(function (env) {
         var d = env && env.data, only = d && d.requestEcho && d.requestEcho.only;
@@ -101,11 +103,16 @@
         var model = opts.adapt(d);
         if (!model || !Array.isArray(model.getWarehouses) || model.getWarehouses.length !== d.warehouses.length) reject('WAREHOUSE_TYPES_UNVERIFIED');
         return model.getWarehouses;
-      }) };
-      return warehouseRead.promise;
+      }).then(function (rows) { typeEntry.pending = false; typeEntry.at = Date.now(); return rows; }, function (error) {
+        typeEntry.pending = false; typeEntry.at = Date.now(); throw error;
+      });
+      return typeEntry.promise;
     }
     function start(site, id) {
-      var entry = { result: Object.freeze({ state: 'LOADING' }), promise: null, at: Date.now() }; cache.set(id, entry);
+      var previous = cache.get(id);
+      var entry = { result: Object.freeze({ state: 'LOADING' }), promise: null, at: Date.now(),
+        lastReady: previous && previous.lastReady, confirmedAt: previous && previous.confirmedAt };
+      cache.set(id, entry);
       entry.promise = Promise.resolve().then(function () {
         if (!opts.api || typeof opts.api.getWorkspace !== 'function' || typeof opts.adapt !== 'function') reject('READER_UNAVAILABLE');
         return opts.api.getWorkspace('inventoryReplenishment', { only: TABLES.slice(), siteScope: site, include: { summary: false } });
@@ -118,18 +125,30 @@
         });
       }).catch(function (e) { return fail(e && e.onWayCode || 'READ_FAILED'); }).then(function (result) {
         if (cache.get(id) !== entry) return fail('READ_SUPERSEDED');
-        entry.result = result; return result;
+        entry.result = result; entry.at = Date.now();
+        if (result.state === 'READY') { entry.lastReady = result; entry.confirmedAt = entry.at; }
+        return result;
       }); return entry.promise;
     }
     return {
       read: function (scope) {
         var site = scopeOf(scope); if (!site) return Promise.resolve(fail('SCOPE_INVALID'));
         var id = scopeKey(site), entry = cache.get(id);
-        return entry && (!opts.ttlMs || Date.now() - entry.at < opts.ttlMs) ? entry.promise : start(site, id);
+        return entry && (entry.result.state === 'LOADING' || !opts.ttlMs || Date.now() - entry.at < opts.ttlMs) ? entry.promise : start(site, id);
       },
       peek: function (scope) {
         var site = scopeOf(scope); if (!site) return fail('SCOPE_INVALID');
-        var entry = cache.get(scopeKey(site)); return entry && (!opts.ttlMs || Date.now() - entry.at < opts.ttlMs) ? entry.result : Object.freeze({ state: 'NOT_LOADED' });
+        var entry = cache.get(scopeKey(site));
+        if (!entry) return Object.freeze({ state: 'NOT_LOADED' });
+        var fresh = !opts.ttlMs || Date.now() - entry.at < opts.ttlMs;
+        if (entry.result.state === 'READY' && fresh) return entry.result;
+        // Stale display snapshots are opt-in. They never become planning inputs or a
+        // fabricated zero, and a failed refresh stays distinguishable from current stock.
+        if (opts.keepLastReady && entry.lastReady) return Object.freeze(Object.assign({}, entry.lastReady, {
+          stale: true, refreshing: entry.result.state === 'LOADING', confirmedAt: entry.confirmedAt,
+          refreshError: entry.result.state === 'FAILED' ? entry.result.code : null
+        }));
+        return entry.result.state === 'LOADING' || fresh ? entry.result : Object.freeze({ state: 'NOT_LOADED' });
       },
       retry: function (scope) {
         var site = scopeOf(scope);
@@ -138,7 +157,7 @@
       }
     };
   }
-  var api = { createReader: createReader, project: project, version: 'LIVE-SHIPPING-ONWAY-20261208-V1' };
+  var api = { createReader: createReader, project: project, version: 'LIVE-SHIPPING-ONWAY-20261208-V1-REFRESH1' };
   root.KM = root.KM || {}; root.KM.shipmentOnWay = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

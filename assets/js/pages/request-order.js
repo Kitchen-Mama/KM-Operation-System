@@ -3107,7 +3107,7 @@ function _roFulfillment_(item) {
 function _roSiteReader_() {
   var km = window.KM || {}, db = km.DB || {};
   if (!_roSiteOnWayReader_ && km.shipmentOnWay && km.api && typeof db.adaptInventoryReplenishmentWorkspace === 'function') {
-    _roSiteOnWayReader_ = km.shipmentOnWay.createReader({ api: km.api, adapt: db.adaptInventoryReplenishmentWorkspace, dispatchedOnly: true, platformOnly: true, ttlMs: 300000 });
+    _roSiteOnWayReader_ = km.shipmentOnWay.createReader({ api: km.api, adapt: db.adaptInventoryReplenishmentWorkspace, dispatchedOnly: true, platformOnly: true, ttlMs: 300000, keepLastReady: true });
   }
   return _roSiteOnWayReader_;
 }
@@ -3121,15 +3121,20 @@ function _roSiteInventoryCell_(item) {
   if (!result || result.state === 'NOT_LOADED' || result.state === 'LOADING') return 'Calculating...';
   if (result.state !== 'READY') return '<span title="' + _roEsc(result.code || 'SHIPMENT_READ_FAILED') + '">Unavailable</span>';
   var incoming = result.totals[String(item.sku || '').trim().toLowerCase()] || 0;
-  return '<span title="' + _roEsc('Site stock ' + stock + ' + shipment on the way ' + incoming) + '">' + _roFmt(stock + incoming) + '</span>';
+  if (result.stale && !result.refreshing && !result.refreshError) _roRefreshSiteInventory_([item]);
+  var note = result.stale ? (result.refreshError ? 'Not refreshed' : 'Updating...') : '';
+  var detail = 'Site stock ' + stock + ' + shipment on the way ' + incoming;
+  if (result.stale) detail += '; last confirmed shipment snapshot; ' + (result.refreshError || 'background refresh');
+  return '<span' + (result.stale ? ' data-ro-stock-stale="true"' : '') + ' title="' + _roEsc(detail) + '">' + _roFmt(stock + incoming) +
+    (note ? ' <small>' + note + '</small>' : '') + '</span>';
 }
 function _roRefreshSiteInventory_(items) {
-  var reader = _roSiteReader_(), epoch = _roOverseasAllocationEpoch_, seen = {};
+  var reader = _roSiteReader_(), seen = {};
   if (!reader) return;
   (items || []).filter(function (item) { return _opGapIsLiveData_(item) && _roFulfillment_(item) === 'platform_fulfilled'; }).forEach(function (item) {
     var key = _opMatScopeKey_(item); if (seen[key]) return; seen[key] = true;
     reader.read(item).then(function () {
-      if (epoch !== _roOverseasAllocationEpoch_) return;
+      if (reader !== _roSiteReader_()) return;
       document.querySelectorAll('[data-ro-site-stock]').forEach(function (cell) {
         var match = (requestOrderState.data || []).filter(function (r) { return _roOverseasKey_(r) === cell.getAttribute('data-ro-site-stock'); })[0];
         if (match) cell.innerHTML = _roSiteInventoryCell_(match);
@@ -3299,7 +3304,7 @@ function _roReadOverseasAllocation_(item, ongoingOnly) {
   }
   repaint();
   function fetchPage(page) { return window.KM.api.getWorkspace('recommendation', {
-    scope:scope, planningProduct:'ORDER_PLANNING', readPurpose:ongoingOnly ? undefined : 'STOCK_DISPLAY', filters:{}, pagination:{page:page,size:100}, include:{diagnostics:true}
+    scope:scope, planningProduct:'ORDER_PLANNING', readPurpose:ongoingOnly ? 'ONGOING_DISPLAY' : 'STOCK_DISPLAY', filters:{}, pagination:{page:page,size:100}, include:{diagnostics:true}
   }); }
   record.promise = new Promise(function (resolve) { _roOverseasQueue_.push({epoch:epoch,stockOnly:!ongoingOnly,resolve:resolve,run:function () {
   if (ongoingOnly && recalculating()) { record.state = 'DEFERRED'; currentItems().forEach(function (r) { r.ongoingPlanningState = 'RECALCULATING'; }); repaint(); return Promise.resolve(); }
@@ -3310,7 +3315,10 @@ function _roReadOverseasAllocation_(item, ongoingOnly) {
     items = currentItems();
     if (!env || env.success !== true || !env.meta || ['DAILY_3PL_V1','WAREHOUSE_STOCK_18D_FC_V1'].indexOf(env.meta.warehouseAllocationVersion) === -1) throw Error(env && env.errors && env.errors.map(function (e) { return e.message || e.code; }).join('; ') || 'ALLOCATION_NOT_CONFIRMED');
     var lines = env.data && env.data.lines || [];
-    if (ongoingOnly) { record.lines = lines; items.forEach(function (r) { _roApplyOngoingPlan_(r, lines); }); record.state = 'READY'; return; }
+    if (ongoingOnly) {
+      if (env.meta.readPurpose !== 'ONGOING_DISPLAY') throw Error('ONGOING_DISPLAY_ENDPOINT_NOT_READY');
+      record.lines = lines; items.forEach(function (r) { _roApplyOngoingPlan_(r, lines); }); record.state = 'READY'; return;
+    }
     if (env.meta.readPurpose !== 'STOCK_DISPLAY') throw Error('STOCK_DISPLAY_ENDPOINT_NOT_READY');
     record.lines = lines;
     lines.forEach(function (line) {

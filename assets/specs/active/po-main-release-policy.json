@@ -1,7 +1,7 @@
 {
   "release": "PO-MAIN-20261209-V1",
   "parent_policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb",
-  "policy_sha256": "c6085bb436b34ca2795894a2f731c0c9d42e15bcbb86bd1456a4e263aad2e0a6",
+  "policy_sha256": "5d3ce0bd3191f0580e4ea695972ca6389147b83aeb75272167b82c66d11b5b24",
   "allowed_unchanged": false,
   "reads_unchanged": false,
   "new_po_actions_require_updated_backend": [
@@ -125,6 +125,14 @@
     "release": "planning-stock-display-20261212-v1",
     "parent_policy_sha256": "1dae4b8a91b0a65f7f976942b5d01ecebeec65d9c0396a18beee2d41006c51ac",
     "read_purpose": "STOCK_DISPLAY",
+    "schema_changes": [],
+    "stock_writes": false,
+    "bundle_rebuild_required": false
+  },
+  "ongoing_performance_release": {
+    "release": "planning-ongoing-performance-20261212-v1",
+    "parent_policy_sha256": "c6085bb436b34ca2795894a2f731c0c9d42e15bcbb86bd1456a4e263aad2e0a6",
+    "read_purpose": "ONGOING_DISPLAY",
     "schema_changes": [],
     "stock_writes": false,
     "bundle_rebuild_required": false

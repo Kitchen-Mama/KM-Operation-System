@@ -31,7 +31,7 @@ test('ongoing reads only its SKU and cannot write the separate warehouse stock c
  const scope={company:'KM',country:'US',marketplace:'Shopify'},a={...scope,sku:'A'},b={...scope,sku:'B'},calls=[];
  const queue=[],host={requestOrderState:{data:[a,b]},_roOverseasScopes_:{},_roOverseasReads_:{},_roOverseasAllocationEpoch_:1,_roOverseasQueue_:queue,
   _opRecoScopeFor:x=>x,_roOverseasKey_:x=>x.sku,document:{querySelectorAll:()=>[]},_roDrainOverseasAllocation_:()=>{},
-  window:{KM:{api:{getWorkspace:(_name,p)=>{calls.push(p);return Promise.resolve({success:true,meta:{warehouseAllocationVersion:'WAREHOUSE_STOCK_18D_FC_V1',calculationDate:'2026-12-12'},data:{scope,pagination:{page:1,total:1,totalPages:1},dataVersion:{sourceDataAsOf:'same'},lines:[{recommendationLineId:'L',sku:'A',blocked:true,blockedReason:'ONGOING_ETA_UNRESOLVED',overseasAllocation:{version:'WAREHOUSE_STOCK_18D_FC_V1',siteAllocations:[{...scope,sku:'A',fulfillmentModel:'self_fulfilled',openingQty:7,incomingQty:0}]}}]}});}}}}};
+  window:{KM:{api:{getWorkspace:(_name,p)=>{calls.push(p);return Promise.resolve({success:true,meta:{readPurpose:'ONGOING_DISPLAY',warehouseAllocationVersion:'WAREHOUSE_STOCK_18D_FC_V1',calculationDate:'2026-12-12'},data:{scope,pagination:{page:1,total:1,totalPages:1},dataVersion:{sourceDataAsOf:'same'},lines:[{recommendationLineId:'L',sku:'A',blocked:true,blockedReason:'ONGOING_ETA_UNRESOLVED',overseasAllocation:{version:'WAREHOUSE_STOCK_18D_FC_V1',siteAllocations:[{...scope,sku:'A',fulfillmentModel:'self_fulfilled',openingQty:7,incomingQty:0}]}}]}});}}}}};
  const c=ui(['_roReadOverseasAllocation_','_roAllocationPages_','_roApplyOngoingPlan_'],host);
  c._roReadOverseasAllocation_(a,true);assert.equal(b.ongoingPlanningState,undefined);await queue[0].run();
  assert.equal(calls[0].scope.sku,'A');assert.equal(c._roOverseasReads_.A,undefined);
@@ -57,7 +57,7 @@ test('the new matched release fences the old DONE and exact prior deployment fro
  assert.equal(crypto.createHash('sha256').update(JSON.stringify(p)).digest('hex'),r.RTR_PRODUCTION_PROFILE_.policy_sha256);
  for(const[file,symbol]of[['42_api_v1_recommendation_workspace.gs','RECO_WS_BUILD_VERSION_'],['46_api_v1_gap_materialization_job.gs','GAP_JOB_BUILD_VERSION_'],['56_api_v1_ai_plan_first_layer.gs','APL_BUILD_VERSION_']]){
   const stamp=new RegExp('var '+symbol+' = ["\x27]([^"\x27]+)["\x27]').exec(read('assets/specs/active/apps-script/'+file))[1];
-  assert.match(stamp,/-READFIX1(?:-STOCKDISPLAY1)?$/);assert.equal(p.module_stamps.find(s=>s.symbol===symbol).expected,stamp);
+  assert.match(stamp,/-READFIX1(?:-STOCKDISPLAY1)?(?:-ONGOINGPERF1)?$/);assert.equal(p.module_stamps.find(s=>s.symbol===symbol).expected,stamp);
  }
  const window={KM:{passwordAccess:{assertWriteAllowed(){}}}},c=vm.createContext({window,URL,location:{href:'https://fixture.invalid/'},navigator:{},document:{readyState:'loading',addEventListener(){},querySelectorAll:()=>[]}});
  vm.runInContext(read('production-config.js'),c);const config=window.KM_PRODUCTION_CONFIG_;
