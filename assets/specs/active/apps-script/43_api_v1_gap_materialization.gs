@@ -231,7 +231,7 @@ return out + tail;
 function gapSkippedReason_(lines) {
 if (!lines || !lines.length) return '';
 var reason = lines[0] && lines[0].blockedReason;
-return /^(SKU_INACTIVE|LIKE_NEW_NOT_PLANNED)$/.test(reason || '') && lines.every(function (l) {
+return /^(SKU_INACTIVE|LIKE_NEW_NOT_PLANNED|FORECAST_YEAR_NOT_CONFIGURED:\d{4})$/.test(reason || '') && lines.every(function (l) {
 return l && l.skipped === true && l.blockedReason === reason;
 }) ? reason : '';
 }
@@ -654,8 +654,10 @@ function gapOvDay_(v) { if (v === null || v === undefined || v === '') return ''
 // (self_fulfilled, blank, unknown, or no marketplace row). b6 (Oracle M1, Owner 2026-11-21: hybrid follows the SKU's actual mode): a HYBRID site's
 // links are kept per site in hybridByWh and resolved per SKU by gapOpSelfLinkFor_ (marketplace_skus modes in mskModes). Rules: 50_ warehouseAllocationSnapshot_ (the Script Property owner) when
 // deployed, else the replenishment_demand_allocation_rules sheet. A read failure holds every 3PL pool (ALLOCATION_RULES_UNREADABLE).
-function gapOpSelfLinkedWarehouses_(ss) {
-var out = { byWh: {}, unreadable: false, hybridByWh: {}, mskModes: {}, mskUnreadable: false };
+function gapOpSelfLinkedWarehouses_(ss, calculationMonth) {
+var out = { byWh: {}, byWhKeys: {}, unreadable: false, hybridByWh: {}, mskModes: {}, mskUnreadable: false, listingRows: null, forecastRows: null, calculationMonth: calculationMonth || '' };
+try { if (ss.getSheetByName('marketplace_skus')) out.listingRows = gapReadObjects_(ss, 'marketplace_skus'); } catch (eL) {}
+try { if (ss.getSheetByName('fc_regular_forecast')) out.forecastRows = gapReadObjects_(ss, 'fc_regular_forecast'); } catch (eF) {}
 try {
 var fm = {}; gapReadObjects_(ss, 'marketplaces').forEach(function (m) { fm[gapStr_(m.company) + '||' + gapCanonCountry_(m.country) + '||' + gapStr_(m.marketplace)] = gapStr_(m.fulfillment_model).toLowerCase(); });
 var rules;
@@ -664,11 +666,12 @@ else rules = gapReadObjects_(ss, 'replenishment_demand_allocation_rules');
 (rules || []).forEach(function (r) { var w = gapStr_(r.destination_warehouse_id); if (!w) return; var k = gapStr_(r.company) + '||' + gapCanonCountry_(r.country) + '||' + gapStr_(r.marketplace), f = fm[k];
   if (f === 'platform_fulfilled') return;
   if (f === 'hybrid') { (out.hybridByWh[w] = out.hybridByWh[w] || []); if (out.hybridByWh[w].indexOf(k) === -1) out.hybridByWh[w].push(k); return; }   // b6: per SKU below
-  var t = gapNoteSite_(k) + '=' + (f || 'unknown'); (out.byWh[w] = out.byWh[w] || []); if (out.byWh[w].indexOf(t) === -1) out.byWh[w].push(t); });
+  var t = gapNoteSite_(k) + '=' + (f || 'unknown'); (out.byWh[w] = out.byWh[w] || []); if (out.byWh[w].indexOf(t) === -1) out.byWh[w].push(t);
+  (out.byWhKeys[w] = out.byWhKeys[w] || []); if (!out.byWhKeys[w].some(function (x) { return x.key === k; })) out.byWhKeys[w].push({ key: k, label: t }); });
 } catch (e) { out.unreadable = true; }
 // b6: marketplace_skus modes, read only when a hybrid site links a 3PL; a read failure leaves every hybrid SKU UNRESOLVED (held), nothing else.
 if (!out.unreadable && Object.keys(out.hybridByWh).length) {
-  try { gapReadObjects_(ss, 'marketplace_skus').forEach(function (r) { var sk = gapStr_(r.sku); if (!sk) return; var mk = gapStr_(r.company) + '||' + gapCanonCountry_(r.country) + '||' + gapStr_(r.marketplace) + '||' + sk, v = gapStr_(r.fulfillment_model).toLowerCase();
+  try { gapReadObjects_(ss, 'marketplace_skus').forEach(function (r) { var sk = gapStr_(r.sku); if (!sk || gapStr_(r.inventory_condition).toUpperCase() === 'LIKE_NEW' || gapStr_(r.marketplace_sku_status).toLowerCase() === 'inactive') return; var mk = gapStr_(r.company) + '||' + gapCanonCountry_(r.country) + '||' + gapStr_(r.marketplace) + '||' + sk, v = gapStr_(r.fulfillment_model).toLowerCase();
     (out.mskModes[mk] = out.mskModes[mk] || []); if (out.mskModes[mk].indexOf(v) === -1) out.mskModes[mk].push(v); }); } catch (eM) { out.mskUnreadable = true; }
 }
 return out;
@@ -677,8 +680,17 @@ return out;
 // reason: SHARED_WITH_SELF_FULFILLED when any link is a self link (a non-platform site, or a hybrid site whose SKU is self_fulfilled);
 // HYBRID_SKU_MODE_UNRESOLVED when the only links are hybrid sites whose SKU mode is blank / unknown / missing / conflicting / unreadable; else null.
 function gapOpSelfLinkFor_(sl, wh, sku) {
-var sites = (sl.byWh[wh] || []).slice(), self = sites.length > 0, unresolved = false;
+function participates(key) {
+if (!Array.isArray(sl.listingRows)) return true;
+var parts = key.split('||'), rows = sl.listingRows.filter(function (r) { return gapStr_(r.company) === parts[0] && gapCanonCountry_(r.country) === parts[1] && gapStr_(r.marketplace) === parts[2] && gapStr_(r.sku) === gapStr_(sku); });
+if (!rows.length) return true; // missing identity is unknown, never proof the pool is free
+if (rows.every(function (r) { return gapStr_(r.inventory_condition).toUpperCase() === 'LIKE_NEW' || gapStr_(r.marketplace_sku_status).toLowerCase() === 'inactive'; })) return false;
+if (Array.isArray(sl.forecastRows) && typeof recoWsMissingForecastScope_ === 'function' && recoWsMissingForecastScope_(sl.forecastRows, { company: parts[0], country: parts[1], marketplace: parts[2] }, sl.calculationMonth)) return false;
+return true;
+}
+var sites = sl.byWhKeys && sl.byWhKeys[wh] ? sl.byWhKeys[wh].filter(function (x) { return participates(x.key); }).map(function (x) { return x.label; }) : (sl.byWh[wh] || []).slice(), self = sites.length > 0, unresolved = false;
 (sl.hybridByWh[wh] || []).forEach(function (k) {
+  if (!participates(k)) return;
   var modes = sl.mskUnreadable ? null : (sl.mskModes[k + '||' + gapStr_(sku)] || []), m = modes === null ? 'unreadable' : !modes.length ? 'missing' : modes.length > 1 ? 'conflict' : (modes[0] || 'blank');
   if (m === 'platform_fulfilled') return;
   if (m === 'self_fulfilled') self = true; else unresolved = true;
@@ -686,11 +698,12 @@ var sites = (sl.byWh[wh] || []).slice(), self = sites.length > 0, unresolved = f
 });
 return { sites: sites, reason: self ? 'SHARED_WITH_SELF_FULFILLED' : unresolved ? 'HYBRID_SKU_MODE_UNRESOLVED' : null };
 }
-function gapOpReadSupplyPoolFacts_(ss) {
+function gapOpReadSupplyPoolFacts_(ss, calculationMonth) {
 var whById = {}, factoryWhIds = {};
 gapReadObjects_(ss, 'warehouses').forEach(function (w) {
 var id = gapStr_(w.warehouse_id); if (!id) return;
-whById[id] = { company: gapStr_(w.company), country: gapCanonCountry_(w.country), type: gapStr_(w.warehouse_type).toUpperCase(), active: gapTruthy_(w.is_active), factory: gapTruthy_(w.is_factory_warehouse) };
+whById[id] = { company: gapStr_(w.company), country: gapCanonCountry_(w.country), type: gapStr_(w.warehouse_type).toUpperCase(), active: gapTruthy_(w.is_active), factory: gapTruthy_(w.is_factory_warehouse),
+newEligible: (gapStr_(w.warehouse_purpose).toUpperCase() || 'GENERAL') === 'GENERAL' && (!gapStr_(w.is_replenishment_enabled) || gapTruthy_(w.is_replenishment_enabled)) };
 if (whById[id].factory) factoryWhIds[id] = 1;
 });
 var priorityByMkt = {};
@@ -708,7 +721,7 @@ var ap = gapNum_(m.allocation_priority); if (ap !== null) priorityByMkt[key] = a
 // SHARED_WITH_SELF_FULFILLED / HYBRID_SKU_MODE_UNRESOLVED (b6) / ALLOCATION_RULES_UNREADABLE: a 3PL that any allocation rule links to a site that is not platform_fulfilled
 // (b6: for a hybrid site, only when THIS SKU's mode is not explicitly platform_fulfilled)
 // is that site's fulfilment stock (42_ WAREHOUSE path counts it), so it is not offered a second time. (ABC cut: B7r3 bucket c replaces it.)
-var overseasPoolsByKey = {}, heldOverseasPools = [], ovGroups_ = {}, selfLinked_ = GAP_OP_POOL_INTERIM_SHARED_HOLD_ ? gapOpSelfLinkedWarehouses_(ss) : { byWh: {}, unreadable: false, hybridByWh: {}, mskModes: {}, mskUnreadable: false };
+var overseasPoolsByKey = {}, heldOverseasPools = [], ovGroups_ = {}, selfLinked_ = GAP_OP_POOL_INTERIM_SHARED_HOLD_ ? gapOpSelfLinkedWarehouses_(ss, calculationMonth) : { byWh: {}, unreadable: false, hybridByWh: {}, mskModes: {}, mskUnreadable: false };
 gapReadObjects_(ss, 'overseas_inventory_snapshot').forEach(function (r) {
 var wh = gapStr_(r.warehouse_id), sku = gapStr_(r.sku); if (!wh || !sku) return;
 var meta = whById[wh]; if (!meta) return;
@@ -724,6 +737,7 @@ if (!gapStr_(g.meta.company)) why = 'WAREHOUSE_COMPANY_UNKNOWN';
 else if (!g.meta.type) why = 'WAREHOUSE_TYPE_UNKNOWN';
 else if (!pick) why = 'MULTIPLE_STOCK_ROWS';
 else if (pick.q === null || pick.q < 0) why = 'POOL_STOCK_UNREADABLE';
+else if (!g.meta.newEligible) why = 'WAREHOUSE_CONDITION_INELIGIBLE';
 else if (GAP_OP_POOL_INTERIM_SHARED_HOLD_ && selfLinked_.unreadable) why = 'ALLOCATION_RULES_UNREADABLE';
 else if (GAP_OP_POOL_INTERIM_SHARED_HOLD_ && link_.reason) why = link_.reason;   // b6: SHARED_WITH_SELF_FULFILLED | HYBRID_SKU_MODE_UNRESOLVED
 if (why) { heldOverseasPools.push({ key: g.key, warehouseId: g.warehouseId, sku: g.sku, physicalQty: (pick && pick.q !== null && pick.q >= 0) ? pick.q : null, rows: g.rows.length, snapshotDate: pick ? (pick.day || null) : null, sites: link_.sites.slice(0, 10), reason: why }); return; }
@@ -1269,7 +1283,7 @@ var ss = io.openTarget();
 var sheet = prodRequireSheet_(ss, OP_GAP_TABLE_, OP_GAP_HEADERS_);
 gapOpRequireMergedSchema_(sheet);   // R12: refuse before enumerating anything (named code in the envelope)
 var scopes = io.enumerateScopes ? io.enumerateScopes(ss) : gapEnumerateScopes_(ss);
-var poolFacts = io.readSupplyPoolFacts ? io.readSupplyPoolFacts(ss) : gapOpReadSupplyPoolFacts_(ss);
+var poolFacts = io.readSupplyPoolFacts ? io.readSupplyPoolFacts(ss) : gapOpReadSupplyPoolFacts_(ss, io.calcContext && io.calcContext.calculationMonth);
 var opRunId = gapRunId_('ORDER_PLANNING', io);   // D5-V3-R5G: the OP batch now names its run like the Inventory batch
 var acc = gapProcessOrderPlanningScopeSlice_(scopes, io, ss, sheet, poolFacts, gapOpMapFromLines_, undefined, opRunId);
 var summary = { product: 'ORDER_PLANNING', materializationRunId: opRunId, totalScopes: scopes.length, scopesCalculated: acc.scopesCalculated, ready: acc.ready, blocked: acc.blocked, skipped: acc.skipped, errors: acc.errors, written: acc.written, calculatedAt: acc.calculatedAt, scopeErrors: acc.scopeErrors, allocationIssues: acc.allocationIssues, receiversConsidered: acc.receiversConsidered, scopesReprojected: acc.scopesReprojected };
@@ -1339,7 +1353,7 @@ return res;
 
 
 
-var GAP_MAT_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2-BATCHWRITE1-NEWONLY1-POTIMING1';   // Registered in 01 and 63.
+var GAP_MAT_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R72-AD1B-FX12D-R12CI-R13JS-BCR16-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-LISTINGFC2-BATCHWRITE1-NEWONLY1-POTIMING1-PLATFORM3PL1';   // Registered in 01 and 63.
 
 var OP_GAP_PRODUCTION_BASIS_NOTE_ = 'PRODUCTION_BASIS: MERGED_BATCH_V1';
 

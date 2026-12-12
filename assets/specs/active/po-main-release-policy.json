@@ -1,7 +1,7 @@
 {
   "release": "PO-MAIN-20261209-V1",
   "parent_policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb",
-  "policy_sha256": "81b6dbe2dd123464292021209da6ab9fc61558bf3de4e206f06e8e7b14d860df",
+  "policy_sha256": "76a6acef00b154134b8c959db492b86231a7bfa6f9332020b054ecd75b7673a1",
   "allowed_unchanged": false,
   "reads_unchanged": false,
   "new_po_actions_require_updated_backend": [
@@ -87,5 +87,19 @@
     "schema_changes": [],
     "stock_allocation": "STOCK_18D_THEN_FC",
     "monthly_projection_unchanged": true
+  },
+  "platform_overseas_release": {
+    "release": "platform-overseas-20261212-v1",
+    "parent_policy_sha256": "81b6dbe2dd123464292021209da6ab9fc61558bf3de4e206f06e8e7b14d860df",
+    "allowed_added": [],
+    "reads_added": [],
+    "schema_changes": [],
+    "platform_reserve": "SEPARATE_FROM_FBA_SELLABLE",
+    "procurement_display": "SITE_PLUS_DISPATCHED_INCOMING_PLUS_PHYSICAL_OVERSEAS",
+    "skipped_missing_future_year_scopes": [
+      "ResUS/US/Walmart",
+      "KM/US/Target"
+    ],
+    "frozen_calculation_month": true
   }
 }

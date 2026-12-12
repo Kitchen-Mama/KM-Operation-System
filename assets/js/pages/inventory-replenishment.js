@@ -17258,6 +17258,7 @@ function _irRecoMapLine(L) {
     shippedEtaMissing: Array.isArray(L.shippedEtaMissing) ? L.shippedEtaMissing.slice() : [],
     inventoryShares: Array.isArray(L.inventoryShares) ? L.inventoryShares.slice() : [],
     overseasAllocation: L.overseasAllocation && ['DAILY_3PL_V1','WAREHOUSE_STOCK_18D_FC_V1'].indexOf(L.overseasAllocation.version) !== -1 ? L.overseasAllocation : null,
+    platformOverseasStatus: L.platformOverseasStatus && typeof L.platformOverseasStatus === 'object' ? { state: L.platformOverseasStatus.state, reason: L.platformOverseasStatus.reason } : null,
     inventoryShareUnknown: Array.isArray(L.inventoryShareUnknown) ? L.inventoryShareUnknown.slice() : [],
     inventoryShareReconciliation: Array.isArray(L.inventoryShareReconciliation) ? L.inventoryShareReconciliation.slice() : [],
     incomingAttribution: Array.isArray(L.incomingAttribution) ? L.incomingAttribution.slice() : [],
@@ -19670,7 +19671,9 @@ function _irSiteOverseasAllocation_(sku, physical) {
     var audit = _irSiteOverseasProject_(first,key,sources);
     return audit.ok ? result(audit.qty.toLocaleString(),audit.qty,'DAILY_3PL_V1: warehouse-level stock allocation',audit) : result('Unallocated',null,audit.reason);
   }
-  if (lines.length && lines.every(function (l) { return !l.blocked && l.recommendationMode === 'MARKETPLACE_ORDER_NEED'; })) return result('0',0,'No 3PL reserve assigned to this platform site');
+  if (lines.length && lines.every(function (l) { return !l.blocked && l.recommendationMode === 'MARKETPLACE_ORDER_NEED' && l.platformOverseasStatus && l.platformOverseasStatus.state === 'EMPTY'; })) return result('0',0,'No eligible 3PL pool for this platform site');
+  var unavailable = lines.map(function (l) { return l.platformOverseasStatus && l.platformOverseasStatus.reason; }).filter(Boolean);
+  if (unavailable.length) return result('Unallocated',null,unavailable.join('; '));
   return result('Unavailable',null,(state.errors || []).map(function (e) { return e.message || e.code; }).join('; ') || 'ALLOCATION_NOT_CONFIRMED');
 }
 function _irSiteOverseasDetail_(value) {

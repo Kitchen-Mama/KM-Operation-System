@@ -9,7 +9,7 @@ test('router, health, workspace, frontend and release manifest match',()=>{
   const frontend={window:{}};vm.runInNewContext(read('production-config.js'),frontend);
   assert.equal(frontend.window.KM_PRODUCTION_CONFIG_.policy_sha256,profile.policy_sha256);
   const stamp=/var RECO_WS_BUILD_VERSION_ = "([^"]+)"/.exec(read(gs+'42_api_v1_recommendation_workspace.gs'))[1];
-  assert.match(stamp,/-MONTHLY3PL1$/);
+  assert.match(stamp,/-MONTHLY3PL1-PLATFORM3PL1$/);
   assert.equal(profile.module_stamps.find(s=>s.symbol==='RECO_WS_BUILD_VERSION_').expected,stamp);
   const health=JSON.parse(/var SYS_MODULE_BUILD_STAMPS_ = (\[[\s\S]*?\n\]);/.exec(read(gs+'63_api_v1_system_health.gs'))[1]);
   assert.equal(health.find(s=>s.symbol==='RECO_WS_BUILD_VERSION_').expected,stamp);

@@ -3121,7 +3121,12 @@ function _roSiteInventoryCell_(item) {
   if (!result || result.state === 'NOT_LOADED' || result.state === 'LOADING') return 'Calculating...';
   if (result.state !== 'READY') return '<span title="' + _roEsc(result.code || 'SHIPMENT_READ_FAILED') + '">Unavailable</span>';
   var incoming = result.totals[String(item.sku || '').trim().toLowerCase()] || 0;
-  return '<span title="' + _roEsc('Site stock ' + stock + ' + shipment on the way ' + incoming) + '">' + _roFmt(stock + incoming) + '</span>';
+  var overseas = _roOverseasReads_[_roOverseasKey_(item)];
+  if (!overseas || overseas.state === 'LOADING') return 'Calculating...';
+  if (overseas.state !== 'READY' || Date.now() - overseas.at >= 300000 || typeof overseas.qty !== 'number' || !isFinite(overseas.qty) || overseas.qty < 0) return '<span title="Overseas stock allocation unavailable">Unavailable</span>';
+  // The shipment reader already includes this site's dispatched 3PL arrivals. Add only
+  // physical allocated 3PL stock here, never overseas.incoming for a second time.
+  return '<span title="' + _roEsc('Site stock ' + stock + ' + shipment on the way ' + incoming + ' + allocated overseas stock ' + overseas.qty) + '">' + _roFmt(stock + incoming + overseas.qty) + '</span>';
 }
 function _roRefreshSiteInventory_(items) {
   var reader = _roSiteReader_(), epoch = _roOverseasAllocationEpoch_, seen = {};
@@ -3222,6 +3227,8 @@ function _roReadOverseasAllocation_(item) {
       var found = (requestOrderState.data || []).filter(function (r) { return _roRowKey(r) === wrapper.getAttribute('data-rowkey'); })[0];
       var cell = wrapper.querySelector('[data-overseas-allocation]');
       if (cell && found) cell.innerHTML = _roOverseasCell_(found);
+      var siteCell = wrapper.querySelector('[data-ro-site-stock]');
+      if (siteCell && found) siteCell.innerHTML = _roSiteInventoryCell_(found);
       var detail = wrapper.querySelector('[data-overseas-allocation-detail]');
       if (detail && found) detail.innerHTML = _roOverseasDetailHtml_(found);
     });
@@ -3242,7 +3249,7 @@ function _roReadOverseasAllocation_(item) {
       if (!a || ['DAILY_3PL_V1','WAREHOUSE_STOCK_18D_FC_V1'].indexOf(a.version) === -1 || !Array.isArray(a.siteAllocations)) return;
       a.siteAllocations.forEach(function (r) {
         if (r.company !== scope.company || r.country !== scope.country || r.sku !== line.sku ||
-            r.marketplace !== scope.marketplace || r.fulfillmentModel !== 'self_fulfilled' ||
+            r.marketplace !== scope.marketplace || ['self_fulfilled','platform_fulfilled'].indexOf(r.fulfillmentModel) < 0 ||
             typeof r.openingQty !== 'number' || !isFinite(r.openingQty) || r.openingQty < 0 ||
             typeof r.incomingQty !== 'number' || !isFinite(r.incomingQty) || r.incomingQty < 0) return;
         _roOverseasReads_[_roOverseasKey_(r)] = { state: 'READY', qty: r.openingQty, incoming: r.incomingQty, siteKey: r.siteKey,
@@ -3253,8 +3260,8 @@ function _roReadOverseasAllocation_(item) {
       var k = _roOverseasKey_(r); if (_roOverseasReads_[k] && _roOverseasReads_[k].state === 'READY') return;
       var mine = lines.filter(function (l) { return l.sku === r.sku; });
       var reasons = mine.filter(function (l) { return l.blocked; }).map(function (l) { return l.blockedReason; });
-      if (mine.length && !reasons.length && mine.every(function (l) { return l.recommendationMode === 'MARKETPLACE_ORDER_NEED'; })) _roOverseasReads_[k] = {state:'READY',qty:0,at:Date.now()};
-      else _roOverseasReads_[k] = {state:'ERROR',error:reasons.join('; ') || 'ALLOCATION_SITE_NOT_CONFIRMED'};
+      if (mine.length && !reasons.length && mine.every(function (l) { return l.recommendationMode === 'MARKETPLACE_ORDER_NEED' && l.platformOverseasStatus && l.platformOverseasStatus.state === 'EMPTY'; })) _roOverseasReads_[k] = {state:'READY',qty:0,incoming:0,at:Date.now()};
+      else _roOverseasReads_[k] = {state:'ERROR',error:reasons.join('; ') || mine.map(function (l) { return l.platformOverseasStatus && l.platformOverseasStatus.reason; }).filter(Boolean).join('; ') || 'ALLOCATION_SITE_NOT_CONFIRMED'};
     });
     record.state = 'READY';
   }).catch(function (error) {

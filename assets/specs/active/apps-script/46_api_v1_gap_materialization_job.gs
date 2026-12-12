@@ -687,7 +687,7 @@ function gapJobProcessSlice_(product, sliceScopes, ss, sheet, ctx) {
     if (!state || state.runId !== ctx.runId || gapJobIsTerminal_(state.status)) throw new Error('GAP_JOB_WRITE_CANCELLED');
   };
   if (product === 'ORDER_PLANNING') {
-    var poolFacts = gapOpReadSupplyPoolFacts_(ss);                                       // bounded pool read
+    var poolFacts = gapOpReadSupplyPoolFacts_(ss, ctx.calculationMonth);                  // same frozen month as the workspace
     // R2G-B — inject the persisted contention partition so contended Factory skus consume the pre-pass cross-company
     // allocation (uncontended skus stay on the company-local path). Present-but-empty ⇒ no contention (never re-inline).
     var contention = (ctx && ctx.factoryContention) ? ctx.factoryContention : { contendedSkus: {}, partition: {} };
@@ -706,7 +706,7 @@ function gapJobRunFactoryPrepass_(product, ss, ctx) {
   var calcContext = { ok: true, jobType: product, calculationDate: ctx.calculationDate, calculationMonth: ctx.calculationMonth, planningCycle: ctx.planningCycle, timezone: GAP_JOB_TZ_, instantMs: ctx.instantMs };
   var io = gapMaterializationDefaultIo_(calcContext);
   io.openTarget = function () { return ss; };                                           // share the already-open spreadsheet
-  var poolFacts = gapOpReadSupplyPoolFacts_(ss);
+  var poolFacts = gapOpReadSupplyPoolFacts_(ss, ctx.calculationMonth);
   return gapOpRunFactoryContentionPrepass_(io, ss, poolFacts);
 }
 
@@ -939,4 +939,4 @@ function gapJobPartitionStore_(env, product, state, contention, generationId) {
   return { meta: { version: GAP_JOB_PARTITION_VERSION_, generationId: generationId, chunkCount: chunks.length, byteLength: gapJobUtf8Len_(json), checksum: gapJobFnv1a_(json) }, preCleaned: pre.removed, preLeft: pre.left, bytesNeeded: need, storeUsedBefore: used };
 }
 
-var GAP_JOB_BUILD_VERSION_ = 'PO-MAIN-20261209-R13-CHECKED-STATE-BATCHWRITE1';
+var GAP_JOB_BUILD_VERSION_ = 'PO-MAIN-20261209-R13-CHECKED-STATE-BATCHWRITE1-PLATFORM3PL1';

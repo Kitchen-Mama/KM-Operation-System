@@ -39,14 +39,14 @@ var RECO_WS_PAGE_DEFAULT_ = 50;
 
 
 
-var RECO_WS_HANDLER_VERSION_ = 'monthly-warehouse-allocation-20261212';
+var RECO_WS_HANDLER_VERSION_ = 'platform-overseas-20261212';
 
 
 
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1";
 
 
 
@@ -1722,6 +1722,17 @@ return rows.length > 0 && rows.every(function (r) { return recoWsStr_(r.marketpl
 
 // Self-fulfilled membership follows the warehouse master; KMDWA owns stock attribution
 // for both products. Procurement keeps its separate monthly demand and carton ledger.
+// Owner: only these two scopes may wait for a future-year FC setup. A real row,
+// including an invalid row needing review, is not "missing" and never hidden by this skip.
+function recoWsMissingForecastScope_(rows, scope, calculationMonth) {
+var key = recoWsSiteKey_(scope.company, scope.country, scope.marketplace);
+if (['resus||us||walmart', 'km||us||target'].indexOf(key) < 0 || !/^\d{4}-\d{2}$/.test(calculationMonth || '')) return '';
+var year = Number(calculationMonth.slice(0, 4)) + (calculationMonth.slice(5) === '12' ? 1 : 0);
+var found = (rows || []).some(function (r) {
+return recoWsSiteKey_(r.company, r.country, r.marketplace) === key && Number(r.year) === year && recoWsStr_(r.inventory_condition).toUpperCase() !== 'LIKE_NEW';
+});
+return found ? '' : 'FORECAST_YEAR_NOT_CONFIGURED:' + year;
+}
 function recoWsEffectiveWarehouseRules_(read, calc, sku) {
 var byId = {};
 recoWsRows_(read, 'warehouses').forEach(function (w) { byId[recoWsStr_(w.warehouse_id)] = w; });
@@ -1737,9 +1748,15 @@ var condition = recoWsInventoryCondition_(read, sku, sc);
 if (!sc.company || !sc.country || !sc.marketplace) return;
 var model = norm(m.fulfillment_model);
 if (model === 'hybrid') model = norm(recoWsFulfillmentModelBySku_(mappings, sc)[sku]);
-if (model !== 'self_fulfilled') return;
+if (['self_fulfilled', 'platform_fulfilled'].indexOf(model) < 0) return;
 var key = recoWsSiteKey_(sc.company, sc.country, sc.marketplace);
 if (sites[key]) return;
+if (!mappings.some(function (l) { return recoWsStr_(l.sku) === sku && recoWsSiteKey_(l.company, l.country, l.marketplace) === key && norm(l.marketplace_sku_status) !== 'inactive'; })) return;
+if (model === 'platform_fulfilled' && original.some(function (r) { return recoWsSiteKey_(r.company, r.country, r.marketplace) === key; })) return;
+if (model === 'platform_fulfilled') {
+var platformStock = KMDR.resolveMarketplaceCurrentStock({ rows: recoWsRows_(read, 'amazonInventorySnapshot'), scope: { country: sc.country, marketplace: sc.marketplace, sku: sku } });
+if (!platformStock || !platformStock.ready) return; // no automatic receiver without its own inventory authority
+}
 sites[key] = true;
 var members = warehouses.filter(function (w) {
 return norm(w.company) === norm(sc.company) && norm(w.country) === norm(sc.country) && norm(w.warehouse_type) === '3pl' &&
@@ -1831,6 +1848,8 @@ if (recoWsStr_(r.company) !== scope.company || recoWsStr_(r.country) !== scope.c
 var sc = { company: scope.company, country: scope.country, marketplace: recoWsStr_(r.marketplace) };
 var key = recoWsSiteKey_(sc.company, sc.country, sc.marketplace);
 if (sites[key] || recoWsSkuInactive_(read, sc, sku)) return;
+var rawFc = recoWsToRowObjects_((read.__conditionRawSnapshots || read.snapshots || {}).fcRegularForecast);
+if (!calc.siteInventoryDaily && recoWsMissingForecastScope_(rawFc, sc, calc.calculationMonth)) return;
 var f = recoWsResolveFulfillment_(marketRows, sc), model = recoWsStr_(f && f.row && f.row.fulfillment_model).toLowerCase();
 var masters = marketRows.filter(function (m) {
 var st = recoWsStr_(m.status).toLowerCase();
@@ -1883,6 +1902,7 @@ var hp = c.dailySource.projection;
 if (s.model === 'platform_fulfilled') {
 var p = recoWsExpandMarketplace_(Object.assign({}, read), s.scope, sku, s.siteSku, allocationCalc, vmeta, null);
 hp = p && !p.blocked ? p.__allocationProjection : null;
+c.platformLine = p;
 }
 if (!hp || !hp.ready || hp.horizons.some(function (h) { return h.demandQty === null; })) { error = 'DAILY_ALLOCATION_DEMAND_UNKNOWN: ' + key; return; }
 candidates[key] = { collector: c, forecastQty: hp.timeline.filter(function(t){return t.kind === 'DEMAND';}).reduce(function(n,t){return n+t.qty;},0), demand: hp.timeline.filter(function (t) { return t.kind === 'DEMAND'; }).map(function (t) {
@@ -1944,7 +1964,6 @@ if (RECO_WS_SHIPPED_ST_[recoWsStr_(candidate.status).toLowerCase()]) dispatchedI
 });
 keys.forEach(function (key) {
 var a = allocation.bySite[key], c = candidates[key], s = sites[key];
-if (s.model !== 'self_fulfilled') return; // a platform's reserve never enters FBA sellable stock
 var summary = { version: allocation.version, allocationPolicy: allocation.allocationPolicy, roundingPolicy: allocation.roundingPolicy, calculationDate: calc.calculationDate, horizonDays: 90,
 planningProduct: calc.siteInventoryDaily ? 'INVENTORY' : 'ORDER_PLANNING',
 priority: s.priority, openingQty: a.openingQty, allocatedQty: a.allocatedQty, exactQty: a.exactQty,
@@ -1960,7 +1979,11 @@ return { siteKey: receiverKey, company: receiver.scope.company, country: receive
 sku: sku, fulfillmentModel: receiver.model, openingQty: result.openingQty, base18Qty:result.base18Qty, surplusQty:result.surplusQty, demandCoveredQty:result.demandCoveredQty,
 incomingQty: Object.keys(incomingByWarehouse).reduce(function (n, wid) { return n + Math.floor(incomingByWarehouse[wid]); }, 0), warehouseQty: result.warehouses };
 });
-results[key] = c.collector.finishDaily({ openingQty: a.openingQty, incoming: a.incoming.concat(c.ownedIncoming),
+if (s.model === 'platform_fulfilled') {
+// Reserve attribution is exposed separately; it never becomes sellable FBA stock.
+c.collector.platformLine.overseasAllocation = summary;
+results[key] = { lines: [c.collector.platformLine] };
+} else results[key] = c.collector.finishDaily({ openingQty: a.openingQty, incoming: a.incoming.concat(c.ownedIncoming),
 reconciliation: [], summary: summary });
 });
 return results[wanted] || blocked('DAILY_ALLOCATION_RESULT_MISSING');
@@ -2716,8 +2739,15 @@ var fulfillmentBySku = isHybridMarketplace ? recoWsFulfillmentModelBySku_(recoWs
 
 
 var lines = [], seen = {}, issues = [];
+var scopeSkipReason = calc.siteInventoryDaily ? '' : recoWsMissingForecastScope_(recoWsToRowObjects_((read.__conditionRawSnapshots || snaps).fcRegularForecast), v.scope, calc.calculationMonth);
 for (var i = 0; i < scopeSkus.length; i++) {
 var sku = scopeSkus[i], siteSku = siteSkuBySku[sku] || null, produced;
+if (scopeSkipReason && !Object.prototype.hasOwnProperty.call(excludedSkus, sku)) {
+var scopeSkippedLine = KMDR.buildRecommendationLine({ destination: { destinationType: 'MARKETPLACE', company: v.scope.company, country: v.scope.country,
+marketplace: v.scope.marketplace, destinationKey: 'FORECAST_SCOPE_SKIP||' + recoWsSiteKey_(v.scope.company, v.scope.country, v.scope.marketplace) + '||' + sku },
+recommendationMode: 'EXCLUDED', sku: sku, siteSku: siteSku, blocked: true, blockedReason: scopeSkipReason, formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf });
+scopeSkippedLine.skipped = true; lines.push(scopeSkippedLine); continue;
+}
 if (Object.prototype.hasOwnProperty.call(excludedSkus, sku)) {
 var excludedLine = KMDR.buildRecommendationLine({ destination: { destinationType: 'MARKETPLACE', company: v.scope.company,
 country: v.scope.country, marketplace: v.scope.marketplace, destinationKey: 'EXCLUDED_LIKE_NEW||' + v.scope.company + '||' + v.scope.country + '||' + v.scope.marketplace + '||' + sku },
@@ -2741,7 +2771,15 @@ var skuFm = recoWsStr_(fulfillmentBySku[sku]).toLowerCase();
 effectiveModel = skuFm;
 effectiveMode = (skuFm === 'platform_fulfilled') ? 'MARKETPLACE' : (skuFm === 'self_fulfilled') ? 'WAREHOUSE' : null;
 }
-if (effectiveMode === 'MARKETPLACE') produced = [recoWsExpandMarketplace_(read, v.scope, sku, siteSku, calc, vmeta, v.supplyAllocationByReceiver)];
+if (effectiveMode === 'MARKETPLACE') {
+produced = [recoWsExpandMarketplace_(read, v.scope, sku, siteSku, calc, vmeta, v.supplyAllocationByReceiver)];
+var reserveRules = recoWsEffectiveWarehouseRules_(read, calc, sku).filter(function (r) { return recoWsSiteKey_(r.company, r.country, r.marketplace) === recoWsSiteKey_(v.scope.company, v.scope.country, v.scope.marketplace); });
+if (reserveRules.length) {
+var reserveRead = recoWsDailyWarehouse_(read, ss, v.scope, sku, siteSku, calc, vmeta), reserveLine = reserveRead.lines && reserveRead.lines[0];
+if (reserveLine && reserveLine.overseasAllocation) produced[0].overseasAllocation = reserveLine.overseasAllocation;
+else produced[0].platformOverseasStatus = { state: 'UNAVAILABLE', reason: reserveLine && reserveLine.blockedReason || 'ALLOCATION_NOT_CONFIRMED' };
+} else produced[0].platformOverseasStatus = { state: 'EMPTY', reason: 'NO_ELIGIBLE_3PL_POOL' };
+}
 else if (effectiveMode === 'WAREHOUSE') produced = recoWsExpandWarehouse_(read, ss, v.scope, sku, siteSku, calc, vmeta).lines;
 else produced = [KMDR.buildRecommendationLine({ destination: { destinationType: null, company: v.scope.company, country: v.scope.country, marketplace: v.scope.marketplace, destinationKey: 'UNRESOLVED||' + v.scope.company + '||' + v.scope.country + '||' + v.scope.marketplace + '||' + sku }, recommendationMode: 'UNRESOLVED', sku: sku, siteSku: siteSku, blocked: true, blockedReason: 'DESTINATION_AUTHORITY_UNRESOLVED', formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf })];
 for (var p = 0; p < produced.length; p++) {
@@ -2754,7 +2792,7 @@ seen[ln.recommendationLineId] = 1; lines.push(ln);
 if (!lines.length && issues.length) return recoWsEnvelope_(false, null, issues, { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
 
 var vm = recommendationWorkspaceBuild_(v, calc, lines);
-return recoWsEnvelope_(true, vm, [], { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, calculationDate: calc.calculationDate, siteTimeZone: calc.siteTimeZone || null, horizonFormula: calc.siteInventoryDaily ? 'SITE_DAILY_V2' : null, missingForecastPolicy: calc.siteInventoryDaily ? 'ZERO_FOR_SITE_DAILY' : null, warehouseConditionPolicy: 'MARKETPLACE_SKU_CONDITION_V2', warehouseAllocationVersion: calc.siteInventoryDaily ? 'WAREHOUSE_STOCK_18D_FC_V1' : null, conflicts: issues.length, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
+return recoWsEnvelope_(true, vm, [], { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, calculationDate: calc.calculationDate, siteTimeZone: calc.siteTimeZone || null, horizonFormula: calc.siteInventoryDaily ? 'SITE_DAILY_V2' : null, missingForecastPolicy: calc.siteInventoryDaily ? 'ZERO_FOR_SITE_DAILY' : null, warehouseConditionPolicy: 'MARKETPLACE_SKU_CONDITION_V2', warehouseAllocationVersion: (calc.siteInventoryDaily || calc.warehouseStockAllocation) ? 'WAREHOUSE_STOCK_18D_FC_V1' : null, conflicts: issues.length, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
 } catch (e) {
 var code = (e && (e.safetyToken || e.apiCode || e.validationCode)) || 'INTERNAL_ERROR';
 return recoWsEnvelope_(false, null, [recoWsErr_(code, String(e && e.message || e), (e && e.schemaDetail) || null)], { requestId: reqId, serverDurationMs: (io.now() - t0) });
