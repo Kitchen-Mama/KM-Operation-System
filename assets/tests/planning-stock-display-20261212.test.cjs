@@ -93,7 +93,8 @@ test('stock-display release pins the modified module and keeps the exact parent 
  const stamp=profile.module_stamps.find(s=>s.symbol==='RECO_WS_BUILD_VERSION_').expected;assert.match(stamp,/-READFIX1-STOCKDISPLAY1-ONGOINGPERF1$/);
  assert(read('assets/specs/active/apps-script/42_api_v1_recommendation_workspace.gs').includes('"'+stamp+'"'));
  assert(read('assets/specs/active/apps-script/63_api_v1_system_health.gs').includes('"'+stamp+'"'));
- for(const f of ['production-config.js','production-guard.js','assets/js/api/km-api-foundation.js','assets/js/core/shipment-on-way-display.js','assets/js/pages/request-order.js'])assert(read('index.html').includes(f+'?v=planning-ongoing-performance-20261212-v1'));
+ for(const f of ['production-config.js','production-guard.js','assets/js/api/km-api-foundation.js','assets/js/core/shipment-on-way-display.js'])assert(read('index.html').includes(f+'?v=planning-ongoing-performance-20261212-v1'));
+ assert(read('index.html').includes('assets/js/pages/request-order.js?v=overseas-refresh-20261212-v1'));
  const window={KM:{passwordAccess:{assertWriteAllowed(){}}}},c=vm.createContext({window,URL,location:{href:'https://fixture.invalid/'},navigator:{},document:{readyState:'loading',addEventListener(){},querySelectorAll:()=>[]}});
  vm.runInContext(read('production-config.js'),c);const config=window.KM_PRODUCTION_CONFIG_;
  window.fetch=async()=>({json:async()=>({success:true,production_gate:{...config,environment:'KM_PRODUCTION',policy_sha256:'1dae4b8a91b0a65f7f976942b5d01ecebeec65d9c0396a18beee2d41006c51ac',bound_equals_constant:true,module_stamps_ok:true,flat_v2:true,administration_enabled:false,ai_plan_enabled:false,order_planning_ai_plan_enabled:true}})});

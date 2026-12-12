@@ -3175,7 +3175,19 @@ function _roOverseasKey_(item) {
 function _roOverseasCell_(item) {
   if (!_opGapIsLiveData_(item)) return _roFmt(item.thirdPartyStock);
   var r = _roOverseasReads_[_roOverseasKey_(item)];
-  if (r && r.state === 'READY' && Date.now() - r.at < 300000) return '<span title="' + _roEsc('Allocated overseas stock ' + r.qty + ' + allocated on the way ' + (r.incoming || 0)) + '">' + _roFmt(r.qty + (r.incoming || 0)) + '</span>';
+  if (r && r.state === 'READY') {
+    var stale = r.refreshing || r.refreshError || !(typeof r.at === 'number' && Date.now() - r.at < 300000);
+    if (stale && !r.refreshing && !r.refreshError) {
+      r.refreshing = true;
+      var epoch = _roOverseasAllocationEpoch_;
+      // Refresh after this render; Ongoing callbacks also repaint these cells.
+      Promise.resolve().then(function () { if (epoch === _roOverseasAllocationEpoch_) return _roReadOverseasAllocation_(item); });
+    }
+    var detail = 'Allocated overseas stock ' + r.qty + ' + allocated on the way ' + (r.incoming || 0);
+    if (stale) detail += '; last confirmed allocation; ' + (r.refreshError || 'background refresh');
+    return '<span' + (stale ? ' data-ro-stock-stale="true"' : '') + ' title="' + _roEsc(detail) + '">' + _roFmt(r.qty + (r.incoming || 0)) +
+      (stale ? ' <small>' + (r.refreshError ? 'Not refreshed' : 'Updating...') + '</small>' : '') + '</span>';
+  }
   if (!r || r.state === 'LOADING') return 'Calculating...';
   return '<span title="' + _roEsc(_roOverseasReason_(r.error)) + '">Unallocated</span>';
 }
@@ -3189,10 +3201,12 @@ function _roOverseasReason_(error) {
 function _roOverseasDetailHtml_(item) {
   var title = '<div class="ro-subtitle">Overseas Allocation</div>', r = _roOverseasReads_[_roOverseasKey_(item)];
   if (!r || r.state === 'LOADING') return title + '<div class="ro-expand-empty">Calculating...</div>';
-  if (r.state !== 'READY' || Date.now() - r.at >= 300000) return title + '<div class="ro-ongoing-issues">' + _roEsc(_roOverseasReason_(r.error)) + '</div>';
+  if (r.state !== 'READY') return title + '<div class="ro-ongoing-issues">' + _roEsc(_roOverseasReason_(r.error)) + '</div>';
+  var note = r.refreshing || r.refreshError || Date.now() - r.at >= 300000
+    ? '<div class="ro-ongoing-issues">Last confirmed allocation. ' + _roEsc(r.refreshError ? 'Not refreshed: ' + r.refreshError : 'Updating...') + '</div>' : '';
   var key = r.siteKey || [item.company,item.country,item.marketplace].map(function (v) { return String(v || '').trim().toLowerCase(); }).join('||');
   var stock = (r.reconciliation || []).filter(function (lot) { return lot && String(lot.lotId || '').indexOf('STOCK:') === 0; });
-  return title + '<div>Allocated on the way: ' + _roFmt(r.incoming || 0) + '</div>' +
+  return title + note + '<div>Allocated on the way: ' + _roFmt(r.incoming || 0) + '</div>' +
     '<div class="ro-incoming-scroll"><table class="ro-expand-table"><thead><tr><th>Warehouse</th><th>Pool stock</th><th>This site</th><th>Unallocated</th></tr></thead><tbody>' +
     stock.map(function (lot) {
       var mine = (lot.perSite || []).filter(function (site) { return site.siteKey === key; }).reduce(function (n, site) { return n + site.qty; }, 0);
@@ -3253,6 +3267,10 @@ function _roOngoingDetailHtml_(item) {
 // Stock and Ongoing use separate requests, cache entries and failure states.
 function _roReadOverseasAllocation_(item, ongoingOnly) {
   function recalculating() { return typeof _opGapRun_ !== 'undefined' && _opGapRun_.phase === 'RUNNING' && (typeof _opGapRunAffects_ !== 'function' || _opGapRunAffects_(item)); }
+  function stockFailure(row, error) {
+    var k = _roOverseasKey_(row), old = _roOverseasReads_[k];
+    _roOverseasReads_[k] = old && old.state === 'READY' ? Object.assign({}, old, {refreshing:false,refreshError:error}) : {state:'ERROR',error:error};
+  }
   if (ongoingOnly && recalculating()) {
     item.ongoingPlanningState = 'RECALCULATING'; item.ongoingPlanningError = null;
     return Promise.resolve();
@@ -3260,19 +3278,20 @@ function _roReadOverseasAllocation_(item, ongoingOnly) {
   var s = _opRecoScopeFor(item);
   if (!s) {
     if (ongoingOnly) { item.ongoingPlanningState = 'ERROR'; item.ongoingPlanningError = 'ALLOCATION_SCOPE_NOT_READY'; }
-    else _roOverseasReads_[_roOverseasKey_(item)] = {state:'ERROR',error:'ALLOCATION_SCOPE_NOT_READY'};
+    else stockFailure(item, 'ALLOCATION_SCOPE_NOT_READY');
     return Promise.resolve();
   }
   var scope = {company:s.company,country:s.country,marketplace:s.marketplace,sku:s.sku}, key = (ongoingOnly ? 'ONGOING:' : 'STOCK:') + JSON.stringify(scope);
   function currentItems() { return (requestOrderState.data || []).filter(function (r) { return r.company === s.company && r.country === s.country && r.marketplace === s.marketplace && r.sku === s.sku; }); }
   if (!(window.KM && window.KM.api && window.KM.api.getWorkspace)) {
     if (ongoingOnly) { item.ongoingPlanningState = 'ERROR'; item.ongoingPlanningError = 'ALLOCATION_API_UNAVAILABLE'; }
-    else _roOverseasReads_[_roOverseasKey_(item)] = {state:'ERROR',error:'ALLOCATION_API_UNAVAILABLE'};
+    else stockFailure(item, 'ALLOCATION_API_UNAVAILABLE');
     return Promise.resolve();
   }
   var confirmedStock = _roOverseasReads_[_roOverseasKey_(item)];
-  if (!ongoingOnly && confirmedStock && confirmedStock.state === 'READY' && Date.now() - confirmedStock.at < 300000) { repaint(); return Promise.resolve(); }
-  if (_roOverseasScopes_[key] && _roOverseasScopes_[key].state !== 'DEFERRED' && _roOverseasScopes_[key].epoch === _roOverseasAllocationEpoch_ && Date.now() - _roOverseasScopes_[key].at < 300000) {
+  if (!ongoingOnly && confirmedStock && confirmedStock.state === 'READY' && !confirmedStock.refreshError && Date.now() - confirmedStock.at < 300000) { repaint(); return Promise.resolve(); }
+  if (_roOverseasScopes_[key] && _roOverseasScopes_[key].state !== 'DEFERRED' && (ongoingOnly || _roOverseasScopes_[key].state !== 'READY') &&
+      _roOverseasScopes_[key].epoch === _roOverseasAllocationEpoch_ && (_roOverseasScopes_[key].state === 'LOADING' || Date.now() - _roOverseasScopes_[key].at < 300000)) {
     var cached = _roOverseasScopes_[key];
     if (ongoingOnly) currentItems().forEach(function (r) {
       if (cached.lines) _roApplyOngoingPlan_(r,cached.lines); else { r.ongoingPlanningState = cached.state === 'ERROR' ? 'ERROR' : 'LOADING'; r.ongoingPlanningError = cached.error || null; }
@@ -3285,7 +3304,7 @@ function _roReadOverseasAllocation_(item, ongoingOnly) {
   items.forEach(function (r) {
     if (ongoingOnly) { r.ongoingPlanningState = 'LOADING'; return; }
     var k = _roOverseasKey_(r), old = _roOverseasReads_[k];
-    if (!old || old.state !== 'READY' || Date.now() - old.at >= 300000) _roOverseasReads_[k] = {state:'LOADING'};
+    _roOverseasReads_[k] = old && old.state === 'READY' ? Object.assign({}, old, {refreshing:true,refreshError:null}) : {state:'LOADING'};
   });
   function repaint() {
     document.querySelectorAll('[data-rowkey]').forEach(function (wrapper) {
@@ -3321,6 +3340,7 @@ function _roReadOverseasAllocation_(item, ongoingOnly) {
     }
     if (env.meta.readPurpose !== 'STOCK_DISPLAY') throw Error('STOCK_DISPLAY_ENDPOINT_NOT_READY');
     record.lines = lines;
+    var adopted = {};
     lines.forEach(function (line) {
       var a = line && line.overseasAllocation;
       if (!a || a.calculationDate !== env.meta.calculationDate || a.planningProduct !== 'ORDER_PLANNING' || ['DAILY_3PL_V1','WAREHOUSE_STOCK_18D_FC_V1'].indexOf(a.version) === -1 || !Array.isArray(a.siteAllocations)) return;
@@ -3331,26 +3351,31 @@ function _roReadOverseasAllocation_(item, ongoingOnly) {
             typeof r.incomingQty !== 'number' || !isFinite(r.incomingQty) || r.incomingQty < 0) return;
         _roOverseasReads_[_roOverseasKey_(r)] = { state: 'READY', qty: r.openingQty, incoming: r.incomingQty, siteKey: r.siteKey,
           reconciliation: a.reconciliation || [], at: Date.now(), calculationDate: a.calculationDate };
+        adopted[_roOverseasKey_(r)] = true;
       });
     });
     items.forEach(function (r) {
-      var k = _roOverseasKey_(r); if (_roOverseasReads_[k] && _roOverseasReads_[k].state === 'READY') return;
+      var k = _roOverseasKey_(r); if (adopted[k]) return;
       var mine = lines.filter(function (l) { return l.sku === r.sku; });
       var reasons = mine.filter(function (l) { return l.blocked; }).map(function (l) { return l.blockedReason; });
       if (mine.length && !reasons.length && mine.every(function (l) { return l.recommendationMode === 'STOCK_DISPLAY' && l.platformOverseasStatus && l.platformOverseasStatus.state === 'EMPTY'; })) _roOverseasReads_[k] = {state:'READY',qty:0,incoming:0,at:Date.now()};
-      else _roOverseasReads_[k] = {state:'ERROR',error:reasons.join('; ') || mine.map(function (l) { return l.platformOverseasStatus && l.platformOverseasStatus.reason; }).filter(Boolean).join('; ') || 'ALLOCATION_SITE_NOT_CONFIRMED'};
+      else {
+        record.error = reasons.join('; ') || mine.map(function (l) { return l.platformOverseasStatus && l.platformOverseasStatus.reason; }).filter(Boolean).join('; ') || 'ALLOCATION_SITE_NOT_CONFIRMED';
+        stockFailure(r, record.error); record.state = 'ERROR';
+      }
     });
-    record.state = 'READY';
+    if (record.state !== 'ERROR') record.state = 'READY';
   }).catch(function (error) {
+    if (epoch !== _roOverseasAllocationEpoch_) return;
     if (ongoingOnly && recalculating()) { record.state = 'DEFERRED'; currentItems().forEach(function (r) { r.ongoingPlanningState = 'RECALCULATING'; }); return; }
     record.error = String(error && error.message || error);
     items = currentItems();
     if (epoch === _roOverseasAllocationEpoch_) items.forEach(function (r) {
       if (ongoingOnly) { r.ongoingPlanningState = 'ERROR'; r.ongoingPlanningError = record.error; }
-      else { var k = _roOverseasKey_(r); if (!_roOverseasReads_[k] || _roOverseasReads_[k].state !== 'READY') _roOverseasReads_[k] = {state:'ERROR',error:record.error}; }
+      else stockFailure(r, record.error);
     });
     record.state = 'ERROR';
-  }).then(function () { if (epoch === _roOverseasAllocationEpoch_) repaint(); });
+  }).then(function () { record.at = Date.now(); if (epoch === _roOverseasAllocationEpoch_) repaint(); });
   }}); });
   _roDrainOverseasAllocation_();
   return record.promise;
