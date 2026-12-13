@@ -127,7 +127,7 @@ var before = addKeydownCount.n; _roAiPlanResultEl_(); _roAiPlanResultEl_(); _roA
 eq(addKeydownCount.n, before, '12. repeated element access binds NO additional keydown listener (bound once)');
 
 section('SOURCE — driver wiring for manual-only authority + automation suppression');
-ok(/var ctx = \{ manual: true, token: \(\+\+_roAiPlanManualToken\) \};/.test(RO), '4. manual run stamps a fresh manual token [manual-only authority]');
+ok(/var ctx = \{ manual: !\(options && options.batch\), token: \(\+\+_roAiPlanManualToken\)/.test(RO), '4. single manual run owns a fresh token; explicit All batch uses its summary');
 ok(/_roAiPlanDriveContinue_\(scope, \{ manual: false, token: -1 \}\)/.test(RO), '4/5. resume drives with manual:false (no popup / no restore)');
 ok(/function _roAiPlanFinishDone_\(scope, disp, ctx\)/.test(RO) && /var show = _roAiPlanShouldShowResult_\(ctx\);/.test(RO), 'DONE gates the popup/toast on the manual-only authority');
 ok(/if \(show\) _roSetAiPlanResult_\('DONE', disp, scope\);/.test(RO), 'DONE popup shown only for a manual owner');

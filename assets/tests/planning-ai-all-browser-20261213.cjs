@@ -1,0 +1,25 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {chromium}=require('C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1130-87-0_26.1130.87.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright');
+const H=require('./po-main-core-helpers.cjs');
+const src=H.read('assets/js/pages/request-order.js'),fn=H.parser().parse(src,{ecmaVersion:'latest',sourceType:'script'}).body.find(n=>n.type==='FunctionDeclaration'&&n.id.name==='_openRoScopeModal');
+const out=process.env.KM_AI_ALL_SCREENSHOT_DIR||path.join(H.root,'output/planning-ai-all-20261213');fs.mkdirSync(out,{recursive:true});
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+try{for(const width of [1440,390]){
+ const page=await browser.newPage({viewport:{width,height:850}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>r.abort());
+ await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><button id="ai">AI Plan</button><input id="manual" value="17">');
+ await page.addStyleTag({path:path.join(H.root,'assets/css/components.css')});
+ await page.addScriptTag({content:`window.KM={scopeRegistry:{STATUS:{EMPTY:'EMPTY',ERROR:'ERROR'},isReady:()=>true,getState:()=>({status:'READY',model:{getMarketplaces:[{marketplaceId:'A',company:'CompanyA',country:'US',marketplace:'Amazon'},{marketplaceId:'B',company:'CompanyB',country:'US',marketplace:'Amazon'},{marketplaceId:'C',company:'CompanyB',country:'CA',marketplace:'Amazon'}]}})}};window.calls=[];window.notices=[];window._roScopeModalPrefill_=()=>({});window._roAiSupportNotice_=(...n)=>notices.push(n);window.handleRequestOrderAiPlan=s=>calls.push(s);`});
+ await page.addScriptTag({path:path.join(H.root,'assets/js/utils/scope-select-modal.js')});await page.addScriptTag({content:src.slice(fn.start,fn.end)});
+ await page.evaluate(()=>{document.querySelector('#ai').onclick=()=>_openRoScopeModal('aiplan');});
+ await page.locator('#ai').click();assert(await page.locator('#km-scope-confirm').isDisabled());assert.equal(await page.evaluate(()=>calls.length),0);
+ await page.locator('#km-scope-country').selectOption({label:'All countries'});assert.equal(await page.locator('#km-scope-marketplace option:checked').innerText(),'All marketplaces');assert(await page.locator('#km-scope-marketplace').isDisabled());
+ assert.match(await page.locator('#km-scope-context').innerText(),/3 個站點/);await page.screenshot({path:path.join(out,'all-scopes-'+width+'.png')});
+ const bounds=await page.locator('#km-scope-modal').evaluate(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:innerWidth,height:innerHeight};});assert(bounds.left>=20&&bounds.right<=bounds.width-20&&bounds.top>=0&&bounds.bottom<=bounds.height);
+ await page.locator('#km-scope-confirm').click();const selection=await page.evaluate(()=>calls[0]);assert.equal(selection.all,true);assert.deepEqual(selection.scopes.map(s=>s.company),['CompanyA','CompanyB','CompanyB']);
+ await page.locator('#ai').click();await page.locator('#km-scope-country').selectOption({label:'US'});await page.locator('#km-scope-marketplace').selectOption({label:'All marketplaces'});assert.match(await page.locator('#km-scope-context').innerText(),/2 個站點/);
+ await page.locator('#km-scope-cancel').click();assert.equal(await page.evaluate(()=>calls.length),1);
+ await page.evaluate(()=>_openRoScopeModal('recalc'));assert.equal(await page.locator('#km-scope-country option').filter({hasText:'All countries'}).count(),0);assert(await page.locator('#km-scope-confirm').isDisabled());await page.keyboard.press('Escape');
+ await page.evaluate(()=>KM.scopeModal.open({title:'Inventory',allowAll:false}));assert.equal(await page.locator('#km-scope-country option').filter({hasText:'All countries'}).count(),0);await page.keyboard.press('Escape');
+ assert.equal(await page.locator('#manual').inputValue(),'17');assert.deepEqual(errors,[]);await page.close();
+}}finally{await browser.close();}console.log('All modal browser: desktop/mobile, explicit opt-in, scoped company identities, cancel, recalc/Inventory isolation, no network passed.');})().catch(e=>{console.error(e);process.exitCode=1;});

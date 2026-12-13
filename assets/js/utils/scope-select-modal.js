@@ -10,7 +10,7 @@
 // per-SKU loop, no DB/schema/formula change. Country selection filters Marketplace; Marketplace selection
 // resolves company + marketplaceId off the SAME canonical row (never invented from a frontend label — the same
 // marketplace name can belong to two companies, so company+marketplaceId is the real identity). "All"/unselected
-// never auto-confirms: Confirm stays disabled until a concrete single-marketplace scope resolves.
+// never auto-confirms. Order Planning can explicitly opt into an All selection of concrete scopes.
 //
 // The pure decision helpers are exported for Node tests; the DOM open/close is guarded (typeof document).
 
@@ -62,6 +62,23 @@
   // Confirm-enablement gate: a concrete single-marketplace scope (company + country + marketplace all present).
   function isConcreteScope(scope) {
     return !!(scope && str(scope.company) && str(scope.country) && str(scope.marketplace));
+  }
+  var ALL_SCOPES = '__ALL_SCOPES__';
+  function resolveSelection(list, country, marketplaceId, allowAll) {
+    if (!str(country)) return null;
+    if (allowAll && (country === ALL_SCOPES || marketplaceId === ALL_SCOPES)) {
+      if (marketplaceId !== ALL_SCOPES) return null;
+      var rows = country === ALL_SCOPES ? activeMarketplaces(list) : marketplacesForCountry(list, country);
+      var seen = {}, scopes = [];
+      if (!rows.length || rows.some(function (m) { return !isConcreteScope(resolveScope(list, m.marketplaceId)); })) return null;
+      rows.forEach(function (m) {
+        var s = resolveScope(list, m.marketplaceId), key = [s.company, s.country, s.marketplace].map(function (v) { return str(v).toUpperCase(); }).join('|');
+        if (!seen[key]) { seen[key] = true; scopes.push(s); }
+      });
+      return { all: true, country: country === ALL_SCOPES ? null : country, scopes: scopes };
+    }
+    var scope = resolveScope(list, marketplaceId);
+    return isConcreteScope(scope) && scope.country === country ? scope : null;
   }
 
   // The broad-cache reader that used to seed this modal is GONE. Leaving it as a "defensive fallback" is what
@@ -154,31 +171,34 @@
 
   function fillCountries(list, prefillCountry) {
     var d = _dom, cs = countriesOf(list);
-    d.country.innerHTML = '<option value="">Select country…</option>' + cs.map(function (c) {
-      return '<option value="' + c + '"' + (str(prefillCountry) === c ? ' selected' : '') + '>' + c + '</option>';
+    d.country.innerHTML = '<option value="">Select country…</option>' + (_state.allowAll ? '<option value="' + ALL_SCOPES + '">All countries</option>' : '') + cs.map(function (c) {
+      return '<option value="' + esc_(c) + '"' + (str(prefillCountry) === c ? ' selected' : '') + '>' + esc_(c) + '</option>';
     }).join('');
   }
   function fillMarketplaces(list, country, prefillMarketplaceId) {
     var d = _dom, ms = marketplacesForCountry(list, country);
     var enabled = !!str(country);
     d.marketplace.disabled = !enabled;
+    var allCountries = _state.allowAll && country === ALL_SCOPES;
     d.marketplace.innerHTML = '<option value="">' + (enabled ? 'Select marketplace…' : 'Select a country first') + '</option>' +
+      (_state.allowAll && enabled ? '<option value="' + ALL_SCOPES + '">All marketplaces</option>' : '') +
       ms.map(function (m) {
         var label = str(m.marketplaceDisplayName || m.marketplace) + ' (' + str(m.company) + ')';
-        return '<option value="' + str(m.marketplaceId) + '"' + (str(prefillMarketplaceId) === str(m.marketplaceId) ? ' selected' : '') + '>' + label + '</option>';
+        return '<option value="' + esc_(m.marketplaceId) + '"' + (str(prefillMarketplaceId) === str(m.marketplaceId) ? ' selected' : '') + '>' + esc_(label) + '</option>';
       }).join('');
+    if (allCountries) { d.marketplace.value = ALL_SCOPES; d.marketplace.disabled = true; }
   }
   function currentScope() {
-    return resolveScope(_state.list, _dom.marketplace.value);
+    return resolveSelection(_state.list, _dom.country.value, _dom.marketplace.value, _state.allowAll);
   }
   function refreshConfirm() {
     var scope = currentScope();
-    var ok = isConcreteScope(scope);
+    var ok = !!scope;
     _dom.confirm.disabled = !ok;
     if (ok) { _dom.confirm.removeAttribute('aria-disabled'); } else { _dom.confirm.setAttribute('aria-disabled', 'true'); }
     if (ok) {
       _dom.context.hidden = false;
-      _dom.context.textContent = 'Company: ' + scope.company + '  ·  Scope: ' + scope.country + ' / ' + scope.marketplace;
+      _dom.context.textContent = scope.all ? '已選取 ' + scope.scopes.length + ' 個站點（保留各公司身分）' : 'Company: ' + scope.company + '  ·  Scope: ' + scope.country + ' / ' + scope.marketplace;
     } else {
       _dom.context.hidden = true; _dom.context.textContent = '';
     }
@@ -191,7 +211,7 @@
   function onMarketplaceChange() { refreshConfirm(); }
   function onConfirmClick() {
     var scope = currentScope();
-    if (!isConcreteScope(scope)) return;               // never auto-confirm All/unselected
+    if (!scope) return;
     var cb = _state.onConfirm;
     close('confirm');
     if (typeof cb === 'function') cb(scope);
@@ -228,7 +248,9 @@
     var disable = (status !== 'READY');
     if (d.country) d.country.disabled = disable;
     if (d.marketplace) d.marketplace.disabled = disable;
-    if (status === 'READY') { el.style.display = 'none'; el.innerHTML = ''; refreshConfirm(); return; }
+    if (status === 'READY') { el.style.display = 'none'; el.innerHTML = ''; d.marketplace.disabled = !d.country.value || (_state.allowAll && d.country.value === ALL_SCOPES); refreshConfirm(); return; }
+    d.confirm.disabled = true; d.confirm.setAttribute('aria-disabled', 'true');
+    d.context.hidden = true;
     var html = '';
     if (status === 'LOADING') {
       html = '<span style="color:#64748B;">Loading Country / Marketplace options…</span>';
@@ -278,12 +300,12 @@
     }
     _renderScopeState('LOADING', null);
     return Promise.resolve(reg.ensureLoaded(retry ? { retry: true } : {})).then(function (snap) {
-      if (myToken !== _openToken) return;                 // modal closed or reopened → drop this stale fill
+      if (myToken !== _openToken || !_state) return;      // modal closed or reopened → drop this stale fill
       if (!snap || snap.status === reg.STATUS.ERROR) { _renderScopeState('ERROR', snap && snap.error); return; }
       _applyList((snap.model && snap.model.getMarketplaces) || [], prefill);
       _renderScopeState(snap.status === reg.STATUS.EMPTY ? 'EMPTY' : 'READY', null);
     })['catch'](function (err) {
-      if (myToken !== _openToken) return;
+      if (myToken !== _openToken || !_state) return;
       _renderScopeState('ERROR', { code: (err && err.code) || 'SCOPE_REGISTRY_READ_FAILED', message: (err && err.message) || String(err) });
     });
   }
@@ -297,7 +319,7 @@
     // NO broad-cache seed and NO whole-table read. The shared registry is the only source; when it is already
     // resolved this paints synchronously from its cache with zero requests, and when it is not the modal shows
     // an honest LOADING state rather than an empty select.
-    _state = { list: [], onConfirm: opts.onConfirm, onCancel: opts.onCancel, scope: null, prefill: prefill };
+    _state = { list: [], onConfirm: opts.onConfirm, onCancel: opts.onCancel, scope: null, prefill: prefill, allowAll: opts.allowAll === true };
     d.title.textContent = str(opts.title) || 'AI Support';
     d.subtitle.textContent = str(opts.subtitle) || 'Select the scope';
     // F1-7N — distinct per-action confirm label so "AI Plan" and "Recalculate" read as different workflows.
@@ -332,6 +354,8 @@
     marketplacesForCountry: marketplacesForCountry,
     resolveScope: resolveScope,
     isConcreteScope: isConcreteScope,
+    resolveSelection: resolveSelection,
+    ALL_SCOPES: ALL_SCOPES,
     // F1-7N-FB-4C — the scope source is now the ONE shared registry (tested directly through it).
     _registry: registry_,
     _loadScopes: _loadScopes,

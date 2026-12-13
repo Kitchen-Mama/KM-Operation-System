@@ -78,7 +78,8 @@ ok(MOD.isConcreteScope({ company: '', country: 'US', marketplace: 'AMAZON_US' })
 ok(MOD.isConcreteScope({ company: 'KM', country: 'US', marketplace: '' }) === false, 'I3 missing marketplace (All) → NOT confirmable');
 // the DOM confirm button ships DISABLED and the confirm handler refuses a non-concrete scope
 ok(/id="km-scope-confirm"[^>]*disabled/.test(MODAL_SRC), 'L2 Confirm button ships disabled by default');
-ok(/if\s*\(!isConcreteScope\(scope\)\)\s*return/.test(MODAL_SRC), 'I4 confirm handler refuses a non-concrete scope (no auto-confirm)');
+ok(/if\s*\(!scope\)\s*return/.test(MODAL_SRC) && MOD.resolveSelection(MK, MOD.ALL_SCOPES, MOD.ALL_SCOPES, false) === null,
+  'I4 confirm refuses invalid selections; All is unavailable unless the caller explicitly opts in');
 
 section('D/F — Inventory: AI Plan + Recalculate Current Scope open the modal');
 ok(/runReplenAiSupport[\s\S]{0,220}kind === 'aiplan'[\s\S]{0,40}_openReplenScopeModal\('aiplan'\)/.test(INV_JS), 'F Inventory aiplan → _openReplenScopeModal(aiplan)');
