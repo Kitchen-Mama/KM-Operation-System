@@ -8252,6 +8252,7 @@ function _roSetAiPlanResult_(kind, disp, scope) {
     reasonCounts: (disp && disp.reasonCounts && typeof disp.reasonCounts === 'object') ? disp.reasonCounts : {},
     reasonSamples: (disp && disp.reasonSamples && typeof disp.reasonSamples === 'object') ? disp.reasonSamples : {},
     code: (disp && disp.code) || null,
+    runId: (disp && disp.runId) ? String(disp.runId) : null,   // AZR-R1: the verified run this result belongs to
     scopeKey: _roAiPlanScopeKey_(scope),
     // R11 §2.2 - the job's DONE is the BACKEND fact; whether the page could read the saved drafts back is a second fact.
     // PENDING until the getActive read-back answers, then OK / FAILED / SUPERSEDED. Only DONE carries a read-back.
@@ -8372,15 +8373,27 @@ function _roAiPlanRetryReadback_() {
   if (!r || r.kind !== 'DONE' || _roAiPlanOverall_(r) !== 'DRAFTS_UNCONFIRMED' || !r.scope) return Promise.resolve(null);
   r.readback = 'PENDING'; _roRenderAiPlanResult_();
   return Promise.resolve(_roLoadCanonicalDraftsForScope_(r.scope)).then(function (res) {
-    _roAiPlanRecordReadback_(r, res, false); _roRenderAiPlanResult_(); return res;
+    _roAiPlanRecordReadback_(r, res, false); _roRenderAiPlanResult_();
+    // AZR-R1: a retried read-back that lands retires this run's unfinished hint exactly like the first read-back would.
+    if (typeof _roAiPlanSettleHintAfterReadback_ === 'function') _roAiPlanSettleHintAfterReadback_(r);
+    return res;
   }).catch(function () { _roAiPlanRecordReadback_(r, null, true); _roRenderAiPlanResult_(); return null; });
+}
+// AZR-R1: only the CURRENT result, read back OK, for its own run and scope, while that scope is still on screen, may
+// clear the hint - and only the hint of that same run and scope. Failed / superseded / other run / other scope: untouched.
+function _roAiPlanSettleHintAfterReadback_(r) {
+  if (!r || r !== _roAiPlanResult || r.kind !== 'DONE' || r.readback !== 'OK' || !r.runId || !r.scope) return false;
+  var current = (typeof _roCanonicalScope_ === 'function') ? _roCanonicalScope_() : null;
+  if (!_roAiPlanResultVisibleFor_(r, current)) return false;
+  return _roAiPlanClearExistingHint_(r.runId, r.scope);
 }
 if (typeof window !== 'undefined') { window._roAiPlanRetryReadback_ = _roAiPlanRetryReadback_; }
 
 // AZR-B: retire the "unfinished AI Plan" hint for ONE run, and only when that hint is still the one on screen.
-function _roAiPlanClearExistingHint_(runId) {
+function _roAiPlanClearExistingHint_(runId, scope) {
   var d = _roExistingAiPlan_;
   if (!d || !runId || d.runId !== runId) return false;
+  if (scope && !(d.scope && _roAiPlanScopeMatches_(d.scope, scope))) return false;   // AZR-R1: same run AND same scope
   _roExistingAiPlan_ = null;
   var el = typeof document !== 'undefined' && typeof document.getElementById === 'function' ? document.getElementById('ro-ai-support-notice') : null;
   var mine = !!(el && typeof el.getElementsByTagName === 'function' && Array.prototype.some.call(el.getElementsByTagName('button'), function (b) {
@@ -8497,10 +8510,26 @@ function _roAiPlanFinishDone_(scope, disp, ctx) {
     // read-back says so: the job saved drafts, the page could not read them back, reload - never the success line.
     if (!res || res.ok === false) msg = 'AI Plan finished, but the saved drafts could not be read back — Order Allocation was NOT updated. Reload the page to see them.';
     if (typeof _roAiPlanRecordReadback_ === 'function') _roAiPlanRecordReadback_(result, res, false);   // R11 §2.2: the persistent result says it too (DRAFTS_UNCONFIRMED), not only the toast
-    _roAiPlanResetUi_(); if (show) { _roRenderAiPlanResult_(); _roNotify_(msg); }   // SYSTEM_RESUME/AUTOMATION → read-back only, no popup, no toast
-    if (res && res.ok !== false && typeof _roAiPlanClearExistingHint_ === 'function') _roAiPlanClearExistingHint_(disp && disp.runId);   // AZR-B: only this run's hint, only after read-back
+    // AZR-R1: re-check AFTER the await - `show` was decided before it. A newer manual run, a newer result or a job started
+    // meanwhile owns the surface; this late read-back neither toasts over it nor resets its progress UI.
+    var still = show && _roAiPlanShouldShowResult_(ctx) && result === _roAiPlanResult;
+    if (typeof _roAiPlanOwnsUi_ !== 'function' || _roAiPlanOwnsUi_(ctx)) _roAiPlanResetUi_();
+    if (still) { _roRenderAiPlanResult_(); _roNotify_(msg); }   // SYSTEM_RESUME/AUTOMATION → read-back only, no popup, no toast
+    if (res && res.ok !== false && typeof _roAiPlanClearExistingHint_ === 'function') _roAiPlanClearExistingHint_(disp && disp.runId, scope);   // AZR-B: only this run's hint, only after read-back
     return { readback: !!res && res.ok !== false };
-  }).catch(function () { if (typeof _roAiPlanRecordReadback_ === 'function') _roAiPlanRecordReadback_(result, null, true); _roAiPlanResetUi_(); if (show) { _roRenderAiPlanResult_(); _roNotify_('AI Plan finished, but the saved drafts could not be read back — Order Allocation was NOT updated. Reload the page to see them.'); } return { readback: false }; });
+  }).catch(function () {
+    if (typeof _roAiPlanRecordReadback_ === 'function') _roAiPlanRecordReadback_(result, null, true);
+    var still = show && _roAiPlanShouldShowResult_(ctx) && result === _roAiPlanResult;
+    if (typeof _roAiPlanOwnsUi_ !== 'function' || _roAiPlanOwnsUi_(ctx)) _roAiPlanResetUi_();
+    if (still) { _roRenderAiPlanResult_(); _roNotify_('AI Plan finished, but the saved drafts could not be read back — Order Allocation was NOT updated. Reload the page to see them.'); }
+    return { readback: false };
+  });
+}
+// AZR-R1: the progress UI belongs to the job driver that holds it. A read-back that is not part of the running job
+// (e.g. a status inspection) must not reset a job that started while it was waiting.
+function _roAiPlanOwnsUi_(ctx) {
+  if (!_roAiPlanBusy) return true;
+  return !!(ctx && typeof _roRunAiPlanJob_ === 'function' && _roRunAiPlanJob_._context === ctx);
 }
 // §18 — CANCELLED is NOT a failure: stop polling, reload the canonical drafts already created (preserved), notify once.
 function _roAiPlanFinishCancelled_(scope, announce) {

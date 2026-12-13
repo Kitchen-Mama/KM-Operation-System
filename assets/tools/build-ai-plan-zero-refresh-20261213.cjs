@@ -5,7 +5,7 @@
 // the frontend cache markers and writes a LOCAL install package under output/ (git-ignored). Never deploys.
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), crypto = require('node:crypto'), assert = require('node:assert/strict'), cp = require('node:child_process');
 const CR = String.fromCharCode(13), LF = String.fromCharCode(10), CRLF = CR + LF;
-const root = path.resolve(__dirname, '../..'), gs = 'assets/specs/active/apps-script/', release = 'ai-plan-zero-refresh-20261213-v1';
+const root = path.resolve(__dirname, '../..'), gs = 'assets/specs/active/apps-script/', release = 'ai-plan-zero-refresh-20261213-v2';
 const parent = '0c41d5b9e72182f007837e0ba7697dcdfb8e99aad90e604a18ac4caede022ce7', parentCommit = '77611f73';
 const rpoOld = 'ORDER-AI-QUANTITY-20261211-24-V2', rpoNext = rpoOld + '-ZEROMONTH1';
 const raw = f => fs.readFileSync(path.join(root, f), 'utf8');

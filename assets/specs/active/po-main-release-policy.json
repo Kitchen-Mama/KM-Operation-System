@@ -157,7 +157,7 @@
     "live_business_writes": 0
   },
   "ai_plan_zero_refresh_release": {
-    "release": "ai-plan-zero-refresh-20261213-v1",
+    "release": "ai-plan-zero-refresh-20261213-v2",
     "parent_commit": "77611f73",
     "parent_policy_sha256": "0c41d5b9e72182f007837e0ba7697dcdfb8e99aad90e604a18ac4caede022ce7",
     "zero_refresh_month_contract": "68_ ra10Month_ (project time zone) injected into KMRDV2P; unknown month fails closed",

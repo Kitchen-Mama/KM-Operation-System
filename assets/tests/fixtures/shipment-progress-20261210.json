@@ -1,5 +1,5 @@
 {
-  "release": "ai-plan-zero-refresh-20261213-v1",
+  "release": "ai-plan-zero-refresh-20261213-v2",
   "baseline": "81d4821c5ac605b807e739a2382f63a73ee8dec8",
   "cloud_baseline_normalized_fnv1a": {
     "39_document_runtime_service.gs": "0ffeff02",

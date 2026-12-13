@@ -2,7 +2,8 @@
 
 Status: **NOT PUSHED / NOT DEPLOYED / LIVE FIX NOT YET ACCEPTED.**
 Branch `codex/ai-plan-zero-refresh-timeout-20261213`, base `77611f73813665afcec69469c5f55c5165226535`.
-Release label `ai-plan-zero-refresh-20261213-v1`. Ongoing Orders performance (task part C) ships in a
+Release label `ai-plan-zero-refresh-20261213-v2` (v1 = the first reviewed candidate `cdc467f7`/`b33f0dc2`;
+v2 adds the R1 read-back fix below and changes the frontend cache markers only - the four GS files are byte-identical). Ongoing Orders performance (task part C) ships in a
 separate commit and handoff; this document covers correctness parts A, B and the §6 summary only.
 
 All test data below is synthetic (`CO-A / CA / MKT-1 / SYN-SKU-*`). No Live read, write, Calculate,
@@ -67,6 +68,38 @@ Fix:
   - Result panel: explicit `NO_ACTION` is shown as 「不需新增訂單」, separate from genuine Not ready;
     counts are not changed.
 
+- **Time contract, honestly stated.** 180 s only adds headroom for this one action. A client
+  timeout does not abort Apps Script, and the server lease expiring does not stop a running
+  execution; a slow pre-read, the last SKU or the network can still exceed the bound. That is why
+  the indeterminate answer and the read-only status reconciliation stay - this release does not
+  promise that the continue step can never time out again.
+
+## R1 (Codex review 2026-12-13). A retried read-back left the unfinished hint on screen
+
+Reproduced (Codex probe, then `ai-plan-readback-hint-20261213.test.cjs` on the reviewed candidate
+`b33f0dc2`): RUN-A DONE → first draft read-back `{ok:false}` → the operator presses "Read drafts
+again" → the read lands, the result shows CONFIRMED, but `_roExistingAiPlan_` still holds RUN-A and the
+"尚未完成／續跑" hint stays. Causes: the result object did not keep the run ID, and the retry path never
+ran the same-run hint settlement that the first read-back runs.
+
+Fix (`assets/js/pages/request-order.js`, read-only, no new action):
+
+- `_roSetAiPlanResult_` records `runId` from the disposition. Every path into DONE already sets it:
+  the normal continue, the read-only status reconciliation after an unconfirmed continue, the
+  status inspection, and the resume that finds the job terminal (each tested).
+- `_roAiPlanRetryReadback_` calls the new `_roAiPlanSettleHintAfterReadback_` after recording the
+  answer. It clears a hint only when the result is still the current one, is DONE with read-back OK,
+  carries a run ID and scope, that scope is still on screen, and the hint on screen is the same run
+  AND the same scope (`_roAiPlanClearExistingHint_(runId, scope)` now also checks the scope).
+  Failed, thrown, superseded (null), replaced by a newer result, scope switched, or another run: the
+  hint stays. The retry is the existing single `getActive` read; it never starts, continues or cancels.
+- `_roAiPlanFinishDone_` now re-checks after its await instead of trusting the `show` decided
+  before it: a newer manual token or a newer result means no toast and no repaint as current. It also
+  no longer resets the progress UI of a job that started while the read-back waited
+  (`_roAiPlanOwnsUi_`: only the driver that owns the running job, or nobody busy). Before this fix a
+  status-inspection read-back that landed after a new job started reset that job's busy flag
+  (reproduced on `b33f0dc2`). The existing late-CONTINUE test did not cover this.
+
 ## §6. Current Month Remaining Demand summary
 
 `_roCurrentMonthRemainingText_` shows the same-run trace `currentMonth.demandQty` only when the
@@ -81,9 +114,12 @@ matched, current, non-provisional row carries `currentMonth` evidence for every 
 | `assets/tests/ai-plan-zero-refresh-month-20261213.test.cjs` | 10/10 | REPRO on base core (GMT, UTC-zone GMT → NOT_ELIGIBLE, 0/60/0 kept); real 47_→24_→68_→bundle integration (Date at Taipei month start, GMT, canonical); 17 refusal cases with zero writes; manual / submitted / duplicate / token race |
 | `assets/tests/ai-plan-continue-timeout-20261213.test.cjs` | 11/11 | resolver vs base; 48_ contract; fake transport: expiry + RUNNING / DONE / unreadable / foreign; resume cursor; DONE resume; hint; late answer; All stop; REPRO of base driver |
 | `assets/tests/planning-current-month-summary-20261213.test.cjs` | 3/3 | real 42_/43_ evidence writers |
+| `assets/tests/ai-plan-readback-hint-20261213.test.cjs` | 9/9 | R1: REPRO on `b33f0dc2`; fail→retry OK clears exactly that hint; fail→fail / thrown / null keep it; retry pending while a newer result or a scope switch arrives; same scope other run; same run other scope; run identity on all four DONE paths; late inspection read-back vs a newly started job (REPRO on `b33f0dc2`); late manual read-back after a newer token |
 | `assets/tests/ai-plan-result-split-browser-20261213.cjs` | PASS 1440/390 | network blocked; NO_ACTION vs Not ready; unknown never 0; exact resume run |
 | Existing browser fixtures (recovery, All, gap proof, stock refresh) | PASS | unchanged |
-| Adjacent sweep, 164 files, sequential | identical to base | 161 files give the same exit / pass / fail on `77611f73` and on this tree; the 3 differing files are the new suites |
+| Adjacent sweep, 164 files, sequential (Claude, for cdc467f7/b33f0dc2) | identical to base | 161 files give the same exit / pass / fail on `77611f73` and on this tree; the 3 differing files are the new suites |
+| R1 re-run (Claude, after the R1 fix) | unchanged | the 12 suites that extract the changed functions plus the 3 new A/B suites: same pass/fail as before R1 (continue 11/0, All 24/0, zero refresh 10/0, summary 3/0, Ongoing perf 9/0; the pre-existing failures of canonical-job, popup-manual-only, terminal-counts and two hydration suites unchanged); live-confirm-main 26/2 and stock-display 9/0 as before; result-split and recovery browser fixtures PASS. The full 165-file sweep was not re-run for R1. |
+| Codex re-run (review, cdc467f7/b33f0dc2) | 33/33 | the four new A/B/C suites; Ongoing browser fixture 1440/390 PASS; Codex did not re-run the full sweep or verify the 70 historical failures |
 
 Pre-existing failures (same on base, not fixed here) include rollout-policy, core-bundle identity,
 backend-contracts, request-draft-display and several old custom scripts. This is not a full-repo
@@ -120,7 +156,7 @@ is unchanged, and 48_ is unchanged, so the current verified run remains valid in
    new version of the existing Web App deployment. No schema change, no Properties change, no trigger.
 3. Read-only identity check while signed in: `getClientCapabilities` should report
    `policy_sha256 = 823a35b9…`, `bound_equals_constant = true`, `module_stamps_ok = true`.
-4. Publish / refresh Pages with the five frontend files (index markers `ai-plan-zero-refresh-20261213-v1`) from
+4. Publish / refresh Pages with the five frontend files (index markers `ai-plan-zero-refresh-20261213-v2` or later) from
    the branch head, which also contains the Ongoing queue commit (`ONGOING_QUEUE_PERFORMANCE_20261213.md`);
    publish both commits together.
 5. Rollback: reinstall the `77611f73` versions of the same four GS files plus frontend and create a new
@@ -139,5 +175,9 @@ is unchanged, and 48_ is unchanged, so the current verified run remains valid in
 
 ## Not proven
 
-Live behaviour of this release; that the Live incident responses were timeouts; behaviour on months
+Codex's private probe `codex-review-recovery-probe.cjs` asserts the OLD behaviour and does not
+extract the new helpers, so it is expected to fail on this tree; the public suite above carries the
+reproduction instead.
+
+Live behaviour of this release; that the continue step cannot time out again; that the Live incident responses were timeouts; behaviour on months
 written in other formats than those tested; anything outside Order Planning AI Plan.
