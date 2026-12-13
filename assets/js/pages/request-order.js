@@ -3698,35 +3698,50 @@ function _roFactoryAppliedText_(item) {
 }
 function _roGapLink_(tier, value, loading) {
   if (typeof value !== 'number' || !isFinite(value)) return _opRecoFmtQty(null, loading);
-  return '<button type="button" class="ro-gap-link" data-gap-proof="' + tier + '" onclick="roOpenGapProof(this)" aria-label="Explain ' + tier + ' gap ' + value + '">' + _roEsc(value.toLocaleString()) + '</button>';
+  return '<button type="button" class="ro-gap-link" data-gap-proof="' + tier + '" onclick="roOpenGapProof(this)" aria-label="查看 ' + tier + ' 缺口 ' + value + ' 的計算說明">' + _roEsc(value.toLocaleString()) + '</button>';
 }
 function roOpenGapProof(button) {
   var item = _opRecoExpandedItem(), tier = button && button.getAttribute('data-gap-proof');
   if (!item || !/^T[1-4]$/.test(tier || '')) return;
   var row = _opMatRowFor_(item), p = !_opGapProvisionalFor_(item) && _opMatRowIsCurrent_(row) ? _roGapEvidence_(row) : null;
-  var html = '<p>Historical calculation detail is unavailable. Run Calculate again after installing the updated backend. No values have been reconstructed from current stock.</p>';
+  var html = '<p>這筆結果沒有可核對的原始計算明細，暫時無法說明。請確認後端已更新，再執行 Calculate。這裡不會用目前庫存推算過去的結果，也不會把缺失資料當成 0。</p>';
   if (p) {
     var ix = Number(tier.slice(1)) - 1, num = function (n) { return _roEsc(n.toLocaleString()); };
-    html = '<p class="ro-gap-context">' + _roEsc([row.company, row.country, row.marketplace, row.sku].join(' / ')) + '<br>' + _roEsc(tier + ' / ' + _opYmOf_(row[tier.toLowerCase() + '_month']) + ' / calculated ' + p.parts[0].calculationDate) + '</p>';
+    html = '<p class="ro-gap-context">' + _roEsc([row.company, row.country, row.marketplace, row.sku].join(' / ')) + '<br>' + _roEsc(tier + ' · ' + _opYmOf_(row[tier.toLowerCase() + '_month']) + ' · 計算基準日 ' + p.parts[0].calculationDate) + '</p>';
+    var totalGap = p.parts.reduce(function (n, part) { return n + part.tiers[ix].destinationGapQty; }, 0);
+    var totalBatch = p.parts.reduce(function (n, part) { return n + part.tiers[ix].productionBatchQty; }, 0);
+    html += '<dl class="ro-gap-totals"><div><dt>本期缺口</dt><dd>' + num(totalGap) + '<small> 件</small></dd></div><div><dt>本期建議新下單</dt><dd>' + num(totalBatch) + '<small> 件</small></dd></div></dl>' +
+      '<p class="ro-gap-note">缺口還沒扣除分配給本站的海外倉與工廠供給，因此不等於新下單量。新下單量還會扣除前期整箱餘量，再向上湊整箱。</p>';
     p.parts.forEach(function (part, index) {
       var t = part.tiers[ix], f = t.forecast;
-      html += '<section class="ro-gap-proof-part"><h4>' + (p.parts.length > 1 ? 'Supply line ' + (index + 1) : 'Calculation') + '</h4>';
-      if (f && [f.regularBase, f.targetPct, f.adjustedRegular, f.special].every(function (n) { return typeof n === 'number' && isFinite(n); })) html += '<p>Demand = round(' + num(f.regularBase) + ' &times; ' + num(f.targetPct) + '%) + ' + num(f.special) + ' special = <strong>' + num(t.demandQty) + '</strong></p>';
-      html += '<p>Gap = max(0, demand &minus; supply used by its due date)<br>= max(0, ' + num(t.demandQty) + ' &minus; ' + num(t.coveredQty) + ') = <strong>' + num(t.remainingGapQty) + '</strong></p>' +
-        '<p>New production need = max(0, gap &minus; allocated overseas &minus; factory stock used)<br>= max(0, ' + num(t.destinationGapQty) + ' &minus; ' + num(t.overseasCoveredQty) + ' &minus; ' + num(t.factoryCoveredQty) + ') = <strong>' + num(t.newProductionNeedQty) + '</strong></p>' +
-        (Number.isInteger(t.productionUnitsPerCarton) && t.productionUnitsPerCarton > 0 ? '<p>Batch = ceil(max(0, ' + num(t.newProductionNeedQty) + ' &minus; ' + num(t.carryInQty) + ') / ' + num(t.productionUnitsPerCarton) + ') &times; ' + num(t.productionUnitsPerCarton) + ' = <strong>' + num(t.productionBatchQty) + '</strong></p>' : '') +
-        '<p>Batch ' + num(t.productionBatchQty) + ' + prior batch carry ' + num(t.carryInQty) + ' &minus; used ' + num(t.periodUseQty) + ' = carry ' + num(t.carryOutQty) + '</p>';
-      html += '<details open><summary>Same-run supply sources</summary><p>Opening stock: ' + num(part.openingQty) + ' (' + _roEsc(part.openingSource) + ').</p>';
-      if (part.currentMonth) html += '<p>Before T1: ' + _roEsc(part.currentMonth.month) + ' remaining demand ' + num(part.currentMonth.demandQty) + ' (' + num(part.currentMonth.remainingDays) + ' days).</p>';
-      html += '<div class="ro-gap-table-wrap"><table><thead><tr><th>Period</th><th>Opening balance</th><th>Dated incoming</th><th>Used for demand</th><th>Ending balance</th></tr></thead><tbody>' + part.tiers.slice(0, ix + 1).map(function (r) { return '<tr><th>' + _roEsc(r.tier) + '</th><td>' + num(r.openingSupplyQty) + '</td><td>' + num(r.incomingAddedQty) + '</td><td>' + num(r.coveredQty) + '</td><td>' + num(r.remainingSupplyQty) + '</td></tr>'; }).join('') + '</tbody></table></div>';
-      if (part.incoming.length) html += '<div class="ro-gap-table-wrap"><table><thead><tr><th>Source / reference</th><th>Available date</th><th>Allocated qty</th></tr></thead><tbody>' + part.incoming.map(function (e) { return '<tr><td>' + _roEsc((e.source || 'Incoming') + ' / ' + e.id) + '</td><td>' + _roEsc(e.date) + '</td><td>' + num(e.qty) + '</td></tr>'; }).join('') + '</tbody></table></div>';
-      if (part.omittedIncomingCount) html += '<p>' + num(part.omittedIncomingCount) + ' more source references omitted; the period totals above include all admitted incoming.</p>';
-      html += '</details></section>';
+      html += '<section class="ro-gap-proof-part">' + (p.parts.length > 1 ? '<h4>供給明細 ' + (index + 1) + '（各筆加總為上方總數）</h4>' : '') + '<ol class="ro-gap-steps">';
+      html += '<li><h4>先算本期需要多少貨</h4>';
+      if (f && [f.regularBase, f.targetPct, f.adjustedRegular, f.special].every(function (n) { return typeof n === 'number' && isFinite(n); })) html += '<p>一般銷售預測 ' + num(f.regularBase) + ' × 目標 ' + num(f.targetPct) + '%，四捨五入後為 ' + num(f.adjustedRegular) + '；再加活動需求 ' + num(f.special) + '。</p><p class="ro-gap-equation">' + num(f.adjustedRegular) + ' + ' + num(f.special) + ' = <strong>' + num(t.demandQty) + ' 件需求</strong></p>';
+      else html += '<p class="ro-gap-equation">本輪確認的需求為 <strong>' + num(t.demandQty) + ' 件</strong>。</p>';
+      html += '</li><li><h4>扣掉需求日期前能用到的貨</h4>';
+      if (part.currentMonth) {
+        var cm = part.currentMonth, beforeIncoming = part.incoming.filter(function (e) { return e.date <= cm.requiredByDate; }).reduce(function (n, e) { return n + e.qty; }, 0);
+        var beforeCovered = Math.min(part.openingQty + beforeIncoming, cm.demandQty);
+        html += '<p>先處理 ' + _roEsc(cm.month) + ' 剩餘 ' + num(cm.remainingDays) + ' 天的需求 ' + num(cm.demandQty) + ' 件。期初可用 ' + num(part.openingQty) + '，加本月底前到貨 ' + num(beforeIncoming) + '，先抵用 ' + num(beforeCovered) + ' 件。</p>';
+        html += '<p class="ro-gap-equation">' + num(part.openingQty) + ' + ' + num(beforeIncoming) + ' − ' + num(beforeCovered) + ' = <strong>' + num(part.openingQty + beforeIncoming - beforeCovered) + ' 件留到 T1</strong></p>';
+        if (beforeCovered < cm.demandQty) html += '<p class="ro-gap-note">本月另有 ' + num(cm.demandQty - beforeCovered) + ' 件未被現有供給滿足；這不是本期 ' + _roEsc(tier) + ' 的需求，不會再加一次。</p>';
+      } else html += '<p class="ro-gap-warning"><strong>本月需求待確認：</strong>這筆結果沒有本月剩餘需求明細，不能判定為已確認的 0。本輪未扣這一項，請先確認本月 FC 再下單。</p><p>期初可用 ' + num(part.openingQty) + ' 件；較早到貨仍會結轉到 T1。</p>';
+      html += '<p>本期需求日是 <strong>' + _roEsc(t.month + '-01') + '</strong>。依到貨日期與前期消耗，本期可抵用 <strong>' + num(t.coveredQty) + ' 件</strong>。</p>';
+      html += '<div class="ro-gap-table-wrap"><table><caption>現有庫存與已確認到貨的逐期流向</caption><thead><tr><th>期間</th><th>期初</th><th>期內到貨</th><th>抵用需求</th><th>期末</th></tr></thead><tbody>' + part.tiers.slice(0, ix + 1).map(function (r) { return '<tr><th>' + _roEsc(r.tier) + '</th><td>' + num(r.openingSupplyQty) + '</td><td>' + num(r.incomingAddedQty) + '</td><td>' + num(r.coveredQty) + '</td><td>' + num(r.remainingSupplyQty) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      html += '<p class="ro-gap-note">期內到貨不一定趕得上當月 1 日；較晚到貨留到後期使用，不會拿來抵較早的需求。</p><p class="ro-gap-equation">需求 ' + num(t.demandQty) + ' − 可抵用 ' + num(t.coveredQty) + ' = <strong>缺口 ' + num(t.destinationGapQty) + ' 件</strong></p>' + (t.destinationGapQty === 0 ? '<p>現有供給已足夠，本期沒有缺口。</p>' : '') + '</li>';
+      html += '<li><h4>再扣分配給本站的海外倉與工廠供給</h4><p>海外倉抵用 ' + num(t.overseasCoveredQty) + ' 件，工廠現貨抵用 ' + num(t.factoryCoveredQty) + ' 件。兩者都是本輪實際分配給本站、本期可抵扣的數量，不是整個倉庫的總量，也不會再次扣掉前一步已計入的貨。</p><p class="ro-gap-equation">' + num(t.destinationGapQty) + ' − ' + num(t.overseasCoveredQty) + ' − ' + num(t.factoryCoveredQty) + ' = <strong>新生產需求 ' + num(t.newProductionNeedQty) + ' 件</strong></p></li>';
+      html += '<li><h4>扣前期餘量，再湊整箱</h4><p>前期新生產批量還剩 ' + num(t.carryInQty) + ' 件可用；本期還需補 ' + num(Math.max(0, t.newProductionNeedQty - t.carryInQty)) + ' 件。</p>';
+      if (Number.isInteger(t.productionUnitsPerCarton) && t.productionUnitsPerCarton > 0) html += '<p class="ro-gap-equation">' + num(Math.max(0, t.newProductionNeedQty - t.carryInQty)) + ' ÷ 每箱 ' + num(t.productionUnitsPerCarton) + ' 件，向上取整箱 = <strong>建議新下單 ' + num(t.productionBatchQty) + ' 件</strong></p>';
+      else html += '<p>本輪沒有可用的整箱規格，無法解釋整箱換算；已儲存的建議數量為 ' + num(t.productionBatchQty) + ' 件。</p>';
+      html += '<p>本期新下單 ' + num(t.productionBatchQty) + ' + 前期餘量 ' + num(t.carryInQty) + ' − 本期使用 ' + num(t.periodUseQty) + ' = <strong>留到下期 ' + num(t.carryOutQty) + ' 件</strong>。餘量會接著抵後期，不會每期重買一次。</p></li></ol>';
+      html += '<details class="ro-gap-technical"><summary>來源追溯與技術明細</summary><p>期初來源：' + _roEsc(part.openingSource) + '</p>';
+      if (part.incoming.length) html += '<div class="ro-gap-table-wrap"><table><thead><tr><th>來源／識別碼</th><th>可用日期</th><th>已分配件數</th></tr></thead><tbody>' + part.incoming.map(function (e) { return '<tr><td>' + _roEsc((e.source || '到貨') + ' / ' + e.id) + '</td><td>' + _roEsc(e.date) + '</td><td>' + num(e.qty) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      if (part.omittedIncomingCount) html += '<p>另有 ' + num(part.omittedIncomingCount) + ' 筆來源未列出；逐期總數已包含這些到貨。</p>';
+      html += '<p>計算批次：' + _roEsc(_opNoteParse_(row.note).identity.run) + '</p><p>需求來源：fc_regular_forecast、fc_target_rules、fc_special_events。供給來源：本輪庫存與已確認的出貨／採購分配。</p></details></section>';
     });
-    html += '<p>Gap is the destination shortage before overseas and factory offsets, not the final purchase quantity. Current-month demand is consumed first. Later arrivals cannot cover an earlier due date. Batches are rounded to whole cartons with carry shared across periods. Sources: fc_regular_forecast, fc_target_rules, fc_special_events; stock and dated shipment / PO allocations from this run.</p>' +
-      '<p class="ro-gap-context">' + _roEsc(_opNoteParse_(row.note).identity.run) + '</p>';
+    html += '<p class="ro-gap-context">以上只說明這次已儲存的計算，不會重新計算、不會修改計畫，也不會送出訂單。建議新下單量不代表已確認能準時到貨；交期仍須另行確認。</p>';
   }
-  _roOpenModal('Gap calculation', '<div class="ro-gap-proof">' + html + '</div>', { gapProof: true });
+  _roOpenModal('缺口怎麼算？', '<div class="ro-gap-proof" lang="zh-Hant">' + html + '</div>', { gapProof: true });
 }
 if (typeof window !== 'undefined') window.roOpenGapProof = roOpenGapProof;
 function _opLoadMaterializedGap(item) {
@@ -4838,7 +4853,7 @@ function _roOpenModal(title, bodyHtml, opts) {
   // so the default Close bar is suppressed.
   var defaultActions = (opts && opts.hideDefaultActions)
     ? ''
-    : '<div class="ro-date-actions"><button onclick="_roCloseModal()">Close</button></div>';
+    : '<div class="ro-date-actions"><button onclick="_roCloseModal()">' + (opts && opts.gapProof ? '關閉' : 'Close') + '</button></div>';
   modal.innerHTML =
     '<div class="ro-date-modal-content">' +
       '<h3>' + _roEsc(title) + '</h3>' +

@@ -2344,3 +2344,22 @@
 .ro-gap-proof th, .ro-gap-proof td { border-bottom: 1px solid #d1d5db; padding: 6px 8px; text-align: right; min-width: 70px; }
 .ro-gap-proof th:first-child, .ro-gap-proof td:first-child { text-align: left; }
 .ro-gap-proof summary { cursor: pointer; font-weight: 600; }
+.ro-gap-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 20px 0 8px; padding: 16px 0; border-top: 1px solid #d1d5db; border-bottom: 1px solid #d1d5db; }
+.ro-gap-totals dt { color: #526174; font-size: 13px; }
+.ro-gap-totals dd { margin: 4px 0 0; font-size: 26px; font-weight: 700; color: #1c513e; font-variant-numeric: tabular-nums; }
+.ro-gap-totals small { font-size: 13px; font-weight: 400; }
+.ro-gap-steps { padding-left: 24px; margin: 24px 0; }
+.ro-gap-steps > li { padding: 0 0 18px 6px; }
+.ro-gap-steps > li::marker { color: #245bc4; font-weight: 700; }
+.ro-gap-steps h4 { margin-top: 0; }
+.ro-gap-equation { padding: 10px 12px; background: #f2f6f4; border-left: 3px solid #4e8069; font-variant-numeric: tabular-nums; }
+.ro-gap-proof .ro-gap-note { color: #526174; font-size: 13px; }
+.ro-gap-warning { padding: 10px 12px; background: #fff5df; border-left: 3px solid #a27320; color: #684b16; }
+.ro-gap-proof caption { text-align: left; color: #526174; padding-bottom: 6px; }
+.ro-gap-technical { border-top: 1px solid #d1d5db; padding-top: 12px; margin-bottom: 16px; }
+.ro-gap-technical td:first-child { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .ro-gap-proof th, .ro-gap-proof td { min-width: 44px; padding: 6px 4px; }
+  .ro-gap-totals { gap: 12px; }
+  .ro-gap-totals dd { font-size: 23px; }
+}

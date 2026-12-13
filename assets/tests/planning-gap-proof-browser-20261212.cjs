@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {chromium}=require('C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1130-87-0_26.1130.87.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright');
 const {root}=require('./po-main-core-helpers.cjs'),{evidenceFixture,frontend}=require('./planning-gap-proof-20261212.test.cjs');
-const out=path.join(root,'output/planning-gap-proof-20261212/verification');fs.mkdirSync(out,{recursive:true});
+const out=process.env.KM_GAP_SCREENSHOT_DIR||path.join(root,'output/planning-gap-proof-20261212/verification');fs.mkdirSync(out,{recursive:true});
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
  try { for(const width of [1440,390]) {
@@ -21,13 +21,16 @@ const out=path.join(root,'output/planning-gap-proof-20261212/verification');fs.m
   const dialog=page.getByRole('dialog');await dialog.waitFor();assert.match(await dialog.textContent(),/8,189/);assert.match(await dialog.textContent(),/1,749/);assert.match(await dialog.textContent(),/9,677/);assert.match(await dialog.textContent(),/SOURCE-0/);
   const geometry=await dialog.evaluate(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,view:innerWidth};});
   assert(geometry.left>=15&&geometry.right<=geometry.view-15&&geometry.top>=15&&geometry.bottom<=785,'dialog fits viewport '+width);
-  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Gap calculation');
+  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'缺口怎麼算？');
+  assert.equal(await dialog.locator('details[open]').count(),0);
+  assert.equal(await dialog.getByText(/SOURCE-0/).isVisible(),false);
+  assert.equal(await dialog.getByText(/計算批次：/).isVisible(),false);
   await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.tagName),'SUMMARY');
   await dialog.evaluate(e=>e.scrollTop=0);await page.screenshot({path:path.join(out,'gap-proof-'+width+'.png')});
   await page.keyboard.press('Escape');assert.equal(await dialog.count(),0);assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('data-gap-proof')),'T1');
-  await page.locator('[data-gap-proof="T2"]').click();assert.match(await dialog.textContent(),/Gap =/);assert.match(await dialog.textContent(),/= 0/);await page.getByRole('button',{name:'Close',exact:true}).click();
+  await page.locator('[data-gap-proof="T2"]').click();assert.match(await dialog.textContent(),/本期沒有缺口/);assert.match(await dialog.textContent(),/缺口 0 件/);await page.getByRole('button',{name:'關閉',exact:true}).click();
   await page.evaluate(()=>{row.note='historical row';document.querySelector('#factory').textContent=_roFactoryAppliedText_(item);});
-  assert.equal(await page.locator('#factory').textContent(),'Recalc needed');await page.locator('[data-gap-proof="T1"]').click();assert.match(await dialog.textContent(),/Historical calculation detail is unavailable/);await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#factory').textContent(),'Recalc needed');await page.locator('[data-gap-proof="T1"]').click();assert.match(await dialog.textContent(),/沒有可核對的原始計算明細/);await page.keyboard.press('Escape');
   await page.evaluate(()=>{provisional=true;document.querySelector('#factory').textContent=_roFactoryAppliedText_(item);});assert.equal(await page.locator('#factory').textContent(),'--');
   assert.equal(await page.locator('#manual').inputValue(),'17');assert.deepEqual(errors,[]);await page.close();
  }} finally {await browser.close();}
