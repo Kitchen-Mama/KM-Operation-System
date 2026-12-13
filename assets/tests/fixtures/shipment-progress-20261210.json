@@ -1,5 +1,5 @@
 {
-  "release": "planning-gap-proof-20261212-v1",
+  "release": "planning-ready-fc-ai-20261213-v1",
   "baseline": "81d4821c5ac605b807e739a2382f63a73ee8dec8",
   "cloud_baseline_normalized_fnv1a": {
     "39_document_runtime_service.gs": "0ffeff02",
@@ -12,9 +12,9 @@
     "94_live_confirm_install_schedule.gs": "8d822718f434e23a2fd12793e20976c89150aa343e2ec3b8865b6b46ccddb819",
     "22_shipment_dispatch_handlers.gs": "5bfcfea1c358e08bb63852e209e2356e70b0a47e4279a9847f6de4ffa9afcffd",
     "32_shipment_line_allocation_handlers.gs": "e855bc505de745eb8afd463111e60eb36c44afdfda7aada6c6f10ca3a43e5344",
-    "01_router.gs": "3e96397c19b4d269c1f4dd71673bc87ba95ad1a787b55807ea2010d51369f48e",
+    "01_router.gs": "c8f5f53fceb8d409f443b4ced580cf009ee467a06a58c11f0d62ba9a1cf44aca",
     "48_api_v1_request_order_draft_job.gs": "96bd6edab685a24f856cad82a0d9e3680d728b7bebfa51ab6322542ffe1dfb61",
-    "63_api_v1_system_health.gs": "125a78ec0b82b38c46d39a00496f814aa1e5ee2dd98883dde0b40f7c0bf89af0",
+    "63_api_v1_system_health.gs": "ae9e7581d95822fbd23c05d3e567e030940a4828171d9f71bb56fb8236e17dc5",
     "34_shipment_final_output_handlers.gs": "b0b89d6f389966bbb2d7afc2021938cc31b7c26a3c30c23de9f13c6decdf4ad2",
     "13_procurement_handlers.gs": "50748e55bd2275c4bfd582d2d28a1c1ddc5c48b687d9f7f866089feee6cfb205"
   },

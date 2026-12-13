@@ -60,7 +60,8 @@ var MODULE_ORDER = [
   'supply-planning-marketplace-supply-allocation', // MARKETPLACE-receiver monthly supply-allocation adapter (F1-4B-FM5-R2A; deps: allocations + country-identity)
   'supply-planning-production-assembly',       // requires planning-context + allocation-facts + calculations (F1-4B-PRE)
   'supply-planning-destination-runtime',       // requires demand-allocation + planning-context + calculations + qualified-incoming (F1-4B-FM1)
-  'supply-planning-planning-demand',           // canonical planning-demand owner: Target%-adjusted FC + special events + current-month remaining (F1-4B-FM3f-1; no deps)
+  'supply-planning-forecast-normalization',
+  'supply-planning-planning-demand',           // depends on canonical forecast month normalization
   'supply-planning-time-phased-projection',    // standalone pure chronological projection owner (F1-4B-FM3b; no deps)
   'supply-planning-horizon-projection',        // day-horizon D18/D30/D45/D90 owner (F1-4B-FM4a; requires time-phased-projection + calculations)
   'supply-planning-daily-warehouse-allocation',
@@ -78,7 +79,6 @@ var MODULE_ORDER = [
   'supply-planning-request-draft-v2-persistence', // F1-7N-FA-3C-R2b-2 KMRDV2P MONTHLY_ORDER flat persistence SHAPE ADAPTER (requires KMRDV2 + KMPR; reuses shared governance)
   'supply-planning-factory-xco-final',           // Accepted R13 cross-company source ledger owner (KMXCO).
   'supply-planning-factory-site-allocation',     // F1-7N-FB-4E-R4B-R1 KMFSA canonical FACTORY SITE ALLOCATION (SELF-CONTAINED; no deps) - the ONE projection Site Inventory and Order Planning both read
-  'supply-planning-forecast-normalization',     // F1-7N-FC-1B-E3-R3-R1 KMFCN the ONE reading of an absent forecast month (SELF-CONTAINED; no deps)
   'supply-planning-snapshot-freshness',         // F1-7N-FC-1B-E3-R4-A2-R1 KMSF is this snapshot current, decided by the SCHEDULE and not the calendar (SELF-CONTAINED; no deps)
   'supply-planning-active-route-classification', // F1-7N-FC-1B-E3-R4-A2-R1-R6-R2 KMARC the ONE answer to "is this persisted header part of this station's current plan" (SELF-CONTAINED; no deps)
   'supply-planning-factory-stock-guard'         // F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R5 KMFSG the ONE shared factory pool arithmetic both the AI hard limit and the human overage confirmation read (SELF-CONTAINED; no deps)

@@ -20,6 +20,15 @@ test('missing current-month evidence is not described as a confirmed zero',()=>{
  p.parts[0].currentMonth=null;segments[i]='GAP_TRACE_V1:'+encodeURIComponent(JSON.stringify(p));row.note=segments.join(' | ');
  const view=render(row);assert.match(view.html,/本月需求待確認/);assert.match(view.html,/不能判定為已確認的 0/);
 });
+
+test('policy zero and explicit source zero are explained differently; legacy missing evidence stays unknown',()=>{
+ for(const provenance of ['DEFAULT_ZERO_MISSING_YEAR','DEFAULT_ZERO_BLANK_MONTH','EXPLICIT_ZERO']){
+  const row=evidenceFixture(),segments=row.note.split(' | '),i=segments.findIndex(s=>s.startsWith('GAP_TRACE_V1:')),p=JSON.parse(decodeURIComponent(segments[i].slice(13)));
+  p.parts[0].currentMonth.forecast={regularBase:0,targetPct:100,adjustedRegular:0,special:9677,provenance,policy:'READY_MISSING_ZERO_V1'};
+  segments[i]='GAP_TRACE_V1:'+encodeURIComponent(JSON.stringify(p));row.note=segments.join(' | ');const view=render(row);
+  assert.match(view.html,provenance==='EXPLICIT_ZERO'?/明確填 0/:/依已核准規則以 0 計算/);assert.doesNotMatch(view.html,/本月需求待確認/);
+ }
+});
 test('Chinese multi-line totals sum the stored lines and escape untrusted source labels',()=>{
  const row=evidenceFixture(),segments=row.note.split(' | '),i=segments.findIndex(s=>s.startsWith('GAP_TRACE_V1:')),p=JSON.parse(decodeURIComponent(segments[i].slice(13)));
  const part=JSON.parse(JSON.stringify(p.parts[0]));part.openingSource='<img src=x onerror=alert(1)>';part.incoming[0].id='<script>bad()</script>';p.parts.push(part);

@@ -3669,7 +3669,10 @@ function _roGapEvidence_(row) {
     var fields = ['openingSupplyQty', 'incomingAddedQty', 'demandQty', 'coveredQty', 'remainingSupplyQty', 'destinationGapQty', 'overseasCoveredQty', 'factoryCoveredQty', 'remainingGapQty', 'newProductionNeedQty', 'productionBatchQty', 'periodUseQty', 'carryInQty', 'carryOutQty'];
     if (!p.parts.every(function (part) {
       return /^\d{4}-\d{2}-\d{2}$/.test(part.calculationDate || '') && qty(part.openingQty) &&
-        (!part.currentMonth || (part.currentMonth.month === p.calculationMonth && qty(part.currentMonth.demandQty) && Number.isInteger(part.currentMonth.remainingDays) && part.currentMonth.remainingDays >= 0 && part.currentMonth.remainingDays <= 31)) &&
+        (!part.currentMonth || (part.currentMonth.month === p.calculationMonth && qty(part.currentMonth.demandQty) && Number.isInteger(part.currentMonth.remainingDays) && part.currentMonth.remainingDays >= 0 && part.currentMonth.remainingDays <= 31 &&
+          (!part.currentMonth.forecast || (part.currentMonth.forecast.policy === 'READY_MISSING_ZERO_V1' && ['ACTUAL','EXPLICIT_ZERO','DEFAULT_ZERO_BLANK_MONTH','DEFAULT_ZERO_MISSING_YEAR'].indexOf(part.currentMonth.forecast.provenance) !== -1 &&
+            ['regularBase','targetPct','adjustedRegular','special'].every(function (k) { return qty(part.currentMonth.forecast[k]); }) &&
+            (!/^DEFAULT_ZERO_/.test(part.currentMonth.forecast.provenance) || (part.currentMonth.forecast.regularBase === 0 && part.currentMonth.forecast.adjustedRegular === 0)))))) &&
         Array.isArray(part.incoming) && part.incoming.length <= 60 &&
         Number.isInteger(part.omittedIncomingCount) && part.omittedIncomingCount >= 0 && Array.isArray(part.tiers) && part.tiers.length === 4 &&
         part.incoming.every(function (e) { return qty(e.qty) && /^\d{4}-\d{2}-\d{2}$/.test(e.date || ''); }) && part.tiers.every(function (t, i) {
@@ -3722,6 +3725,9 @@ function roOpenGapProof(button) {
       html += '</li><li><h4>扣掉需求日期前能用到的貨</h4>';
       if (part.currentMonth) {
         var cm = part.currentMonth, beforeIncoming = part.incoming.filter(function (e) { return e.date <= cm.requiredByDate; }).reduce(function (n, e) { return n + e.qty; }, 0);
+        if (cm.forecast) html += /^DEFAULT_ZERO_/.test(cm.forecast.provenance)
+          ? '<p class="ro-gap-note">本月一般 FC 沒有填值，依已核准規則以 0 計算，不是來源明確填了 0。已確認的活動需求 ' + num(cm.forecast.special) + ' 件仍保留。</p>'
+          : '<p class="ro-gap-note">本月一般 FC 來源已填 ' + num(cm.forecast.regularBase) + ' 件' + (cm.forecast.provenance === 'EXPLICIT_ZERO' ? '（明確填 0）' : '') + '，活動需求另計。</p>';
         var beforeCovered = Math.min(part.openingQty + beforeIncoming, cm.demandQty);
         html += '<p>先處理 ' + _roEsc(cm.month) + ' 剩餘 ' + num(cm.remainingDays) + ' 天的需求 ' + num(cm.demandQty) + ' 件。期初可用 ' + num(part.openingQty) + '，加本月底前到貨 ' + num(beforeIncoming) + '，先抵用 ' + num(beforeCovered) + ' 件。</p>';
         html += '<p class="ro-gap-equation">' + num(part.openingQty) + ' + ' + num(beforeIncoming) + ' − ' + num(beforeCovered) + ' = <strong>' + num(part.openingQty + beforeIncoming - beforeCovered) + ' 件留到 T1</strong></p>';
@@ -7960,6 +7966,39 @@ var _roAiPlanRunId = null;          // active backend runId (echoed to continue/
 var _roAiPlanTotal = 0;             // snapshot SKU total for restrained "N / M" progress
 var _roAiPlanCancelRequested = false;
 var _roAiPlanBatch_ = null;
+var _roExistingAiPlan_ = null;
+
+function _roShowExistingAiPlan_(d) {
+  _roExistingAiPlan_ = d;
+  _roAiSupportNotice_('warn', '有尚未完成的 AI Plan', [d.scope.company,d.scope.country,d.scope.marketplace].join(' / ') + '：已處理 ' + d.cursor + ' / ' + d.total + '。既有草稿保留；請先續跑此工作，再執行 All。');
+  var el = typeof document.getElementById === 'function' ? document.getElementById('ro-ai-support-notice') : null;
+  if (el && typeof document.createElement === 'function') {
+    var button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-secondary'; button.textContent = '續跑既有 AI Plan';
+    button.addEventListener('click', function () { _roResumeExistingAiPlan_(); }); el.appendChild(button);
+  }
+}
+function _roResumeExistingAiPlan_() {
+  var d = _roExistingAiPlan_;
+  if (!d || _roAiPlanBusy || _roAiPlanBatch_) return;
+  if (!window.confirm('續跑 ' + [d.scope.company,d.scope.country,d.scope.marketplace].join(' / ') + ' 的既有工作，不建立新工作、不執行 Send。是否繼續？')) return;
+  window._roAiPlanScope = d.scope;
+  return _roRunAiPlanJob_(d.scope, { resumeRunId: d.runId });
+}
+async function _roInspectAiPlanJob_() {
+  if (_roAiPlanBusy || _roAiPlanBatch_) return;
+  var db = window.KM && window.KM.DB;
+  if (!db || typeof db.getRequestOrderDraftJobStatus !== 'function') return;
+  try {
+    var res = await db.getRequestOrderDraftJobStatus(null), d = res && res.data;
+    if (_roAiPlanBusy || _roAiPlanBatch_) return;
+    if (!res || !res.success || !d || !d.scope || !d.scope.company || !d.scope.country || !d.scope.marketplace || !d.runId) throw new Error('JOB_STATUS_UNCONFIRMED');
+    if (d.status === 'RUNNING' && Number.isInteger(d.cursor) && Number.isInteger(d.total)) { _roClearAiPlanResult_(); _roShowExistingAiPlan_(d); return; }
+    var disp = _roAiPlanContinueDisposition_(res);
+    window._roAiPlanScope = d.scope;
+    if (disp.action === 'DONE') return _roAiPlanFinishDone_(d.scope, disp, { manual: true, token: ++_roAiPlanManualToken });
+    _roSetAiPlanResult_(disp.action === 'CANCELLED' ? 'CANCELLED' : 'FAILED', disp, d.scope);
+  } catch (e) { _roAiSupportNotice_('warn', '工作狀態待確認', '無法確認工作狀態，既有草稿保留；未建立或重跑任何工作。'); }
+}
 
 // All coordinates existing scope jobs; it owns no quantities and stops before advancing without confirmed readback.
 function _roAiPlanBatchRead_(scope, state, binding, requireReady) {
@@ -7992,10 +8031,20 @@ async function _roRunAiPlanBatch_(selection) {
   });
   if (invalid || !scopes.length) return _roAiSupportNotice_('bad', 'All AI Plan', 'No unambiguous scopes were selected. Nothing was written.');
   if (!window.confirm('將依序更新 ' + scopes.length + ' 個站點的 AI Plan 草稿。需人工確認或結果未確認時會停止；重新整理後不會繼續後續站點。已儲存草稿保留，不會送出訂單。是否繼續？')) return;
-  var state = { cancelled: false, generation: _opGapRun_.gen, index: 0, total: scopes.length, completed: 0, skipped: 0, counts: {} };
+  var state = { cancelled: false, generation: _opGapRun_.gen, index: 0, total: scopes.length, completed: 0, skipped: 0, counts: {}, reasonCounts: {} };
   _roAiPlanBatch_ = state;
   var active = null;
   try {
+    var db = window.KM && window.KM.DB;
+    if (!db || typeof db.getRequestOrderDraftJobStatus !== 'function') throw new Error('JOB_STATUS_UNAVAILABLE');
+    var status = await db.getRequestOrderDraftJobStatus(null), existing = status && status.data;
+    if (state.cancelled) throw new Error('BATCH_CANCELLED');
+    if (!status || status.success !== true || !existing || !/^(NONE|DONE|FAILED|CANCELLED|RUNNING)$/.test(existing.status || '')) throw new Error('JOB_STATUS_UNCONFIRMED');
+    if (existing.status === 'RUNNING') {
+      if (!existing.runId || !existing.scope || !existing.scope.company || !existing.scope.country || !existing.scope.marketplace || !Number.isInteger(existing.cursor) || !Number.isInteger(existing.total)) throw new Error('JOB_STATUS_UNCONFIRMED');
+      _roShowExistingAiPlan_(existing);
+      return { action: 'STOPPED', completed: 0, code: 'ANOTHER_JOB_RUNNING' };
+    }
     var eligible = [], binding = null;
     for (var i = 0; i < scopes.length; i++) {
       active = scopes[i]; state.index = i + 1;
@@ -8014,10 +8063,13 @@ async function _roRunAiPlanBatch_(selection) {
       if (!outcome || outcome.action !== 'DONE' || !outcome.readback || !outcome.counts) throw new Error(outcome && (outcome.code || outcome.action) || 'RESULT_UNCONFIRMED');
       if (!['created', 'reused', 'regenerated', 'needsConfirmation', 'blockedConflict', 'notReady', 'committedUnverified', 'failed'].every(function (k) { return Number.isInteger(outcome.counts[k]) && outcome.counts[k] >= 0; })) throw new Error('RESULT_COUNTS_UNCONFIRMED');
       Object.keys(outcome.counts).forEach(function (k) { state.counts[k] = (state.counts[k] || 0) + (Number(outcome.counts[k]) || 0); });
+      Object.keys(outcome.reasonCounts || {}).forEach(function (k) { var n = outcome.reasonCounts[k]; if (Number.isInteger(n) && n >= 0) state.reasonCounts[k] = (state.reasonCounts[k] || 0) + n; });
       state.completed++;
-      if (['failed', 'blockedConflict', 'committedUnverified', 'needsConfirmation', 'notReady'].some(function (k) { return Number(outcome.counts[k]) > 0; })) throw new Error('REVIEW_REQUIRED');
+      var noAction = outcome.reasonCounts && outcome.reasonCounts.NO_ACTION;
+      var onlyNoAction = Number.isInteger(noAction) && noAction >= 0 && noAction === outcome.counts.notReady && Object.keys(outcome.reasonCounts).every(function (k) { return k === 'NO_ACTION' || outcome.reasonCounts[k] === 0; });
+      if (['failed', 'blockedConflict', 'committedUnverified', 'needsConfirmation'].some(function (k) { return outcome.counts[k] > 0; }) || (outcome.counts.notReady > 0 && !onlyNoAction)) throw new Error('REVIEW_REQUIRED');
     }
-    _roAiSupportNotice_('ok', 'All AI Plan', '已完成 ' + state.completed + ' 個站點；略過 ' + state.skipped + ' 個沒有 READY 結果的站點。' + (state.completed ? _roAiPlanDoneMsg_(state.counts) : '') + ' 未執行 Send。');
+    _roAiSupportNotice_('ok', 'All AI Plan', '已完成 ' + state.completed + ' 個站點；略過 ' + state.skipped + ' 個沒有 READY 結果的站點。' + (state.completed ? _roAiPlanDoneMsg_(state.counts, state.reasonCounts) : '') + ' 未執行 Send。');
     return { action: 'DONE', completed: state.completed, skipped: state.skipped, counts: state.counts };
   } catch (e) {
     var code = String(e && e.message || e), label = active ? [active.company, active.country, active.marketplace].join(' / ') : '';
@@ -8043,6 +8095,7 @@ function _roAiPlanStartDisposition_(res) {
   if (!res || !res.success) return { action: 'FAIL', code: (res && res.error && res.error.code) || 'AI_PLAN_START_FAILED' };
   var d = res.data || {};
   if (d.alreadyRunning && d.busy) return { action: 'BUSY', code: 'ANOTHER_JOB_RUNNING' };   // different scope owns the one slot
+  if (d.status !== 'RUNNING' || typeof d.runId !== 'string' || !d.runId || !Number.isInteger(d.total) || d.total <= 0) return { action: 'FAIL', code: 'AI_PLAN_START_UNCONFIRMED' };
   return { action: 'RUN', runId: d.runId || null, total: d.total || 0, resumed: !!d.alreadyRunning };
 }
 // CONTINUE disposition: DONE | FAILED (fail closed — never treated as success) | CANCELLED | BUSY | MORE | NONE.
@@ -8050,24 +8103,32 @@ function _roAiPlanContinueDisposition_(res) {
   if (!res || !res.success) return { action: 'FAIL', code: (res && res.error && res.error.code) || 'AI_PLAN_CONTINUE_FAILED' };
   var d = res.data || {};
   if (d.busy) return { action: 'BUSY' };
-  if (d.status === 'DONE') return { action: 'DONE', done: d.cursor || 0, total: d.total || 0, counts: d.counts || null, reasonCounts: d.reasonCounts || null, reasonSamples: d.reasonSamples || null };
-  if (d.status === 'FAILED') return { action: 'FAILED', code: d.lastError || 'FAILED', counts: d.counts || null, reasonCounts: d.reasonCounts || null, reasonSamples: d.reasonSamples || null };   // GAP_GENERATION_CHANGED, etc.
-  if (d.status === 'CANCELLED') return { action: 'CANCELLED', counts: d.counts || null, reasonCounts: d.reasonCounts || null, reasonSamples: d.reasonSamples || null };
+  if (d.status === 'DONE') {
+    var keys = ['created','reused','regenerated','needsConfirmation','blockedConflict','notReady','committedUnverified','failed'];
+    if (!Number.isInteger(d.cursor) || !Number.isInteger(d.total) || d.total < 0 || d.cursor !== d.total || d.hasMore === true ||
+        !d.counts || !keys.every(function (k) { return Number.isInteger(d.counts[k]) && d.counts[k] >= 0; }) ||
+        keys.reduce(function (n, k) { return n + d.counts[k]; }, 0) !== d.cursor) return { action: 'FAIL', code: 'AI_PLAN_RESULT_UNCONFIRMED' };
+    return { action: 'DONE', done: d.cursor, total: d.total, counts: d.counts, reasonCounts: d.reasonCounts || null, reasonSamples: d.reasonSamples || null };
+  }
+  if (d.status === 'FAILED') return { action: 'FAILED', code: d.lastError || 'FAILED', done: d.cursor, total: d.total, counts: d.counts || null, reasonCounts: d.reasonCounts || null, reasonSamples: d.reasonSamples || null };   // GAP_GENERATION_CHANGED, etc.
+  if (d.status === 'CANCELLED') return { action: 'CANCELLED', done: d.cursor, total: d.total, counts: d.counts || null, reasonCounts: d.reasonCounts || null, reasonSamples: d.reasonSamples || null };
   if (d.status === 'NONE') return { action: 'NONE' };
-  if (d.hasMore || (d.cursor != null && d.total != null && d.cursor < d.total)) return { action: 'MORE', done: d.cursor || 0, total: d.total || 0 };
-  return { action: 'DONE', done: d.cursor || 0, total: d.total || 0, counts: d.counts || null, reasonCounts: d.reasonCounts || null, reasonSamples: d.reasonSamples || null };
+  if (d.status === 'RUNNING' && Number.isInteger(d.cursor) && Number.isInteger(d.total) && d.cursor >= 0 && d.cursor < d.total) return { action: 'MORE', done: d.cursor, total: d.total };
+  return { action: 'FAIL', code: 'AI_PLAN_RESULT_UNCONFIRMED' };
 }
 // PURE truthful terminal-count message (§ observability, F1-7N-FA-3C-PRE3-R1). Consumes the job's canonical terminal
 // `counts` bucket ({created,reused,regenerated,needsConfirmation,blockedConflict,notReady,failed}) and NEVER reports a
 // blanket success: success is created+reused+regenerated. When that is 0 it states 0 drafts were created and that
 // Order Allocation was not updated; a partial run surfaces both the successful and the unsuccessful buckets. A null
 // counts (older backend that does not expose counts) falls back to the prior neutral completion message.
-function _roAiPlanDoneMsg_(counts) {
-  if (!counts) return 'AI Plan completed. Order Allocation has been updated.';
+function _roAiPlanDoneMsg_(counts, reasons) {
+  if (!counts) return 'AI Plan 的結果計數尚未確認，請讀取工作狀態與既有草稿；不是 0 筆，也不代表全部完成。';
   function n(v) { return (typeof v === 'number' && isFinite(v) && v > 0) ? v : 0; }
   var created = n(counts.created), reused = n(counts.reused), regenerated = n(counts.regenerated);
   var needsConfirmation = n(counts.needsConfirmation), blockedConflict = n(counts.blockedConflict);
   var notReady = n(counts.notReady), failed = n(counts.failed);
+  var noAction = Math.min(notReady, n(reasons && reasons.NO_ACTION)), unverified = n(counts.committedUnverified);
+  notReady -= noAction;
   var success = created + reused + regenerated;
   var parts = [created + ' created'];
   if (reused) parts.push(reused + ' reused');
@@ -8075,10 +8136,13 @@ function _roAiPlanDoneMsg_(counts) {
   if (needsConfirmation) parts.push(needsConfirmation + ' need confirmation');
   if (blockedConflict) parts.push(blockedConflict + ' blocked');
   if (notReady) parts.push(notReady + ' not ready');
+  if (noAction) parts.push(noAction + ' no order needed');
+  if (unverified) parts.push(unverified + ' committed but unverified');
   if (failed) parts.push(failed + ' failed');
   var summary = parts.join(', ');
-  if (success === 0) return 'AI Plan completed but created 0 drafts (' + summary + '). Order Allocation was not updated.';
-  if (needsConfirmation + blockedConflict + notReady + failed > 0) return 'AI Plan completed with issues: ' + summary + '. Review Order Allocation.';
+  if (success === 0 && noAction > 0 && needsConfirmation + blockedConflict + notReady + failed + unverified === 0) return 'AI Plan completed: ' + summary + '. No new draft was needed.';
+  if (success === 0) return 'AI Plan completed but created 0 drafts (' + summary + '). Review existing drafts before retrying.';
+  if (needsConfirmation + blockedConflict + notReady + failed + unverified > 0) return 'AI Plan completed with issues: ' + summary + '. Review Order Allocation.';
   return 'AI Plan completed: ' + summary + '. Order Allocation has been updated.';
 }
 // PURE truthful terminal message (never converts a backend failure into a success — §4).
@@ -8138,6 +8202,7 @@ function _roSetAiPlanResult_(kind, disp, scope) {
     counts: { created: _roAiPlanNum_(c.created), reused: _roAiPlanNum_(c.reused), regenerated: _roAiPlanNum_(c.regenerated),
       needsConfirmation: _roAiPlanNum_(c.needsConfirmation), blockedConflict: _roAiPlanNum_(c.blockedConflict),
       notReady: _roAiPlanNum_(c.notReady), committedUnverified: _roAiPlanNum_(c.committedUnverified), failed: _roAiPlanNum_(c.failed) },
+    countsKnown: !!(disp && disp.counts && ['created','reused','regenerated','needsConfirmation','blockedConflict','notReady','committedUnverified','failed'].every(function (k) { return Number.isInteger(c[k]) && c[k] >= 0; })),
     reasonCounts: (disp && disp.reasonCounts && typeof disp.reasonCounts === 'object') ? disp.reasonCounts : {},
     reasonSamples: (disp && disp.reasonSamples && typeof disp.reasonSamples === 'object') ? disp.reasonSamples : {},
     code: (disp && disp.code) || null,
@@ -8194,16 +8259,17 @@ function _roRenderAiPlanResult_() {
   var tone = _roAiPlanSeverity_(c);
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (ch) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]; }); };
   // NOT_READY also includes stale/missing inputs, not only a zero recommendation.
-  var rows = [['Processed', total], ['Created', c.created], ['Reused', c.reused], ['Regenerated', c.regenerated],
+  var rows = [['Processed', r.processed], ['Created', c.created], ['Reused', c.reused], ['Regenerated', c.regenerated],
     ['Needs confirmation', c.needsConfirmation], ['Blocked', c.blockedConflict], ['Not ready / no action', c.notReady], ['Failed', c.failed]];
   var html = '<div class="ro-ai-plan-result__head"><span>AI Plan Result</span>' +
     '<button type="button" class="ro-ai-plan-result__x" onclick="_roClearAiPlanResult_()" aria-label="Close AI Plan result">×</button></div>';
   html += '<div class="ro-ai-plan-result__grid">';
-  rows.forEach(function (kv) { html += '<span class="k">' + esc(kv[0]) + '</span><span class="v">' + esc(kv[1]) + '</span>'; });
+  rows.forEach(function (kv) { html += '<span class="k">' + esc(kv[0]) + '</span><span class="v">' + esc(r.countsKnown === false ? '待確認' : kv[1]) + '</span>'; });
   html += '</div>';
   // primary human message (never a raw token). Error case names reconciliation explicitly.
   var primary = '';
-  if (tone === 'bad') { primary = (c.committedUnverified > 0) ? ('Reconciliation required — ' + c.committedUnverified + ' draft(s) committed but unverified.') : (c.failed + ' failed. Review drafts already saved before retrying.'); }
+  if (r.countsKnown === false) { tone = 'warn'; primary = '結果計數尚未確認，不代表 0 筆。已儲存的草稿保留，請先讀取工作狀態，不要重複建立工作。'; }
+  else if (tone === 'bad') { primary = (c.committedUnverified > 0) ? ('Reconciliation required — ' + c.committedUnverified + ' draft(s) committed but unverified.') : (c.failed + ' failed. Review drafts already saved before retrying.'); }
   else if (c.notReady > 0) { primary = c.notReady + ' SKU(s) were not ready or needed no action. Review the result details.'; }
   // R11 §2.2 - THE OVERALL RESULT IS NOT THE JOB STATUS. A DONE job whose saved drafts could not be read back is shown as
   // "drafts not confirmed": the job's DONE and its reported counts stay visible as facts, the tone is an alert, and the only
@@ -8215,6 +8281,7 @@ function _roRenderAiPlanResult_() {
       + (r.readback === 'SUPERSEDED' ? ' (a newer read replaced this one)' : '') + '. Order Allocation was NOT updated from them; check before sending.';
   }
   if (primary) html += '<div class="ro-ai-plan-result__msg">' + esc(primary) + '</div>';
+  if (r.countsKnown === false) html += '<div class="ro-ai-plan-result__actions"><button type="button" class="btn btn-secondary" onclick="_roInspectAiPlanJob_()">讀取工作狀態</button></div>';
   if (unconfirmed) html += '<div class="ro-ai-plan-result__actions"><button type="button" class="btn btn-secondary ro-ai-plan-result__readback" onclick="_roAiPlanRetryReadback_()">Read drafts again</button></div>';
   // technical tokens stay in a COLLAPSED optional section (diagnostics only) — never the primary message.
   var reasons = (r.reasonCounts && typeof r.reasonCounts === 'object') ? Object.keys(r.reasonCounts) : [];
@@ -8283,7 +8350,8 @@ function _roRunAiPlanJob_(scope, options) {
   _roRunAiPlanJob_._context = ctx;
   _roClearAiPlanResult_();   // F1-7N-FA-3C-PRE3-R2 — a new run replaces any prior terminal result
   _roAiPlanSetProgress_('AI Plan · Starting…', true);
-  Promise.resolve().then(function () { return db.startRequestOrderDraftJob(scope); }).then(function (res) {
+  Promise.resolve().then(function () { return options && options.resumeRunId ? db.getRequestOrderDraftJobStatus(options.resumeRunId) : db.startRequestOrderDraftJob(scope); }).then(function (res) {
+    if (options && options.resumeRunId && (!res || !res.success || !res.data || res.data.status !== 'RUNNING' || res.data.runId !== options.resumeRunId || !_roAiPlanScopeMatches_(res.data.scope, scope))) throw new Error('RESUME_STATUS_UNCONFIRMED');
     var disp = _roAiPlanStartDisposition_(res);
     if (disp.action === 'FAIL' || disp.action === 'BUSY' || (options && options.batch && disp.resumed)) { _roAiPlanResetUi_(); if (ctx.manual) _roNotify_(_roAiPlanFailMsg_(disp.code)); ctx.complete({ action: disp.action === 'RUN' ? 'BUSY' : disp.action, code: disp.code }); return; }
     _roAiPlanRunId = disp.runId; _roAiPlanTotal = disp.total || 0;
@@ -8303,12 +8371,19 @@ function _roAiPlanDriveContinue_(scope, ctx) {
     if (_roAiPlanCancelRequested || ctx.cancelled || ctx.settled) return;
     var requestRunId = _roAiPlanRunId;
     Promise.resolve().then(function () { return db.continueRequestOrderDraftJob(requestRunId); }).then(function (res) {
+      if (res && res.success === true && _roAiPlanContinueDisposition_(res).code === 'AI_PLAN_RESULT_UNCONFIRMED' && typeof db.getRequestOrderDraftJobStatus === 'function') {
+        return Promise.resolve(db.getRequestOrderDraftJobStatus(requestRunId)).then(function (status) {
+          return status && status.success && status.data && status.data.runId === requestRunId && _roAiPlanScopeMatches_(status.data.scope, scope) ? status : res;
+        });
+      }
+      return res;
+    }).then(function (res) {
       if (_roAiPlanCancelRequested || ctx.cancelled || ctx.settled || requestRunId !== _roAiPlanRunId) return;
       var disp = _roAiPlanContinueDisposition_(res);
       var show = _roAiPlanShouldShowResult_(ctx);   // manual-only + newest-token → owns the result surface
       if (disp.action === 'BUSY') { _roAiPlanDelay_(step, _RO_AI_PLAN_BUSY_RETRY_MS); return; }   // §3 respect a live lease
       if (disp.action === 'MORE') { _roAiPlanSetProgress_('AI Plan · ' + disp.done + ' / ' + (_roAiPlanTotal || disp.total || 0), true); _roAiPlanDelay_(step, _RO_AI_PLAN_CONTINUE_DELAY_MS); return; }
-      if (disp.action === 'DONE') { return Promise.resolve(_roAiPlanFinishDone_(scope, disp, ctx)).then(function (proof) { finish({ action: 'DONE', counts: disp.counts, readback: !!(proof && proof.readback) }); }); }
+      if (disp.action === 'DONE') { return Promise.resolve(_roAiPlanFinishDone_(scope, disp, ctx)).then(function (proof) { finish({ action: 'DONE', counts: disp.counts, reasonCounts: disp.reasonCounts, readback: !!(proof && proof.readback) }); }); }
       if (disp.action === 'CANCELLED') { if (show) _roSetAiPlanResult_('CANCELLED', disp, scope); return Promise.resolve(_roAiPlanFinishCancelled_(scope, show)).then(function () { finish({ action: 'CANCELLED' }); }); }
       if (disp.action === 'FAILED' || disp.action === 'FAIL') { if (show) { _roSetAiPlanResult_('FAILED', disp, scope); _roNotify_(_roAiPlanFailMsg_(disp.code)); } _roAiPlanResetUi_(); finish(disp); return; }
       if (show) _roSetAiPlanResult_('INCOMPLETE', disp, scope); _roAiPlanResetUi_(); finish({ action: 'INCOMPLETE' });
@@ -8321,7 +8396,7 @@ function _roAiPlanDriveContinue_(scope, ctx) {
 function _roAiPlanFinishDone_(scope, disp, ctx) {
   _roAiPlanSetProgress_('AI Plan · Reading drafts…', true);
   var show = _roAiPlanShouldShowResult_(ctx);   // F1-7N-FA-3C-R5D — popup/toast ONLY for a manual, current-session run
-  var msg = _roAiPlanDoneMsg_(disp && disp.counts);
+  var msg = _roAiPlanDoneMsg_(disp && disp.counts, disp && disp.reasonCounts);
   if (show) _roSetAiPlanResult_('DONE', disp, scope);   // manual only — durable popup (set BEFORE read-back so it survives the re-render)
   var result = show ? _roAiPlanResult : null;            // R11 §2.2: the read-back answer is recorded on THIS run's result only
   return Promise.resolve(_roLoadCanonicalDraftsForScope_(scope)).then(function (res) {
@@ -8380,6 +8455,8 @@ function _roResumeAiPlanJobOnMount_() {
 }
 if (typeof window !== 'undefined') {
   window._roRunAiPlanJob_ = _roRunAiPlanJob_;
+  window._roResumeExistingAiPlan_ = _roResumeExistingAiPlan_;
+  window._roInspectAiPlanJob_ = _roInspectAiPlanJob_;
   window._roAiPlanStartDisposition_ = _roAiPlanStartDisposition_;
   window._roAiPlanContinueDisposition_ = _roAiPlanContinueDisposition_;
   window._roAiPlanFailMsg_ = _roAiPlanFailMsg_;

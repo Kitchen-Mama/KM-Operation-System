@@ -1049,13 +1049,13 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "42_api_v1_recommendation_workspace.gs",
     "symbol": "RECO_WS_BUILD_VERSION_",
-    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1",
+    "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1",
     "owns": "the recommendation workspace READ transport: two Sheets v4 calls for the twelve tables whose date columns 60_ has proven, the per-sheet reader for the rest, the named refusals for a malformed batch reply, the capped non-silent fallback, and the bounded canonicalRead diagnostic. It owns NO formula and NO line shape - RECO_WS_HANDLER_VERSION_ names that contract and did not move. R56: the day horizons take incoming to their own cutoff (F7, answer dc2-r2-f7) and the read echoes its source revision."
   },
   {
     "file": "90_generated_supply_planning_bundle.gs",
     "symbol": "KM_BUNDLE_CONTENT_HASH_",
-    "expected": "d2cbd4641f178af23406bb907899fb5d1f6e4141f5ee268f4ae970bc459e5685",
+    "expected": "88a16d828db07e13d290426d95f22849c642c2de507ef21494c509bcc2dad6b9",
     "owns": "the generated shared-core bundle (63 UMD modules), including mixed-carton packing, Site Inventory daily warehouse allocation and calendar-30 sales policy; identified by content hash"
   },
   {
@@ -1129,7 +1129,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
     "file": "46_api_v1_gap_materialization_job.gs",
     "symbol": "GAP_JOB_BUILD_VERSION_",
     "owns": "Checked Gap job state dependency",
-    "expected": "PO-MAIN-20261209-R13-CHECKED-STATE-BATCHWRITE1-PLATFORM3PL1-ONGOINGT21-READFIX1"
+    "expected": "PO-MAIN-20261209-R13-CHECKED-STATE-BATCHWRITE1-PLATFORM3PL1-ONGOINGT21-READFIX1-READYFCZERO1"
   },
   {
     "file": "51_api_v1_request_order_workspace.gs",

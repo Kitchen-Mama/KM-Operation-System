@@ -14,7 +14,7 @@ test('All is opt-in, company-safe and country-bounded; ambiguous or incomplete s
  assert.equal(modal.resolveSelection([...registry,{...registry[0],company:'Conflict'}],A,A,true),null);
  assert.equal(modal.resolveSelection([{marketplaceId:'bad',country:'US',marketplace:'Amazon'}],A,A,true),null);
 });
-const names=['_roAiPlanBatchRead_','_roRunAiPlanBatch_','_roRunAiPlanJob_','_roAiPlanDriveContinue_','_roAiPlanFinishDone_','_roAiPlanFinishCancelled_','handleCancelRequestOrderDraftJob','_roAiPlanStartDisposition_','_roAiPlanContinueDisposition_','_roAiPlanFailMsg_','_roAiPlanDelay_','_roAiPlanDoneMsg_','_roResumeAiPlanJobOnMount_','_opGapReadinessOf_','_opGapYm_'];
+const names=['_roInspectAiPlanJob_','_roShowExistingAiPlan_','_roResumeExistingAiPlan_','_roAiPlanScopeMatches_','_roAiPlanBatchRead_','_roRunAiPlanBatch_','_roRunAiPlanJob_','_roAiPlanDriveContinue_','_roAiPlanFinishDone_','_roAiPlanFinishCancelled_','handleCancelRequestOrderDraftJob','_roAiPlanStartDisposition_','_roAiPlanContinueDisposition_','_roAiPlanFailMsg_','_roAiPlanDelay_','_roAiPlanDoneMsg_','_roResumeAiPlanJobOnMount_','_opGapReadinessOf_','_opGapYm_'];
 const pageSource=H.read('assets/js/pages/request-order.js');
 const code=H.parser().parse(pageSource,{ecmaVersion:'latest',sourceType:'script'}).body.filter(n=>n.type==='FunctionDeclaration'&&names.includes(n.id.name)).map(n=>pageSource.slice(n.start,n.end)).join('\n');
 const counts=changes=>Object.assign({created:1,reused:0,regenerated:0,needsConfirmation:0,blockedConflict:0,notReady:0,committedUnverified:0,failed:0},changes);
@@ -22,12 +22,12 @@ function fixture(opts={}){
  const events=[],notices=[],reads={},drafts={},runScopes={};let seq=0;
  const key=s=>[s.company,s.country,s.marketplace].join('|');
  const response=(s)=>{const ready=opts.empty===key(s)?0:1;return {success:true,data:{rows:ready?[{calculation_status:'READY',calculation_month:'2026-12'}]:[],gap_readiness:{contract:'GAP_READINESS_V1',product:'ORDER_PLANNING',state:'DONE',ready:true,run_id:'G',cycle_key:'2026-12',job_status:'DONE',lineage:{checked:ready,matching:ready,mismatched:0}}}};};
- const db={getOrderPlanningGap:async s=>{reads[key(s)]=(reads[key(s)]||0)+1;events.push('read:'+key(s));return opts.read?opts.read(s,reads[key(s)],response(s)):response(s);},
+ const db={getRequestOrderDraftJobStatus:async id=>opts.status?opts.status(id):{success:true,data:{status:'NONE'}},getOrderPlanningGap:async s=>{reads[key(s)]=(reads[key(s)]||0)+1;events.push('read:'+key(s));return opts.read?opts.read(s,reads[key(s)],response(s)):response(s);},
  startRequestOrderDraftJob:async s=>{events.push('start:'+key(s));const runId='R'+(++seq);runScopes[runId]=s;return opts.start?opts.start(s,runId):{success:true,data:{runId,status:'RUNNING',total:1}};},
- continueRequestOrderDraftJob:async id=>{events.push('continue:'+id);const s=runScopes[id];drafts[key(s)]=drafts[key(s)]||{id:'D'+id,manualQty:17};return {success:true,data:{status:opts.terminal||'DONE',cursor:1,total:1,counts:opts.counts||counts()}};},
+ continueRequestOrderDraftJob:async id=>{events.push('continue:'+id);if(opts.continue)return opts.continue(id);const s=runScopes[id];drafts[key(s)]=drafts[key(s)]||{id:'D'+id,manualQty:17};return {success:true,data:{status:opts.terminal||'DONE',cursor:1,total:1,counts:opts.counts||counts(),reasonCounts:opts.reasonCounts}};},
  cancelRequestOrderDraftJob:async id=>{events.push('cancel:'+id);return {success:true};}};
  const c=vm.createContext({console,Promise,Number,window:{KM:{DB:db},confirm:()=>opts.confirm!==false},document:{},
- _roAiPlanBatch_:null,_roAiPlanBusy:false,_roAiPlanCancelRequested:false,_roAiPlanRunId:null,_roAiPlanTotal:0,_roAiPlanManualToken:0,
+ _roExistingAiPlan_:null,_roAiPlanBatch_:null,_roAiPlanBusy:false,_roAiPlanCancelRequested:false,_roAiPlanRunId:null,_roAiPlanTotal:0,_roAiPlanManualToken:0,
  _opGapRun_:{gen:1,phase:'IDLE'},_opGapRunAffects_:()=>true,_roScopeKey3_:key,
  RO_GAP_READINESS_CONTRACT_:'GAP_READINESS_V1',RO_GAP_KNOWN_STATES_:{DONE:1,IN_FLIGHT:1,PROVEN_ABSENT:1},RO_GAP_READY_STATES_:{DONE:1,PROVEN_ABSENT:1},_opMatRowCycle_:r=>r.calculation_month,
  _roClearAiPlanResult_(){},_roAiPlanSetProgress_(){},_roAiPlanResetUi_(){c._roAiPlanBusy=false;c._roAiPlanCancelRequested=false;c._roAiPlanRunId=null;},
@@ -89,4 +89,50 @@ test('single manual run retains popup authority; batch subjobs explicitly suppre
  w=fixture({start:(s,id)=>{observed.push(w.c._roRunAiPlanJob_._context.manual);return {success:true,data:{runId:id,status:'RUNNING',total:1}};}});
  await w.c._roRunAiPlanJob_(scopes[0]);await w.c._roRunAiPlanBatch_(w.selection);
  assert.deepEqual(observed,[true,false,false,false]);
+});
+
+test('a persisted running CA job stops All before any start and offers its exact identity',async()=>{
+ const job={status:'RUNNING',runId:'OLD-CA',scope:scopes[2],cursor:12,total:37,counts:counts({created:3,regenerated:2,notReady:7})};
+ const w=fixture({status:()=>({success:true,data:job})}),r=await w.c._roRunAiPlanBatch_(w.selection);
+ assert.equal(r.code,'ANOTHER_JOB_RUNNING');assert.equal(w.c._roExistingAiPlan_.runId,'OLD-CA');assert.equal(w.events.length,0);assert.match(w.notices[0][2],/12 \/ 37/);
+});
+
+test('explicit resume rechecks exact run and continues without START',async()=>{
+ const job={status:'RUNNING',runId:'OLD-CA',scope:scopes[2],cursor:12,total:37};
+ const w=fixture({status:()=>({success:true,data:job}),continue:id=>({success:true,data:{status:'DONE',cursor:37,total:37,counts:counts({created:3,regenerated:2,notReady:32})}})});
+ w.c._roExistingAiPlan_=job;assert.equal((await w.c._roResumeExistingAiPlan_()).action,'DONE');assert.deepEqual(w.events,['continue:OLD-CA','readback:'+Object.values(scopes[2]).join('|')]);
+});
+
+test('NO_ACTION-only scopes complete All; unaccounted NOT_READY still stops',async()=>{
+ const w=fixture({counts:counts({created:0,notReady:1}),reasonCounts:{NO_ACTION:1}});assert.equal((await w.c._roRunAiPlanBatch_(w.selection)).completed,3);
+ const bad=fixture({counts:counts({created:0,notReady:1}),reasonCounts:{MISSING_FACTS:1}});assert.equal((await bad.c._roRunAiPlanBatch_(bad.selection)).code,'REVIEW_REQUIRED');
+});
+
+test('empty ACK and malformed DONE never become a successful zero result',async()=>{
+ const w=fixture();for(const data of [{},{committed:true},{status:'RUNNING'},{status:'DONE',cursor:0,total:37,counts:counts({created:0})},{status:'DONE',cursor:1,total:1,counts:counts({created:0})}])assert.equal(w.c._roAiPlanContinueDisposition_({success:true,data}).code,'AI_PLAN_RESULT_UNCONFIRMED');
+});
+
+test('a malformed successful continuation is reconciled read-only before deciding whether to continue',async()=>{
+ let n=0,probes=0;
+ const w=fixture({continue:()=>++n===1?{success:true,data:{committed:true}}:{success:true,data:{status:'DONE',cursor:1,total:1,counts:counts()}},status:id=>{probes++;return {success:true,data:{runId:id,scope:scopes[0],status:'RUNNING',cursor:0,total:1}};}});
+ assert.equal((await w.c._roRunAiPlanJob_(scopes[0])).action,'DONE');assert.equal(probes,1);assert.equal(n,2);
+});
+
+test('real 48 job drives two slices and returns the persisted nonzero counters, not a synthesized zero',async()=>{
+ const c=H.loadGs(vm.createContext({console}),'48_api_v1_request_order_draft_job');let state,clock=1;
+ const env={props:{get:()=>state,set:(k,v)=>state=v},lock:{acquire:()=>true,release(){}},nowMs:()=>clock++,timestamp:()=> '2026-12-13 12:00:00',newRunId:()=> 'ROD-SYNTHETIC-1',token:()=> 'token',
+  envelope:(success,data)=>({success,data}),readGapBinding:()=>({jobRunId:'G',jobStatus:'DONE'}),enumerateEligible:()=>({skuList:Array.from({length:37},(_,i)=>'S'+i),planningCycle:'2026-12'}),readGapRowsMap:()=>({}),readUpcMap:()=>({}),
+  generateOneSku:(scope,sku)=>({sku,status:Number(sku.slice(1))<3?'CREATED':Number(sku.slice(1))<5?'REGENERATED':'NOT_READY',code:'NO_ACTION'})};
+ const w=fixture();w.db.startRequestOrderDraftJob=scope=>H.plain(c.reqDraftJobStart_(env,scope,{}));w.db.continueRequestOrderDraftJob=id=>{w.events.push('continue:'+id);return H.plain(c.reqDraftJobContinue_(env,id));};
+ const r=await w.c._roRunAiPlanJob_(scopes[0]);assert.equal(r.action,'DONE');assert.equal(r.counts.created,3);assert.equal(r.counts.regenerated,2);assert.equal(r.counts.notReady,32);assert.equal(JSON.parse(state).cursor,37);assert.equal(w.events.filter(e=>e.startsWith('continue:')).length,2);
+});
+
+test('read-only status inspection reveals the old job without driving or starting it',async()=>{
+ const job={status:'RUNNING',runId:'OLD',scope:scopes[2],cursor:12,total:37},w=fixture({status:()=>({success:true,data:job})});
+ await w.c._roInspectAiPlanJob_();assert.equal(w.c._roExistingAiPlan_.runId,'OLD');assert.equal(w.events.length,0);
+});
+
+test('NO_ACTION completion is not advertised as an error; unknown counts are not zero',()=>{
+ const w=fixture();assert.match(w.c._roAiPlanDoneMsg_(counts({created:0,notReady:1}),{NO_ACTION:1}),/No new draft was needed/);
+ assert.match(w.c._roAiPlanDoneMsg_(null),/不是 0 筆/);
 });

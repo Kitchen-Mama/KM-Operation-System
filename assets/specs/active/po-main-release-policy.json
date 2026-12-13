@@ -1,7 +1,7 @@
 {
   "release": "PO-MAIN-20261209-V1",
   "parent_policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb",
-  "policy_sha256": "e08697948189d6b6d75a5361841cfd978c0ccff527b1790aa87cf0693b47586a",
+  "policy_sha256": "0c41d5b9e72182f007837e0ba7697dcdfb8e99aad90e604a18ac4caede022ce7",
   "allowed_unchanged": false,
   "reads_unchanged": false,
   "new_po_actions_require_updated_backend": [
@@ -146,5 +146,14 @@
     "bundle_rebuild_required": true,
     "zero_refresh": "existing fresh NO_ACTION only; preserve manual and terminal tiers",
     "factory_display": "same-run consumed credit, never forecast-weighted pool share"
+  },
+  "ready_fc_ai_release": {
+    "release": "planning-ready-fc-ai-20261213-v1",
+    "parent_commit": "d6022414",
+    "parent_policy_sha256": "e08697948189d6b6d75a5361841cfd978c0ccff527b1790aa87cf0693b47586a",
+    "current_month_policy": "READY_MISSING_ZERO_V1",
+    "future_missing_months": "existing blocked admission remains unchanged",
+    "schema_changes": [],
+    "live_business_writes": 0
   }
 }

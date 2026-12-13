@@ -62,13 +62,14 @@ const shipmentUsage={},poUsage={},factoryUsage={},overseasUsage={};
 for(const {row:r,p} of traces){if(!p)continue;
  const sc={company:r.company,country:r.country,marketplace:r.marketplace},meta=details.find(x=>x.sku===r.sku)||{};
  const pd=c.KMPD.planningDemandByMonth({fcRegularRows:fc,fcTargetRuleRows:[],fcSpecialEventRows:ev.filter(x=>!x.company||x.company===r.company),scope:sc,sku:r.sku,skuMeta:meta,months:p.parts[0].tiers.map(t=>t.month)});
- const cm=c.KMPD.currentMonthRemainingDemand({calculationDate:p.parts[0].calculationDate,fcRegularRows:fc,fcTargetRuleRows:[],fcSpecialEventRows:ev.filter(x=>!x.company||x.company===r.company),scope:sc,sku:r.sku,skuMeta:meta});
+ const cm=c.KMPD.currentMonthRemainingDemand({calculationDate:p.parts[0].calculationDate,fcRegularRows:fc,fcTargetRuleRows:[],fcSpecialEventRows:ev.filter(x=>!x.company||x.company===r.company),scope:sc,sku:r.sku,skuMeta:meta,missingForecastPolicy:'READY_MISSING_ZERO_V1',forecastReadContext:{readSucceeded:true,headers:tables.fc_regular_forecast.headers,schemaValid:tables.fc_regular_forecast.headers.includes(['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'][Number(p.parts[0].calculationDate.slice(5,7))-1])}});
  const market=markets.find(x=>x.company===r.company&&x.country===r.country&&x.marketplace===r.marketplace),mapping=mappings.find(x=>x.company===r.company&&x.country===r.country&&x.marketplace===r.marketplace&&x.sku===r.sku);
  const model=market?.fulfillment_model==='hybrid'?mapping?.fulfillment_model:market?.fulfillment_model;
  const ovKey=[r.company,r.country==='UK'?'GB':r.country,r.sku].join('|');
  for(const part of p.parts){
   check(r,'source-current-month-ready',cm?.ready===true,true);
   if(cm?.ready)check(r,'source-current-month',part.currentMonth?.demandQty,Math.round(cm.demand));
+  if(cm?.forecast&&/^DEFAULT_ZERO_/.test(cm.forecast.provenance))check(r,'source-current-month-zero-policy',part.currentMonth?.forecast,cm.forecast);
   if(model==='platform_fulfilled'){const s=c.KMDR.resolveMarketplaceCurrentStock({rows:stock,scope:{...sc,sku:r.sku}});check(r,'source-platform-opening',part.openingQty,s.ready?s.qty:null);}
   for(const t of part.tiers){check(r,t.tier+'-source-demand',t.demandQty,pd[t.month]?.demand);if(t.productionUnitsPerCarton)check(r,t.tier+'-source-carton',t.productionUnitsPerCarton,Number(meta.units_per_carton));factoryUsage[r.sku]=(factoryUsage[r.sku]||0)+t.factoryCoveredQty;}
   overseasUsage[ovKey]=(overseasUsage[ovKey]||0)+(model==='self_fulfilled'?part.openingQty:part.tiers.reduce((a,t)=>a+t.overseasCoveredQty,0));

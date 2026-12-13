@@ -2,10 +2,10 @@
 <html>
 <head>
 <meta name="km-environment" content="KM_PRODUCTION">
-<script src="production-config.js?v=planning-gap-proof-20261212-v1"></script>
+<script src="production-config.js?v=planning-ready-fc-ai-20261213-v1"></script>
 <link rel="stylesheet" href="assets/css/core/password-access.css">
 <script src="assets/js/core/password-access.js?v=auth-reload-20261125-v3"></script>
-<script src="production-guard.js?v=planning-gap-proof-20261212-v1"></script>
+<script src="production-guard.js?v=planning-ready-fc-ai-20261213-v1"></script>
     <title>Kitchen Mama Operation System</title>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -574,7 +574,8 @@
     <!-- R2B-A2-R5-F2 — the canonical Target Rule authority (KM.core.planningDemand.resolveTargetRule).
          Request Order and Inventory Replenishment used to carry their own matchers; both now call this,
          and Apps Script runs the byte-identical copy generated into 90_. -->
-    <script src="assets/js/core/supply-planning-planning-demand.js?v=site-daily-20261125-v2" defer></script>
+    <script src="assets/js/core/supply-planning-forecast-normalization.js?v=planning-ready-fc-ai-20261213-v1" defer></script>
+    <script src="assets/js/core/supply-planning-planning-demand.js?v=planning-ready-fc-ai-20261213-v1" defer></script>
     <script src="assets/js/core/supply-planning-site-calendar.js?v=site-daily-20261125-v2" defer></script>
     <!-- F1-7N-FB-4B: READ-ONLY recommendation/order-qty authority + cartonization audit. Computes no quantity and changes no rule. -->
     <script src="assets/js/core/supply-planning-recommendation-audit.js?v=r76-a2sad3-20261129" defer></script>
@@ -642,7 +643,7 @@
     <script src="assets/js/pages/fc-summary.js?v=campaign-tracking-20261211-v1" defer></script>
     <script src="assets/js/pages/forecast.js?v=r76-a2sad3-20261129" defer></script>
     <script src="assets/js/core/supply-planning-ongoing-order-projection.js?v=ongoing-company-t2-20261212-v1" defer></script>
-    <script src="assets/js/pages/request-order.js?v=planning-ai-all-20261213-v1" defer></script>
+    <script src="assets/js/pages/request-order.js?v=planning-ready-fc-ai-20261213-v1" defer></script>
     <script src="assets/js/pages/sku-details.js?v=live-v10-20261211" defer></script>
     <script src="assets/js/core/mixed-carton-packing.js?v=mixed-cartons-20261125-v1" defer></script>
     <script src="assets/js/core/shipment-on-way-display.js?v=planning-ongoing-performance-20261212-v1" defer></script>

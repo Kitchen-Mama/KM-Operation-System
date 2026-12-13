@@ -74,7 +74,7 @@ eq(_roAiPlanStartDisposition_({ success: true, data: { runId: 'R1', status: 'RUN
 eq(_roAiPlanStartDisposition_({ success: true, data: { alreadyRunning: true, busy: true, sameScope: false } }).action, 'BUSY', '§3 another scope owns the single slot → BUSY (never a duplicate start)');
 eq(_roAiPlanStartDisposition_({ success: false, error: { code: 'ORDER_PLANNING_GAP_NOT_READY' } }), { action: 'FAIL', code: 'ORDER_PLANNING_GAP_NOT_READY' }, 'START error surfaces the truthful code');
 // CONTINUE — terminal handling (§4)
-eq(_roAiPlanContinueDisposition_({ success: true, data: { status: 'DONE', cursor: 3, total: 3, hasMore: false } }), { action: 'DONE', done: 3, total: 3, counts: null, reasonCounts: null, reasonSamples: null }, 'CONTINUE DONE (carries counts + reason distribution; null when the terminal state omits them)');
+eq(_roAiPlanContinueDisposition_({ success: true, data: { status: 'DONE', cursor: 3, total: 3, hasMore: false } }), { action: 'FAIL', code: 'AI_PLAN_RESULT_UNCONFIRMED' }, 'DONE without terminal counts remains unconfirmed, never a zero success');
 eq(_roAiPlanContinueDisposition_({ success: true, data: { status: 'RUNNING', cursor: 25, total: 93, hasMore: true } }), { action: 'MORE', done: 25, total: 93 }, 'CONTINUE hasMore → MORE (keep driving)');
 eq(_roAiPlanContinueDisposition_({ success: true, data: { status: 'FAILED', lastError: 'GAP_GENERATION_CHANGED' } }), { action: 'FAILED', code: 'GAP_GENERATION_CHANGED', counts: null, reasonCounts: null, reasonSamples: null }, 'H CONTINUE FAILED carries lastError + reason distribution (fail closed)');
 eq(_roAiPlanContinueDisposition_({ success: true, data: { status: 'CANCELLED' } }).action, 'CANCELLED', 'I CONTINUE CANCELLED is its own terminal (not FAILED)');
@@ -99,7 +99,7 @@ ok(!_roAiPlanScopeMatches_({ company: 'KM', country: 'US', marketplace: 'AMAZON_
   var calls = { start: 0, cont: 0, getActive0: 0 };
   window.KM.DB = {
     startRequestOrderDraftJob: function () { calls.start++; return Promise.resolve({ success: true, data: { runId: 'R1', status: 'RUNNING', total: 93, cursor: 0 } }); },
-    continueRequestOrderDraftJob: function () { calls.cont++; var done = calls.cont >= 4; return Promise.resolve({ success: true, data: done ? { status: 'DONE', cursor: 93, total: 93, hasMore: false } : { status: 'RUNNING', cursor: calls.cont * 25, total: 93, hasMore: true } }); }
+    continueRequestOrderDraftJob: function () { calls.cont++; var done = calls.cont >= 4; return Promise.resolve({ success: true, data: done ? { status: 'DONE', cursor: 93, total: 93, hasMore: false, counts: {created:93,reused:0,regenerated:0,needsConfirmation:0,blockedConflict:0,notReady:0,committedUnverified:0,failed:0} } : { status: 'RUNNING', cursor: calls.cont * 25, total: 93, hasMore: true } }); }
   };
   _roRunAiPlanJob_({ company: 'KM', country: 'US', marketplace: 'AMAZON_US' });
   await drain();
@@ -112,7 +112,7 @@ ok(!_roAiPlanScopeMatches_({ company: 'KM', country: 'US', marketplace: 'AMAZON_
   var a = { start: 0, cont: 0 };
   window.KM.DB = {
     startRequestOrderDraftJob: function () { a.start++; return Promise.resolve({ success: true, data: { runId: 'RA', status: 'RUNNING', total: 3, cursor: 0 } }); },
-    continueRequestOrderDraftJob: function () { a.cont++; return Promise.resolve({ success: true, data: { status: 'DONE', cursor: 3, total: 3, hasMore: false } }); }
+    continueRequestOrderDraftJob: function () { a.cont++; return Promise.resolve({ success: true, data: { status: 'DONE', cursor: 3, total: 3, hasMore: false, counts: {created:3,reused:0,regenerated:0,needsConfirmation:0,blockedConflict:0,notReady:0,committedUnverified:0,failed:0} } }); }
   };
   _roRunAiPlanJob_({ company: 'KM', country: 'US', marketplace: 'AMAZON_US' });
   await drain();

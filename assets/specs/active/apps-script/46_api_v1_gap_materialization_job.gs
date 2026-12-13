@@ -122,6 +122,7 @@ function gapJobNewState_(product, runId, ctx, scopesTotal, nowStr, nowMs, reques
     runId: runId, product: product, status: 'PENDING',
     planningRuleVersion: product === 'ORDER_PLANNING' ? 'ONGOING_COMPANY_T2_V1' : null,
     platformStockPolicyVersion: product === 'ORDER_PLANNING' ? 'KM_WALMART_ZERO_PLATFORM_V1' : null,
+    currentMonthForecastPolicyVersion: product === 'ORDER_PLANNING' ? 'READY_MISSING_ZERO_V1' : null,
     scopeCursor: 0, scopesTotal: scopesTotal, scopesProcessed: 0,
     rowsProcessed: 0, readyCount: 0, blockedCount: 0, skippedCount: 0, errorCount: 0,
     calculationDate: ctx.calculationDate || '', calculationMonth: ctx.calculationMonth || '', planningCycle: ctx.planningCycle || '',
@@ -461,6 +462,7 @@ function gapJobContinue_(product, env) {
     var state = gapJobReadState_(env, product);
     if (!state) { try { env.clearContinuationTriggers(product); } catch (_c0) {} return { status: 'NO_STATE', product: product }; }
     if (gapJobIsTerminal_(state.status)) { try { env.clearContinuationTriggers(product); } catch (_c1) {} return state; }   // terminal → sweep triggers, no-op
+    if (product === 'ORDER_PLANNING' && state.currentMonthForecastPolicyVersion !== 'READY_MISSING_ZERO_V1') return gapJobMarkFailed_(env, product, state, 'GAP_JOB_RULE_VERSION_MISMATCH');
     var ctx = { ok: true, calculationDate: state.calculationDate, calculationMonth: state.calculationMonth, planningCycle: state.planningCycle, instantMs: state.calculationInstantMs != null ? state.calculationInstantMs : state.startedAtMs,
       runId: state.runId };   // R13 §3 - the slice writer stamps RUN=<runId> into each row's note identity (row lineage for readiness)
     var ss = env.openTarget();
@@ -898,7 +900,7 @@ function gapJobReadStateChecked_(env, product) {
   var parsed;
   try { parsed = JSON.parse(raw); } catch (e2) { out.read = 'CORRUPT'; out.code = 'GAP_JOB_STATE_MALFORMED_JSON'; return out; }
   if (!parsed || typeof parsed !== 'object' || Object.prototype.toString.call(parsed) === '[object Array]') { out.read = 'CORRUPT'; out.code = 'GAP_JOB_STATE_NOT_OBJECT'; return out; }
-  if (product === 'ORDER_PLANNING' && parsed.status === 'DONE' && (parsed.planningRuleVersion !== 'ONGOING_COMPANY_T2_V1' || parsed.platformStockPolicyVersion !== 'KM_WALMART_ZERO_PLATFORM_V1')) {
+  if (product === 'ORDER_PLANNING' && parsed.status === 'DONE' && (parsed.planningRuleVersion !== 'ONGOING_COMPANY_T2_V1' || parsed.platformStockPolicyVersion !== 'KM_WALMART_ZERO_PLATFORM_V1' || parsed.currentMonthForecastPolicyVersion !== 'READY_MISSING_ZERO_V1')) {
     out.read = 'INCOMPATIBLE'; out.code = 'GAP_JOB_RULE_VERSION_MISMATCH'; out.state = parsed; return out;
   }
   out.read = 'OK'; out.state = parsed; return out;
@@ -949,4 +951,4 @@ function gapJobPartitionStore_(env, product, state, contention, generationId) {
   return { meta: { version: GAP_JOB_PARTITION_VERSION_, generationId: generationId, chunkCount: chunks.length, byteLength: gapJobUtf8Len_(json), checksum: gapJobFnv1a_(json) }, preCleaned: pre.removed, preLeft: pre.left, bytesNeeded: need, storeUsedBefore: used };
 }
 
-var GAP_JOB_BUILD_VERSION_ = 'PO-MAIN-20261209-R13-CHECKED-STATE-BATCHWRITE1-PLATFORM3PL1-ONGOINGT21-READFIX1';
+var GAP_JOB_BUILD_VERSION_ = 'PO-MAIN-20261209-R13-CHECKED-STATE-BATCHWRITE1-PLATFORM3PL1-ONGOINGT21-READFIX1-READYFCZERO1';

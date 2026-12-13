@@ -46,7 +46,7 @@ var RECO_WS_HANDLER_VERSION_ = 'planning-stock-display-20261212-v1';
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1";
 
 
 
@@ -814,15 +814,26 @@ return rows_;
 
 
 // Same-run, read-only evidence. This never supplies an input to allocation or procurement.
+function recoWsPlanningCurrentDemand_(read, calc, fcRows, targets, events, scope, sku, meta) {
+var input = { calculationDate: calc.calculationDate, fcRegularRows: fcRows, fcTargetRuleRows: targets, fcSpecialEventRows: events, scope: scope, sku: sku, skuMeta: meta };
+if (calc.siteInventoryDaily !== true && !read.__stockDisplay) {
+var snap = read.snapshots && read.snapshots.fcRegularForecast;
+var monthColumn = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'][Number(String(calc.calculationDate).slice(5,7)) - 1];
+input.missingForecastPolicy = 'READY_MISSING_ZERO_V1';
+input.forecastReadContext = { readSucceeded: !!(snap && Array.isArray(snap.headers) && Array.isArray(snap.rows)), tableMissing: !snap,
+headers: snap && snap.headers, schemaValid: !!(snap && snap.headers && snap.headers.indexOf(monthColumn) !== -1) };
+}
+return KMPD.currentMonthRemainingDemand(input);
+}
 function recoWsGapEvidence_(projection, opening, current, incoming, demand, calculationDate, source) {
 if (!projection || projection.length !== 4) return null;
 var fields = ['tier', 'month', 'openingSupplyQty', 'incomingAddedQty', 'demandQty', 'coveredQty', 'remainingSupplyQty', 'destinationGapQty', 'overseasCoveredQty', 'factoryCoveredQty', 'remainingGapQty', 'newProductionNeedQty', 'productionBatchQty', 'productionUnitsPerCarton', 'periodUseQty', 'carryInQty', 'carryOutQty'];
 return { calculationDate: calculationDate, openingQty: opening, openingSource: source,
-currentMonth: current && current.ready ? { month: current.ym, remainingDays: current.remainingDays, requiredByDate: current.requiredByDate, demandQty: Math.round(current.demand) } : null,
+currentMonth: current && current.ready ? { month: current.ym, remainingDays: current.remainingDays, requiredByDate: current.requiredByDate, demandQty: Math.round(current.demand), forecast: current.forecast || null } : null,
 incoming: (incoming || []).slice(0, 60).map(function (e) { return { id: recoWsStr_(e.incomingId), date: recoWsStr_(e.eta), qty: recoWsNum_(e.qty), source: recoWsStr_(e.sourceType) }; }),
 omittedIncomingCount: Math.max(0, (incoming || []).length - 60),
 tiers: projection.map(function (r) { var o = {}; fields.forEach(function (f) { o[f] = r[f]; }); var d = demand && demand[r.month];
-o.forecast = d ? { regularBase: d.regularBase, targetPct: d.targetPct, adjustedRegular: d.adjustedRegular, special: d.special } : null; return o; }) };
+o.forecast = d ? { regularBase: d.regularBase, targetPct: d.targetPct, adjustedRegular: d.adjustedRegular, special: d.special, provenance: d.provenance || null } : null; return o; }) };
 }
 function recoWsShipmentLineCandidates_(read) {
 if (read.__slCandidates) return read.__slCandidates;
@@ -1701,7 +1712,8 @@ if (mLine.diagnostics && Array.isArray(mLine.diagnostics.issues)) (ogAdm.written
 mLine.diagnostics.issues.push({ code: 'ONGOING_PO_CLOSURE_WRITE_OFF', message: 'PO line ' + w.line + ' (' + w.qty + ' unproduced) written off by an audited closure (' + w.reason + '): not counted as incoming' });
 });
 }
-var cmr = (useKMPD && calc.calculationDate) ? KMPD.currentMonthRemainingDemand({ calculationDate: calc.calculationDate, fcRegularRows: fcRows, fcTargetRuleRows: tgtRows, fcSpecialEventRows: evtRows, scope: scope, sku: sku, skuMeta: skuMeta }) : null;
+var cmr = (useKMPD && calc.calculationDate) ? recoWsPlanningCurrentDemand_(read, calc, fcRows, tgtRows, evtRows, scope, sku, skuMeta) : null;
+if (cmr && !cmr.ready && !read.__stockDisplay && calc.siteInventoryDaily !== true && haveAll && !mLine.blocked) { mLine.blocked = true; mLine.blockedReason = (cmr.issues && cmr.issues[0] && cmr.issues[0].code) || 'CURRENT_MONTH_FORECAST_UNCONFIRMED'; return mLine; }
 var preT1Demand = (cmr && cmr.ready) ? Math.round(cmr.demand) : null;
 var preT1Date = (cmr && cmr.ready) ? cmr.requiredByDate : null;
 
@@ -2228,7 +2240,8 @@ var d = useKMPDW ? (pdmW[mm] ? pdmW[mm].demand : undefined) : fcByMonth[mm];
 if (d === null || d === undefined) { haveAllW = false; return; }
 demandByMonthW[mm] = d; demandQtyW += d;
 });
-var cmrW = (useKMPDW && calc.calculationDate) ? KMPD.currentMonthRemainingDemand({ calculationDate: calc.calculationDate, fcRegularRows: fcRows, fcTargetRuleRows: tgtRowsW, fcSpecialEventRows: evtRowsW, scope: scope, sku: sku, skuMeta: skuMetaW }) : null;
+var cmrW = (useKMPDW && calc.calculationDate) ? recoWsPlanningCurrentDemand_(read, calc, fcRows, tgtRowsW, evtRowsW, scope, sku, skuMetaW) : null;
+if (cmrW && !cmrW.ready && !read.__stockDisplay && calc.siteInventoryDaily !== true && haveAllW) return siteBlocked_((cmrW.issues && cmrW.issues[0] && cmrW.issues[0].code) || 'CURRENT_MONTH_FORECAST_UNCONFIRMED', 'current-month FC source could not be confirmed', null, cmrW.issues);
 var preT1W = (cmrW && cmrW.ready) ? Math.round(cmrW.demand) : null;
 // supply facts per member (read only; the KMPA demand figures are not used)
 var siteOpening = 0, openingKnown = true, unknownStock = [], siteIncoming = [], seenIn = {}, memberNodes = [], fwVer = null, asOf = null, opByWh = {};

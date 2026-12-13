@@ -21,11 +21,11 @@
 //       unusable calculation date are typed errors, never "no filter" and never 0. Matching rules unchanged (O-1/O-3/O-4).
 (function (root, factory) {
   'use strict';
-  var api = factory();
+  var api = factory(typeof module !== 'undefined' && module.exports ? require('./supply-planning-forecast-normalization.js') : null, root);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') { window.KM = window.KM || {}; window.KM.core = window.KM.core || {}; window.KM.core.planningDemand = api; window.KM.planningDemand = api; }
   return api;
-})(this, function () {
+})(this, function (forecastNormalization, root) {
   'use strict';
 
   var MONTH_ABBR = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -194,14 +194,17 @@
   // Base Regular FC for a month from raw fc_regular_forecast rows (scoped; single non-conflicting value or null).
   function baseRegularFc(fcRows, scope, sku, ym) {
     var m = /^(\d{4})-(\d{2})$/.exec(s(ym)); if (!m) return null;
-    var year = Number(m[1]), abbr = MONTH_ABBR[(+m[2]) - 1], sc = scope || {}, vals = {};
+    var year = Number(m[1]), abbr = MONTH_ABBR[(+m[2]) - 1], sc = scope || {}, vals = {}, invalid = false;
     (fcRows || []).forEach(function (r) {
       r = r || {};
       if (U(r.company) !== U(sc.company) || U(r.country) !== U(sc.country) || U(r.marketplace) !== U(sc.marketplace) || U(r.sku) !== U(sku)) return;
       if (Number(r.year) !== year) return;
-      var v = r[abbr]; if (v !== '' && v !== null && v !== undefined && isFinite(Number(v))) vals[String(Number(v))] = Number(v);
+      var v = r[abbr];
+      if (v === '' || v === null || v === undefined) return;
+      if (typeof v === 'boolean' || !isFinite(Number(v)) || Number(v) < 0) { invalid = true; return; }
+      vals[String(Number(v))] = Number(v);
     });
-    var keys = Object.keys(vals); return keys.length === 1 ? vals[keys[0]] : null;   // missing/conflicting → null (never fabricated 0)
+    var keys = Object.keys(vals); return !invalid && keys.length === 1 ? vals[keys[0]] : null;   // missing/conflicting/invalid -> unknown
   }
 
   // Adjusted Regular FC(month) = round(base × pct/100). Returns null when base is missing (never 0), and
@@ -212,6 +215,28 @@
     var pct = resolveTargetPct(targetRuleRows, skuMeta, scope, ym);
     if (pct === null) return null;
     return { base: base, targetPct: pct, adjusted: Math.round(base * (pct / 100)) };
+  }
+
+  function readyRegularForecast(input, ym) {
+    var sc = input.scope || {}, sku = s(input.sku), rows = input.fcRegularRows;
+    var normalizer = forecastNormalization || (root && root.KMFCN);
+    if (!normalizer || !Array.isArray(rows)) return { ok: false, code: 'FORECAST_READ_UNCONFIRMED' };
+    var headers = input.forecastReadContext && input.forecastReadContext.headers;
+    if (!Array.isArray(headers) || headers.indexOf(MONTH_ABBR[Number(ym.slice(5)) - 1]) < 0) return { ok: false, code: 'REQUIRED_HEADER_MISSING' };
+    var matching = [], ambiguous = false;
+    rows.forEach(function (r) {
+      if (!r || Object.keys(r).every(function (k) { return !s(r[k]); })) return;
+      var fields = ['company','country','marketplace','sku'], wanted = { company: sc.company, country: sc.country, marketplace: sc.marketplace, sku: sku };
+      if (fields.some(function (k) { return s(r[k]) && U(r[k]) !== U(wanted[k]); })) return;
+      if (fields.some(function (k) { return !s(r[k]); }) || !/^\d{4}$/.test(s(r.year))) { ambiguous = true; return; }
+      matching.push(r);
+    });
+    if (ambiguous) return { ok: false, code: 'FORECAST_IDENTITY_UNATTRIBUTABLE' };
+    var value = normalizer.normalizeMonth({ context: input.forecastReadContext, scope: sc, sku: sku, month: ym, matchingRows: matching });
+    if (!value.ok || value.value < 0) return { ok: false, code: value.code || 'FORECAST_NEGATIVE' };
+    var pct = resolveTargetPct(input.fcTargetRuleRows, input.skuMeta || { sku: sku }, sc, ym);
+    if (pct === null || pct < 0) return { ok: false, code: 'FORECAST_TARGET_REFUSED' };
+    return { ok: true, base: value.value, targetPct: pct, adjusted: Math.round(value.value * pct / 100), provenance: value.provenance, policy: 'READY_MISSING_ZERO_V1' };
   }
 
   // ---- F · Special-event demand by planning month (prep month = start − 30d; 100%, never target-adjusted) -----
@@ -362,7 +387,9 @@
     var dim = daysInMonth(cd.y, cd.mo);
     var remainingDays = dim - cd.d;   // days AFTER the calc date through month end (calcDate itself already elapsed)
     if (remainingDays < 0) remainingDays = 0;
-    var adj = adjustedRegularFc(input.fcRegularRows, input.fcTargetRuleRows, input.skuMeta || { sku: s(input.sku) }, input.scope || {}, s(input.sku), ym);
+    var policy = input.missingForecastPolicy === 'READY_MISSING_ZERO_V1';
+    var adj = policy ? readyRegularForecast(input, ym) : adjustedRegularFc(input.fcRegularRows, input.fcTargetRuleRows, input.skuMeta || { sku: s(input.sku) }, input.scope || {}, s(input.sku), ym);
+    if (policy && !adj.ok) return { ready: false, ym: ym, remainingDays: remainingDays, daysInMonth: dim, issues: [{ code: adj.code, message: 'current-month FC could not be confirmed' }] };
     if (!adj) return { ready: false, ym: ym, remainingDays: remainingDays, daysInMonth: dim, issues: [{ code: 'CURRENT_MONTH_FORECAST_MISSING', message: 'no regular FC for the calculation month ' + ym }] };
     var dailyRate = adj.adjusted / dim;                       // adjusted monthly ÷ real days-in-month
     var regularRemaining = dailyRate * remainingDays;         // full precision
@@ -381,7 +408,8 @@
     });
     if (badEvents.length) return { ready: false, ym: ym, remainingDays: remainingDays, daysInMonth: dim, issues: badEvents.map(function (b) { return { code: b.code, eventId: b.eventId, message: 'special event row invalid - current-month remaining demand not computed' }; }) };
     return { ready: true, requiredByDate: ym + '-' + pad2(dim), ym: ym, remainingDays: remainingDays, daysInMonth: dim,
-      dailyRate: dailyRate, regularRemaining: regularRemaining, special: special, specialPastPrep: specialPastPrep, demand: regularRemaining + special, targetPct: adj.targetPct, issues: [] };
+      dailyRate: dailyRate, regularRemaining: regularRemaining, special: special, specialPastPrep: specialPastPrep, demand: regularRemaining + special, targetPct: adj.targetPct,
+      forecast: policy ? { regularBase: adj.base, targetPct: adj.targetPct, adjustedRegular: adj.adjusted, special: special, provenance: adj.provenance, policy: adj.policy } : null, issues: [] };
   }
 
   // Scoped active special-event PREP events (for the day-horizon owner, which places demand on the exact prep date).
