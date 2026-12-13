@@ -4,15 +4,19 @@ Status: **NOT PUSHED / NOT DEPLOYED / LIVE FIX NOT YET ACCEPTED.**
 
 Two stages, separate commits:
 
+Current release candidate: **v3, code commit `28bed3e6`** (both stages plus the AI Plan fixes and R1);
+install and rollback steps are in `AI_PLAN_ZERO_REFRESH_TIMEOUT_20261213.md` (five GS files).
+
 | Stage | Commit | What changes | Ships as |
 |---|---|---|---|
 | 1. Page queue fairness | `b33f0dc2` | `assets/js/pages/request-order.js` only | with the AI Plan release (`AI_PLAN_ZERO_REFRESH_TIMEOUT_20261213.md`); marker v1, then v2 with R1 (`35d049f0`) |
-| 2. Backend condition-view index | the C2 commit after `35d049f0` | `42_` (one function), its stamp pins in `01_`/`63_`, policy, guard, markers v3 | release `ai-plan-zero-refresh-20261213-v3`, package `output/ai-plan-zero-refresh-20261213-v3/GS-UPDATE/` |
+| 2. Backend condition-view index | `28bed3e6` | `42_` (one function), its stamp pins in `01_`/`63_`, policy, guard, markers v3 | release `ai-plan-zero-refresh-20261213-v3`, package `output/ai-plan-zero-refresh-20261213-v3/GS-UPDATE/` |
 
 Stage 1 is a page change only: it removes **waiting**, not server work. Stage 2 lowers server CPU per
 request in one function; it does not change any sheet read, any rule or any output (exact parity below).
-Stage 2 can be left out: the v2 package (`35d049f0`, four GS files, policy `823a35b9…`) ships alone. Stage
-2 cannot ship without v2, because the v3 package is cumulative over the Live parent `77611f73`.
+Alternative (history only): v2 (`35d049f0`, its own package, four GS files, policy `823a35b9…`) leaves
+stage 2 out; it is not published from the branch head. Stage 2 cannot ship without the v2 content,
+because the v3 package is cumulative over the Live parent `77611f73`.
 
 All numbers below are **synthetic and offline** (mock latency on a virtual clock for stage 1; Node CPU
 on a synthetic world for stage 2). They are not Live measurements and do not claim a Live speed-up.
@@ -114,7 +118,8 @@ the two-slot lower bound (50 × (8 + 12) / 2 ≈ 500 s): the remaining time is p
 - The page applies the same server responses through the unchanged `_roApplyOngoingPlan_` /
   stock adoption code; the server allocation itself is not touched by this change, so company
   protection, admission, T2 floor, Like New exclusion and conservation are unchanged by construction
-  (they are the server's, and the server is unchanged).
+  (they are the server's, and stage 1 does not touch the server; stage 2 changes one server function
+  with exact output parity, see below).
 - Failures and pagination errors end in a named error (`Unavailable`), never permanent `Calculating...`.
 - Epoch change mid-flight: late answers ignored, all promises settle, slots released.
 - No duplicate in-flight request for the same purpose, scope and page; at most two concurrent reads.
@@ -160,22 +165,24 @@ Nothing persists between requests; no TTL; no new read; no sheet, writer, trigge
 - about **8 direct sheet reads beyond the canonical read** per Ongoing request: `purchase_orders` and
   `purchase_order_lines` (the drift re-check under lock in `recoWsPoHeaders_`), `marketplaces` twice,
   `warehouses`, `marketplace_skus`, `fc_regular_forecast`, `overseas_inventory_snapshot` (the pool facts in
-  `43_ gapOpReadSupplyPoolFacts_`). In Apps Script each sheet read costs about 1–2 s whatever its size,
-  so these likely dominate Live time more than CPU does. Not changed: `43_` feeds the gap job, and
+  `43_ gapOpReadSupplyPoolFacts_`). **Assumption, not measured in this round:** an Apps Script sheet read
+  may cost on the order of 1–2 s with a large fixed part; if so, these reads would dominate Live time more
+  than CPU. This estimate is not a fixed value or a guarantee. Not changed: `43_` feeds the gap job, and
   reusing the canonical read there changes the read authority and the drift guard, which needs review.
 
 ## Residual cost and risks (not solved here)
 
-- **Per-row server cost is unchanged.** Every row still sends its own request, and every request reads
-  all canonical tables (one sheet read costs about 1–2 s regardless of rows). The fix removes waiting,
-  not server work.
+- **Request count and sheet I/O are unchanged by both stages.** Every row still sends its own request,
+  and every request still reads all canonical tables plus the ~8 direct reads above. Stage 1 removes
+  waiting in the page queue only; stage 2 lowers server CPU in one function only. Neither reduces the
+  number of requests or sheet reads, and the Live effect of either is unmeasured.
 - **Stock first loads finish later** in mixed load (`table50`: 393 s vs 205 s) because they now share a
   slot with Ongoing.
 - **Ongoing re-read after 300 s** sets the row back to `Calculating...` on the next table render (existing
   behaviour; now visible because Ongoing is no longer starved). Pinned by the new lifecycle test as the
   current contract; changing it is option 2 below.
-- **Stage 2 lowers CPU only.** The per-request sheet reads above are unchanged; the Live gain from stage 2
-  is unmeasured and may be small if sheet reads dominate.
+- **Stage 2 lowers CPU only** (Node, synthetic world). If sheet reads dominate Live time (the
+  unverified assumption above), its Live gain may be small.
 - **Saturation remains** when a stock read takes more than about 12 s: background stock refreshes keep
   both slots busy while the page is open (same on base; now lowest priority).
 - Not measured: real Apps Script read times, server CPU per SKU, payload size, Live concurrency limits.
