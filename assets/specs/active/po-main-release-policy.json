@@ -1,7 +1,7 @@
 {
   "release": "PO-MAIN-20261209-V1",
   "parent_policy_sha256": "b837a0c81d35e209b5ae66c4119249e14b20b79f4e96158602e02cc7586a25bb",
-  "policy_sha256": "823a35b94d6a2d2fa5f4a0c2e35ef0ad2961a7e54a0125996a3a995fd3d76109",
+  "policy_sha256": "e0f9fd632e3dbca5b6553427126dec9e0ababeb77ba060e472a641bb7349feea",
   "allowed_unchanged": false,
   "reads_unchanged": false,
   "new_po_actions_require_updated_backend": [
@@ -157,11 +157,13 @@
     "live_business_writes": 0
   },
   "ai_plan_zero_refresh_release": {
-    "release": "ai-plan-zero-refresh-20261213-v2",
+    "release": "ai-plan-zero-refresh-20261213-v3",
     "parent_commit": "77611f73",
     "parent_policy_sha256": "0c41d5b9e72182f007837e0ba7697dcdfb8e99aad90e604a18ac4caede022ce7",
     "zero_refresh_month_contract": "68_ ra10Month_ (project time zone) injected into KMRDV2P; unknown month fails closed",
     "continue_write_timeout_ms": 180000,
+    "ongoing_condition_view_index": "42_ recoWsApplyConditionView_ indexes New listings once per request; output unchanged (parity test)",
+    "previous_candidate_policy_sha256": "823a35b94d6a2d2fa5f4a0c2e35ef0ad2961a7e54a0125996a3a995fd3d76109",
     "schema_changes": [],
     "new_calculate_required": false,
     "live_business_writes": 0

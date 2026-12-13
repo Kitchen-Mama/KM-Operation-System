@@ -1,13 +1,48 @@
-# Ongoing Orders Loading: Queue Fairness (2026-12-13)
+# Ongoing Orders Loading: Queue Fairness + Backend Condition-View Index (2026-12-13)
 
-Status: **NOT PUSHED / NOT DEPLOYED / LIVE FIX NOT YET ACCEPTED.** Frontend-only change in
-`assets/js/pages/request-order.js`; no GS file, no bundle, no calculation rule, no write path changed.
-Ships with the AI Plan zero-refresh release (`AI_PLAN_ZERO_REFRESH_TIMEOUT_20261213.md`) and must be
-published together with it: both use the index marker `ai-plan-zero-refresh-20261213-v1`, so publishing
-the first commit alone and this one later under the same marker would let browsers keep the older file.
+Status: **NOT PUSHED / NOT DEPLOYED / LIVE FIX NOT YET ACCEPTED.**
 
-All numbers below are **synthetic, offline, mock latency** (virtual clock). They are not Live
-measurements and do not claim a Live speed-up.
+Two stages, separate commits:
+
+| Stage | Commit | What changes | Ships as |
+|---|---|---|---|
+| 1. Page queue fairness | `b33f0dc2` | `assets/js/pages/request-order.js` only | with the AI Plan release (`AI_PLAN_ZERO_REFRESH_TIMEOUT_20261213.md`); marker v1, then v2 with R1 (`35d049f0`) |
+| 2. Backend condition-view index | the C2 commit after `35d049f0` | `42_` (one function), its stamp pins in `01_`/`63_`, policy, guard, markers v3 | release `ai-plan-zero-refresh-20261213-v3`, package `output/ai-plan-zero-refresh-20261213-v3/GS-UPDATE/` |
+
+Stage 1 is a page change only: it removes **waiting**, not server work. Stage 2 lowers server CPU per
+request in one function; it does not change any sheet read, any rule or any output (exact parity below).
+Stage 2 can be left out: the v2 package (`35d049f0`, four GS files, policy `823a35b9…`) ships alone. Stage
+2 cannot ship without v2, because the v3 package is cumulative over the Live parent `77611f73`.
+
+All numbers below are **synthetic and offline** (mock latency on a virtual clock for stage 1; Node CPU
+on a synthetic world for stage 2). They are not Live measurements and do not claim a Live speed-up.
+
+## Corrections after Codex review (2026-12-13)
+
+The stage-1 text below is kept; these statements replace the earlier readings of it.
+
+- **Trade-off, not only a gain.** In `table50` the last Ongoing first value moved 1831 s → 501 s, but the
+  last **stock** first value moved **205 s → 393 s**: stock now shares a slot with Ongoing. The same holds in
+  `starvation` (359 → 694 s), `slowIO50` (410 → 794 s) and `rows144` (436 → 855 s).
+- **Read counts are whole-simulation counts.** "153 stock / 236 Ongoing reads" are all reads during the
+  whole simulated period, including refreshes after expiry. They are not the time for the first 100
+  required requests.
+- **Median / P95 are positions inside one simulation run**: the distribution of each row's first-READY
+  time in one seeded discrete-event run. They are not request-latency percentiles from repeated
+  independent benchmarks.
+- **The ~500 s floor is a model floor**: 100 required first requests, mock latencies 8 s / 12 s, two slots.
+  It says nothing about how much the backend itself could still be optimised.
+- **Exact refresh behaviour** (replaces "READY rows are no longer re-queued"):
+  - within the 300 s TTL a READY stock or Ongoing value is served from the page cache; no read;
+  - a read already in flight for the same purpose + scope + epoch is joined, never duplicated
+    (single-flight);
+  - after 300 s, drawing the stock cell schedules **one** refresh at the lowest priority; the last value
+    stays visible as `Updating...`, then `Not refreshed` on failure;
+  - after 300 s, the next table render re-reads Ongoing for the visible rows; the row goes back to
+    `LOADING` and shows `Calculating...` until the answer (the last Ongoing value is **not** kept);
+  - repaint only rewrites cells; it does not start Ongoing reads, so there is no self-loop. New test:
+    one Ongoing re-read per scope per expiry, at least 300 s apart, bounded total work, all promises
+    settle.
 
 ## Observation and what it does not prove
 
@@ -89,6 +124,46 @@ the two-slot lower bound (50 × (8 + 12) / 2 ≈ 500 s): the remaining time is p
   reads for 50 rows; the failing row shows `Unavailable`; refreshed stock keeps `380 Updating...`
   inside its cell.
 
+## Stage 2: backend profile of `ONGOING_DISPLAY` (offline)
+
+Harness: the real `42_` handler (`handleRecommendationWorkspaceGet_` with `readPurpose: ONGOING_DISPLAY`)
+and its real call graph (`43_`, `17_`, `90_` core), run in Node against a synthetic Sheet adapter
+(12 scopes, 3 companies, shared 3PL, factory PO lines, events, Like New listings). Function times are
+wall-clock in Node, sampled per request; not Apps Script times.
+
+| World | Before: per request | `recoWsApplyConditionView_` share | After: per request |
+|---|---|---|---|
+| 40 SKUs | ~550 ms | ~290 ms | ~270 ms |
+| 150 SKUs | ~4,670 ms | ~3.9 s (84 %) | ~750 ms (ConditionView ~22–33 ms) |
+
+**Root cause found:** `recoWsApplyConditionView_` looked up the New listings of each output row by
+scanning the **whole** `marketplace_skus` list for every row (rows × listings), normalising four fields
+of each listing every time. Operation count in the test world: `recoWsStr_` calls **22,726,821 → 66,621**.
+
+**Change:** a lazy per-request index of New listings by company / country / marketplace / SKU, built on
+first use, freed with the request. Rows with a `marketplace_sku_id` still use the existing id map.
+Nothing persists between requests; no TTL; no new read; no sheet, writer, trigger or scheduler.
+
+**Parity (exact):**
+
+- 400 random seeds × 3 conditions: the base function (`b33f0dc2` 42_) and the indexed function give
+  deep-equal output rows, row cache and raw snapshots (including duplicate listings, blank conditions,
+  Like New, missing ids, foreign scope);
+- whole handler, base vs indexed: 90 envelopes (full / `STOCK_DISPLAY` / `ONGOING_DISPLAY` × 9 scopes),
+  including 19 Ongoing lines with dated sources, compared field by field, deep-equal; zero writes.
+
+**What remains per request after stage 2** (not changed; proposal only):
+
+- `recoWsOngoingGlobal_` ~700 ms in the 150-SKU world, spread over warehouse / marketplace expansion,
+  daily warehouse allocation, warehouse rules, horizons and shipment-line candidates (54 calls per
+  request); no single hot spot above ~20 %;
+- about **8 direct sheet reads beyond the canonical read** per Ongoing request: `purchase_orders` and
+  `purchase_order_lines` (the drift re-check under lock in `recoWsPoHeaders_`), `marketplaces` twice,
+  `warehouses`, `marketplace_skus`, `fc_regular_forecast`, `overseas_inventory_snapshot` (the pool facts in
+  `43_ gapOpReadSupplyPoolFacts_`). In Apps Script each sheet read costs about 1–2 s whatever its size,
+  so these likely dominate Live time more than CPU does. Not changed: `43_` feeds the gap job, and
+  reusing the canonical read there changes the read authority and the drift guard, which needs review.
+
 ## Residual cost and risks (not solved here)
 
 - **Per-row server cost is unchanged.** Every row still sends its own request, and every request reads
@@ -97,17 +172,29 @@ the two-slot lower bound (50 × (8 + 12) / 2 ≈ 500 s): the remaining time is p
 - **Stock first loads finish later** in mixed load (`table50`: 393 s vs 205 s) because they now share a
   slot with Ongoing.
 - **Ongoing re-read after 300 s** sets the row back to `Calculating...` on the next table render (existing
-  behaviour; now visible because Ongoing is no longer starved).
+  behaviour; now visible because Ongoing is no longer starved). Pinned by the new lifecycle test as the
+  current contract; changing it is option 2 below.
+- **Stage 2 lowers CPU only.** The per-request sheet reads above are unchanged; the Live gain from stage 2
+  is unmeasured and may be small if sheet reads dominate.
 - **Saturation remains** when a stock read takes more than about 12 s: background stock refreshes keep
   both slots busy while the page is open (same on base; now lowest priority).
 - Not measured: real Apps Script read times, server CPU per SKU, payload size, Live concurrency limits.
 
 ## Next options (proposal only; need review and approval)
 
-1. **Per-site Ongoing read with a client SKU list** (42_ contract change): one table read per site page
-   instead of per row, keeping the full competing-group solve per SKU. Needs a SKU-count cap per request
-   against the 45 s read bound, pagination that does not recompute everything per page, and partial
-   failure handling. Largest expected gain; GS change and new tests required.
+1. **Bounded per-site Ongoing batch** (42_ contract change). Request shape: `readPurpose:
+   ONGOING_DISPLAY`, one company / country / marketplace, `skus: [...]` with a hard cap (start at 10,
+   tune against the 45 s read bound from Live timings), the canonical read and the pool facts read
+   **once** for the batch. Per SKU the server still solves the **full** competing group (every company and
+   site that competes for the same PO lines), never just the requested site. Response: one line per
+   requested SKU with its own `ongoingAdmission`, so a failed SKU is a named per-SKU error and the others
+   still apply; a SKU not returned is `Unavailable`, never 0. Pagination by SKU list, not by recomputing
+   everything per page. Time budget: stop before the bound and return `hasMore` with the remaining SKUs.
+   Versioning: same `ONGOING_COMPANY_T2_V1` envelope, a new module stamp, and the page keeps the per-row
+   path for older backends. Parity plan: for each SKU, batch result vs the per-row result field by field
+   (sources, dates, rights, admission, protected / shareable / unallocated quantities, conservation)
+   over randomized synthetic worlds, plus the 90-envelope handler comparison. Expected gain: 8 sheet
+   reads + one canonical read per **batch** instead of per row.
 2. **Keep the last confirmed Ongoing value labelled while it re-reads**, like stock. Display-contract
    change; small.
 3. **Trigger stock refreshes only from user renders, not from repaints**, to end saturation. Changes when
@@ -130,9 +217,11 @@ the two-slot lower bound (50 × (8 + 12) / 2 ≈ 500 s): the remaining time is p
 
 | Suite | Result |
 |---|---|
-| `assets/tests/ongoing-queue-performance-20261213.test.cjs` | 9/9 (5 scenarios, starvation repro, failures, epoch change, queue policy) |
+| `assets/tests/ongoing-queue-performance-20261213.test.cjs` | 10/10 after stage 2 (adds the lifecycle-after-TTL test); 9/9 at stage 1 |
+| `assets/tests/ongoing-backend-condition-view-20261213.test.cjs` (stage 2) | 4/4: 400-seed parity, op count, 90-envelope handler parity with no writes, stamp pinned in 01_ and 63_ |
 | `assets/tests/ongoing-queue-browser-20261213.cjs` | PASS 1440/390 |
 | `assets/tests/planning-stock-refresh-browser-20261212.cjs` | PASS (unchanged) |
-| Adjacent sweep, 165 files sequential | 161 shared files identical to base `77611f73`; the 4 differing files are new suites, all passing |
+| Adjacent sweep, 165 files sequential (stage 1 only) | 161 shared files gave the same result as on base `77611f73`; the 4 differing files are new suites, all passing. Not re-run for stage 2; Codex has not re-run it |
+| Stage 2 adjacent suites, sequential | see `AI_PLAN_ZERO_REFRESH_TIMEOUT_20261213.md`, "v3" |
 
 Pre-existing failures are unchanged (same files fail the same way on base). Not a full-repo pass.

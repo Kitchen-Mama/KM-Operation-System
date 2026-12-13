@@ -46,7 +46,7 @@ var RECO_WS_HANDLER_VERSION_ = 'planning-stock-display-20261212-v1';
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1-CONDVIEWIDX1";
 
 
 
@@ -1910,16 +1910,24 @@ var cache = read.__rowCache || (read.__rowCache = {});
 var source = read.__conditionRawSnapshots || read.snapshots || {};
 read.__conditionRawSnapshots = source;
 read.snapshots = Object.assign({}, source);
-var listings = recoWsToRowObjects_(source.marketplaceSkus), byId = {};
+var listings = recoWsToRowObjects_(source.marketplaceSkus), byId = {}, newByScopeSku = null;
 listings.forEach(function(l){var id=recoWsStr_(l.marketplace_sku_id);if(id) (byId[id] || (byId[id]=[])).push(l);});
+// AZR-C2 (2026-12-13): the New listings of one company/country/marketplace/SKU, indexed once per request instead of a
+// full listing scan per forecast row (quadratic). Same trimmed-string equality, same listing order, same result.
+function newListingsFor_(r) {
+if (!newByScopeSku) { newByScopeSku = {}; listings.forEach(function(l){
+if ((recoWsStr_(l.inventory_condition).toUpperCase() || 'NEW') !== 'NEW') return;
+var k = JSON.stringify([recoWsStr_(l.company), recoWsStr_(l.country), recoWsStr_(l.marketplace), recoWsStr_(l.sku)]);
+(newByScopeSku[k] || (newByScopeSku[k] = [])).push(l);
+}); }
+return newByScopeSku[JSON.stringify([recoWsStr_(r.company), recoWsStr_(r.country), recoWsStr_(r.marketplace), recoWsStr_(r.sku)])] || [];
+}
 // Legacy facts belong to New. Missing Like New FC remains zero under the daily policy,
 // never a copy of the New listing's demand or Amazon stock.
 ['marketplaceSkus','fcRegularForecast','fcSpecialEvents','amazonDailySalesSnapshot','amazonWeeklySalesSnapshot','amazonInventorySnapshot'].forEach(function(key){
 var snap = source[key], filtered = recoWsToRowObjects_(snap).filter(function(r){
 if (key === 'fcRegularForecast') {
-var id = recoWsStr_(r.marketplace_sku_id), candidates = id ? (byId[id] || []) : listings.filter(function(l){
-return ['company','country','marketplace','sku'].every(function(k){return recoWsStr_(l[k]) === recoWsStr_(r[k]);}) && (recoWsStr_(l.inventory_condition).toUpperCase() || 'NEW') === 'NEW';
-});
+var id = recoWsStr_(r.marketplace_sku_id), candidates = id ? (byId[id] || []) : newListingsFor_(r);
 if (recoWsStr_(r.forecast_binding_status) === 'REVIEW_REQUIRED') return false;
 if (!id && !listings.length) return (recoWsStr_(r.inventory_condition).toUpperCase() || 'NEW') === condition;
 if (candidates.length !== 1 || !['company','country','marketplace','sku'].every(function(k){return recoWsStr_(candidates[0][k]) === recoWsStr_(r[k]);})) return false;

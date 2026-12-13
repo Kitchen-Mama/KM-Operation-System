@@ -61,7 +61,7 @@ function makeSim(which, opts) {
     stats.requests[purpose]++; stats.pages++; stats.active++; stats.maxActive = Math.max(stats.maxActive, stats.active);
     if (purpose === 'ONGOING_DISPLAY') { stats.ongoingActive++; stats.maxOngoingActive = Math.max(stats.maxOngoingActive, stats.ongoingActive); }
     const base = purpose === 'STOCK_DISPLAY' ? opts.stockMs : opts.ongoingMs, lat = Math.round(base * (0.85 + 0.3 * rnd()));
-    log.push({ t: clock.t, purpose, sku: scope.sku, company: scope.company, page });
+    log.push({ t: clock.t, purpose, sku: scope.sku, company: scope.company, marketplace: scope.marketplace, page });
     const fk = purpose + JSON.stringify(scope) + page; if (inflight[fk]) stats.dupInflight++; inflight[fk] = true;
     return new Promise(resolve => at(clock.t + lat, () => {
       stats.active--; if (purpose === 'ONGOING_DISPLAY') stats.ongoingActive--; delete inflight[fk];
@@ -221,6 +221,32 @@ test('queue policy: stock first, Ongoing always holds one slot, refreshes last',
   assert.deepEqual(started, ['s1', 'o1', 's2', 'o2', 'refresh']);
   await Promise.all(all);   // the old-epoch job settled without running
   assert.equal(ctx._roOverseasActive_, 0); assert.equal(ctx._roOverseasActiveOngoing_, 0);
+});
+
+test('lifecycle after TTL: one Ongoing re-read per scope per expiry, Calculating while it runs, no repaint self-loop, finite work', async () => {
+  // 6 rows, renders every 30 s for 700 s: the 300 s TTL expires twice. Records what an expired row shows (current contract).
+  const seen = [];
+  const probe = t => [t, (ctx, items) => seen.push({ t, states: items.map(it => it.ongoingPlanningState) })];
+  const opts = { rows: 6, stockMs: 1000, ongoingMs: 2000, renderEveryMs: 30000, horizonMs: 700000, drainMs: 60000, seed: 11,
+    onAt: [probe(29000), probe(300500), probe(330500), probe(340000)] };
+  const r = await makeSim('fix', opts).run();
+  const perScope = {};
+  r.log.filter(e => e.purpose === 'ONGOING_DISPLAY').forEach(e => { const k = e.company + '|' + e.marketplace + '|' + e.sku; (perScope[k] = perScope[k] || []).push(e.t); });
+  const scopes = Object.keys(perScope);
+  assert.equal(scopes.length, 6);
+  for (const k of scopes) {
+    const ts = perScope[k];
+    assert(ts.length <= 4, k + ' re-read ' + ts.length + ' times in 700 s (expected about one per TTL window)');
+    for (let i = 1; i < ts.length; i++) assert(ts[i] - ts[i - 1] >= 300000, k + ' re-read inside the TTL: repaint self-loop');
+  }
+  assert.equal(r.stats.dupInflight, 0, 'no duplicate in-flight read for one scope');
+  assert(r.stats.requests.ONGOING_DISPLAY <= 6 * 4 && r.stats.requests.STOCK_DISPLAY <= 6 * 4, 'bounded work: ' + JSON.stringify(r.stats.requests));
+  // current display contract: an expired Ongoing read shows Calculating again (no last-confirmed value kept); stays a proposal
+  assert(seen.some(s => s.t >= 300000 && s.states.some(x => x === 'LOADING')), 'expired rows re-enter LOADING: ' + JSON.stringify(seen));
+  assert(seen.find(s => s.t === 340000).states.every(x => x === 'READY'), 'the re-read settles back to READY');
+  await Promise.all(r.promises);
+  assert.equal(r.ctx._roOverseasQueue_.length, 0); assert.equal(r.ctx._roOverseasActive_, 0); assert.equal(r.ctx._roOverseasActiveOngoing_, 0);
+  r.items.forEach(it => assert.equal(it.ongoingPlanningState, 'READY'));
 });
 
 test.after(() => {
