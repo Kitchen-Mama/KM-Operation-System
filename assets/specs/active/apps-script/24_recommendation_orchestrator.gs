@@ -188,6 +188,9 @@ function rpoFlatDeps_(ss, body) {
     loadActiveContext: function (q) { return rpoFlatLoadActive_(ss, q); },
     loadById: function (id) { return rpoFlatLoadById_(ss, id); },
     computeFacts: function () { return rpoResolveFacts_(body || {}); },
+    // AZR-A: the ONE project-time-zone month contract (68_ ra10Month_ -> 47_ recGenProjectCalendarMonth_) for the
+    // zero-refresh tier comparison. It throws on an unknown/ambiguous month; KMRDV2P turns that into fail-closed.
+    normalizeMonth: function (v) { return ra10Month_(v, ss); },
     lockedApply: function (plan, expectedToken, o) {
       o = o || {};
       if (body && body.explicit_creation === true) { o.explicitCreation = true; o.creationBaseId = body.creation_base_id; }
@@ -299,4 +302,4 @@ function rpoFlatVerifyWrittenRows_(sh, idCol, cycleCol, beforeCount, delta, writ
   for (var a = 0; a < delta.appends.length; a++) { checkRow_(beforeCount + 2 + a, delta.appends[a][idCol], delta.appends[a][cycleCol]); }
   return writeResult;
 }
-var RPO_BUILD_VERSION_ = 'ORDER-AI-QUANTITY-20261211-24-V2';
+var RPO_BUILD_VERSION_ = 'ORDER-AI-QUANTITY-20261211-24-V2-ZEROMONTH1';

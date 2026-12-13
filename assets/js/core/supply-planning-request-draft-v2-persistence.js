@@ -356,6 +356,17 @@
   // ---- end-to-end driver mirroring KMPW.persistProductionRecommendation(command, deps) — governance stays shared -
   // deps = { loadActiveContext(query)->{status,draft|null}, computeFacts()->{ready,reason,tiers|lines,unitsPerCarton,provenance},
   //          lockedApply(plan, expectedToken, opts)->applyResult }   (the .gs injects LockService + keyed-delta write)
+  // AZR-A: canonical calendar month of a tier month, or null (unknown never equals anything).
+  var CANON_MONTH_ = /^\d{4}-(0[1-9]|1[0-2])$/;
+  function calendarMonth_(deps, value) {
+    var m;
+    if (deps && typeof deps.normalizeMonth === 'function') {
+      try { m = deps.normalizeMonth(value); } catch (e) { return null; }
+    } else {
+      m = str(value);
+    }
+    return (typeof m === 'string' && CANON_MONTH_.test(m)) ? m : null;
+  }
   function generateMonthlyFlat(command, deps) {
     aType(isObj(command), 'generateMonthlyFlat: command required');
     aType(isObj(deps) && typeof deps.computeFacts === 'function' && typeof deps.lockedApply === 'function', 'generateMonthlyFlat: deps.computeFacts/lockedApply required');
@@ -406,9 +417,15 @@
           var zs = facts.lines.filter(function (l) { return TIERS.indexOf(str(l.request_bucket || l.requestBucket).toUpperCase()) !== -1; });
           if (zs.length === 3 && zs.every(function (l) { return (l.recommendedQty !== undefined ? l.recommendedQty : l.recommended_qty) === 0; })) zeroTiers = tiersFromFactLines(zs).tiers;
         }
+        // AZR-A: the fact month and the stored draft month reach here in DIFFERENT transports (the gap row's sheet
+        // Date / explicit-GMT string vs the read-normalized YYYY-MM). Compare CALENDAR months through the caller's ONE
+        // project-time-zone month contract (deps.normalizeMonth; 24_ injects 68_ ra10Month_). No parser lives here:
+        // without that dependency only canonical YYYY-MM compares, and any month that cannot be normalized fails closed.
         zeroRefresh = !!facts && facts.ready === true && !!zeroTiers && TIERS.every(function (t) {
           var z = zeroTiers[t], expectedMonth = active.draft[t.toLowerCase() + '_month'];
-          return !!z && z.recommendedQty === 0 && str(z.month) !== '' && str(z.month) === str(expectedMonth);
+          if (!z || z.recommendedQty !== 0) return false;
+          var zm = calendarMonth_(deps, z.month), em = calendarMonth_(deps, expectedMonth);
+          return zm !== null && em !== null && zm === em;
         }) && scopeMatches_(active.draft, scope, cycle) && str(scope.sku) !== '';
       }
       if (!e.eligible && !zeroRefresh) {

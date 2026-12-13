@@ -1793,7 +1793,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "KM_BUNDLE_CONTENT_HASH_",
-      "expected": "88a16d828db07e13d290426d95f22849c642c2de507ef21494c509bcc2dad6b9",
+      "expected": "f7ce1fb59315a237af8287b993e4130e0167153fc5f118c263c7a2177a3bee0b",
       "optional": false
     },
     {
@@ -1863,7 +1863,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "RPO_BUILD_VERSION_",
-      "expected": "ORDER-AI-QUANTITY-20261211-24-V2",
+      "expected": "ORDER-AI-QUANTITY-20261211-24-V2-ZEROMONTH1",
       "optional": false
     },
     {
@@ -1924,7 +1924,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     ]
   },
   "order_planning_ai_plan_enabled": true,
-  "policy_sha256": "0c41d5b9e72182f007837e0ba7697dcdfb8e99aad90e604a18ac4caede022ce7"
+  "policy_sha256": "823a35b94d6a2d2fa5f4a0c2e35ef0ad2961a7e54a0125996a3a995fd3d76109"
 };
 function rtrProductionRequestBody_(e) {
   var p = e && e.parameter || {};

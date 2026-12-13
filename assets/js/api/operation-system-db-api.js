@@ -4602,7 +4602,12 @@ var KM_ACTION_WRITE_TIMEOUT_MS_ = {
     'submitAllocationDraftsToShippingPlans': 180000,
     'submitShippingAllocationDrafts': 180000,
     'updateShippingPlanStatus': 180000,
-    'confirmShipmentAndDispatch': 300000
+    'confirmShipmentAndDispatch': 300000,
+    // AZR-B (2026-12-13): ONE continuation slice of the AI Plan draft job. 48_ may spend its 120s worker budget
+    // AFTER the 10s job lock, the gap/UPC pre-read and before fin; the last in-flight SKU and the response add more.
+    // 90s (the shared write bound) expired while the slice could still commit. 180s = the 48_ lease, so the browser
+    // never stops listening while the same slice can still hold the job. start/status/cancel keep their bounds.
+    'requestOrderDraft.job.continue': 180000
 };
 // ============================================================================================================
 // F1-7N-FB-4E §A/§C — CAPTURE THE EVIDENCE, THEN CLASSIFY. ONE PLACE.

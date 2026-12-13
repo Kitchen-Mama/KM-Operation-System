@@ -1055,7 +1055,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
   {
     "file": "90_generated_supply_planning_bundle.gs",
     "symbol": "KM_BUNDLE_CONTENT_HASH_",
-    "expected": "88a16d828db07e13d290426d95f22849c642c2de507ef21494c509bcc2dad6b9",
+    "expected": "f7ce1fb59315a237af8287b993e4130e0167153fc5f118c263c7a2177a3bee0b",
     "owns": "the generated shared-core bundle (63 UMD modules), including mixed-carton packing, Site Inventory daily warehouse allocation and calendar-30 sales policy; identified by content hash"
   },
   {
@@ -1123,7 +1123,7 @@ var SYS_MODULE_BUILD_STAMPS_ = [
     "file": "24_recommendation_orchestrator.gs",
     "symbol": "RPO_BUILD_VERSION_",
     "owns": "Canonical Request Order creation",
-    "expected": "ORDER-AI-QUANTITY-20261211-24-V2"
+    "expected": "ORDER-AI-QUANTITY-20261211-24-V2-ZEROMONTH1"
   },
   {
     "file": "46_api_v1_gap_materialization_job.gs",

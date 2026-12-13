@@ -94,7 +94,7 @@ test('stock-display release pins the modified module and keeps the exact parent 
  assert(read('assets/specs/active/apps-script/42_api_v1_recommendation_workspace.gs').includes('"'+stamp+'"'));
  assert(read('assets/specs/active/apps-script/63_api_v1_system_health.gs').includes('"'+stamp+'"'));
  for(const f of ['assets/js/api/km-api-foundation.js','assets/js/core/shipment-on-way-display.js'])assert(read('index.html').includes(f+'?v=planning-ongoing-performance-20261212-v1'));
- for(const f of ['production-config.js','production-guard.js','assets/js/pages/request-order.js'])assert(read('index.html').includes(f+'?v=planning-ready-fc-ai-20261213-v1'));
+ for(const f of ['production-config.js','production-guard.js','assets/js/pages/request-order.js'])assert(read('index.html').includes(f+'?v=ai-plan-zero-refresh-20261213-v1'));
  assert(read('index.html').includes('assets/css/pages/request-order.css?v=planning-gap-zh-20261213-v1'));
  assert(read('index.html').includes('assets/js/utils/scope-select-modal.js?v=planning-ai-all-20261213-v1'));
  const window={KM:{passwordAccess:{assertWriteAllowed(){}}}},c=vm.createContext({window,URL,location:{href:'https://fixture.invalid/'},navigator:{},document:{readyState:'loading',addEventListener(){},querySelectorAll:()=>[]}});
