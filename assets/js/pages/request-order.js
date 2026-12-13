@@ -3096,7 +3096,7 @@ function _opRecoScopeFor(item) {
 function _opRecoKey(scope) { return scope ? JSON.stringify(scope) : null; }
 
 var _roOverseasReads_ = {}, _roOverseasAllocationEpoch_ = 0, _roOverseasScopes_ = {};
-var _roOverseasQueue_ = [], _roOverseasActive_ = 0;
+var _roOverseasQueue_ = [], _roOverseasActive_ = 0, _roOverseasActiveOngoing_ = 0;
 var _roAllocationVisibleItems_ = [];
 var _roSiteOnWayReader_ = null;
 function _roFulfillment_(item) {
@@ -3301,6 +3301,9 @@ function _roReadOverseasAllocation_(item, ongoingOnly) {
   }
   var epoch = _roOverseasAllocationEpoch_, record = {state:'LOADING',epoch:_roOverseasAllocationEpoch_,at:Date.now()};
   var items = currentItems();
+  // AZR-C: a stock read for rows that already show a confirmed value is a REFRESH (the value stays on screen,
+  // labelled Updating...). Refreshes queue behind first loads so they can never starve Ongoing.
+  var refresh = !ongoingOnly && items.length > 0 && items.every(function (r) { var o = _roOverseasReads_[_roOverseasKey_(r)]; return !!(o && o.state === 'READY'); });
   _roOverseasScopes_[key] = record;
   items.forEach(function (r) {
     if (ongoingOnly) { r.ongoingPlanningState = 'LOADING'; return; }
@@ -3308,8 +3311,14 @@ function _roReadOverseasAllocation_(item, ongoingOnly) {
     _roOverseasReads_[k] = old && old.state === 'READY' ? Object.assign({}, old, {refreshing:true,refreshError:null}) : {state:'LOADING'};
   });
   function repaint() {
-    document.querySelectorAll('[data-rowkey]').forEach(function (wrapper) {
-      var found = (requestOrderState.data || []).filter(function (r) { return _roRowKey(r) === wrapper.getAttribute('data-rowkey'); })[0];
+    // AZR-C: one row-key map per repaint (was a full data scan per visible row); first match wins as before.
+    var wrappers = document.querySelectorAll('[data-rowkey]'), byKey = null;
+    if (wrappers.length) {
+      byKey = Object.create(null);
+      (requestOrderState.data || []).forEach(function (r) { var k = _roRowKey(r); if (!(k in byKey)) byKey[k] = r; });
+    }
+    Array.prototype.forEach.call(wrappers, function (wrapper) {
+      var found = byKey[wrapper.getAttribute('data-rowkey')];
       var cell = wrapper.querySelector('[data-overseas-allocation]');
       if (cell && found) cell.innerHTML = _roOverseasCell_(found);
       var siteCell = wrapper.querySelector('[data-ro-site-stock]');
@@ -3326,7 +3335,7 @@ function _roReadOverseasAllocation_(item, ongoingOnly) {
   function fetchPage(page) { return window.KM.api.getWorkspace('recommendation', {
     scope:scope, planningProduct:'ORDER_PLANNING', readPurpose:ongoingOnly ? 'ONGOING_DISPLAY' : 'STOCK_DISPLAY', filters:{}, pagination:{page:page,size:100}, include:{diagnostics:true}
   }); }
-  record.promise = new Promise(function (resolve) { _roOverseasQueue_.push({epoch:epoch,stockOnly:!ongoingOnly,resolve:resolve,run:function () {
+  record.promise = new Promise(function (resolve) { _roOverseasQueue_.push({epoch:epoch,stockOnly:!ongoingOnly,refresh:refresh,resolve:resolve,run:function () {
   if (ongoingOnly && recalculating()) { record.state = 'DEFERRED'; currentItems().forEach(function (r) { r.ongoingPlanningState = 'RECALCULATING'; }); repaint(); return Promise.resolve(); }
   return Promise.resolve().then(function () { return fetchPage(1); }).then(function (env) {
     return _roAllocationPages_(env, fetchPage, scope, function () { return epoch === _roOverseasAllocationEpoch_; });
@@ -3381,17 +3390,35 @@ function _roReadOverseasAllocation_(item, ongoingOnly) {
   _roDrainOverseasAllocation_();
   return record.promise;
 }
+// AZR-C queue policy (two slots, unchanged):
+//  1. first-load stock is picked first, but never takes the second slot while an Ongoing read waits and none runs,
+//     so one Ongoing read always progresses (previously Ongoing ran only after every stock read, one at a time,
+//     and a five-minute stock refresh cycle could keep it waiting indefinitely);
+//  2. with no first-load stock waiting, Ongoing may use both slots;
+//  3. refreshes of already-confirmed stock values run last.
+// Jobs of an old epoch are settled without running; every job's promise settles and its slot is released.
 function _roDrainOverseasAllocation_() {
+  function activeOngoing() { return typeof _roOverseasActiveOngoing_ === 'number' ? _roOverseasActiveOngoing_ : 0; }
+  function nextJob() {
+    var q = _roOverseasQueue_, stock = -1, ongoing = -1, refresh = -1, i;
+    for (i = 0; i < q.length; i++) {
+      if (q[i].stockOnly && q[i].refresh) { if (refresh < 0) refresh = i; }
+      else if (q[i].stockOnly) { if (stock < 0) stock = i; }
+      else if (ongoing < 0) ongoing = i;
+    }
+    var stockActive = _roOverseasActive_ - activeOngoing();
+    if (stock >= 0 && (ongoing < 0 || stockActive === 0 || activeOngoing() > 0)) return stock;
+    if (ongoing >= 0) return ongoing;
+    return refresh;
+  }
   while (_roOverseasActive_ < 2 && _roOverseasQueue_.length) {
-    var nextStock = _roOverseasQueue_.findIndex(function (j) { return j.stockOnly; });
-    // Drain inventory first; a slow procurement read must not occupy its queue slots.
-    if (nextStock < 0 && _roOverseasActive_ > 0) return;
-    var job = _roOverseasQueue_.splice(nextStock < 0 ? 0 : nextStock, 1)[0];
+    var job = _roOverseasQueue_.splice(nextJob(), 1)[0];
     if (job.epoch !== _roOverseasAllocationEpoch_) { job.resolve(); continue; }
-    _roOverseasActive_++;
-    (function (j) { Promise.resolve().then(j.run).catch(function () {}).then(function () {
-      _roOverseasActive_--; j.resolve(); _roDrainOverseasAllocation_();
-    }); })(job);
+    var isOngoing = !job.stockOnly;
+    _roOverseasActive_++; if (isOngoing) _roOverseasActiveOngoing_ = activeOngoing() + 1;
+    (function (j, ongoingJob) { Promise.resolve().then(j.run).catch(function () {}).then(function () {
+      _roOverseasActive_--; if (ongoingJob) _roOverseasActiveOngoing_ = activeOngoing() - 1; j.resolve(); _roDrainOverseasAllocation_();
+    }); })(job, isOngoing);
   }
 }
 function _roAutoOverseasAllocation_(items) {

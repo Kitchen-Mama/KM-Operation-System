@@ -120,7 +120,9 @@ is unchanged, and 48_ is unchanged, so the current verified run remains valid in
    new version of the existing Web App deployment. No schema change, no Properties change, no trigger.
 3. Read-only identity check while signed in: `getClientCapabilities` should report
    `policy_sha256 = 823a35b9…`, `bound_equals_constant = true`, `module_stamps_ok = true`.
-4. Publish / refresh Pages with the five frontend files (index markers `ai-plan-zero-refresh-20261213-v1`).
+4. Publish / refresh Pages with the five frontend files (index markers `ai-plan-zero-refresh-20261213-v1`) from
+   the branch head, which also contains the Ongoing queue commit (`ONGOING_QUEUE_PERFORMANCE_20261213.md`);
+   publish both commits together.
 5. Rollback: reinstall the `77611f73` versions of the same four GS files plus frontend and create a new
    deployment version. Drafts already refreshed to 0 by the new code stay 0; reverting the URL does
    not undo writes.
