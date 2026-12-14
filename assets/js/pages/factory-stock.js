@@ -1366,6 +1366,7 @@ var _factoryAdjustSubmitting = false;
 // the post-success state one-way: Confirm can never be re-armed over a committed adjustment, which is
 // how typing one character in Reason used to turn "Done" back into a second -13,000.
 var _factoryAdjustCommitted = false;
+var _factoryAdjustUncertain = false;
 var _factoryAdjustKeyBound = false;
 
 function openFactoryInventoryAdjustModal() {
@@ -1406,6 +1407,7 @@ function openFactoryInventoryAdjustModal() {
     _factoryAdjustSelected = null;
     _factoryAdjustSubmitting = false;
     _factoryAdjustCommitted = false;
+    _factoryAdjustUncertain = false;
     ['factory-adjust-sku', 'factory-adjust-warehouse', 'factory-adjust-company', 'factory-adjust-country', 'factory-adjust-current', 'factory-adjust-delta']
         .forEach(function(id) { var el = document.getElementById(id); if (el) el.textContent = '—'; });
     var newEl = document.getElementById('factory-adjust-new'); if (newEl) { newEl.value = ''; newEl.disabled = true; }
@@ -1513,7 +1515,8 @@ function _factoryAdjustNewValue() {
     var raw = el ? String(el.value).trim() : '';
     if (raw === '') return { ok: false, empty: true };
     if (!/^\d+$/.test(raw)) return { ok: false, invalid: true };   // integer >= 0 only
-    return { ok: true, value: parseInt(raw, 10) };
+    var value = Number(raw);
+    return Number.isSafeInteger(value) ? { ok: true, value: value } : { ok:false, invalid:true };
 }
 
 function onFactoryAdjustQtyInput() {
@@ -1547,7 +1550,7 @@ function _factoryAdjustUpdateValidity() {
     // oninput re-armed this button after success - with the stale pre-write record still in hand, so the
     // "different from current" test passed and the button came back live under the word "Done".
     var valid = !!rec && nv.ok && nv.value !== Number(rec.availableStock || 0) && noteOk
-        && !_factoryAdjustSubmitting && !_factoryAdjustCommitted;
+        && !_factoryAdjustSubmitting && !_factoryAdjustCommitted && !_factoryAdjustUncertain;
     btn.disabled = !valid;
 }
 
@@ -1557,16 +1560,13 @@ function _factoryAdjustUpdateValidity() {
 // The four outcome classes are the SHARED ones (S3-R10, already used by the pricing write): no fifth
 // vocabulary is introduced here.
 //
-//   CONFIRMED_COMMITTED    the row holds the adjustment
-//   CONFIRMED_REJECTED     the SERVER answered and refused; 21_ validates everything before the first
-//                          cell is touched, so a refusal really is a zero write
-//   CONFIRMED_NOT_STARTED  the request never went out
-//   OUTCOME_UNKNOWN        the row cannot be read back; NOT a claim that nothing was written
+//   CONFIRMED_COMMITTED    the server acknowledged the adjustment
+//   CONFIRMED_REJECTED     a typed refusal includes affirmative zero-write evidence
+//   CONFIRMED_NOT_STARTED  a typed client refusal proves no dispatch
+//   OUTCOME_UNKNOWN        no receipt proves this attempt, even if the balance matches
 //
-// THE WRITE IDENTITY IS THE TARGET STATE, and that is what makes verification possible without a new
-// column, a new action or a second writer. This adjustment is an ABSOLUTE SET - the client sends
-// new_available, never a delta - so "did it commit?" is answered by reading the row and comparing
-// available to the target. A delta write could not be verified this way; this one can.
+// A balance read is a state observation, not a receipt tied to the attempt. Do not infer either
+// commit or non-dispatch from it; another writer or a later compensation could produce that balance.
 //
 // Note what is NOT used as evidence: the HTTP status, and the router's own `zero_write`. A doGet answer
 // saying zero_write is telling the truth about the GET leg it handled, while doPost ran - and committed -
@@ -1585,12 +1585,10 @@ function _factoryAdjustTransportCode(result) {
 function _factoryAdjustReadbackAvailable(warehouseId, sku) {
     var find = function () {
         var rows = _getDbFactoryStockData() || [];
-        for (var i = 0; i < rows.length; i++) {
-            if (String(rows[i].warehouseId || '') === String(warehouseId) && String(rows[i].sku || '') === String(sku)) {
-                return Number(rows[i].availableStock || 0);
-            }
-        }
-        return null;
+        var matches = rows.filter(function (r) { return String(r.warehouseId || '') === String(warehouseId) && String(r.sku || '') === String(sku); });
+        if (matches.length !== 1 || matches[0].availableStock == null || String(matches[0].availableStock).trim() === '') return null;
+        var value = Number(matches[0].availableStock);
+        return Number.isSafeInteger(value) && value >= 0 ? value : null;
     };
     try {
         if (_fsScopedActive() && window.KM.DB.loadScopedTables) {
@@ -1612,28 +1610,19 @@ function _factoryAdjustSettle(result, ctx) {
         return Promise.resolve({ outcome: 'CONFIRMED_COMMITTED', data: result.data || {} });
     }
     var code = _factoryAdjustTransportCode(result);
-    if (code === 'BACKEND_BUSINESS_REJECTION') {
+    var details = result && result.transport && result.transport.details || {};
+    if (details.zero_write === true && /^(PRODUCTION_ACTION_NOT_ENABLED|PRODUCTION_FACTORY_ADJUSTMENT_SCOPE_REFUSED|PRODUCTION_FACTORY_ADJUSTMENT_BACKEND_UPDATE_REQUIRED|PRODUCTION_(MODULE_MISMATCH|TARGET_MISMATCH|TARGET_UNAVAILABLE|FLAT_V2_REQUIRED|CONFIGURATION_REQUIRED|IDENTITY_MISMATCH|IDENTITY_UNAVAILABLE))$/.test(code)) {
+        return Promise.resolve({ outcome: 'CONFIRMED_NOT_STARTED',
+            message: (result && result.error) || 'Factory adjustment is not enabled on this deployment. Nothing was sent.' });
+    }
+    if (code === 'BACKEND_BUSINESS_REJECTION' && details.zero_write === true) {
         return Promise.resolve({ outcome: 'CONFIRMED_REJECTED',
             message: (result && result.error) || 'The adjustment was rejected.' });
     }
-    // No transport record at all means the canonical dispatcher never produced an attempt - the request
-    // was never sent. That is an inference from structure, not from a message.
-    if (!code) {
-        return Promise.resolve({ outcome: 'CONFIRMED_NOT_STARTED',
-            message: (result && result.error) || 'The adjustment was not sent. Nothing was written.' });
-    }
     // A DELIVERY fault. It proves nothing about the row, so the row is asked.
     return _factoryAdjustReadbackAvailable(ctx.warehouseId, ctx.sku).then(function (avail) {
-        if (avail !== null && avail === ctx.target) {
-            return { outcome: 'CONFIRMED_COMMITTED', data: {}, recovered: true };
-        }
-        if (avail !== null && avail === ctx.before) {
-            return { outcome: 'CONFIRMED_NOT_STARTED',
-                message: 'The answer was lost, and Available is still ' + ctx.before.toLocaleString()
-                    + ', so the adjustment was NOT applied. Nothing was written — you can confirm it again.' };
-        }
         return { outcome: 'OUTCOME_UNKNOWN',
-            message: 'The answer to this adjustment was lost and the result could not be confirmed. '
+            message: (avail === ctx.target ? 'Available now matches the requested value, but its movement receipt could not be confirmed. ' : 'The answer to this adjustment was lost and the result could not be confirmed. ')
                 + 'It may or may not have been applied. Do NOT submit it again yet — close this dialog, '
                 + 'refresh Factory Inventory and check the current Available and the Movement Log first.' };
     });
@@ -1642,7 +1631,7 @@ function _factoryAdjustSettle(result, ctx) {
 function confirmFactoryInventoryAdjustment() {
     // R1 §20: the double-submit guard now also refuses a click after the adjustment has committed, so a
     // second Confirm cannot ride in behind a success.
-    if (_factoryAdjustSubmitting || _factoryAdjustCommitted) return;
+    if (_factoryAdjustSubmitting || _factoryAdjustCommitted || _factoryAdjustUncertain) return;
     var rec = _factoryAdjustSelected;
     var nv = _factoryAdjustNewValue();
     var noteEl = document.getElementById('factory-adjust-note');
@@ -1691,9 +1680,8 @@ function confirmFactoryInventoryAdjustment() {
     }).then(function (settled) {
         _factoryAdjustSubmitting = false;
         if (settled.outcome !== 'CONFIRMED_COMMITTED') {
-            // Modal stays OPEN and Confirm comes back, because every one of these is a state the operator
-            // can still act on. OUTCOME_UNKNOWN says so without claiming the write did or did not land,
-            // and nothing here resends anything.
+            _factoryAdjustUncertain = settled.outcome === 'OUTCOME_UNKNOWN';
+            // Unknown outcomes hold Confirm disabled until the operator closes and reconciles the record.
             if (btn) { btn.disabled = false; btn.textContent = 'Confirm Adjustment'; }
             show(settled.message || 'Adjustment failed.', true);
             _factoryAdjustUpdateValidity();

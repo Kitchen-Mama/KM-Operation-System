@@ -90,11 +90,12 @@ test('stock-display release pins the modified module and keeps the exact parent 
  const crypto=require('node:crypto'),r={};vm.runInNewContext(read('assets/specs/active/apps-script/01_router.gs'),r);
  const profile={...r.RTR_PRODUCTION_PROFILE_};delete profile.policy_sha256;
  assert.equal(crypto.createHash('sha256').update(JSON.stringify(profile)).digest('hex'),r.RTR_PRODUCTION_PROFILE_.policy_sha256);
- const stamp=profile.module_stamps.find(s=>s.symbol==='RECO_WS_BUILD_VERSION_').expected;assert.match(stamp,/-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1(?:-CONDVIEWIDX1)?$/);
+ const stamp=profile.module_stamps.find(s=>s.symbol==='RECO_WS_BUILD_VERSION_').expected;assert.match(stamp,/-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1-CONDVIEWIDX1-SITEDISPLAY1$/);
  assert(read('assets/specs/active/apps-script/42_api_v1_recommendation_workspace.gs').includes('"'+stamp+'"'));
  assert(read('assets/specs/active/apps-script/63_api_v1_system_health.gs').includes('"'+stamp+'"'));
  for(const f of ['assets/js/api/km-api-foundation.js','assets/js/core/shipment-on-way-display.js'])assert(read('index.html').includes(f+'?v=planning-ongoing-performance-20261212-v1'));
- for(const f of ['production-config.js','production-guard.js','assets/js/pages/request-order.js'])assert(read('index.html').includes(f+'?v=ai-plan-zero-refresh-20261213-v3'));
+ for(const f of ['production-config.js','production-guard.js'])assert(read('index.html').includes(f+'?v=factory-promotion-targetplus-20261214-v1'));
+ assert(read('index.html').includes('assets/js/pages/request-order.js?v=ai-plan-submitted-preserve-20261214-v1'));
  assert(read('index.html').includes('assets/css/pages/request-order.css?v=planning-gap-zh-20261213-v1'));
  assert(read('index.html').includes('assets/js/utils/scope-select-modal.js?v=planning-ai-all-20261213-v1'));
  const window={KM:{passwordAccess:{assertWriteAllowed(){}}}},c=vm.createContext({window,URL,location:{href:'https://fixture.invalid/'},navigator:{},document:{readyState:'loading',addEventListener(){},querySelectorAll:()=>[]}});

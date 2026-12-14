@@ -5,6 +5,7 @@
   "endpoint_sha256": "11ba59bcde9a7cc2fe5ddb5934b0780dfa3a518ab1e220368ae9b319cd42f290",
   "db_fp": "8fa2c42600619bf8",
   "allowed": [
+    "adjustFactoryInventory",
     "adjustOverseasInventory",
     "aiPlanFirstLayer.get",
     "appendShippingPlanNote",
@@ -238,6 +239,6 @@
       "ROUTE_INIT"
     ]
   },
-  "policy_sha256": "e0f9fd632e3dbca5b6553427126dec9e0ababeb77ba060e472a641bb7349feea",
+  "policy_sha256": "c2eaf726c396630b0adb7f95382553164bd642be432d3b2f7ec9cf486a6a5db8",
   "order_planning_ai_plan_enabled": true
 }; Object.freeze(c.allowed); Object.freeze(c.reads); window.KM_PRODUCTION_CONFIG_ = Object.freeze(c); window.KM = window.KM || {}; window.KM.config = window.KM.config || {}; Object.defineProperty(window.KM.config, 'operationDbWebAppUrl', { value: c.endpoint, writable: false, configurable: false }); })();

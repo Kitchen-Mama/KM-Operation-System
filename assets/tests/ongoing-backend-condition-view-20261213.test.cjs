@@ -133,6 +133,6 @@ test('whole handler, base vs indexed: identical envelopes for every scope, SKU a
 
 test('the 42_ module stamp moved with the file and is pinned in 01_ and 63_', () => {
   const stamp = /var RECO_WS_BUILD_VERSION_ = "([^"]+)";/.exec(H.read(GS + '42_api_v1_recommendation_workspace.gs'))[1];
-  assert.match(stamp, /-CONDVIEWIDX1$/);
+  assert.match(stamp, /-CONDVIEWIDX1-SITEDISPLAY1$/);
   for (const f of ['01_router.gs', '63_api_v1_system_health.gs']) assert(H.read(GS + f).includes('"' + stamp + '"'), f);
 });

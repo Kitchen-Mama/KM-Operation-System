@@ -142,6 +142,7 @@ var _factoryAdjustFactoryId = '';
 var _factoryAdjustSelected = null;
 var _factoryAdjustSubmitting = false;
 var _factoryAdjustCommitted = false;
+var _factoryAdjustUncertain = false;
 var _factoryAdjustKeyBound = false;
 
 // ---- THE REAL FUNCTIONS ---------------------------------------------------------------------------
@@ -314,21 +315,20 @@ async function committedButLost(codeName) {
   await confirmFactoryInventoryAdjustment();
 }
 await committedButLost('REDIRECT_TARGET_NOT_FOUND');
-ok(/Adjustment applied\./.test(resultHtml()),
-  'I1 a 404 AFTER a committed write shows SUCCESS — the row is read back and believed over the transport');
-ok(!/Error:/.test(resultHtml()), 'I1a and no error is shown beside it');
+ok(!/Adjustment applied\./.test(resultHtml()),
+  'I1 the balance alone is not proof of this attempt committing');
+ok(/receipt could not be confirmed/.test(resultHtml()), 'I1a matching stock remains receipt-unverified');
 eq(scopedReads, 1, 'I1b RECEIPT_READ_COUNT = 1 — one bounded read, through the existing scoped owner');
 eq(writeCalls.length, 1, 'I1c AUTOMATIC_DUPLICATE_WRITE_COUNT = 0 — verification is a READ, never a resend');
-ok(/confirmed by\s+reading the record back|reading the record back/.test(resultHtml()),
-  'I1d and the receipt says HOW it was confirmed, since the movement id was lost with the answer');
+ok(/Available now matches/.test(resultHtml()),
+  'I1d the confirmed balance observation is kept separate from the missing receipt');
 ok(!/FSMV-/.test(resultHtml()), 'I1e no movement id is INVENTED to fill the gap');
-eq([el('factory-adjust-confirm-btn').hidden, el('factory-adjust-done-btn').hidden], [true, false],
-  'I1f and the dialog settles into the same Done state as a clean commit');
+ok(el('factory-adjust-confirm-btn').disabled,
+  'I1f UNKNOWN cannot resend the adjustment');
 
 await committedButLost('REQUEST_METHOD_DOWNGRADED');
-ok(/Adjustment applied\./.test(resultHtml()),
-  'I2 the doGet-downgrade shape settles the same way — even though the router said zero_write, which was '
-  + 'true of the GET leg and false of the operation');
+ok(!/Adjustment applied\./.test(resultHtml()) && /Do NOT submit/.test(resultHtml()),
+  'I2 a GET-leg zero_write flag cannot prove the outcome of the preceding POST');
 
 // ====================================================================================================
 section('J. §18 — NOT committed: no false success, and no false accusation either');
@@ -338,14 +338,15 @@ openAndSelect('WH-CN-YX', 'CO1100-R'); fillForm(0);
 _rowsNow = mkRows();                      // still 13000 — the write did NOT land
 await confirmFactoryInventoryAdjustment();
 ok(!/Adjustment applied\./.test(resultHtml()), 'J1 no false success when the row still holds the old balance');
-ok(/NOT applied/.test(resultHtml()) && /Nothing was written/.test(resultHtml()),
-  'J2 CONFIRMED_NOT_STARTED is stated plainly, because the readback PROVED it');
+ok(/could not be confirmed/.test(resultHtml()) && !/Nothing was written/.test(resultHtml()),
+  'J2 an unchanged balance cannot prove that the dispatched write never ran');
+ok(el('factory-adjust-confirm-btn').disabled, 'J2a UNKNOWN cannot be resubmitted from this dialog');
 eq([el('factory-adjust-confirm-btn').hidden, isOpen()], [false, true],
   'J3 the modal stays OPEN with Confirm available — this is a state the operator can act on');
 eq(writeCalls.length, 1, 'J4 and nothing was resent on their behalf');
 
 // A SERVER refusal is authoritative and needs no readback: 21_ validates before touching a cell.
-_writeImpl = function () { return Promise.resolve({ success: false, error: 'Note is required', transport: { code: 'BACKEND_BUSINESS_REJECTION' } }); };
+_writeImpl = function () { return Promise.resolve({ success: false, error: 'Note is required', transport: { code: 'BACKEND_BUSINESS_REJECTION', details:{zero_write:true} } }); };
 openAndSelect('WH-CN-YX', 'CO1100-R'); fillForm(0);
 await confirmFactoryInventoryAdjustment();
 eq([scopedReads, targetedReads], [0, 0],
@@ -479,9 +480,10 @@ ok(/_kmCanonicalWrite_\('adjustFactoryInventory'/.test(accSrc),
 var R01 = read('specs/active/apps-script/01_router.gs');
 ok(/if \(action === 'adjustFactoryInventory'\)/.test(code(R01)),
   'U4 REGISTERED_ACTION = adjustFactoryInventory — it IS in the POST router, so this was never a missing action');
-ok(/Missing or invalid action parameter\. Use: getOperationDb, getTable, system\.health or inventoryScope\.registry\.get/.test(R01)
-  && /handler: 'doGet'/.test(R01),
-  'U5 and the operator’s message is doGet’s terminal — a GET-handler answer, not a verdict on a POST');
+var policyRefusal = await _factoryAdjustSettle({success:false,error:'PRODUCTION_ACTION_NOT_ENABLED',
+  transport:{code:'PRODUCTION_ACTION_NOT_ENABLED',details:{zero_write:true}}}, {});
+eq(policyRefusal.outcome, 'CONFIRMED_NOT_STARTED',
+  'U5 a typed pre-dispatch policy refusal retains its proven zero-write outcome');
 // The backend write owner is not part of this round.
 ok(/after_current_stock\s*=\s*new_available \+ before_reserved_stock|newAvailable \+ beforeReserved/.test(GS21 + code(GS21)),
   'U6 INVENTORY_ARITHMETIC_CHANGED = NO — 21_ still derives after_current from new_available + reserved');
@@ -507,7 +509,7 @@ await mut('M1 settling from the transport code alone (HTTP 404 = rejected) is ca
   var mctx = { warehouseId: 'WH-CN-YX', sku: 'CO1100-R', before: 13000, target: 0 };
   var real = await _factoryAdjustSettle(lost, mctx);
   var mutated = await mutantSettle(lost);
-  return real.outcome === 'CONFIRMED_COMMITTED' && mutated.outcome === 'CONFIRMED_REJECTED';
+  return real.outcome === 'OUTCOME_UNKNOWN' && mutated.outcome === 'CONFIRMED_REJECTED';
 });
 
 // M1a — and the converse: the readback must not rubber-stamp everything either. On a row that did NOT
@@ -516,7 +518,7 @@ await mut('M1a a settlement that confirms a commit the row does not show is caug
   var lost = { success: false, error: 'lost', transport: { code: 'REDIRECT_TARGET_NOT_FOUND', details: {} } };
   _rows = mkRows(); _rowsNow = mkRows();          // still 13000
   var r = await _factoryAdjustSettle(lost, { warehouseId: 'WH-CN-YX', sku: 'CO1100-R', before: 13000, target: 0 });
-  return r.outcome === 'CONFIRMED_NOT_STARTED';
+  return r.outcome === 'OUTCOME_UNKNOWN';
 });
 
 // M2 — automatic replay on an ambiguous outcome.

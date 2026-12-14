@@ -990,7 +990,7 @@
               if (_clientRefusals) _clientRefusals.add(refusal);   // identity, not the descriptive policy_refusal field
               return refusal;
             }
-            if (err && typeof err.productionCode === 'string' && /^PRODUCTION_(MODULE_MISMATCH|TARGET_MISMATCH|TARGET_UNAVAILABLE|FLAT_V2_REQUIRED|CONFIGURATION_REQUIRED|IDENTITY_MISMATCH|IDENTITY_UNAVAILABLE)$/.test(err.productionCode)) {
+            if (err && typeof err.productionCode === 'string' && /^PRODUCTION_(MODULE_MISMATCH|TARGET_MISMATCH|TARGET_UNAVAILABLE|FLAT_V2_REQUIRED|CONFIGURATION_REQUIRED|IDENTITY_MISMATCH|IDENTITY_UNAVAILABLE|ACTION_NOT_ENABLED|FACTORY_ADJUSTMENT_BACKEND_UPDATE_REQUIRED)$/.test(err.productionCode)) {
               return fail(PHASE.DISPATCH, err.productionCode, str(err.message || err.productionCode),
                 { action: action, request_id: requestId || null, zero_write: true, retryable: false,
                   modules: Array.isArray(err.modules) ? err.modules.filter(function (name) {

@@ -6053,7 +6053,17 @@ async function saveEventUpdate() {
   if (!country || !site.marketplace) { alert('Country and Marketplace are required.'); return; }
 
   var promotionType=((document.getElementById('event-promotion-type')||{}).value||'').trim();
-  if(!_evtEditingActive_()&&(!window.KM.campaignBuilderCore||window.KM.campaignBuilderCore.TYPES.indexOf(promotionType)<0)){alert('Promotion Type is required.');return;}
+  if (!_evtEditingActive_()) {
+    if (!promotionType) { alert('Promotion Type is required.'); return; }
+    var promotionCore = window.KM && window.KM.campaignBuilderCore;
+    if (!promotionCore || !Array.isArray(promotionCore.TYPES) || typeof promotionCore.type !== 'function') {
+      alert('Campaign options could not be loaded. Refresh this page before saving. Nothing was written.'); return;
+    }
+    promotionType = promotionCore.type(promotionType);
+    if (promotionCore.TYPES.indexOf(promotionType) < 0) {
+      alert('The selected Promotion Type is not supported by the loaded campaign module. Refresh this page before saving. Nothing was written.'); return;
+    }
+  }
   var demoOn = window.KM && window.KM.DemoData && window.KM.DemoData.isEnabled && window.KM.DemoData.isEnabled();
   if (!demoOn && !company) { alert('Select a Marketplace (company scope) — company could not be resolved. KM and ResUS are separate scopes.'); return; }
   if (!eventStartDate || !eventEndDate) { alert('Event Start Date and Event End Date are required.'); _evtShowPeriodError('Event Start Date and Event End Date are required.'); return; }

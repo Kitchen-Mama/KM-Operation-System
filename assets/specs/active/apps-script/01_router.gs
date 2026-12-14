@@ -1288,6 +1288,7 @@ var RTR_PRODUCTION_PROFILE_ = {
   "endpoint_sha256": "11ba59bcde9a7cc2fe5ddb5934b0780dfa3a518ab1e220368ae9b319cd42f290",
   "db_fp": "8fa2c42600619bf8",
   "allowed": [
+    "adjustFactoryInventory",
     "adjustOverseasInventory",
     "aiPlanFirstLayer.get",
     "appendShippingPlanNote",
@@ -1498,7 +1499,6 @@ var RTR_PRODUCTION_PROFILE_ = {
     "weeklyShipping.workspace.get"
   ],
   "blocked": [
-    "adjustFactoryInventory",
     "automationSchedule.update",
     "backfillFcSpecialEventIds",
     "carrierLeadTime.duplicateCensus",
@@ -1788,7 +1788,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "RECO_WS_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1-CONDVIEWIDX1",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1-CONDVIEWIDX1-SITEDISPLAY1",
       "optional": false
     },
     {
@@ -1924,7 +1924,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     ]
   },
   "order_planning_ai_plan_enabled": true,
-  "policy_sha256": "e0f9fd632e3dbca5b6553427126dec9e0ababeb77ba060e472a641bb7349feea"
+  "policy_sha256": "c2eaf726c396630b0adb7f95382553164bd642be432d3b2f7ec9cf486a6a5db8"
 };
 function rtrProductionRequestBody_(e) {
   var p = e && e.parameter || {};

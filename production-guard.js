@@ -2,6 +2,7 @@
     'use strict';
     var C = window.KM_PRODUCTION_CONFIG_, nativeFetch = window.fetch.bind(window), flight = null;
     var G = { verdict: null, mode: 'PRODUCTION', profile: C && C.profile_id, identity: null };
+    function clientRefusal(code) { var e = new Error(code); e.productionCode = code; return e; }
     // During the manual GS rollout, retain the exact prior policy for its existing actions only.
     var priorPolicy = '27eedfe4914bcebb1431b7680f5720046e937f49e3f35a7f205212f4c949add8';
     var preWarehousePolicy = 'cc77c5a4692be7e787c65557198f7d673bcc06ece2cfb658f6655601fffd9420';
@@ -64,7 +65,7 @@
     function control(action, body) {
         if (orderAiActions.indexOf(action) >= 0 && !orderAiScope(action, body)) throw new Error('PRODUCTION_ORDER_AI_SCOPE_REFUSED');
         if (action === 'automationSchedule.update' && ['shipmentConfirmScan','shipmentDocumentGeneration'].indexOf((body && body.payload || body || {}).key) < 0) throw new Error('PRODUCTION_LIVE_SCHEDULE_SCOPE_REFUSED');
-        if (!C || C.allowed.indexOf(action) < 0) throw new Error('PRODUCTION_ACTION_NOT_ENABLED');
+        if (!C || C.allowed.indexOf(action) < 0) throw clientRefusal('PRODUCTION_ACTION_NOT_ENABLED');
         if (action === 'updateRecommendationDecisionLocked' && !rtrMonthlyAllocationEditScope_(body)) throw new Error('PRODUCTION_ALLOCATION_EDIT_SCOPE_REFUSED');
         if (/^import\./.test(action) && (!body || !C.import_scopes || !Object.prototype.hasOwnProperty.call(C.import_scopes, body.domain) ||
             (['import.template.get', 'import.validate', 'import.commit'].indexOf(action) >= 0 ?
@@ -106,6 +107,7 @@
     }
     G.isActionAllowed = function (a) {
         if (!C || C.allowed.indexOf(a) < 0) return false;
+        if (a === 'adjustFactoryInventory') return G.verdict === 'VERIFIED' && !!G.identity && G.identity.policy_sha256 === C.policy_sha256;
         if (orderAiActions.indexOf(a) >= 0) return !!orderAiReady();
         if (G.verdict === 'VERIFIED' && G.identity && (G.identity.policy_sha256 === preZeroRefreshV2Policy || G.identity.policy_sha256 === preZeroRefreshPolicy || G.identity.policy_sha256 === preReadyFcPolicy || G.identity.policy_sha256 === preGapProofPolicy || G.identity.policy_sha256 === preOngoingPerformancePolicy || G.identity.policy_sha256 === preStockDisplayPolicy || G.identity.policy_sha256 === prePlanningReadPolicy || G.identity.policy_sha256 === preOngoingCompanyPolicy || G.identity.policy_sha256 === prePlatformOverseasPolicy || G.identity.policy_sha256 === preMonthlyWarehousePolicy || G.identity.policy_sha256 === prePoTimingPolicy || G.identity.policy_sha256 === preNewOnlyPlanningPolicy || G.identity.policy_sha256 === preOrderPlanQuantityPolicy || G.identity.policy_sha256 === preFcZeroPolicy || (G.identity.policy_sha256 === preRefurbPolicy || (G.identity.policy_sha256 === preMonthlySupplyPolicy || G.identity.policy_sha256 === preListingFcPolicy || G.identity.policy_sha256 === preCampaignUiPolicy)))) return preFcZeroActions.indexOf(a) >= 0;
         if (G.verdict === 'VERIFIED' && G.identity && (G.identity.policy_sha256 === preOrderAiPolicy || G.identity.policy_sha256 === preStockPolicy)) return preOrderAiActions.indexOf(a) >= 0;
@@ -134,6 +136,7 @@
             if (C.reads.indexOf(action) < 0) window.KM.passwordAccess.assertWriteAllowed();
         } catch (e) { return Promise.reject(e); }
         return identity().then(function () {
+            if (action === 'adjustFactoryInventory' && !G.isActionAllowed(action)) throw clientRefusal('PRODUCTION_FACTORY_ADJUSTMENT_BACKEND_UPDATE_REQUIRED');
             if (!G.isActionAllowed(action)) throw new Error(orderAiActions.indexOf(action) >= 0 ? 'PRODUCTION_ORDER_AI_BACKEND_UPDATE_REQUIRED' : poChainActions.indexOf(action) >= 0 ? 'PRODUCTION_PO_BACKEND_UPDATE_REQUIRED' : action === 'factoryInventory.workspace.get'
                 ? 'PRODUCTION_WAREHOUSE_BACKEND_UPDATE_REQUIRED' : action === 'shipment.dispatch.status'
                 ? 'PRODUCTION_DISPATCH_STATUS_BACKEND_UPDATE_REQUIRED' : action === 'gapJob.status.get'

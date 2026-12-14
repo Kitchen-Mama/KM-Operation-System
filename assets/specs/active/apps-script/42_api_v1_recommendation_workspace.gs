@@ -46,7 +46,7 @@ var RECO_WS_HANDLER_VERSION_ = 'planning-stock-display-20261212-v1';
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1-CONDVIEWIDX1";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1-CONDVIEWIDX1-SITEDISPLAY1";
 
 
 
@@ -205,7 +205,8 @@ formulaVersion: recoWsStr_(payload.formulaVersion) || null, sourceDataAsOf: reco
 
 supplyAllocationByReceiver: recoWsIsObj_(payload.supplyAllocationByReceiver) ? payload.supplyAllocationByReceiver : null,
 planningProduct: payload.planningProduct === 'ORDER_PLANNING' ? 'ORDER_PLANNING' : 'INVENTORY',
-readPurpose: payload.planningProduct === 'ORDER_PLANNING' && ['STOCK_DISPLAY','ONGOING_DISPLAY'].indexOf(payload.readPurpose) !== -1 ? payload.readPurpose : null,
+readPurpose: payload.planningProduct !== 'ORDER_PLANNING' && payload.readPurpose === 'SITE_INVENTORY_DISPLAY' ? 'SITE_INVENTORY_DISPLAY' :
+payload.planningProduct === 'ORDER_PLANNING' && ['STOCK_DISPLAY','ONGOING_DISPLAY'].indexOf(payload.readPurpose) !== -1 ? payload.readPurpose : null,
 deprecatedCompat: { destinationWarehouseId: recoWsStr_(payload.destinationWarehouseId) || null, calculationMonth: recoWsStr_(payload.calculationMonth) || null, planningCycle: recoWsStr_(payload.planningCycle) || null }
 };
 }
@@ -2894,6 +2895,13 @@ Object.keys(excludedSkus).forEach(function (sku) { if (scopeSkus.indexOf(sku) < 
 if (Array.isArray(io.skuAllowlist)) scopeSkus = scopeSkus.filter(function (sku) { return io.skuAllowlist.indexOf(sku) !== -1; });
 if (!scopeSkus.length) return recoWsEnvelope_(false, null, [recoWsErr_('MISSING_SKU_MAPPING', 'no marketplace_skus row for the scope (company/country/marketplace)')], { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
 var siteSkuBySku = recoWsSiteSkuBySku_(recoWsToRowObjects_(snaps.marketplaceSkus), v.scope);
+// Bound display work before projection, not after it. Each SKU still sees the complete receiver graph.
+var displayPage = null;
+if (v.readPurpose === 'SITE_INVENTORY_DISPLAY') {
+var displaySize = Math.min(v.size, 8), displayTotal = scopeSkus.length;
+displayPage = { page:v.page, size:displaySize, total:displayTotal, totalPages:Math.ceil(displayTotal / displaySize), unit:'SKU' };
+scopeSkus = scopeSkus.slice((v.page - 1) * displaySize, v.page * displaySize);
+}
 var ful = recoWsResolveFulfillment_(recoWsToRowObjects_(snaps.marketplaces), v.scope);
 var vmeta = { formulaVersion: v.formulaVersion, sourceDataAsOf: v.sourceDataAsOf };
 
@@ -2967,10 +2975,24 @@ seen[ln.recommendationLineId] = 1; lines.push(ln);
 if (!lines.length && issues.length) return recoWsEnvelope_(false, null, issues, { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
 
 var vm = recommendationWorkspaceBuild_(v, calc, lines);
+if (displayPage) {
+// Daily inventory produces one line per SKU. Do not apply line pagination a second time.
+vm.lines = recoWsFilterLines_(lines, v.filters);
+vm.pagination = displayPage;
+}
 if (v.readPurpose) {
 var stockEnvelope = recoWsEnvelope_(true, vm, [], { requestId: reqId, readPurpose: v.readPurpose, serverDurationMs: io.now() - t0,
 tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle,
 calculationDate: calc.calculationDate, warehouseAllocationVersion: 'WAREHOUSE_STOCK_18D_FC_V1', canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
+if (displayPage) {
+var displayEndRevision = typeof kmSrcRevGet_ === 'function' ? kmSrcRevGet_() : null;
+if (typeof RECO_WS_SRC_REV_ !== 'string' || !RECO_WS_SRC_REV_.trim() || displayEndRevision !== RECO_WS_SRC_REV_) {
+return recoWsEnvelope_(false, null, [recoWsErr_('INVENTORY_DISPLAY_SOURCE_UNCONFIRMED', 'Inventory sources are being updated or could not be verified. Search again after the update finishes.')], { requestId:reqId, sourceReadCount:1 });
+}
+stockEnvelope.meta.siteTimeZone = calc.siteTimeZone || null;
+stockEnvelope.meta.horizonFormula = calc.siteInventoryDaily ? 'SITE_DAILY_V2' : null;
+stockEnvelope.meta.siteInventoryDisplayVersion = 'site-inventory-display-batches-20261214-v1';
+}
 return stockEnvelope;
 }
 return recoWsEnvelope_(true, vm, [], { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle, calculationDate: calc.calculationDate, siteTimeZone: calc.siteTimeZone || null, horizonFormula: calc.siteInventoryDaily ? 'SITE_DAILY_V2' : null, missingForecastPolicy: calc.siteInventoryDaily ? 'ZERO_FOR_SITE_DAILY' : null, warehouseConditionPolicy: 'MARKETPLACE_SKU_CONDITION_V2', warehouseAllocationVersion: (calc.siteInventoryDaily || calc.warehouseStockAllocation) ? 'WAREHOUSE_STOCK_18D_FC_V1' : null, conflicts: issues.length, canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });

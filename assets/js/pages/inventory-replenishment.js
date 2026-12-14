@@ -11352,7 +11352,8 @@ function _ir3plCardRows_(sd3, skuData, row) {
   return out;
 }
 // AD3 D r5: the 30-day row is the 19-30 window (exclusive of 0-18), never a running total
-var IR_ROW30_LABEL_ = '<span title="19\u201330 days (not including 0\u201318)">Within 30 days <small class="ir-row30-range">(19\u201330)</small></span>';
+var IR_ROW30_LABEL_ = '<span title="19\u201330 days (not including 0\u201318)">19\u201330 days</span>';
+var IR_ROW45_LABEL_ = '<span title="31\u201345 days (not including 0\u201330)">31\u201345 days</span>';
 function _irOverdueValue_(group) {
     if (!group || !(group.overdue > 0)) return '';
     var value = Math.round(group.overdue).toLocaleString(), ids = group.overdueIds || [];
@@ -11367,16 +11368,28 @@ function _irOpenOverdueShipments_(event, button) {
     if (typeof window.showSection === 'function') window.showSection('global-logistics-map');
 }
 window._irOpenOverdueShipments_ = _irOpenOverdueShipments_;
+// Both destination cards disclose the same exclusive buckets included in the first-layer total.
+function _irOnWayBucketRows_(group, row) {
+    var fields = ['overdue','d0_18','d19_30','d31_45','d45_plus','unknown'];
+    var total = fields.reduce(function(n,k) { return n + (group[k] || 0); }, 0);
+    function number(k) { return Math.round(group[k] || 0).toLocaleString(); }
+    return (group.overdue > 0 ? row('Overdue', _irOverdueValue_(group)) : '')
+        + row('Within 18 days', number('d0_18')) + row(IR_ROW30_LABEL_, number('d19_30'))
+        + row(IR_ROW45_LABEL_, number('d31_45'))
+        + (group.d45_plus > 0 ? row('45+ days', number('d45_plus')) : '')
+        + (group.unknown > 0 ? row('ETA 未提供', number('unknown')) : '')
+        + row('Total', Math.round(total).toLocaleString());
+}
 // AD3 D r5 (Owner P0): the 3rd Party Stock card's "On the Way" sub-block = in-transit to OVERSEAS 3PL warehouses (destination type 3PL),
-// 0-18 and 19-30. Same projection and the same read state as the Shipping Shipment card. Display only.
+// All exclusive ETA buckets (Owner 2026-12-14). Same projection/read state as the Shipping Shipment card. Display only.
 function _irTpOnWayHtml_(sku, skuData) {
     var state = _irExposureStateOf_(skuData), sd3 = skuData && skuData.shipDisplay;
     function row(label, value) { return '<div class="replen-card__row"><span class="replen-card__label">' + label + '</span><span class="replen-card__value">' + value + '</span></div>'; }
     var head = '<div class="ir-tp-onway__title" style="border-top:1px solid #E2E8F0;margin-top:6px;padding-top:6px;font-size:12px;font-weight:600;color:#334155;">On the Way</div>';
-    if (state === IR_EXPOSURE_STATES_.NOT_LOADED || state === IR_EXPOSURE_STATES_.LOADING) { var pend = '<span class="replen-card__value--pending">&hellip;</span>'; return head + row('Within 18 days', pend) + row(IR_ROW30_LABEL_, pend); }
+    if (state === IR_EXPOSURE_STATES_.NOT_LOADED || state === IR_EXPOSURE_STATES_.LOADING) { var pend = '<span class="replen-card__value--pending">&hellip;</span>'; return head + row('Within 18 days', pend) + row(IR_ROW30_LABEL_, pend) + row(IR_ROW45_LABEL_, pend); }
     if (state === IR_EXPOSURE_STATES_.FAILED) return head + '<div class="replen-card__row replen-card__row--error" role="alert"><span class="replen-card__label">In-transit not read (see Shipping Shipment)</span><span class="replen-card__value">&mdash;</span></div>';
-    if (state === 'NO_SCOPE' || !sd3 || !sd3.ovs) return head + row('Within 18 days', sd3 ? '0' : '&mdash;') + row(IR_ROW30_LABEL_, sd3 ? '0' : '&mdash;');
-    return head + (sd3.ovs.overdue > 0 ? row('Overdue', _irOverdueValue_(sd3.ovs)) : '') + row('Within 18 days', Math.round(sd3.ovs.d0_18 || 0).toLocaleString()) + row(IR_ROW30_LABEL_, Math.round(sd3.ovs.d19_30 || 0).toLocaleString());
+    if (state === 'NO_SCOPE' || !sd3 || !sd3.ovs) return head + row('Within 18 days', sd3 ? '0' : '&mdash;') + row(IR_ROW30_LABEL_, sd3 ? '0' : '&mdash;') + row(IR_ROW45_LABEL_, sd3 ? '0' : '&mdash;');
+    return head + _irOnWayBucketRows_(sd3.ovs, row);
 }
 window._irTpOnWayHtml_ = _irTpOnWayHtml_;
 function _irShipCardInnerHtml_(sku, skuData) {
@@ -11389,7 +11402,7 @@ function _irShipCardInnerHtml_(sku, skuData) {
     if (state === IR_EXPOSURE_STATES_.NOT_LOADED || state === IR_EXPOSURE_STATES_.LOADING) {
         var pend = '<span class="replen-card__value--pending" title="Reading this site\'s incoming shipments">&hellip;</span>';
         return head + '<div class="replen-card__note" role="status" aria-live="polite">Incoming shipments load once for this site.</div>'
-            + row('Within 18 days', pend) + row(IR_ROW30_LABEL_, pend);   // AD3 D r5
+            + row('Within 18 days', pend) + row(IR_ROW30_LABEL_, pend) + row(IR_ROW45_LABEL_, pend);
     }
     if (state === IR_EXPOSURE_STATES_.FAILED) {
         var e = _irExposureActiveEntry_();
@@ -11400,19 +11413,19 @@ function _irShipCardInnerHtml_(sku, skuData) {
             + 'onclick="_irExposureRefresh_(event, \'' + sku + '\')">Retry</button></span></div>';
     }
     if (state === 'NO_SCOPE') {
-        return head + row('Within 18 days', '&mdash;') + row(IR_ROW30_LABEL_, '&mdash;');   // AD3 D r5
+        return head + row('Within 18 days', '&mdash;') + row(IR_ROW30_LABEL_, '&mdash;') + row(IR_ROW45_LABEL_, '&mdash;');
     }
     // READY (or LEGACY, where the broad cache holds all nineteen tables). These zeroes are measured.
     // A final3 (B): the card reads the DISPLAY projection (incl. imported Amazon display-only) when present; the supply fields stay as they were
     var sd3 = skuData && skuData.shipDisplay;
-    // AD3 D r5 (Owner P0): ONLY in-transit to PLATFORM warehouses (destination type FBA, incl. WFS), 0-18 and 19-30 (mutually exclusive).
-    if (sd3 && sd3.plat) return head + (sd3.plat.overdue > 0 ? row('Overdue', _irOverdueValue_(sd3.plat), 'replen-card__row--overdue') : '') + row('Within 18 days', Math.round(sd3.plat.d0_18 || 0).toLocaleString()) + row(IR_ROW30_LABEL_, Math.round(sd3.plat.d19_30 || 0).toLocaleString());
+    // Platform destinations only (FBA/WFS); show every ETA bucket without changing supply eligibility.
+    if (sd3 && sd3.plat) return head + _irOnWayBucketRows_(sd3.plat, row);
     var overdue = sd3 ? (sd3.overdue || 0) : ((skuData && skuData.shipOverdue) || 0);
     return head
         + (overdue > 0 ? row('Overdue', overdue, 'replen-card__row--overdue') : '')
         + row('Within 18 days', sd3 ? (sd3.d0_18 || 0) : ((skuData && skuData.within18days) || 0))
-        + row('Within 30 days', sd3 ? (sd3.d19_30 || 0) : ((skuData && skuData.within30days) || 0))
-        + row('Within 45 days', sd3 ? (sd3.d31_45 || 0) : ((skuData && skuData.within45days) || 0))
+        + row(IR_ROW30_LABEL_, sd3 ? (sd3.d19_30 || 0) : ((skuData && skuData.within30days) || 0))
+        + row(IR_ROW45_LABEL_, sd3 ? (sd3.d31_45 || 0) : ((skuData && skuData.within45days) || 0))
         + row('45+ days', sd3 ? (sd3.d45_plus || 0) : ((skuData && skuData.within45plus) || 0))
         + (sd3 && sd3.unknown > 0 ? row('ETA 未提供', sd3.unknown) : '')
         + _ir3plCardRows_(sd3, skuData, row)   // A-DELTA1 c2 item 3: 送往 3PL / 已到 3PL / FBA 後段未定 (subsets of the rows above)
@@ -17535,7 +17548,56 @@ function _irRecoEnsureForRestoredScope_(onDecided) {
 }
 window._irRecoEnsureForRestoredScope_ = _irRecoEnsureForRestoredScope_;
 
-// The read cutover: at most ONE scope-only recommendation.workspace.get per READY scope. Deduped, stale-guarded.
+// SKU batches bound each read; shared-warehouse receivers are never paged out of a SKU's calculation.
+function _irReadDisplayPages_(params, options) {
+  var all = [], seen = {}, seenSkus = {}, batches = [], first = null, total = null;
+  function fail(message) { var e = new Error(message); e.apiCode = 'INVENTORY_DISPLAY_INCOMPLETE'; throw e; }
+  function readPage(page) {
+    if (options.signal && options.signal.aborted) return Promise.reject(new Error('Inventory read superseded'));
+    var request = Object.assign({}, params, { readPurpose:'SITE_INVENTORY_DISPLAY', pagination:{page:page,size:8} });
+    return Promise.resolve(window.KM.api.getWorkspace('recommendation', request, options)).then(function (env) {
+      if (!env || env.success !== true) return env;
+      var data = env.data || {}, p = data.pagination || {}, meta = env.meta || {};
+      if (meta.readPurpose !== 'SITE_INVENTORY_DISPLAY' || meta.siteInventoryDisplayVersion !== 'site-inventory-display-batches-20261214-v1' || p.unit !== 'SKU') fail('Update the inventory display backend before retrying.');
+      if (typeof meta.sourceRevision !== 'string' || !meta.sourceRevision.trim()) fail('Inventory source revision could not be verified. Search again after updates finish.');
+      ['company','country','marketplace'].forEach(function(k) {
+        if (!data.scope || data.scope[k] !== params.scope[k]) fail('Inventory display scope does not match the requested site.');
+      });
+      if (p.page !== page || p.size !== 8 || !Number.isInteger(p.total) || p.total < 0 ||
+          p.totalPages !== Math.ceil(p.total / 8) || p.totalPages > 1000 || !Array.isArray(data.lines)) fail('Inventory display pagination is incomplete.');
+      if (!first) { first = env; total = p.total; }
+      else {
+        if (p.total !== total) fail('Inventory listings changed during the read. Search again.');
+        ['calculationDate','calculationMonth','planningCycle','siteTimeZone','sourceRevision','recommendationWorkspaceHandlerVersion'].forEach(function(k) {
+          if (meta[k] !== first.meta[k]) fail('Inventory sources changed during the read. Search again.');
+        });
+        ['company','country','marketplace'].forEach(function(k) {
+          if (!data.scope || data.scope[k] !== first.data.scope[k]) fail('Inventory display scope changed.');
+        });
+      }
+      batches.push({requestId:meta.requestId || null, serverDurationMs:meta.serverDurationMs,
+        sourceReadCount:meta.sourceReadCount, canonicalRead:meta.canonicalRead || null});
+      var pageSkus = {};
+      data.lines.forEach(function (line) {
+        if (!line || !line.sku || !line.recommendationLineId || seen[line.recommendationLineId]) fail('Inventory display contains duplicate or incomplete lines.');
+        if (seenSkus[line.sku]) fail('Inventory display repeated a SKU across batches.');
+        seen[line.recommendationLineId] = true; pageSkus[line.sku] = true; all.push(line);
+      });
+      if (Object.keys(pageSkus).length !== Math.min(8, total - (page - 1) * 8)) fail('Inventory display has missing SKUs.');
+      Object.keys(pageSkus).forEach(function(k) { seenSkus[k] = true; });
+      if (page < p.totalPages) return readPage(page + 1);
+      return Object.assign({}, first, {data:Object.assign({}, first.data, {lines:all,
+        pagination:{page:1,size:total,total:total,totalPages:1,unit:'SKU'}}),
+        meta:Object.assign({}, first.meta, {displayBatchCount:page, displayBatches:batches, atomicSnapshot:false,
+          serverDurationMs:batches.every(function(b){return typeof b.serverDurationMs === 'number';}) ? batches.reduce(function(n,b){return n+b.serverDurationMs;},0) : null,
+          sourceReadCount:batches.every(function(b){return typeof b.sourceReadCount === 'number';}) ? batches.reduce(function(n,b){return n+b.sourceReadCount;},0) : null,
+          canonicalRead:null})});
+    });
+  }
+  return readPage(1);
+}
+
+// The read cutover remains deduped and stale-guarded across the entire scope read.
 // The server owns destination fanout + calc context, so a valid Country/Marketplace scope is the ONLY prerequisite.
 function loadRecommendationWorkspace_() {
   if (!_irRecommendationWorkspaceEnabled()) { _irRecoInvalidate('DISABLED'); _irRecoRerenderSummaries(); return null; }
@@ -17593,11 +17655,11 @@ function loadRecommendationWorkspace_() {
   if (_IR_RECO_DIAG_.marks.searchAt != null) {
     _IR_RECO_DIAG_.timing.searchToDispatchMs = _IR_RECO_DIAG_.marks.dispatchAt - _IR_RECO_DIAG_.marks.searchAt;
   }
-  // ONE scope-only request (server expands destinations + loops SKUs internally — no per-SKU HTTP, no dest/month/cycle).
+  // Scope-only bounded pages; server owns destinations, receiver graph and calculation context.
   var params = { scope: { company: scopeReq.company, country: scopeReq.country, marketplace: scopeReq.marketplace, sku: null, siteSku: null },
     filters: { lts: null, series: null, category: null, sku: null, siteSku: null },
     pagination: { page: 1, size: 100 }, include: { diagnostics: true } };
-  return Promise.resolve(window.KM.api.getWorkspace('recommendation', params, { signal: signal })).then(function (env) {
+  return _irReadDisplayPages_(params, { signal: signal }).then(function (env) {
     if (my !== _irRecoSeq) return;   // STALE_IGNORED — a newer scope superseded this response (never cached)
     _irRecoRecordDiag(_t0);
     _IR_RECO_DIAG_.marks.responseAt = _irRecoNowMs_();
