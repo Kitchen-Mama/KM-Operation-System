@@ -3,7 +3,7 @@ const test=require('node:test'), assert=require('node:assert/strict'), vm=requir
 const H=require('./po-main-core-helpers.cjs');
 function profile(source) { const c=vm.createContext({});vm.runInContext(source,c);return H.plain(c.RTR_PRODUCTION_PROFILE_); }
 const current=profile(H.read('assets/specs/active/apps-script/01_router.gs'));
-const previous=profile(cp.execFileSync('git',['show','HEAD:assets/specs/active/apps-script/01_router.gs'],{encoding:'utf8'}));
+const previous=profile(cp.execFileSync('git',['show','7b74abb2ee83acf32836759dc32f5b72fc1749db:assets/specs/active/apps-script/01_router.gs'],{encoding:'utf8'}));
 function guard(policy=current, authorized=true) {
   const sent=[];
   const w={KM:{passwordAccess:{assertWriteAllowed(){if(!authorized)throw Error('AUTH_REQUIRED');}}},fetch:async (url,init)=>{
