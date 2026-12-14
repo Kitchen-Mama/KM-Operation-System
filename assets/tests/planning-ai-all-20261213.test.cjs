@@ -16,7 +16,8 @@ test('All is opt-in, company-safe and country-bounded; ambiguous or incomplete s
 });
 const names=['_roInspectAiPlanJob_','_roShowExistingAiPlan_','_roResumeExistingAiPlan_','_roAiPlanScopeMatches_','_roAiPlanBatchRead_','_roRunAiPlanBatch_','_roRunAiPlanJob_','_roAiPlanDriveContinue_','_roAiPlanFinishDone_','_roAiPlanFinishCancelled_','handleCancelRequestOrderDraftJob','_roAiPlanStartDisposition_','_roAiPlanContinueDisposition_','_roAiPlanFailMsg_','_roAiPlanDelay_','_roAiPlanDoneMsg_','_roResumeAiPlanJobOnMount_','_opGapReadinessOf_','_opGapYm_'];
 const pageSource=H.read('assets/js/pages/request-order.js');
-const code=H.parser().parse(pageSource,{ecmaVersion:'latest',sourceType:'script'}).body.filter(n=>n.type==='FunctionDeclaration'&&names.includes(n.id.name)).map(n=>pageSource.slice(n.start,n.end)).join('\n');
+const extractCode=source=>H.parser().parse(source,{ecmaVersion:'latest',sourceType:'script'}).body.filter(n=>n.type==='FunctionDeclaration'&&names.includes(n.id.name)).map(n=>source.slice(n.start,n.end)).join('\n');
+const code=extractCode(pageSource);
 const counts=changes=>Object.assign({created:1,reused:0,regenerated:0,needsConfirmation:0,blockedConflict:0,notReady:0,committedUnverified:0,failed:0},changes);
 function fixture(opts={}){
  const events=[],notices=[],reads={},drafts={},runScopes={};let seq=0;
@@ -34,7 +35,7 @@ function fixture(opts={}){
  _roAiPlanShouldShowResult_:()=>false,_roNotify_:m=>notices.push(m),_roAiSupportNotice_:(...n)=>notices.push(n),_roAiPlanCancelBtn_:()=>null,_roCanonicalScope_:()=>scopes[0],
  _roLoadCanonicalDraftsForScope_:async s=>{events.push('readback:'+key(s));return opts.readback===undefined?{}:opts.readback;},
  _RO_AI_PLAN_BUSY_RETRY_MS:0,_RO_AI_PLAN_CONTINUE_DELAY_MS:0,setTimeout:fn=>Promise.resolve().then(fn)});
- vm.runInContext(code,c);return {c,events,notices,drafts,selection:{all:true,scopes},db};
+ vm.runInContext(opts.pageCode||code,c);return {c,events,notices,drafts,selection:{all:true,scopes},db};
 }
 test('All serializes concrete jobs and waits for each persisted readback; repeated runs preserve identities',async()=>{
  const w=fixture(),r=await w.c._roRunAiPlanBatch_(w.selection);assert.equal(r.action,'DONE');assert.equal(r.completed,3);
@@ -106,6 +107,66 @@ test('explicit resume rechecks exact run and continues without START',async()=>{
 test('NO_ACTION-only scopes complete All; unaccounted NOT_READY still stops',async()=>{
  const w=fixture({counts:counts({created:0,notReady:1}),reasonCounts:{NO_ACTION:1}});assert.equal((await w.c._roRunAiPlanBatch_(w.selection)).completed,3);
  const bad=fixture({counts:counts({created:0,notReady:1}),reasonCounts:{MISSING_FACTS:1}});assert.equal((await bad.c._roRunAiPlanBatch_(bad.selection)).code,'REVIEW_REQUIRED');
+});
+
+test('reallocation-only is a non-purchasing outcome, not an All failure',async()=>{
+ const w=fixture({counts:counts({created:0,notReady:1}),reasonCounts:{REALLOCATE:1}});
+ const r=await w.c._roRunAiPlanBatch_(w.selection);
+ assert.equal(r.action,'DONE');assert.equal(r.completed,3);
+ assert.equal(w.events.filter(e=>e.startsWith('start:')).length,3);
+ assert(!w.events.some(e=>/^(send|transfer|cancel):/.test(e)));
+ assert.match(w.c._roAiPlanDoneMsg_(r.counts,{REALLOCATE:3}),/未建立調撥單/);
+});
+
+test('EU incident: 8 created + 30 NO_ACTION + 1 REALLOCATE advances only after readback',async()=>{
+ const w=fixture({counts:counts({created:8,notReady:31}),reasonCounts:{NO_ACTION:30,REALLOCATE:1},
+  continue:()=>({success:true,data:{status:'DONE',cursor:39,total:39,counts:counts({created:8,notReady:31}),reasonCounts:{NO_ACTION:30,REALLOCATE:1}}})});
+ const r=await w.c._roRunAiPlanBatch_(w.selection);
+ assert.equal(r.action,'DONE');assert.equal(r.completed,3);
+ assert.equal(r.counts.created,24);assert.equal(r.counts.notReady,93);
+ for(let i=1;i<scopes.length;i++)assert(w.events.indexOf('readback:'+Object.values(scopes[i-1]).join('|'))<w.events.indexOf('start:'+Object.values(scopes[i]).join('|')));
+ const msg=w.notices.at(-1)[2];assert.match(msg,/僅需庫存調撥/);assert(!msg.includes('not ready'));assert(!msg.includes('with issues'));
+});
+
+test('REPRO published a91908c2: the same confirmed EU outcome wrongly stops the queue',async()=>{
+ const source=require('node:child_process').execFileSync('git',['-c','safe.directory='+H.root,'show','a91908c22eba16e232eeea2371a9fc351cb5d7d5:assets/js/pages/request-order.js'],{cwd:H.root,encoding:'utf8'});
+ const w=fixture({pageCode:extractCode(source),continue:()=>({success:true,data:{status:'DONE',cursor:39,total:39,
+  counts:counts({created:8,notReady:31}),reasonCounts:{NO_ACTION:30,REALLOCATE:1}}})});
+ const r=await w.c._roRunAiPlanBatch_(w.selection);
+ assert.equal(r.action,'STOPPED');assert.equal(r.code,'REVIEW_REQUIRED');
+ assert.equal(w.events.filter(e=>e.startsWith('start:')).length,1);
+});
+
+test('the recommendation owner defines REALLOCATE as no new purchase; the writer stays non-writing',()=>{
+ const c=H.loadBundle(),row=H.ledger(c,[0,0,0,0],40);row.reallocation_in_qty_snapshot=20;
+ const recommendation=H.plain(c.KMREC.generateOrderPlanningRecommendation(row,{unitsPerCarton:40}));
+ assert.equal(recommendation.recommendationAction,'REALLOCATE');assert.equal(recommendation.totalRecommendedQty,0);
+ const P=require('../js/core/supply-planning-request-draft-v2-persistence.js');let writes=0;
+ const out=P.generateMonthlyFlat({recommendationType:'MONTHLY_ORDER',planningCycle:'2026-12',
+  businessScope:{...scopes[0],sku:'SYN-SKU'},recommendation:{action:recommendation.recommendationAction}},
+ {loadActiveContext:()=>({status:'CREATE'}),computeFacts:()=>({ready:true}),lockedApply:()=>{writes++;}});
+ assert.equal(out.outcome,'NOT_ELIGIBLE');assert.equal(out.detail,'REALLOCATE');assert.equal(writes,0);
+});
+
+for(const reasons of [{NO_ACTION:29,REALLOCATE:1},{NO_ACTION:30,REALLOCATE:2},{NO_ACTION:30,REALLOCATE:-1},
+ {NO_ACTION:30,REALLOCATE:'1'},{NO_ACTION:30,REALLOCATE:0.5},{NO_ACTION:30,MANUAL_REVIEW:1},
+ {NO_ACTION:30,RECOMMENDATION_STALE:1},{NO_ACTION:30,REALLOCATE_AND_NEW_ORDER:1},{NO_ACTION:30,UNKNOWN_REASON:1}])test('non-order exceptions remain fail-closed '+JSON.stringify(reasons),async()=>{
+ const w=fixture({continue:()=>({success:true,data:{status:'DONE',cursor:39,total:39,counts:counts({created:8,notReady:31}),reasonCounts:reasons}})});
+ const r=await w.c._roRunAiPlanBatch_(w.selection);
+ assert.equal(r.action,'STOPPED');assert.equal(r.code,'REVIEW_REQUIRED');
+ assert.equal(w.events.filter(e=>e.startsWith('start:')).length,1);
+ assert.match(w.notices.at(-1)[2],/8 created/);
+});
+
+test('REALLOCATE never bypasses readback failure',async()=>{
+ const noReadback=fixture({readback:null,counts:counts({created:0,notReady:1}),reasonCounts:{REALLOCATE:1}});
+ assert.equal((await noReadback.c._roRunAiPlanBatch_(noReadback.selection)).action,'STOPPED');
+});
+for(const field of ['blockedConflict','failed','needsConfirmation','committedUnverified'])test('REALLOCATE never bypasses '+field,async()=>{
+ const conflict=fixture({continue:()=>({success:true,data:{status:'DONE',cursor:2,total:2,
+  counts:counts({created:0,notReady:1,[field]:1}),reasonCounts:{REALLOCATE:1,REVIEW_NEEDED:1}}})});
+ assert.equal((await conflict.c._roRunAiPlanBatch_(conflict.selection)).code,'REVIEW_REQUIRED');
+ assert.equal(conflict.events.filter(e=>e.startsWith('start:')).length,1);
 });
 
 test('empty ACK and malformed DONE never become a successful zero result',async()=>{

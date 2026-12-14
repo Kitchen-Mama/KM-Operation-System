@@ -8109,14 +8109,22 @@ async function _roRunAiPlanBatch_(selection) {
       Object.keys(outcome.reasonCounts || {}).forEach(function (k) { var n = outcome.reasonCounts[k]; if (Number.isInteger(n) && n >= 0) state.reasonCounts[k] = (state.reasonCounts[k] || 0) + n; });
       state.completed++;
       var noAction = outcome.reasonCounts && outcome.reasonCounts.NO_ACTION;
-      var onlyNoAction = Number.isInteger(noAction) && noAction >= 0 && noAction === outcome.counts.notReady && Object.keys(outcome.reasonCounts).every(function (k) { return k === 'NO_ACTION' || outcome.reasonCounts[k] === 0; });
-      if (['failed', 'blockedConflict', 'committedUnverified', 'needsConfirmation'].some(function (k) { return outcome.counts[k] > 0; }) || (outcome.counts.notReady > 0 && !onlyNoAction)) throw new Error('REVIEW_REQUIRED');
+      var reallocate = outcome.reasonCounts && outcome.reasonCounts.REALLOCATE;
+      var nonOrderReasons = outcome.reasonCounts && typeof outcome.reasonCounts === 'object' && !Array.isArray(outcome.reasonCounts);
+      var onlyNonOrder = nonOrderReasons && Object.keys(outcome.reasonCounts).every(function (k) {
+        var n = outcome.reasonCounts[k];
+        return Number.isInteger(n) && n >= 0 && (k === 'NO_ACTION' || k === 'REALLOCATE' || n === 0);
+      }) && (noAction === undefined || (Number.isInteger(noAction) && noAction >= 0)) &&
+        (reallocate === undefined || (Number.isInteger(reallocate) && reallocate >= 0)) &&
+        (noAction || 0) + (reallocate || 0) === outcome.counts.notReady;
+      if (['failed', 'blockedConflict', 'committedUnverified', 'needsConfirmation'].some(function (k) { return outcome.counts[k] > 0; }) || (outcome.counts.notReady > 0 && !onlyNonOrder)) throw new Error('REVIEW_REQUIRED');
     }
     _roAiSupportNotice_('ok', 'All AI Plan', '已完成 ' + state.completed + ' 個站點；略過 ' + state.skipped + ' 個沒有 READY 結果的站點。' + (state.completed ? _roAiPlanDoneMsg_(state.counts, state.reasonCounts) : '') + ' 未執行 Send。');
     return { action: 'DONE', completed: state.completed, skipped: state.skipped, counts: state.counts };
   } catch (e) {
     var code = String(e && e.message || e), label = active ? [active.company, active.country, active.marketplace].join(' / ') : '';
-    _roAiSupportNotice_('warn', 'All AI Plan 已停止', '已完成 ' + state.completed + ' 個站點；' + label + '：' + code + '。後續站點未執行；已儲存的草稿保留，請先核對後再重試。未執行 Send。');
+    var detail = code === 'REVIEW_REQUIRED' && outcome ? ' ' + _roAiPlanDoneMsg_(outcome.counts, outcome.reasonCounts) : '';
+    _roAiSupportNotice_('warn', 'All AI Plan 已停止', '已完成 ' + state.completed + ' 個站點；' + label + '：' + code + '。' + detail + '後續站點未執行；已儲存的草稿保留，請先核對後再重試。未執行 Send。');
     if (code === 'AI_PLAN_CONTINUE_UNCONFIRMED' && _roExistingAiPlan_) _roShowExistingAiPlan_(_roExistingAiPlan_, true);
     return { action: 'STOPPED', completed: state.completed, code: code };
   } finally {
@@ -8175,6 +8183,8 @@ function _roAiPlanDoneMsg_(counts, reasons) {
   var notReady = n(counts.notReady), failed = n(counts.failed);
   var noAction = Math.min(notReady, n(reasons && reasons.NO_ACTION)), unverified = n(counts.committedUnverified);
   notReady -= noAction;
+  var reallocate = Math.min(notReady, n(reasons && reasons.REALLOCATE));
+  notReady -= reallocate;
   var success = created + reused + regenerated;
   var parts = [created + ' created'];
   if (reused) parts.push(reused + ' reused');
@@ -8183,10 +8193,11 @@ function _roAiPlanDoneMsg_(counts, reasons) {
   if (blockedConflict) parts.push(blockedConflict + ' blocked');
   if (notReady) parts.push(notReady + ' not ready');
   if (noAction) parts.push(noAction + ' 不需新增訂單');
+  if (reallocate) parts.push(reallocate + ' 僅需庫存調撥（未建立調撥單）');
   if (unverified) parts.push(unverified + ' committed but unverified');
   if (failed) parts.push(failed + ' failed');
   var summary = parts.join(', ');
-  if (success === 0 && noAction > 0 && needsConfirmation + blockedConflict + notReady + failed + unverified === 0) return 'AI Plan completed: ' + summary + '. No new draft was needed.';
+  if (success === 0 && noAction + reallocate > 0 && needsConfirmation + blockedConflict + notReady + failed + unverified === 0) return 'AI Plan completed: ' + summary + '. No new draft was needed.';
   if (success === 0) return 'AI Plan completed but created 0 drafts (' + summary + '). Review existing drafts before retrying.';
   if (needsConfirmation + blockedConflict + notReady + failed + unverified > 0) return 'AI Plan completed with issues: ' + summary + '. Review Order Allocation.';
   return 'AI Plan completed: ' + summary + '. Order Allocation has been updated.';
@@ -8308,8 +8319,11 @@ function _roRenderAiPlanResult_() {
   // NOT_READY also includes stale/missing inputs, not only a zero recommendation.
   // AZR-B: "no order needed" (explicit NO_ACTION) is counted apart from genuinely not-ready rows.
   var noAction = Math.min(c.notReady, _roAiPlanNum_(r.reasonCounts && r.reasonCounts.NO_ACTION)), notReadyOnly = c.notReady - noAction;
+  var reallocate = Math.min(notReadyOnly, _roAiPlanNum_(r.reasonCounts && r.reasonCounts.REALLOCATE));
+  notReadyOnly -= reallocate;
   var rows = [['Processed', r.processed], ['Created', c.created], ['Reused', c.reused], ['Regenerated', c.regenerated],
     ['Needs confirmation', c.needsConfirmation], ['Blocked', c.blockedConflict], ['Not ready', notReadyOnly], ['不需新增訂單', noAction], ['Failed', c.failed]];
+  if (reallocate > 0) rows.splice(rows.length - 1, 0, ['僅需庫存調撥', reallocate]);
   var html = '<div class="ro-ai-plan-result__head"><span>AI Plan Result</span>' +
     '<button type="button" class="ro-ai-plan-result__x" onclick="_roClearAiPlanResult_()" aria-label="Close AI Plan result">×</button></div>';
   html += '<div class="ro-ai-plan-result__grid">';
@@ -8320,6 +8334,7 @@ function _roRenderAiPlanResult_() {
   if (r.countsKnown === false) { tone = 'warn'; primary = '結果計數尚未確認，不代表 0 筆。已儲存的草稿保留，請先讀取工作狀態，不要重複建立工作。'; }
   else if (tone === 'bad') { primary = (c.committedUnverified > 0) ? ('Reconciliation required — ' + c.committedUnverified + ' draft(s) committed but unverified.') : (c.failed + ' failed. Review drafts already saved before retrying.'); }
   else if (notReadyOnly > 0) { primary = notReadyOnly + ' SKU(s) were not ready. Review the result details.'; }
+  else if (reallocate > 0) { primary = reallocate + ' 個 SKU 僅需庫存調撥，不需新增採購；本次未建立調撥單。' + (noAction > 0 ? ' 另有 ' + noAction + ' 個 SKU 不需新增訂單。' : ''); }
   else if (noAction > 0) { primary = noAction + ' 個 SKU 不需新增訂單（建議量為 0）。'; }
   // R11 §2.2 - THE OVERALL RESULT IS NOT THE JOB STATUS. A DONE job whose saved drafts could not be read back is shown as
   // "drafts not confirmed": the job's DONE and its reported counts stay visible as facts, the tone is an alert, and the only

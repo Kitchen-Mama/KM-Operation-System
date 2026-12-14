@@ -19,6 +19,12 @@ const out=process.env.KM_AI_RESULT_SPLIT_SCREENSHOT_DIR||path.join(H.root,'outpu
  await page.evaluate(()=>_roSetAiPlanResult_('DONE',{done:45,total:45,counts:{created:0,reused:0,regenerated:13,needsConfirmation:0,blockedConflict:0,notReady:32,committedUnverified:0,failed:0},reasonCounts:{NO_ACTION:30,GAP_NOT_READY:2}},selected));
  t=await page.locator('#ro-ai-plan-result').innerText();kv=await page.locator('#ro-ai-plan-result .ro-ai-plan-result__grid span').allTextContents();
  assert(t.includes('2 SKU(s) were not ready'),t);assert.equal(val('Not ready'),'2');assert.equal(val('不需新增訂單'),'30');
+ // EU: non-purchasing reallocation is separate from both NO_ACTION and genuine Not ready.
+ await page.evaluate(()=>_roSetAiPlanResult_('DONE',{done:39,total:39,counts:{created:8,reused:0,regenerated:0,needsConfirmation:0,blockedConflict:0,notReady:31,committedUnverified:0,failed:0},reasonCounts:{NO_ACTION:30,REALLOCATE:1}},selected));
+ t=await page.locator('#ro-ai-plan-result').innerText();kv=await page.locator('#ro-ai-plan-result .ro-ai-plan-result__grid span').allTextContents();
+ assert.equal(val('Not ready'),'0');assert.equal(val('不需新增訂單'),'30');assert.equal(val('僅需庫存調撥'),'1');
+ assert(t.includes('本次未建立調撥單'),t);assert(!t.includes('were not ready'),t);
+ await page.screenshot({path:path.join(out,'reallocate-'+width+'.png')});
  // Case 3: unknown counts are never shown as 0 in either row.
  await page.evaluate(()=>_roSetAiPlanResult_('FAILED',{code:'AI_PLAN_CONTINUE_UNCONFIRMED'},selected));
  kv=await page.locator('#ro-ai-plan-result .ro-ai-plan-result__grid span').allTextContents();assert.equal(val('Not ready'),'待確認');assert.equal(val('不需新增訂單'),'待確認');
