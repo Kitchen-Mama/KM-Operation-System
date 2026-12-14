@@ -8063,6 +8063,32 @@ function _roAiPlanBatchRead_(scope, state, binding, requireReady) {
     return { scope: scope, runId: g.runId, cycle: g.cycle };
   });
 }
+async function _roAiPlanPreservedSubmitted_(outcome, entry) {
+  var count = outcome.counts.blockedConflict, reasons = outcome.reasonCounts || {};
+  var samples = outcome.reasonSamples && outcome.reasonSamples.EXPLICIT_NEW_REQUEST_REQUIRED;
+  if (!count || reasons.EXPLICIT_NEW_REQUEST_REQUIRED !== count || !Array.isArray(samples) || samples.length !== count) return 0;
+  var skus = samples.map(function (s) { return typeof s === 'string' ? s.trim().toUpperCase() : ''; });
+  if (skus.some(function (s, i) { return !s || skus.indexOf(s) !== i; })) return 0;
+  var db = window.KM && window.KM.DB;
+  if (!db || typeof db.getActiveRequestOrderDrafts !== 'function') return 0;
+  var res = await db.getActiveRequestOrderDrafts({ company: entry.scope.company, country: entry.scope.country,
+    marketplace: entry.scope.marketplace, planningCycle: entry.cycle });
+  var d = res && res.success === true && res.data, g = d && d.gap_readiness, lin = g && g.lineage;
+  if (!d || d.status !== 'SCOPE_READBACK' || !_roAiPlanScopeMatches_(d.scope, entry.scope) ||
+      !Array.isArray(d.conflicts) || d.conflicts.length || !Array.isArray(d.drafts) || d.total !== d.drafts.length ||
+      !g || g.contract !== 'GAP_READINESS_V1' || g.product !== 'ORDER_PLANNING' || g.ready !== true ||
+      g.state !== 'DONE' || g.job_status !== 'DONE' || g.run_id !== entry.runId || g.cycle_key !== entry.cycle ||
+      !lin || !Number.isInteger(lin.checked) || lin.checked <= 0 || lin.matching !== lin.checked || lin.mismatched !== 0 ||
+      !Array.isArray(d.submittedSkus) || !Array.isArray(d.historicalSubmittedSkus)) return 0;
+  function normalized(a) { return a.map(function (s) { return String(s).trim().toUpperCase(); }); }
+  var submitted = normalized(d.submittedSkus), history = normalized(d.historicalSubmittedSkus);
+  if (d.drafts.some(function (draft) { return !draft || !draft.scope || !_roAiPlanScopeMatches_(draft.scope, entry.scope) || draft.planningCycle !== entry.cycle; })) return 0;
+  return skus.every(function (sku) {
+    return submitted.indexOf(sku) !== -1 && history.indexOf(sku) !== -1 && !d.drafts.some(function (draft) {
+      return String(draft.scope.sku || '').trim().toUpperCase() === sku;
+    });
+  }) ? count : 0;
+}
 async function _roRunAiPlanBatch_(selection) {
   if (_roAiPlanBatch_ || _roAiPlanBusy) return _roAiSupportNotice_('warn', 'All AI Plan', 'Another AI Plan is still running. Nothing new was started.');
   var seen = {}, scopes = [], invalid = false;
@@ -8074,7 +8100,7 @@ async function _roRunAiPlanBatch_(selection) {
   });
   if (invalid || !scopes.length) return _roAiSupportNotice_('bad', 'All AI Plan', 'No unambiguous scopes were selected. Nothing was written.');
   if (!window.confirm('將依序更新 ' + scopes.length + ' 個站點的 AI Plan 草稿。需人工確認或結果未確認時會停止；重新整理後不會繼續後續站點。已儲存草稿保留，不會送出訂單。是否繼續？')) return;
-  var state = { cancelled: false, generation: _opGapRun_.gen, index: 0, total: scopes.length, completed: 0, skipped: 0, counts: {}, reasonCounts: {} };
+  var state = { cancelled: false, generation: _opGapRun_.gen, index: 0, total: scopes.length, completed: 0, skipped: 0, preservedSubmitted: 0, counts: {}, reasonCounts: {} };
   _roAiPlanBatch_ = state;
   var active = null;
   try {
@@ -8108,19 +8134,23 @@ async function _roRunAiPlanBatch_(selection) {
       Object.keys(outcome.counts).forEach(function (k) { state.counts[k] = (state.counts[k] || 0) + (Number(outcome.counts[k]) || 0); });
       Object.keys(outcome.reasonCounts || {}).forEach(function (k) { var n = outcome.reasonCounts[k]; if (Number.isInteger(n) && n >= 0) state.reasonCounts[k] = (state.reasonCounts[k] || 0) + n; });
       state.completed++;
+      var preserved = outcome.counts.blockedConflict > 0 ? await _roAiPlanPreservedSubmitted_(outcome, eligible[j]) : 0;
+      if (state.cancelled) throw new Error('BATCH_CANCELLED');
+      state.preservedSubmitted += preserved;
       var noAction = outcome.reasonCounts && outcome.reasonCounts.NO_ACTION;
       var reallocate = outcome.reasonCounts && outcome.reasonCounts.REALLOCATE;
       var nonOrderReasons = outcome.reasonCounts && typeof outcome.reasonCounts === 'object' && !Array.isArray(outcome.reasonCounts);
       var onlyNonOrder = nonOrderReasons && Object.keys(outcome.reasonCounts).every(function (k) {
         var n = outcome.reasonCounts[k];
-        return Number.isInteger(n) && n >= 0 && (k === 'NO_ACTION' || k === 'REALLOCATE' || n === 0);
+        return Number.isInteger(n) && n >= 0 && (k === 'NO_ACTION' || k === 'REALLOCATE' ||
+          (k === 'EXPLICIT_NEW_REQUEST_REQUIRED' && preserved === n) || n === 0);
       }) && (noAction === undefined || (Number.isInteger(noAction) && noAction >= 0)) &&
         (reallocate === undefined || (Number.isInteger(reallocate) && reallocate >= 0)) &&
         (noAction || 0) + (reallocate || 0) === outcome.counts.notReady;
-      if (['failed', 'blockedConflict', 'committedUnverified', 'needsConfirmation'].some(function (k) { return outcome.counts[k] > 0; }) || (outcome.counts.notReady > 0 && !onlyNonOrder)) throw new Error('REVIEW_REQUIRED');
+      if (['failed', 'committedUnverified', 'needsConfirmation'].some(function (k) { return outcome.counts[k] > 0; }) || outcome.counts.blockedConflict !== preserved || !onlyNonOrder && (outcome.counts.notReady > 0 || preserved > 0)) throw new Error('REVIEW_REQUIRED');
     }
-    _roAiSupportNotice_('ok', 'All AI Plan', '已完成 ' + state.completed + ' 個站點；略過 ' + state.skipped + ' 個沒有 READY 結果的站點。' + (state.completed ? _roAiPlanDoneMsg_(state.counts, state.reasonCounts) : '') + ' 未執行 Send。');
-    return { action: 'DONE', completed: state.completed, skipped: state.skipped, counts: state.counts };
+    _roAiSupportNotice_(state.preservedSubmitted ? 'warn' : 'ok', 'All AI Plan', '已完成 ' + state.completed + ' 個站點；略過 ' + state.skipped + ' 個沒有 READY 結果的站點。' + (state.completed ? _roAiPlanDoneMsg_(state.counts, state.reasonCounts) : '') + (state.preservedSubmitted ? ' ' + state.preservedSubmitted + ' 筆已提交項目保留、略過自動重建，仍需人工覆核；未建立後續 Request。' : '') + ' 未執行 Send。');
+    return { action: 'DONE', completed: state.completed, skipped: state.skipped, counts: state.counts, preservedSubmitted: state.preservedSubmitted, requiresReview: state.preservedSubmitted > 0 };
   } catch (e) {
     var code = String(e && e.message || e), label = active ? [active.company, active.country, active.marketplace].join(' / ') : '';
     var detail = code === 'REVIEW_REQUIRED' && outcome ? ' ' + _roAiPlanDoneMsg_(outcome.counts, outcome.reasonCounts) : '';
@@ -8422,7 +8452,7 @@ function _roAiPlanSettleTerminal_(scope, ctx, res, runId) {
   var disp = _roAiPlanContinueDisposition_(res), show = _roAiPlanShouldShowResult_(ctx);
   if (disp.action === 'DONE') {
     disp.runId = runId;
-    return Promise.resolve(_roAiPlanFinishDone_(scope, disp, ctx)).then(function (proof) { ctx.complete({ action: 'DONE', counts: disp.counts, reasonCounts: disp.reasonCounts, readback: !!(proof && proof.readback) }); });
+    return Promise.resolve(_roAiPlanFinishDone_(scope, disp, ctx)).then(function (proof) { ctx.complete({ action: 'DONE', counts: disp.counts, reasonCounts: disp.reasonCounts, reasonSamples: disp.reasonSamples, readback: !!(proof && proof.readback) }); });
   }
   if (disp.action === 'CANCELLED') { if (show) _roSetAiPlanResult_('CANCELLED', disp, scope); return Promise.resolve(_roAiPlanFinishCancelled_(scope, show)).then(function () { ctx.complete({ action: 'CANCELLED' }); }); }
   if (show) { _roSetAiPlanResult_('FAILED', disp, scope); _roNotify_(_roAiPlanFailMsg_(disp.code || 'RESUME_STATUS_UNCONFIRMED')); }
@@ -8504,7 +8534,7 @@ function _roAiPlanDriveContinue_(scope, ctx) {
       var show = _roAiPlanShouldShowResult_(ctx);   // manual-only + newest-token → owns the result surface
       if (disp.action === 'BUSY') { _roAiPlanDelay_(step, _RO_AI_PLAN_BUSY_RETRY_MS); return; }   // §3 respect a live lease
       if (disp.action === 'MORE') { _roAiPlanSetProgress_('AI Plan · ' + disp.done + ' / ' + (_roAiPlanTotal || disp.total || 0), true); _roAiPlanDelay_(step, _RO_AI_PLAN_CONTINUE_DELAY_MS); return; }
-      if (disp.action === 'DONE') { disp.runId = requestRunId; return Promise.resolve(_roAiPlanFinishDone_(scope, disp, ctx)).then(function (proof) { finish({ action: 'DONE', counts: disp.counts, reasonCounts: disp.reasonCounts, readback: !!(proof && proof.readback) }); }); }
+      if (disp.action === 'DONE') { disp.runId = requestRunId; return Promise.resolve(_roAiPlanFinishDone_(scope, disp, ctx)).then(function (proof) { finish({ action: 'DONE', counts: disp.counts, reasonCounts: disp.reasonCounts, reasonSamples: disp.reasonSamples, readback: !!(proof && proof.readback) }); }); }
       if (disp.action === 'CANCELLED') { if (show) _roSetAiPlanResult_('CANCELLED', disp, scope); return Promise.resolve(_roAiPlanFinishCancelled_(scope, show)).then(function () { finish({ action: 'CANCELLED' }); }); }
       if (disp.action === 'FAILED' || disp.action === 'FAIL') { if (show) { _roSetAiPlanResult_('FAILED', disp, scope); _roNotify_(_roAiPlanFailMsg_(disp.code)); } _roAiPlanResetUi_(); finish(disp); return; }
       if (show) _roSetAiPlanResult_('INCOMPLETE', disp, scope); _roAiPlanResetUi_(); finish({ action: 'INCOMPLETE' });

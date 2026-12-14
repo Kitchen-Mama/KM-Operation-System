@@ -108,6 +108,21 @@ function host(options = {}) {
     writes: () => writes, formats: () => formats, appendCalls: () => appendCalls, ranges: () => ranges };
 }
 
+test('JP locked submitted-history refusal keeps its exact zero-write reason through job summarization', () => {
+  const h=host();h.seed(h.draft({status:'submitted',t1_order_qty:510,generation_type:'user_created'}));
+  const bytes=JSON.stringify(h.sheets.request_order_allocation_drafts.grid),before=h.writes();
+  const built={set:{request_order_allocation_drafts:{headers:h.c.KMRDV2.V2_HEADERS,rows:h.sheets.request_order_allocation_drafts.grid.slice(1)}}};
+  const refusal=h.c.ra10PreparePlan_(h.ss,built,{op:'INSERT',row:h.draft(),draftId:'unused'},{});
+  assert.equal(refusal.reason,'EXPLICIT_NEW_REQUEST_REQUIRED');assert.equal(refusal.wrote,false);
+  const mapped=h.c.recGenSummarizeDraftResult_(scope.sku,{success:false,data:{resultShape:'FLAT_V2',outcome:'CONFLICT',wrote:false,result:refusal}});
+  assert.equal(mapped.status,'BLOCKED_CONFLICT');assert.equal(mapped.code,'EXPLICIT_NEW_REQUEST_REQUIRED');
+  const unknown=h.c.recGenSummarizeDraftResult_(scope.sku,{success:false,data:{resultShape:'FLAT_V2',outcome:'CONFLICT',wrote:false,result:{...refusal,writeOutcome:'WRITE_COMMITTED_READBACK_FAILED'}}});
+  assert.equal(unknown.code,'WRITE_COMMITTED_READBACK_FAILED');
+  const token=h.c.recGenSummarizeDraftResult_(scope.sku,{success:false,data:{resultShape:'FLAT_V2',outcome:'CONFLICT',wrote:false,result:{...refusal,reason:'TOKEN_MISMATCH'}}});
+  assert.equal(token.code,'TOKEN_MISMATCH');
+  assert.equal(h.writes(),before);assert.equal(JSON.stringify(h.sheets.request_order_allocation_drafts.grid),bytes);
+});
+
 test('actual ensureAndEdit creates and verifies T2=2000 with native Date cells; no phantom success', () => {
   const h = host({ ignoreMonthFormats: true }), r = h.ensure();
   assert.equal(r.success, true, JSON.stringify(r)); assert.equal(r.data.verified, true);
@@ -221,6 +236,8 @@ test('AI refresh cannot reopen submitted history or mint successor automatically
   const r = h.c.rpoGenerateMonthlyFlatResult_({ recommendationType: 'MONTHLY_ORDER', planningCycle: cycle, businessScope: scope,
     facts: { ready: true, lines: [{ request_bucket: 'T2', request_month: '2027-02', recommended_qty: 2000 }] } });
   assert.equal(r.success, false); assert.equal(r.data.result.reason, 'EXPLICIT_NEW_REQUEST_REQUIRED');
+  const mapped = h.c.recGenSummarizeDraftResult_(scope.sku, r);
+  assert.equal(mapped.status, 'BLOCKED_CONFLICT'); assert.equal(mapped.code, 'EXPLICIT_NEW_REQUEST_REQUIRED');
   assert.equal(h.writes(), w); assert.equal(JSON.stringify(h.rows()), bytes);
 });
 

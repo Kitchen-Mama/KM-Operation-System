@@ -362,7 +362,10 @@ function recGenSummarizeDraftResult_(sku, res) {
       return { sku: sku, status: fst, draftId: d.draftId || null };
     }
     if (d.conflict === true || d.outcome === 'CONFLICT' || d.error === 'BLOCKED_CONFLICT' || d.reason === 'DUPLICATE_ACTIVE_DRAFT') {
-      return { sku: sku, status: 'BLOCKED_CONFLICT', code: String(d.reason || d.error || 'BLOCKED_CONFLICT') };
+      // The flat adapter keeps the locked refusal under result, not at the top level.
+      var rejection = d.result && d.result.conflict === true && d.result.wrote === false &&
+        d.result.writeOutcome === 'WRITE_REJECTED' ? d.result.reason : null;
+      return { sku: sku, status: 'BLOCKED_CONFLICT', code: String(d.reason || d.error || rejection || 'BLOCKED_CONFLICT') };
     }
     // S5-R7A — THE TWO NEW REFUSALS ARE NOT FAILURES, AND WITHOUT THIS THEY WOULD BE REPORTED AS ONE.
     //

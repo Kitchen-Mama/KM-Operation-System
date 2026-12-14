@@ -15,6 +15,7 @@ test('All is opt-in, company-safe and country-bounded; ambiguous or incomplete s
  assert.equal(modal.resolveSelection([{marketplaceId:'bad',country:'US',marketplace:'Amazon'}],A,A,true),null);
 });
 const names=['_roInspectAiPlanJob_','_roShowExistingAiPlan_','_roResumeExistingAiPlan_','_roAiPlanScopeMatches_','_roAiPlanBatchRead_','_roRunAiPlanBatch_','_roRunAiPlanJob_','_roAiPlanDriveContinue_','_roAiPlanFinishDone_','_roAiPlanFinishCancelled_','handleCancelRequestOrderDraftJob','_roAiPlanStartDisposition_','_roAiPlanContinueDisposition_','_roAiPlanFailMsg_','_roAiPlanDelay_','_roAiPlanDoneMsg_','_roResumeAiPlanJobOnMount_','_opGapReadinessOf_','_opGapYm_'];
+names.push('_roAiPlanPreservedSubmitted_');
 const pageSource=H.read('assets/js/pages/request-order.js');
 const extractCode=source=>H.parser().parse(source,{ecmaVersion:'latest',sourceType:'script'}).body.filter(n=>n.type==='FunctionDeclaration'&&names.includes(n.id.name)).map(n=>source.slice(n.start,n.end)).join('\n');
 const code=extractCode(pageSource);
@@ -161,6 +162,49 @@ for(const reasons of [{NO_ACTION:29,REALLOCATE:1},{NO_ACTION:30,REALLOCATE:2},{N
 test('REALLOCATE never bypasses readback failure',async()=>{
  const noReadback=fixture({readback:null,counts:counts({created:0,notReady:1}),reasonCounts:{REALLOCATE:1}});
  assert.equal((await noReadback.c._roRunAiPlanBatch_(noReadback.selection)).action,'STOPPED');
+});
+
+function submittedFixture(change=()=>{}){
+ const canonical={success:true,data:{status:'SCOPE_READBACK',scope:scopes[0],total:0,drafts:[],conflicts:[],submittedSkus:['SP5020-M'],historicalSubmittedSkus:['SP5020-M'],
+  gap_readiness:{contract:'GAP_READINESS_V1',product:'ORDER_PLANNING',state:'DONE',ready:true,run_id:'G',cycle_key:'2026-12',job_status:'DONE',lineage:{checked:26,matching:26,mismatched:0}}}};
+ const result={status:'DONE',cursor:26,total:26,counts:counts({created:6,blockedConflict:1,notReady:19}),reasonCounts:{NO_ACTION:18,REALLOCATE:1,EXPLICIT_NEW_REQUEST_REQUIRED:1},reasonSamples:{EXPLICIT_NEW_REQUEST_REQUIRED:['SP5020-M']}};
+ change(canonical,result);
+ const w=fixture({continue:id=>({success:true,data:id==='R1'?result:{status:'DONE',cursor:1,total:1,counts:counts(),reasonCounts:{}}})});
+ w.db.getActiveRequestOrderDrafts=async s=>{w.events.push('protected-readback:'+Object.values(s).join('|'));return canonical;};
+ return w;
+}
+test('JP: verified submitted history is preserved without overwrite or successor and other sites continue',async()=>{
+ const w=submittedFixture(),r=await w.c._roRunAiPlanBatch_(w.selection);
+ assert.equal(r.action,'DONE');assert.equal(r.completed,3);assert.equal(r.preservedSubmitted,1);assert.equal(r.requiresReview,true);
+ assert.equal(r.counts.blockedConflict,1);assert.equal(w.notices.at(-1)[0],'warn');assert.match(w.notices.at(-1)[2],/未建立後續 Request/);
+ assert(w.events.findIndex(e=>e.startsWith('protected-readback:'))<w.events.indexOf('start:'+Object.values(scopes[1]).join('|')));
+ assert(!w.events.some(e=>/^(send|submit|ensure|edit|cancel):/.test(e)));
+});
+for(const [label,mutate] of [
+ ['generic BLOCKED_CONFLICT',(r,o)=>{o.reasonCounts={NO_ACTION:18,REALLOCATE:1,BLOCKED_CONFLICT:1};}],
+ ['missing submitted history',r=>{r.data.historicalSubmittedSkus=[];}],
+ ['wrong scope',r=>{r.data.scope=scopes[1];}],
+ ['wrong cycle',r=>{r.data.gap_readiness.cycle_key='2027-01';}],
+ ['wrong run',r=>{r.data.gap_readiness.run_id='OTHER';}],
+ ['incomplete lineage',r=>{r.data.gap_readiness.lineage.matching=25;}],
+ ['duplicate active draft',r=>{r.data.conflicts=[{sku:'OTHER'}];}],
+ ['new active same SKU',r=>{r.data.total=1;r.data.drafts=[{scope:{...scopes[0],sku:'SP5020-M'},planningCycle:'2026-12'}];}],
+ ['missing samples',(r,o)=>{o.reasonSamples={};}],
+ ['truncated samples',(r,o)=>{o.counts.blockedConflict=2;o.reasonCounts.EXPLICIT_NEW_REQUEST_REQUIRED=2;o.total=27;o.cursor=27;}],
+ ['extra failure',(r,o)=>{o.counts.failed=1;o.total=27;o.cursor=27;}],
+ ['unknown extra reason',(r,o)=>{o.reasonCounts.UNKNOWN_REASON=1;}],
+ ['read failure',r=>{r.success=false;}]
+])test('submitted preservation fails closed: '+label,async()=>{
+ const w=submittedFixture(mutate),r=await w.c._roRunAiPlanBatch_(w.selection);
+ assert.equal(r.action,'STOPPED');assert.equal(w.events.filter(e=>e.startsWith('start:')).length,1);
+});
+test('submitted proof rejection stops; cancellation during proof never starts another site',async()=>{
+ let release,entered;const ready=new Promise(r=>entered=r),gate=new Promise(r=>release=r);const w=submittedFixture();
+ w.db.getActiveRequestOrderDrafts=async()=>{entered();await gate;return {success:false};};
+ const pending=w.c._roRunAiPlanBatch_(w.selection);await ready;w.c.handleCancelRequestOrderDraftJob();release();
+ assert.equal((await pending).action,'STOPPED');assert.equal(w.events.filter(e=>e.startsWith('start:')).length,1);
+ const bad=submittedFixture();bad.db.getActiveRequestOrderDrafts=async()=>{throw Error('offline');};
+ assert.equal((await bad.c._roRunAiPlanBatch_(bad.selection)).action,'STOPPED');
 });
 for(const field of ['blockedConflict','failed','needsConfirmation','committedUnverified'])test('REALLOCATE never bypasses '+field,async()=>{
  const conflict=fixture({continue:()=>({success:true,data:{status:'DONE',cursor:2,total:2,
