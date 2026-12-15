@@ -15433,7 +15433,7 @@ function _getCloudReplenishmentData() {
         var _cr = _canonBasis ? _canonBasis.avgSalesPerDay : null;
         if (_cr != null) {
             _avgDisplay = (Math.round(_cr * 10) / 10).toFixed(1);
-            var _cdos = IR.daysOfSupply(currentStock, _cr);
+            var _cdos = _canonBasis.independentSalesDisplay ? null : IR.daysOfSupply(currentStock, _cr);
             _dosDisplay = (_cdos === null ? '--' : String(_cdos));
         } else if (_avgCellState === 'PENDING') {
             // The marker the Suggested Qty cell has always used for the same condition. Avg Sales had one
@@ -16835,9 +16835,9 @@ function _irAggregateActionableRecommendedQty(lines) {
 // read policy. The storage key moves with the shape so that records written by the previous build are not
 // merely ignored but unreachable, and the superseded key is dropped rather than left to sit in the
 // operator's session for the rest of the day.
-var _IR_RECO_CACHE_SHAPE = 'horizonBasis.siteDaily.listing.v5';
+var _IR_RECO_CACHE_SHAPE = 'horizonBasis.siteDaily.listing.v6';
 var _IR_RECO_CACHE_KEY = 'km_ir_reco_cache_' + _IR_RECO_CACHE_SHAPE;
-var _IR_RECO_CACHE_SUPERSEDED_KEYS = ['km_ir_reco_cache_v1', 'km_ir_reco_cache_horizonBasis.siteDaily.3pl.v1', 'km_ir_reco_cache_horizonBasis.siteDaily.listing.v4'];
+var _IR_RECO_CACHE_SUPERSEDED_KEYS = ['km_ir_reco_cache_v1', 'km_ir_reco_cache_horizonBasis.siteDaily.3pl.v1', 'km_ir_reco_cache_horizonBasis.siteDaily.listing.v4', 'km_ir_reco_cache_horizonBasis.siteDaily.listing.v5'];
 // S8-B3-R3-CP2T-R1 — THE SHAPE IS NOT THE COMPUTATION, AND A MATCHING SHAPE IS NOT A COMPATIBLE ANSWER.
 //
 // CP2T stamped the response SHAPE on every record so a build could not read an envelope it did not
@@ -17035,7 +17035,7 @@ function _irTaipeiDay_(ms) {
 var _irRevProbe_ = null, _irRevNow_ = null, _irRevFresh_ = false, _irInvRevNow_ = null;
 window.getSiteInventoryReadDiagnostic = function () {
   var st = _irRecoState || {}, p = _irDisplayProgress_;
-  return {build:'site-inventory-route-isolation-20261215-v5',at:new Date().toISOString(),
+  return {build:'site-inventory-independent-display-20261215-v6',at:new Date().toISOString(),
     state:{status:st.status,errors:st.errors,scope:st.scope,source:st.source,loadedOk:st.loadedOk},
     progress:p ? {loadedSkus:p.loadedSkus,totalSkus:p.totalSkus} : null,
     epoch:window.KM && window.KM.DB && typeof window.KM.DB.sourceWriteEpoch === 'function' ? window.KM.DB.sourceWriteEpoch() : null};
@@ -17307,6 +17307,7 @@ function _irRecoMapLine(L) {
     // resolved (demandMode + KMCALC-normalized avgSalesPerDay + Site-Stock opening). The page authors NO rate here —
     // it CARRIES the server value so Avg Sales/day + Days of Supply align to the SAME authority as D18/D30/D45/D90.
     horizonBasis: (L.horizonBasis && typeof L.horizonBasis === 'object') ? {
+      independentSalesDisplay: L.horizonBasis.independentSalesDisplay === true ? true : undefined,
       demandMode: (L.horizonBasis.demandMode == null ? null : String(L.horizonBasis.demandMode)),
       avgSalesPerDay: _irNumOrNull(L.horizonBasis.avgSalesPerDay),
       // S8-AVG-SALES-DISPLAY-R2 — THE QUALITY FIELDS TRAVEL WITH THE RATE.
@@ -17351,6 +17352,7 @@ function _irRecoMapLine(L) {
     shippedEtaMissing: Array.isArray(L.shippedEtaMissing) ? L.shippedEtaMissing.slice() : [],
     inventoryShares: Array.isArray(L.inventoryShares) ? L.inventoryShares.slice() : [],
     overseasAllocation: L.overseasAllocation && ['DAILY_3PL_V1','WAREHOUSE_STOCK_18D_FC_V1'].indexOf(L.overseasAllocation.version) !== -1 ? L.overseasAllocation : null,
+    availableStockDisplay: L.availableStockDisplay && L.availableStockDisplay.version === 'NET_AVAILABLE_DISPLAY_V1' ? L.availableStockDisplay : null,
     platformOverseasStatus: L.platformOverseasStatus && typeof L.platformOverseasStatus === 'object' ? { state: L.platformOverseasStatus.state, reason: L.platformOverseasStatus.reason } : null,
     inventoryShareUnknown: Array.isArray(L.inventoryShareUnknown) ? L.inventoryShareUnknown.slice() : [],
     inventoryShareReconciliation: Array.isArray(L.inventoryShareReconciliation) ? L.inventoryShareReconciliation.slice() : [],
@@ -19917,6 +19919,21 @@ function _irSiteOverseasAllocation_(sku, physical) {
   if (!state || !_irResultMatchesAppliedScope_(state) || state.status === 'LOADING' || state.status === 'DISABLED') return result('Calculating...',null,'ALLOCATION_LOADING');
   var lines = state.linesBySku && state.linesBySku[String(sku)] || [];
   var reasons = lines.filter(function (l) { return l.blocked; }).map(function (l) { return l.blockedReason; }).filter(Boolean);
+  var stockViews = lines.map(function (l) { return l.availableStockDisplay; }).filter(Boolean);
+  if (reasons.length && lines.length === 1 && stockViews.length === 1 &&
+      reasons.every(function (r) { return /^(?:DAILY_ALLOCATION_SOURCE_BLOCKED: [^:]+: )?PLANNED_SHIPMENT_ETA_MISSING:/.test(String(r)); })) {
+    var view = stockViews[0], sc = state.scope || {};
+    if (view.version === 'NET_AVAILABLE_DISPLAY_V1' && view.basis === 'WH_AVAILABLE_STOCK_NET_OF_RESERVATIONS' &&
+        view.excludedIncoming === 'UNDATED_PRE_DISPATCH' && view.recommendationBlocked === true) {
+      var stockKey = [sc.company,sc.country,sc.marketplace].map(function (v) { return String(v || '').trim().toLowerCase(); }).join('||');
+      var stockAudit = _irSiteOverseasProject_(view.overseasAllocation,stockKey,sources);
+      if (stockAudit.ok) {
+        stockAudit.availableStockDisplay = true;
+        return result(stockAudit.qty.toLocaleString(),stockAudit.qty,
+          'Available after reservations. Undated draft incoming excluded; replenishment remains blocked.',stockAudit);
+      }
+    }
+  }
   if (reasons.length) { var reason = reasons.join('; '); return result('Unallocated',null,reason); }
   var summaries = lines.filter(function (l) { return !l.blocked && l.overseasAllocation; }).map(function (l) { return l.overseasAllocation; });
   if (summaries.length) {
@@ -19941,6 +19958,7 @@ function _irSiteOverseasDetail_(value) {
     return physical.map(function (w) { return whRow(w.warehouseName || w.warehouseId, null); }).join('');
   }
   var html = audit.rows.map(function (r) { return whRow(r.warehouseName, r.qty); }).join('') + '<div class="replen-card__row replen-tp-total"><span class="replen-card__label">Total</span><span class="replen-card__value">' + num(audit.qty) + '</span></div>';
+  if (audit.availableStockDisplay) html += '<div class="ir-wh-status">Net of reservations. Undated draft incoming excluded; replenishment is on hold.</div>';
   function breakdown(pool, perSite, remainder) {
     return '<dl class="ir-wh-kv"><dt>Pool stock</dt><dd>' + num(pool) + '</dd>' + audit.siteKeys.map(function (key) {
       return '<dt>' + esc(audit.labels[key]) + '</dt><dd>' + num(perSite[key] || 0) + '</dd>';

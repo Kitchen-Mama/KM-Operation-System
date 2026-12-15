@@ -16,7 +16,7 @@ const {chromium}=require(require.resolve('playwright',{paths:[process.env.KM_NOD
    _irRecoState={..._irRecoBlank('LOADING'),scope,contextKey:'C',appliedScopeKey:'US|A'};
    document.getElementById('replenScrollBody').innerHTML=['S0','S1'].map(sku=>'<div class="scroll-row" data-sku="'+sku+'" data-rowkey="'+sku+'"><span>'+sku+'</span><div class="scroll-cell replen-site-overseas-cell">Calculating...</div><div class="scroll-cell replen-avg-cell">…</div><div class="scroll-cell replen-dos-cell">…</div><div class="replen-suggested-cell">999</div></div>').join('');
    getReplenishmentData=()=>['S0','S1'].map(sku=>{const b=_irCanonicalSalesBasis_(sku),s=_irAvgSalesCellState_(sku,b);return {sku,
-    avgDailySales:b?b.avgSalesPerDay.toFixed(1):s.state==='PENDING'?'…':'--',daysOfSupply:b?'19':s.state==='PENDING'?'…':'--',avgSalesCellState:s.state,avgSalesCellReason:s.reason,avgSalesCellDetail:s.detail};});
+    avgDailySales:b?b.avgSalesPerDay.toFixed(1):s.state==='PENDING'?'…':'--',daysOfSupply:b?(b.independentSalesDisplay?'--':'19'):s.state==='PENDING'?'…':'--',avgSalesCellState:s.state,avgSalesCellReason:s.reason,avgSalesCellDetail:s.detail};});
    const qty=document.getElementById('draft-qty');qty.focus();qty.setSelectionRange(1,2);window.testQtyNode=qty;
    _irPaintDisplayProgress_();return {cache:JSON.stringify(_irRecoCacheMem),scope};
   });
@@ -44,6 +44,20 @@ const {chromium}=require(require.resolve('playwright',{paths:[process.env.KM_NOD
     sameNode:window.testQtyNode===document.getElementById('draft-qty'),focused:document.activeElement.id};
   });
   assert.equal(route.verdict,'SAME');assert.equal(route.stock,'320');assert.match(route.avg,/175\.8/);assert.equal(route.qty,'123');assert.equal(route.sameNode,true);assert.equal(route.focused,'draft-qty');checks+=6;
+  const independent=await page.evaluate(scope=>{
+   const summary=_irDisplayProgress_.linesBySku.S0[0].overseasAllocation;
+   const env={success:true,meta:{horizonFormula:'SITE_DAILY_V2',sourceRevision:'INV1:R1',inventoryDisplayRevisionVersion:'INVENTORY_SOURCE_V1',calculationDate:'2026-12-15'},data:{lines:[{
+    sku:'S1',recommendationLineId:'L1',recommendationMode:'MARKETPLACE_ORDER_NEED',blocked:true,blockedReason:'PLANNED_SHIPMENT_ETA_MISSING: SYNTHETIC',
+    availableStockDisplay:{version:'NET_AVAILABLE_DISPLAY_V1',basis:'WH_AVAILABLE_STOCK_NET_OF_RESERVATIONS',excludedIncoming:'UNDATED_PRE_DISPATCH',recommendationBlocked:true,overseasAllocation:summary},
+    horizonBasis:{avgSalesPerDay:10,independentSalesDisplay:true}}]}};
+   _irPublishDisplayBatch_(env,{loadedSkus:2,totalSkus:2},'C',scope,_irSourceStamp_(),7,'US|A');
+   const row=document.querySelector('[data-sku="S1"]');
+   return {stock:row.querySelector('.replen-site-overseas-cell').innerText,avg:row.querySelector('.replen-avg-cell').innerText,
+    dos:row.querySelector('.replen-dos-cell').innerText,blocked:_irDisplayProgress_.linesBySku.S1[0].blocked,
+    suggested:row.querySelector('.replen-suggested-cell').innerText,sameNode:window.testQtyNode===document.getElementById('draft-qty'),focused:document.activeElement.id};
+  },before.scope);
+  assert.equal(independent.stock,'320');assert.match(independent.avg,/10\.0/);assert.equal(independent.dos,'--');assert.equal(independent.blocked,true);
+  assert.equal(independent.suggested,'999');assert.equal(independent.sameNode,true);assert.equal(independent.focused,'draft-qty');checks+=7;
   const out=process.env.KM_TEST_OUTPUT||'output/site-inventory-progressive-20261215';fs.mkdirSync(out,{recursive:true});
   await page.screenshot({path:out+'/progressive-'+width+'.png',fullPage:true});
   const failed=await page.evaluate(scope=>{

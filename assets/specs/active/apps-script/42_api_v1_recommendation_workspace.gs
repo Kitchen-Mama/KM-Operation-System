@@ -46,7 +46,7 @@ var RECO_WS_HANDLER_VERSION_ = 'planning-stock-display-20261212-v1';
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1-CONDVIEWIDX1-SITEDISPLAY1-INVREV1";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1-CONDVIEWIDX1-SITEDISPLAY1-INVREV1-NETDISPLAY1";
 
 
 
@@ -1621,13 +1621,18 @@ blockedReason: 'SHIPMENT_DUPLICATE_CONFLICT: ' + _dupM.conflicts.map(function (x
 diagnostics: { issues: [{ code: 'SHIPMENT_DUPLICATE_CONFLICT', message: RECO_WS_DUP_CONFLICT_LABEL_ + ': ' + _dupM.conflicts.map(function (x) { return x.table + ' ' + x.id + ' (' + x.fields.join(', ') + ')'; }).join('; ') }] } });
 _bD.shipmentDuplicates = { conflicts: _dupM.conflicts, identical: _dupM.identical }; return _bD; }
 var etaGap = recoWsPreDispatchEtaGaps_(shipmentRows, mktRows, nd.destination);
-if (etaGap.length) { var _auM = shipmentRows.filter(function (c) { return etaGap.indexOf(recoWsStr_(c.shipmentId) || recoWsStr_(c.ref)) !== -1; })
+if (etaGap.length && !read.__availableStockDisplay) { var _auM = shipmentRows.filter(function (c) { return etaGap.indexOf(recoWsStr_(c.shipmentId) || recoWsStr_(c.ref)) !== -1; })
 .map(function (c) { return { shipmentId: recoWsStr_(c.shipmentId) || null, lineageKey: recoWsStr_(c.lineageKey) || null, qty: recoWsNum_(c.quantityRemaining), dateSource: 'UNDETERMINED', reason: 'NO_ETA_NO_PLAN_DATE', label: RECO_WS_ARRIVAL_UNDETERMINED_LABEL_ }; });
 var _blkM = KMDR.buildRecommendationLine({ destination: nd.destination, recommendationMode: 'MARKETPLACE_ORDER_NEED', sku: sku, siteSku: siteSku, blocked: true,
 blockedReason: 'PLANNED_SHIPMENT_ETA_MISSING: ' + etaGap.join(','), formulaVersion: vmeta.formulaVersion, sourceDataAsOf: vmeta.sourceDataAsOf,
 diagnostics: { issues: [{ code: 'PLANNED_SHIPMENT_ETA_MISSING', message: 'pre-dispatch shipment(s) ' + etaGap.join(', ') + ' hold reserved stock for this site but have no valid ETA and no plan date' },
 { code: 'ARRIVAL_DATE_UNDETERMINED', message: RECO_WS_ARRIVAL_UNDETERMINED_LABEL_ }] } });
 _blkM.arrivalUndetermined = _auM; return _blkM; }
+if (read.__availableStockDisplay && etaGap.length) shipmentRows = shipmentRows.filter(function (c) {
+var st = recoWsStr_(c.status).toLowerCase();
+return etaGap.indexOf(recoWsStr_(c.shipmentId) || recoWsStr_(c.ref)) === -1 ||
+['draft','ready_to_ship'].indexOf(st) === -1 || recoWsValidYmd_(recoWsYmd_(c.eta));
+});
 // P3PL-2 r3 (Owner 2026-11-21, NARROW): an open line owned by this platform site but bound for a 3PL arrives at the 3PL on its ETA - that is
 // not a platform (FBA / WFS ...) sellable date, and the 3PL -> platform leg is B-Q1 = UNKNOWN, never 0 days. ONLY those rows' platform-sellable
 // attribution is held: they are taken out of this site's dated supply (KMDR qualification, horizons, AI horizons) and named on the line
@@ -1832,6 +1837,30 @@ return mLine;
 
 
 
+// A blocked incoming projection must not hide an independently verified sales reference.
+function recoWsAttachDisplaySales_(line, read, scope, sku, calc, mode) {
+if (!line || line.horizonBasis || !line.blocked || ['MARKETPLACE','WAREHOUSE'].indexOf(mode) === -1 ||
+['MARKETPLACE_ORDER_NEED','WAREHOUSE_REPLENISHMENT'].indexOf(line.recommendationMode) === -1) return line;
+var nd = KMDR.normalizeRecommendationDestination({ destinationType:'MARKETPLACE', company:scope.company, country:scope.country, marketplace:scope.marketplace }, {marketplaces:recoWsRows_(read,'marketplaces')});
+if (!nd.ok || recoWsInventoryCondition_(read, sku, scope) !== 'NEW') return line;
+var sr = recoWsResolveSalesRate_(read, scope, sku, calc.calculationDate);
+line.horizonBasis = recoWsBasisOf_(sr, recoWsResolvePlanningModel_(read,scope,sku), null, null);
+line.horizonBasis.independentSalesDisplay = true;
+return line;
+}
+// Reuse net warehouse availability without pretending undated reserved shipments have arrived.
+function recoWsAttachAvailableStockDisplay_(line, read, ss, scope, sku, siteSku, calc, vmeta) {
+if (!line || !line.blocked || !/^(?:DAILY_ALLOCATION_SOURCE_BLOCKED: [^:]+: )?PLANNED_SHIPMENT_ETA_MISSING:/.test(recoWsStr_(line.blockedReason))) return;
+var stockRead = Object.assign({}, read, { __availableStockDisplay: true, __dailyWarehouseCache: {} });
+var result = recoWsDailyWarehouse_(stockRead, ss, scope, sku, siteSku, calc, vmeta);
+var stockLine = result.lines && result.lines[0];
+if (!stockLine || stockLine.blocked || !stockLine.overseasAllocation) return;
+line.availableStockDisplay = {
+version: 'NET_AVAILABLE_DISPLAY_V1', basis: 'WH_AVAILABLE_STOCK_NET_OF_RESERVATIONS',
+excludedIncoming: 'UNDATED_PRE_DISPATCH', recommendationBlocked: true,
+overseasAllocation: stockLine.overseasAllocation
+};
+}
 function recoWsBasisOf_(sr, planModel, openingQty, incomingCount) {
 return { demandMode: planModel, avgSalesPerDay: (sr.ok ? sr.avgSalesPerDay : null),
 source: (sr.ok ? sr.source : null), warning: (sr.ok ? sr.warning : null),
@@ -2337,7 +2366,7 @@ var lk8 = recoWsStr_(c8.lineageKey); if (lk8 && seenIn[lk8]) return; if (lk8) se
 siteIncoming.push({ incomingId: lk8 || ('UNATTR#' + siteIncoming.length), eta: recoWsValidYmd_(eta8) ? eta8 : null, qty: q8, sourceType: 'UNATTRIBUTED_SHIPMENT', warehouseId: w8, crossCompanyHeader: xco8 }); });
 var _dupW = recoWsDupTouch_(read, ((recoWsShipmentLineCandidates_(read).candidates) || []).map(function (e6) { return (e6 && e6.candidate) || {}; }).filter(function (c6) { return recoWsStr_(c6.sku) === sku; }), scope.marketplace, members, mySiteKey);   // D5-V3-R5E
 if (_dupW.conflicts.length) return siteBlocked_('SHIPMENT_DUPLICATE_CONFLICT: ' + _dupW.conflicts.map(function (x) { return x.id; }).join(','), RECO_WS_DUP_CONFLICT_LABEL_ + ': ' + _dupW.conflicts.map(function (x) { return x.table + ' ' + x.id + ' (' + x.fields.join(', ') + ')'; }).join('; '), { shipmentDuplicates: { conflicts: _dupW.conflicts, identical: _dupW.identical } });
-if (plannedEtaGap.length) return siteBlocked_('PLANNED_SHIPMENT_ETA_MISSING: ' + plannedEtaGap.sort().join(','), 'pre-dispatch shipment(s) ' + plannedEtaGap.join(', ') + ' hold stock for this site but have no valid ETA and no plan date. ' + RECO_WS_ARRIVAL_UNDETERMINED_LABEL_,
+if (plannedEtaGap.length && !read.__availableStockDisplay) return siteBlocked_('PLANNED_SHIPMENT_ETA_MISSING: ' + plannedEtaGap.sort().join(','), 'pre-dispatch shipment(s) ' + plannedEtaGap.join(', ') + ' hold stock for this site but have no valid ETA and no plan date. ' + RECO_WS_ARRIVAL_UNDETERMINED_LABEL_,
 { arrivalUndetermined: plannedEtaGap.map(function (id) { return { shipmentId: id, dateSource: 'UNDETERMINED', reason: 'NO_ETA_NO_PLAN_DATE', label: RECO_WS_ARRIVAL_UNDETERMINED_LABEL_ }; }) });
 if (read.__dailyAllocationCollect) {
 (recoWsShipmentLineCandidates_(read).candidates || []).forEach(function (entry) {
@@ -2973,6 +3002,10 @@ for (var p = 0; p < produced.length; p++) {
 var ln = produced[p]; if (!ln) continue;
 if (seen[ln.recommendationLineId]) { issues.push(recoWsErr_('RECOMMENDATION_LINE_IDENTITY_CONFLICT', 'duplicate recommendation line identity: ' + ln.recommendationLineId)); continue; }
 ln.fulfillmentModel = effectiveModel;
+if (v.readPurpose === 'SITE_INVENTORY_DISPLAY') {
+recoWsAttachDisplaySales_(ln,read,v.scope,sku,calc,effectiveMode);
+recoWsAttachAvailableStockDisplay_(ln,read,ss,v.scope,sku,siteSku,calc,vmeta);
+}
 seen[ln.recommendationLineId] = 1; lines.push(ln);
 }
 }
