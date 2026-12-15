@@ -84,6 +84,8 @@ test('current deployed handler complete results can be cached and restored; part
  a.c._irRecoCacheSet(scope,e,stamp);const hit=a.c._irRecoCacheGet(scope);
  assert(hit,'verified current handler must not silently disable the session cache');assert.deepEqual(H.plain(hit.envelopeData.lines),e.data.lines);
  assert.equal(a.c._irRecoCacheGet({...scope,company:'Other'}),null);
+ assert.equal(a.c._irRecoCacheGet({...scope,inventoryCondition:'LIKE_NEW'}),null);
+ const condition=cache();condition.c._irRecoCacheSet({...scope,inventoryCondition:'LIKE_NEW'},e,stamp);assert.equal(Object.keys(condition.store).length,0);
  for(const mutate of [e=>{delete e.meta.displayBatchCount;},e=>{e.data.pagination.total=16;},e=>{e.data.lines.pop();},
   e=>{e.meta.recommendationWorkspaceHandlerVersion='dc2-r2-f7';},e=>{e.meta.recommendationWorkspaceHandlerVersion='UNKNOWN';},
   e=>{e.success=false;},e=>{e.meta.readPurpose='STOCK_DISPLAY';},e=>{e.meta.siteInventoryDisplayVersion='UNKNOWN';}]){

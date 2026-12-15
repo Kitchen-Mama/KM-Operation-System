@@ -17095,7 +17095,9 @@ function _irRecoCachePersist() {
 // Scope-only key (the Inventory request is company/country/marketplace scoped; server owns month/cycle).
 function _irRecoCacheKey(scopeReq) {
   if (!scopeReq) return null;
-  return [scopeReq.company || '', scopeReq.country || '', scopeReq.marketplace || ''].join('||');
+  // This cache contract is verified for the NEW display lane only; other conditions never reuse it.
+  if (scopeReq.inventoryCondition && scopeReq.inventoryCondition !== 'NEW') return null;
+  return [scopeReq.company || '', scopeReq.country || '', scopeReq.marketplace || '', 'NEW'].join('||');
 }
 function _irSiteCalculationDateCurrent_(date, scope) {
   try { return !!date && window.KM.siteCalendar.localDate(Date.now(), scope.country) === date; } catch (e) { return false; }
