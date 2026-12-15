@@ -16,11 +16,21 @@
   "bundle_unchanged": true,
   "schema_changes": [],
   "manual_rollout": {
+    "status": "RETIRED_AFTER_OWNER_SUPPLIED_DEPLOYED_READBACK",
     "owner_authorized": true,
     "old_identity_is_not_relabelled": true,
     "requires_expected_next_frontend_policy": true,
     "until_utc": "2026-12-16T04:32:14Z",
     "remove_after_deployed_backend_verification": true
+  },
+  "deployed_readback": {
+    "source": "OWNER_SUPPLIED_CONSOLE_RESPONSE",
+    "date_asia_taipei": "2026-12-15",
+    "policy_matches": true,
+    "database_matches": true,
+    "module_stamps_ok": true,
+    "fr_estimate_priced": true,
+    "save_acceptance": "NOT_YET_PROVIDED"
   },
   "live_business_writes_by_codex": 0
 }

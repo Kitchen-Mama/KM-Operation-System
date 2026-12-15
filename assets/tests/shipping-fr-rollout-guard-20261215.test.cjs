@@ -20,11 +20,11 @@ test('only Shipping module pin changes from the prior release; permissions and s
  assert.deepEqual(normalized,old);
 });
 test('exact new policy is verified before and after the manual window',async()=>{for(const t of [until-1,until+1]){const g=guard({},t);await g.ready();assert.equal(g.w.KM_PRODUCTION_GUARD_.identity.policy_sha256,next);}});
-test('exact prior policy is temporarily accepted without rewriting its reported identity',async()=>{const g=guard({policy_sha256:prior});await g.ready();assert.equal(g.w.KM_PRODUCTION_GUARD_.identity.policy_sha256,prior);assert.equal(g.w.KM_PRODUCTION_GUARD_.isActionAllowed('adjustFactoryInventory'),false);assert.equal(g.w.KM_PRODUCTION_GUARD_.isActionAllowed('requestOrderDraft.job.start'),false);});
-test('prior policy expires and cannot be reused against another frontend policy',async()=>{for(const g of [guard({policy_sha256:prior},until),guard({policy_sha256:prior},until-1,'unrelated')])await assert.rejects(g.ready(),/IDENTITY_MISMATCH/);});
-test('temporary prior policy still refuses wrong target, profile, module or security flags',async()=>{
+test('verified deployment retires the exact prior policy without granting any write permissions',async()=>{const g=guard({policy_sha256:prior});await assert.rejects(g.ready(),/IDENTITY_MISMATCH/);assert.equal(g.w.KM_PRODUCTION_GUARD_.identity,null);assert.equal(g.w.KM_PRODUCTION_GUARD_.isActionAllowed('adjustFactoryInventory'),false);assert.equal(g.w.KM_PRODUCTION_GUARD_.isActionAllowed('requestOrderDraft.job.start'),false);});
+test('prior policy is refused on either side of the retired rollout window',async()=>{for(const g of [guard({policy_sha256:prior},until-1),guard({policy_sha256:prior},until),guard({policy_sha256:prior},until-1,'unrelated')])await assert.rejects(g.ready(),/IDENTITY_MISMATCH/);});
+test('current policy still refuses wrong target, profile, module or security flags',async()=>{
  for(const change of [{db_fp:'wrong'},{profile_id:'wrong'},{environment:'wrong'},{bound_equals_constant:false},{module_stamps_ok:false},{flat_v2:false},{administration_enabled:true},{ai_plan_enabled:true}]){
- const g=guard({policy_sha256:prior,...change});await assert.rejects(g.ready(),/IDENTITY_MISMATCH/);assert.equal(g.sent.length,1);
+ const g=guard(change);await assert.rejects(g.ready(),/IDENTITY_MISMATCH/);assert.equal(g.sent.length,1);
  }
 });
 test('unrecognized policy never gets the temporary exception',async()=>{await assert.rejects(guard({policy_sha256:'unknown'}).ready(),/IDENTITY_MISMATCH/);});

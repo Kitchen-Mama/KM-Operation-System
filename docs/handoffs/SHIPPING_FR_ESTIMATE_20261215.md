@@ -17,6 +17,8 @@ The temporary exception accepts the prior identity as itself, never pretends it 
 
 ## Package And Tests
 
+Deployment follow-up, 2026-12-15 Asia/Taipei: Owner supplied a Console response showing the expected new policy, database fingerprint, valid module stamps and a priced France planning estimate on an editable draft. This is Owner-supplied readback, not a direct Codex backend call. The temporary prior-policy exception is now removed; unrelated historical compatibility and action restrictions remain unchanged. No Save or business write was performed by Codex. Owner Save acceptance is still pending. Mixed-currency estimates deliberately have no combined total without currency conversion.
+
 `assets/tools/build-shipping-fr-estimate-20261215.cjs` writes artifacts only, to the absolute directory in `KM_RELEASE_OUTPUT`. It does not edit source, settings or deployments. Its manifest records raw and normalized SHA256 for all three GS files and both policy hashes.
 
 Focused checks: `node --test assets/tests/shipping-fr-rollout-guard-20261215.test.cjs assets/tests/factory-adjustment-policy-20261214.test.cjs assets/tests/weekly-duty-treatment-snapshot.test.cjs assets/tests/shipping-cost-preview-20261215.test.cjs`.

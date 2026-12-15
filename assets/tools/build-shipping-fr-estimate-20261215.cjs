@@ -14,7 +14,7 @@ assert(out&&path.isAbsolute(out),'Set KM_RELEASE_OUTPUT to the approved artifact
 assert(!path.resolve(out).startsWith(path.join(root,'assets')),'Artifacts must not overwrite source');
 fs.mkdirSync(out,{recursive:true});
 const files=['01_router.gs','11_shipping_plan_handlers.gs','63_api_v1_system_health.gs'];
-const manifest={release:'shipping-fr-estimate-20261215-v1',status:'PREPARED_NOT_DEPLOYED',policy_sha256:policy,previous_policy_sha256:previous,bundle_unchanged:true,guard_rollout_until:'2026-12-16T04:32:14Z',live_business_writes:0,files:[]};
+const manifest={release:'shipping-fr-estimate-20261215-v1',status:'PREPARED_NOT_DEPLOYED',policy_sha256:policy,previous_policy_sha256:previous,bundle_unchanged:true,guard_rollout_status:'RETIRED_AFTER_DEPLOYED_READBACK',live_business_writes:0,files:[]};
 for(const file of files){let s=read(gs+file);if(file==='01_router.gs'){if(s.includes(previous))s=s.replace(previous,policy);else assert(s.includes(policy));}new vm.Script(s,{filename:file});fs.writeFileSync(path.join(out,file),s);manifest.files.push({file,sha256:sha(s),normalized_sha256:sha(s.replace(/^\uFEFF/,'').replace(/\r\n/g,'\n'))});}
 const config=read('production-config.js');assert(config.includes(previous)||config.includes(policy));
 fs.writeFileSync(path.join(out,'production-config.js.CANDIDATE'),config.replace(previous,policy));
