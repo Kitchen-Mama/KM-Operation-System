@@ -88,6 +88,7 @@
     // Scoped read: Workspace (canonical) → getWorkspace('requestOrder') → adapt; Legacy → broad cache. Fail-closed.
     // This is ALSO the scoped POST-WRITE refresh (loadAndRender re-enters here) — never a broad reload FROM Workspace mode.
     function _roRefresh_() {
+        closeDecisionProof();
         var mySeq = ++_roReadSeq;
         roDecisionReads = {};
         var rg = _roRegion_();
@@ -396,7 +397,7 @@
 
     // Company column headers (KM / ResUS / ResTW …). '—' shown as "Unassigned".
     function companyHeaders(companies) {
-        return companies.map(function (c) { return '<th class="pc-num">' + esc(c === '—' ? 'Unassigned' : c) + '</th>'; }).join('');
+        return companies.map(function (c) { return '<th class="pc-num" data-ro-company="' + esc(c) + '">' + esc(c === '—' ? 'Unassigned' : c) + '</th>'; }).join('');
     }
 
     // Block 1 — SKU In Total (READ-ONLY). Rebuilt live from the tier blocks by recomputeCard().
@@ -405,14 +406,14 @@
             '<h4 class="sp-section-title">SKU In Total</h4>' +
             '<div class="procurement-table-wrap"><table class="sp-sku-table procurement-table">' +
                 '<thead><tr><th>SKU</th>' + companyHeaders(companies) +
-                    '<th class="pc-num">Requested</th><th class="pc-num">Approved</th><th class="pc-num">Carton</th></tr></thead>' +
+                    '<th class="pc-num" title="Requested quantity">Req.</th><th class="pc-num" title="Approved quantity">Appr.</th><th class="pc-num" title="Cartons">Ctn</th></tr></thead>' +
                 '<tbody id="ro-total-body-' + esc(id) + '"></tbody>' +
                 '<tfoot><tr class="sp-sku-footer" style="font-weight:600;border-top:2px solid #CBD5E1;">' +
-                    '<td>Total SKUs: <span id="ro-total-skus-' + esc(id) + '">0</span></td>' +
+                    '<td>SKUs: <span id="ro-total-skus-' + esc(id) + '">0</span></td>' +
                     companies.map(function () { return '<td>—</td>'; }).join('') +
                     '<td>—</td>' +
-                    '<td class="pc-num">Approved: <span id="ro-total-appr-' + esc(id) + '">0</span></td>' +
-                    '<td class="pc-num">Ctn: <span id="ro-total-ctn2-' + esc(id) + '">0</span></td>' +
+                    '<td class="pc-num"><span id="ro-total-appr-' + esc(id) + '">0</span></td>' +
+                    '<td class="pc-num"><span id="ro-total-ctn2-' + esc(id) + '">0</span></td>' +
                 '</tr></tfoot>' +
             '</table></div>' +
             '<div class="ro-total-hint">Read-only — sum of T1 + (T2 + T3). Edit quantities in the tier blocks below.</div>' +
@@ -517,7 +518,7 @@
                 '<span>' + esc(title) + '</span><span class="ro-tier-actions">' + actionBtns + '</span></h4>' +
             '<div class="procurement-table-wrap"><table class="sp-sku-table procurement-table">' +
                 '<thead><tr><th>SKU</th>' + companyHeaders(companies) +
-                    '<th class="pc-num">Requested</th><th class="pc-num">Approved</th><th class="pc-num">Carton</th></tr></thead>' +
+                    '<th class="pc-num" title="Requested quantity">Req.</th><th class="pc-num" title="Approved quantity">Appr.</th><th class="pc-num" title="Cartons">Ctn</th></tr></thead>' +
                 '<tbody>' + body + '</tbody></table></div>' +
             '<div class="ro-sched-row">' +
                 sched('inspection_date', 'Inspection Date', s0.inspectionDate) +
@@ -647,14 +648,31 @@
 
     function decisionGap(facts, proofId) {
         if (facts.reason) return '--';
-        return '<button type="button" class="ro-details-gap" title="展開缺口計算" aria-expanded="false" aria-controls="' + esc(proofId) + '" onclick="roToggleDecisionProof(this)">' + decisionQty(facts.gap) + '</button>';
+        return '<button type="button" class="ro-details-gap" title="查看此 SKU 的缺口計算" aria-haspopup="dialog" data-proof="' + esc(proofId) + '" onclick="roOpenDecisionProof(this)">' + decisionQty(facts.gap) + '</button>';
     }
 
-    function toggleDecisionProof(button) {
-        var row = document.getElementById(button.getAttribute('aria-controls'));
-        if (!row) return;
-        row.hidden = !row.hidden; button.setAttribute('aria-expanded', String(!row.hidden));
-        if (!row.hidden) { var wrap = button.closest('.procurement-table-wrap'); if (wrap) wrap.scrollLeft = 0; }
+    function closeDecisionProof() {
+        var modal = document.getElementById('ro-decision-proof');
+        if (modal) modal.close();
+    }
+
+    function openDecisionProof(button) {
+        var template = document.getElementById(button.getAttribute('data-proof'));
+        if (!template) return;
+        closeDecisionProof();
+        var modal = document.createElement('dialog');
+        modal.id = 'ro-decision-proof'; modal.className = 'pc-modal ro-details-modal';
+        modal.setAttribute('aria-labelledby', 'ro-decision-proof-title');
+        modal.innerHTML = '<div class="pc-modal__head"><h3 id="ro-decision-proof-title">缺口計算</h3><button type="button" class="pc-modal__close" aria-label="關閉缺口計算" title="關閉">&times;</button></div><div class="pc-modal__body"></div>';
+        modal.querySelector('.pc-modal__body').appendChild(template.content.cloneNode(true));
+        modal.querySelector('button').onclick = function () { modal.close(); };
+        modal.addEventListener('close', function () { modal.remove(); if (button.isConnected) button.focus(); }, {once:true});
+        modal.addEventListener('click', function (e) {
+            if (e.target !== modal) return;
+            var r = modal.getBoundingClientRect();
+            if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) modal.close();
+        });
+        document.body.appendChild(modal); modal.showModal();
     }
 
     function decisionTable(targets, responses, cardId) {
@@ -664,8 +682,8 @@
             return '<tr><td>' + esc(t.sku) + '</td><td>' + esc([t.company,t.country,t.marketplace].join(' / ')) +
                 (f.reason ? '<span class="ro-details-state">' + esc(states[f.reason] || '計算未確認') + '</span>' : '<span class="ro-details-state">' + esc(String(f.at)) + '</span>') + '</td>' +
                 [f.opening,f.way,f.factory,f.ongoing].map(function (q) { return '<td class="pc-num">' + decisionQty(q) + '</td>'; }).join('') +
-                '<td class="pc-num">' + decisionGap(f, proofId) + '</td></tr>' +
-                (f.reason ? '' : '<tr id="' + esc(proofId) + '" class="ro-details-proof-row" hidden><td colspan="7"><div class="ro-details-equations">' + decisionEquations(f) + '</div></td></tr>');
+                '<td class="pc-num">' + decisionGap(f, proofId) +
+                (f.reason ? '' : '<template id="' + esc(proofId) + '"><p class="ro-proof-scope"><strong>' + esc(t.sku) + '</strong> · ' + esc([t.company,t.country,t.marketplace].join(' / ')) + '</p><div class="ro-details-equations">' + decisionEquations(f) + '</div></template>') + '</td></tr>';
         }).join('');
         return '<div class="procurement-table-wrap"><table class="sp-sku-table procurement-table ro-details-table"><caption>最新計算參考 · 非申請快照</caption>' +
             '<thead><tr><th>SKU</th><th>站點</th><th class="pc-num" title="計算日的期初可用庫存；海外倉站點為本站配給量">庫存</th><th class="pc-num" title="計算已採用、至最後申請月份期初的出貨到貨量；不含 Ongoing">在途／待到貨</th>' +
@@ -701,6 +719,7 @@
     }
 
     function refreshDecisionDetails(button) {
+        closeDecisionProof();
         var card = button.closest('.ro-decision-card');
         if (card) return loadDecisionDetails(card.id.slice(8), true);
     }
@@ -746,9 +765,8 @@
         var card = document.getElementById('ro-card-' + id);
         if (!card) return;
         var companies = [];
-        card.querySelectorAll('.ro-total-section thead th.pc-num').forEach(function (th) {
-            var t = th.textContent.trim();
-            if (t !== 'Requested' && t !== 'Approved' && t !== 'Carton') companies.push(t === 'Unassigned' ? '—' : t);
+        card.querySelectorAll('.ro-total-section thead th[data-ro-company]').forEach(function (th) {
+            companies.push(th.getAttribute('data-ro-company'));
         });
         // Per-row carton (from company sums) + per-sku aggregation across tiers.
         var bySku = {};   // sku -> { co:{}, requested, approved, carton }
@@ -2064,7 +2082,7 @@
     // Expose the action handlers globally (inline onclick).
     window.roToggleCard = toggleCard;
     window.roRefreshDecisionDetails = refreshDecisionDetails;
-    window.roToggleDecisionProof = toggleDecisionProof;
+    window.roOpenDecisionProof = openDecisionProof;
     window.roOnApprovedInput = onApprovedInput;
     window.roOnCompanyInput = onCompanyInput;
     window.roCancelTier = cancelTier;
@@ -2106,7 +2124,7 @@
                     loadAndRender();
                 });
             },
-            unmount: function () { closeCreateModal(); closePurchaseSetup(); }
+            unmount: function () { closeDecisionProof(); closeCreateModal(); closePurchaseSetup(); }
         });
     }
 })();

@@ -30,8 +30,20 @@ Only 43 and 46 change in Apps Script. No trigger, Property value, authentication
 - Quantities require current ready lineage and validated GAP_TRACE evidence. Stale, blocked, ambiguous, missing, and mismatched-month results remain unavailable, not zero.
 - Displayed references are calculation opening stock, qualified shipment arrivals, factory credit actually applied in the requested periods, and admitted Ongoing arrivals. Factory credit is not whole-factory physical stock. Arrival totals are capped at the final requested month's cutoff and are not added together again as a new supply total.
 - The band explicitly labels these as latest calculation references, not the immutable historical request snapshot or proof of the manually requested quantity.
-- The gap quantity opens a concise read-only, per-period equation row. Existing Approved fields, schedules, notes, Save, and Submit behavior are not changed.
-- Wide desktops retain three decision sections. Standard desktops place the total above two tier sections; narrow screens stack sections and scroll tables locally.
+- The gap quantity opens a concise read-only dialog for only that SKU and site. Equations are not extra table rows. Escape, explicit close, and backdrop close restore focus to the originating gap link. Existing Approved fields, schedules, notes, Save, and Submit behavior are not changed.
+- Desktop widths of 1280, 1440, and 1920 keep SKU In Total, T1, and T2 + T3 in one row, including a five-SKU Series. Narrow screens stack sections and scroll tables locally. Company identity is stored in dedicated header attributes, not inferred from compact column labels.
+
+## Frontend Follow-up Package
+
+Owner separately authorized this frontend follow-up's commit and main push, excluding Calculate, AI Plan, and all business writes. Its publication evidence is separate from the preceding backend package:
+
+- Order Planning Factory Stock displays the canonical site-allocated reference already supplied by its composer. It does not display whole-factory physical stock or the last gap calculation's applied credit. Known zero remains zero; absent or invalid allocation remains unavailable.
+- The existing stored-gap lineage guard still protects suggested quantities and AI Plan. Displaying reference factory stock does not validate stale calculation rows.
+- Overseas and Ongoing reads are deduplicated by exact company/country/marketplace scope, using the existing server display endpoints. Each response still adopts results per SKU and only after complete, same-version pagination has been verified.
+- Stock and Ongoing retain independent requests, caches, and errors. The two-slot queue, allocation formulas, reservations, source fences, and editable order quantities are unchanged.
+- A synthetic two-site, 25-SKU-per-site fixture requires four initial display requests instead of 100. This demonstrates request reduction, not a measured Live latency guarantee. Missing pages, duplicate identities, wrong scopes, and mixed versions fail without adopting partial stock results.
+- This follow-up changes frontend files only; it requires no Apps Script deployment and does not start a calculation or repair the historical run.
+- Related Node checks pass 126/126. Offline Playwright checks cover a five-SKU Series at desktop 1280/1440/1920 and mobile 390, per-SKU dialogs, all close paths, focus restoration, unchanged editable quantities, and no page-level overflow. These are not Live business acceptance or a full-repository test pass.
 
 ## Verification and Release
 
