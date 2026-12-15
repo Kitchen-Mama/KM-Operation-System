@@ -31,7 +31,7 @@ const out=process.env.KM_GAP_SCREENSHOT_DIR||path.join(root,'output/planning-gap
   await page.locator('[data-gap-proof="T2"]').click();assert.match(await dialog.textContent(),/本期沒有缺口/);assert.match(await dialog.textContent(),/缺口 0 件/);await page.getByRole('button',{name:'關閉',exact:true}).click();
   await page.evaluate(()=>{row.note='historical row';document.querySelector('#factory').textContent=_roFactoryAppliedText_(item);});
   assert.equal(await page.locator('#factory').textContent(),'Recalc needed');await page.locator('[data-gap-proof="T1"]').click();assert.match(await dialog.textContent(),/沒有可核對的原始計算明細/);await page.keyboard.press('Escape');
-  await page.evaluate(()=>{provisional=true;document.querySelector('#factory').textContent=_roFactoryAppliedText_(item);});assert.equal(await page.locator('#factory').textContent(),'--');
+  await page.evaluate(()=>{provisional={text:'Calculating…'};document.querySelector('#factory').textContent=_roFactoryAppliedText_(item);});assert.equal(await page.locator('#factory').textContent(),'Calculating…');
   assert.equal(await page.locator('#manual').inputValue(),'17');assert.deepEqual(errors,[]);await page.close();
  }} finally {await browser.close();}
  console.log('Gap proof browser: desktop/mobile, zero/legacy/provisional states, source references, Escape, focus return and manual quantity passed; all network blocked.');

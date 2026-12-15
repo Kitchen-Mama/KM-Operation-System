@@ -36,3 +36,19 @@ network and synthetic data, including retained route input/focus, at desktop/mob
 
 Publication and Owner Live acceptance are separate proof levels. See the private release
 manifest and status for actual deployment facts; this document is not Live acceptance.
+
+## Order Planning Follow-Up
+
+Order Planning Factory Stock is the same-run factory supply actually applied in T1-T4,
+not a substitute for live physical factory stock. An in-flight materialization must not
+publish quantities from the previous run, even when those individual rows say READY.
+
+The frontend now names provisional factory values as Calculating / Not confirmed instead
+of an unexplained dash. Explicit Search invalidates the materialized read cache and reloads
+each concrete site once, so a cached in-flight result cannot survive a completed external
+scheduled run. Ordinary renders still deduplicate reads, late superseded reads are rejected,
+and manual quantities, run safety fences and All AI Plan preflight remain unchanged.
+
+This follow-up changes no GS code, deployment identity, calculation, trigger or source data.
+It does not repair or conceal a server-side failed continuation; that job must independently
+finish and pass same-run readiness before All AI Plan can run.

@@ -1617,6 +1617,10 @@ function setRequestOrderCategory(cat, btn) {
 
 // Search button (Part 1) — reads the SKU keyword input and re-renders (keyword contains-match; page → 1).
 function handleRequestOrderSearch() {
+  // An externally scheduled run can finish after the cached scope was read.
+  // Explicit Search refreshes evidence, not the calculation or the operator's draft.
+  _opMatCache = { key: null, bySku: {} };
+  _opInvalidateL2Scopes_();
   _roSiteOnWayReader_ = null;
   _roOverseasAllocationEpoch_++; _roOverseasReads_ = {}; _roOverseasScopes_ = {};
   const input = document.querySelector('.ro-filter-sku');
@@ -3737,7 +3741,9 @@ function _roCurrentMonthRemainingText_(item, ev) {
 }
 function _roFactoryAppliedText_(item) {
   var row = _opMatRowFor_(item);
-  if (_opGapProvisionalFor_(item) || !_opMatRowIsCurrent_(row)) return '--';
+  var provisional = _opGapProvisionalFor_(item);
+  if (provisional) return provisional.text || 'Not confirmed';
+  if (!_opMatRowIsCurrent_(row)) return '--';
   var p = _roGapEvidence_(row);
   if (!p) return 'Recalc needed';
   return p.parts.reduce(function (sum, part) { return sum + part.tiers.reduce(function (n, t) { return n + t.factoryCoveredQty; }, 0); }, 0).toLocaleString();
