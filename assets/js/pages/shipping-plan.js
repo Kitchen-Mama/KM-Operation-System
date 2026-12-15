@@ -2332,6 +2332,8 @@ function _spCostBreakdownHtml_(plan, totalPcs) {
     var destinationSet = typeof KMCID !== 'undefined' && KMCID && typeof KMCID.planningSetMembers === 'function' && KMCID.planningSetMembers(plan.country || raw.country);
     var pendingReason = destinationSet && !String(plan.destinationWarehouseId || raw.destination_warehouse_id || '').trim()
         ? 'Cost pending: the destination country / warehouse has not been selected.'
+        : String(plan.carrierId || '').trim() && !String(plan.customsType || raw.customs_type || '').trim()
+            ? 'No saved quote. Customs terms are blank; check customs applicability and select the matching rate card. A preview is not a saved quote.'
         : String(plan.carrierId || '').trim() ? 'No saved quote for the selected service. Check customs terms and rate-card coverage.'
         : 'Carrier and shipping service have not been selected.';
     function row(l, v) { return '<div class="sp-cost-row"><span class="sp-cost-label">' + l + '</span><span class="sp-cost-value">' + v + '</span></div>'; }

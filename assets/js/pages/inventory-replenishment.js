@@ -16783,7 +16783,7 @@ function _irPaintDisplayProgress_() {
     host.insertBefore(el, host.firstChild);
   }
   var p = _irDisplayProgress_, pending = _irRecoState && _irRecoState.status === 'LOADING' && _irResultMatchesAppliedScope_(_irRecoState);
-  el.textContent = pending ? 'Stock / Sales: ' + (p ? p.loadedSkus + ' / ' + p.totalSkus : 'Loading...') : '';
+  el.textContent = pending ? 'Stock / Sales: ' + (_irRecoState.displayRetryMessage || (p ? p.loadedSkus + ' / ' + p.totalSkus : 'Loading...')) : '';
 }
 
 // Effective cutover predicate — the SINGLE source of truth (delegates to the Foundation effective logic).
@@ -17617,13 +17617,14 @@ window._irRecoEnsureForRestoredScope_ = _irRecoEnsureForRestoredScope_;
 function _irReadDisplayPages_(params, options) {
   options = options || {};
   var pages = {}, seen = {}, seenSkus = {}, batches = {}, first = null, total = null, stopped = false, failed = null;
-  function fail(message) { var e = new Error(message); e.apiCode = 'INVENTORY_DISPLAY_INCOMPLETE'; throw e; }
+  function fail(message, code) { var e = new Error(message); e.apiCode = code || 'INVENTORY_DISPLAY_INCOMPLETE'; throw e; }
   function readPage(page) {
     if (options.signal && options.signal.aborted) return Promise.reject(new Error('Inventory read superseded'));
     var request = Object.assign({}, params, { readPurpose:'SITE_INVENTORY_DISPLAY', pagination:{page:page,size:8} });
     return Promise.resolve(window.KM.api.getWorkspace('recommendation', request, {signal:options.signal})).then(function (env) {
       if (stopped || (options.signal && options.signal.aborted)) return;
       if (!env || env.success !== true) {
+        if (typeof options.onInvalidated === 'function') options.onInvalidated();
         stopped = true; failed = env || {success:false,errors:[{code:'INVENTORY_DISPLAY_INCOMPLETE',message:'Inventory read returned no answer.'}]};
         var refusal = new Error('Inventory display batch failed.'); refusal.inventoryDisplayFailure = failed; throw refusal;
       }
@@ -17639,7 +17640,7 @@ function _irReadDisplayPages_(params, options) {
       else {
         if (p.total !== total) fail('Inventory listings changed during the read. Search again.');
         ['calculationDate','calculationMonth','planningCycle','siteTimeZone','sourceRevision','recommendationWorkspaceHandlerVersion'].forEach(function(k) {
-          if (meta[k] !== first.meta[k]) fail('Inventory sources changed during the read. Search again.');
+          if (meta[k] !== first.meta[k]) fail('Inventory sources changed during the read. Search again.', k === 'sourceRevision' ? 'INVENTORY_DISPLAY_SOURCE_CHANGED' : null);
         });
         ['company','country','marketplace'].forEach(function(k) {
           if (!data.scope || data.scope[k] !== first.data.scope[k]) fail('Inventory display scope changed.');
@@ -17657,7 +17658,10 @@ function _irReadDisplayPages_(params, options) {
       Object.keys(pageSkus).forEach(function(k) { seenSkus[k] = true; });
       pages[page] = data.lines;
       if (typeof options.onBatch === 'function') options.onBatch(env, {loadedSkus:Object.keys(seenSkus).length,totalSkus:total});
-    }).catch(function (e) { stopped = true; throw e; });
+    }).catch(function (e) {
+      if (!stopped && typeof options.onInvalidated === 'function') options.onInvalidated();
+      stopped = true; throw e;
+    });
   }
   return readPage(1).then(function () {
     if (failed) return failed;
@@ -17668,7 +17672,10 @@ function _irReadDisplayPages_(params, options) {
       return readPage(next++).then(worker);
     }
     // Two readers bound server pressure; each SKU still uses the complete receiver graph.
-    return Promise.all([worker(),worker()]).then(function () {
+    var workerError = null;
+    function settleWorker() { return worker().catch(function (e) { if (!workerError) workerError = e; }); }
+    return Promise.all([settleWorker(),settleWorker()]).then(function () {
+      if (workerError) throw workerError;
       if (failed) return failed;
       if (options.signal && options.signal.aborted) throw new Error('Inventory read superseded');
       var all = [], ordered = [];
@@ -17687,6 +17694,55 @@ function _irReadDisplayPages_(params, options) {
     if (e && e.inventoryDisplayFailure) return e.inventoryDisplayFailure;
     throw e;
   });
+}
+
+// Retry only invalidated READs, from page one, after the previous readers have drained.
+function _irReadDisplayStable_(params, options) {
+  options = options || {};
+  var retries = 0, probes = 0;
+  function checkAbort() {
+    if (options.signal && options.signal.aborted) throw new Error('Inventory read superseded');
+  }
+  function wait(ms) {
+    return new Promise(function (resolve, reject) {
+      var signal = options.signal, timer;
+      function cleanup() { if (signal && signal.removeEventListener) signal.removeEventListener('abort', abort); }
+      function abort() { clearTimeout(timer); cleanup(); reject(new Error('Inventory read superseded')); }
+      timer = setTimeout(function () { cleanup(); try { checkAbort(); resolve(); } catch (e) { reject(e); } }, ms);
+      if (signal && signal.addEventListener) signal.addEventListener('abort', abort, {once:true});
+      if (signal && signal.aborted) abort();
+    });
+  }
+  function recover(env) {
+    checkAbort();
+    var code = env && env.errors && env.errors[0] && env.errors[0].code;
+    if (['INVENTORY_DISPLAY_SOURCE_UNCONFIRMED','INVENTORY_DISPLAY_SOURCE_CHANGED'].indexOf(code) < 0 || retries >= 2) return env;
+    retries++;
+    if (typeof options.onRetry === 'function') options.onRetry(retries);
+    function probe() {
+      checkAbort();
+      return wait(2000).then(function () {
+        checkAbort(); probes++;
+        var db = window.KM && window.KM.DB;
+        return db && typeof db.probeSourceRevision === 'function' ? Promise.resolve(db.probeSourceRevision()).catch(function () { return null; }) : null;
+      }).then(function (revision) {
+        checkAbort();
+        if (typeof revision === 'string' && revision.trim()) return run();
+        if (probes < 6) return probe();
+        return env;
+      });
+    }
+    return probe();
+  }
+  function run() {
+    checkAbort();
+    if (typeof options.onAttempt === 'function') options.onAttempt(retries);
+    return _irReadDisplayPages_(params, options).catch(function (e) {
+      if (!e || e.apiCode !== 'INVENTORY_DISPLAY_SOURCE_CHANGED') throw e;
+      return {success:false,errors:[{code:e.apiCode,message:e.message}]};
+    }).then(recover);
+  }
+  return run();
 }
 
 // The read cutover remains deduped and stale-guarded across the entire scope read.
@@ -17753,7 +17809,22 @@ function loadRecommendationWorkspace_() {
   var params = { scope: { company: scopeReq.company, country: scopeReq.country, marketplace: scopeReq.marketplace, sku: null, siteSku: null },
     filters: { lts: null, series: null, category: null, sku: null, siteSku: null },
     pagination: { page: 1, size: 100 }, include: { diagnostics: true } };
-  return _irReadDisplayPages_(params, { signal: signal, onBatch:function (env, info) {
+  return _irReadDisplayStable_(params, { signal: signal, onInvalidated:function () {
+    if (my !== _irRecoSeq) return;
+    _irDisplayProgress_ = null;
+    _irRecoPaintReadStateCells_(); _irPaintSiteOverseasAllocation_(); _irRecoUpdateVelocityCells_();
+  }, onRetry:function (attempt) {
+    if (my !== _irRecoSeq) return;
+    _irDisplayProgress_ = null;
+    _irRecoState.displayRetryMessage = 'Sources changed; waiting to re-read (' + attempt + '/2)...';
+    _irPaintDisplayProgress_();
+  }, onAttempt:function (attempt) {
+    if (my !== _irRecoSeq) return;
+    if (attempt) issueStamp = _irSourceStamp_();
+    _irRecoState.source = issueStamp;
+    _irRecoState.displayRetryMessage = '';
+    _irPaintDisplayProgress_();
+  }, onBatch:function (env, info) {
     if (typeof _irPublishDisplayBatch_ === 'function') _irPublishDisplayBatch_(env,info,ctxKey,scopeReq,issueStamp,my,appliedKeyAtIssue);
   } }).then(function (env) {
     if (my !== _irRecoSeq) return;   // STALE_IGNORED — a newer scope superseded this response (never cached)

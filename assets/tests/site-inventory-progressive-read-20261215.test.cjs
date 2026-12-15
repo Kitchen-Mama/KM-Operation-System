@@ -25,16 +25,17 @@ test('first verified batch appears before completion; only two subsequent reques
  assert.deepEqual(H.plain(e.data.lines.map(l=>l.sku)),Array.from({length:32},(_,i)=>'S'+i));
  assert.deepEqual(progress.map(p=>p.count),[8,16,24,32]);assert.equal(e.meta.atomicSnapshot,false);
 });
-test('a failed batch settles immediately, stops new work and ignores an already-running late response',async()=>{
+test('a failed batch stops new work and drains the late reader before recovery',async()=>{
  const s=scheduler(),progress=[];const result=s.read({scope},{onBatch:e=>progress.push(e.data.pagination.page)});
  s.answer(1);await tick();s.answer(2,{success:false,errors:[{code:'REQUEST_TIMEOUT'}]});
+ await tick();assert.deepEqual(s.calls,[1,2,3]);s.answer(3);
  const e=await result;assert.equal(e.success,false);assert.equal(e.errors[0].code,'REQUEST_TIMEOUT');
- assert.deepEqual(s.calls,[1,2,3]);s.answer(3);await tick();assert.deepEqual(progress,[1]);assert.equal(e.data,undefined);
+ assert.deepEqual(progress,[1]);assert.equal(e.data,undefined);
 });
 test('out-of-order source changes reject and late answers cannot publish another batch',async()=>{
  const s=scheduler(),progress=[];const result=s.read({scope},{onBatch:e=>progress.push(e.data.pagination.page)});
  s.answer(1);await tick();const bad=env(3);bad.meta.sourceRevision='R2';s.answer(3,bad);
- await assert.rejects(result,/sources changed/);s.answer(2);await tick();assert.deepEqual(progress,[1]);assert.deepEqual(s.calls,[1,2,3]);
+ await tick();s.answer(2);await assert.rejects(result,/sources changed/);assert.deepEqual(progress,[1]);assert.deepEqual(s.calls,[1,2,3]);
 });
 test('aborted reads never dispatch more pages or publish late batches',async()=>{
  const s=scheduler(),progress=[],signal={aborted:false};const result=s.read({scope},{signal,onBatch:e=>progress.push(e.data.pagination.page)});
@@ -98,4 +99,39 @@ test('cached complete results still require the same source epoch/revision and s
   const a=cache();a.c._irRecoCacheSet(scope,complete(),{planning:1,exposure:1,day:'2026-12-15',server:'R1'});
   assert(a.c._irRecoCacheGet(scope));mutate(a.c);assert.equal(a.c._irRecoCacheGet(scope),null);
  }
+});
+
+function recovery(answers, revisions=['R2']) {
+ let calls=0,probes=0,waits=0;const retries=[],attempts=[];
+ const c=vm.createContext({Promise,Error,Number,window:{KM:{DB:{probeSourceRevision:async()=>revisions[Math.min(probes++,revisions.length-1)]}}},
+  setTimeout:f=>{waits++;queueMicrotask(f);return waits;},clearTimeout:()=>{},
+  _irReadDisplayPages_:async()=>{const a=answers[Math.min(calls++,answers.length-1)];if(a instanceof Error)throw a;return a;}});
+ vm.runInContext(functions(['_irReadDisplayStable_']),c);
+ return {c,run:opts=>c._irReadDisplayStable_({scope},{onRetry:n=>retries.push(n),onAttempt:n=>attempts.push(n),...opts}),
+  stats:()=>({calls,probes,waits,retries,attempts})};
+}
+const changed={success:false,errors:[{code:'INVENTORY_DISPLAY_SOURCE_UNCONFIRMED'}]};
+test('source invalidation restarts page one only after a successful revision probe',async()=>{
+ const good=env(1,8),r=recovery([changed,good],[null,'R2']);assert.equal(await r.run(),good);
+ assert.deepEqual(r.stats(),{calls:2,probes:2,waits:2,retries:[1],attempts:[0,1]});
+});
+test('source revision mismatch between pages also permits bounded read recovery',async()=>{
+ const e=new Error('changed');e.apiCode='INVENTORY_DISPLAY_SOURCE_CHANGED';
+ const good=env(1,8),r=recovery([e,good]);assert.equal(await r.run(),good);assert.equal(r.stats().calls,2);
+});
+test('persistent source changes stop after two restarts and do not return a success',async()=>{
+ const r=recovery([changed]);assert.equal(await r.run(),changed);assert.equal(r.stats().calls,3);assert.deepEqual(r.stats().retries,[1,2]);
+});
+test('unavailable revision stops after six bounded probes without dispatching another batch',async()=>{
+ const r=recovery([changed],[null]);assert.equal(await r.run(),changed);assert.equal(r.stats().probes,6);assert.equal(r.stats().calls,1);
+});
+test('transport, identity and malformed-result failures are never retried',async()=>{
+ for(const code of ['REQUEST_TIMEOUT','PRODUCTION_IDENTITY_MISMATCH','INVENTORY_DISPLAY_INCOMPLETE']){
+  const bad={success:false,errors:[{code}]},r=recovery([bad]);assert.equal(await r.run(),bad);assert.equal(r.stats().calls,1);assert.equal(r.stats().probes,0);
+ }
+});
+test('navigation abort while waiting prevents both probing and re-reading',async()=>{
+ const signal={aborted:false},r=recovery([changed]);
+ await assert.rejects(r.run({signal,onRetry:()=>{signal.aborted=true;}}),/superseded/);
+ assert.equal(r.stats().calls,1);assert.equal(r.stats().probes,0);
 });
