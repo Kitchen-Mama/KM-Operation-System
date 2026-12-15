@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
+const H=require('./po-main-core-helpers.cjs'),{extract}=require('./fixtures/po-main-frontend-extract.cjs');
+const source=H.read('assets/js/pages/shipping-plan.js');
+function ui(){const c=vm.createContext({_spEsc:v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;'),_spServiceLabel_:()=> 'Air / parcel'});
+ vm.runInContext(extract(source,n=>['_spMoney_','_spRcQuoteLabel_','_spRcReadOnlyPreview_','_spRcPanelHtml_','_spRcLoadingHtml_'].includes(n),()=>false).map(x=>x.text).join('\n'),c);return c;}
+function jp(){return {status:'pending_approval',editable:false,current:{carrier_id:'C',shipping_method:'air',last_mile_delivery:'parcel'},lane:{customs_type:'',customs_applicable:true},options:[{carrier_id:'C',shipping_method:'air',last_mile_delivery:'parcel',customs_type:'third_party_customs',quote:{priced:true,total:903,currency:'RMB'}}]};}
+test('pending approval gets a labelled readonly preview, not save controls or a saved cost',()=>{const c=ui(),s=c._spRcReadOnlyPreview_(jp());assert.match(s,/RMB 903\.00/);assert.match(s,/not saved/);assert.match(s,/Customs terms are missing/);assert.match(s,/third_party_customs/);assert.doesNotMatch(s,/<button|<select|onclick|onchange/);});
+test('France estimate is explicitly labelled and cannot choose the actual warehouse',()=>{const c=ui(),r=jp();r.estimate_country='FR';r.options[0].estimate_country='FR';const s=c._spRcReadOnlyPreview_(r);assert.match(s,/France \(FR\)/);assert.match(s,/Actual destination and execution pricing remain pending/);assert.doesNotMatch(s,/<input|<select|onclick/);});
+test('readonly preview filters another carrier or shipping method out',()=>{const c=ui(),r=jp();r.options[0].carrier_id='OTHER';assert.doesNotMatch(c._spRcReadOnlyPreview_(r),/903/);assert.match(c._spRcReadOnlyPreview_(r),/No matching quote/);});
+test('pending-approval panel is a read host, while drafts keep their existing editor',()=>{const c=ui(),p={shippingPlanId:'SYN-PLAN',carrierId:'C',shippingMethod:'air'};assert.match(c._spRcPanelHtml_(p,'pending_approval'),/data-rc-editable="0"/);assert.match(c._spRcPanelHtml_(p,'draft'),/data-rc-editable="1"/);});

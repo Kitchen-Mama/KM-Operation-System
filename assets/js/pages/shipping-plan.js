@@ -2302,7 +2302,7 @@ var SP_RC_REQUESTS_ = {};
 function _spMoney_(v, cur) { if (v === '' || v == null || !isFinite(Number(v))) return '--'; return (cur ? (_spEsc(cur) + ' ') : '') + Number(v).toFixed(2); }
 function _spRcQuoteLabel_(option) {
     var q = option.quote || {};
-    if (q.priced) return q.split_currency ? ('Freight ' + _spMoney_(q.freight, q.currency) + ' / Duty ' + _spMoney_(q.duty, q.duty_currency)) : _spMoney_(q.total, q.currency);
+    if (q.priced) return (q.split_currency ? ('Freight ' + _spMoney_(q.freight, q.currency) + ' / Duty ' + _spMoney_(q.duty, q.duty_currency)) : _spMoney_(q.total, q.currency)) + (option.estimate_country ? ' (' + _spEsc(option.estimate_country) + ' planning estimate)' : '');
     var reason = q.tax_reason || q.cost_unknown || q.reason || '';
     var knownFreight = q.freight !== '' && q.freight != null && isFinite(Number(q.freight));
     var pending = /DUTY_TREATMENT_UNKNOWN/.test(reason) ? 'duty treatment missing' : reason ? String(reason).replace(/_/g, ' ').toLowerCase() : 'quote pending';
@@ -2312,8 +2312,7 @@ function _spRcPanelHtml_(plan, statusType) {
     var pid = plan.shippingPlanId, editable = (statusType === 'draft');
     var cur = '<div class="sp-rationale-item"><strong>Carrier:</strong> ' + (plan.carrierId ? _spEsc(plan.carrierName || plan.carrierId) : '--') + '</div>' +
         '<div class="sp-rationale-item"><strong>Shipping Service:</strong> ' + _spEsc(_spServiceLabel_({ shipping_method: plan.shippingMethod, last_mile_delivery: plan.lastMileDelivery })) + '</div>';
-    if (!editable) return cur;
-    return '<div id="sp-rc-' + _spEsc(pid) + '" data-plan-id="' + _spEsc(pid) + '" data-rc-editable="1" class="sp-rc-panel" style="margin:6px 0;padding:8px;border:1px solid #E2E8F0;border-radius:6px;">' +
+    return '<div id="sp-rc-' + _spEsc(pid) + '" data-plan-id="' + _spEsc(pid) + '" data-rc-editable="' + (editable ? '1' : '0') + '" class="sp-rc-panel" style="margin:6px 0;padding:8px;border:1px solid #E2E8F0;border-radius:6px;">' +
         cur + '<div class="sp-rc-body" style="font-size:12px;color:#64748B;margin-top:4px;">' + _spRcLoadingHtml_('Loading rate cards...') + '</div></div>';
 }
 function _spRcLoadingHtml_(message) {
@@ -2487,7 +2486,22 @@ function _spWk1Options_(planId) {   // the options read, with the pending custom
 }
 function _spRcPlan_(planId) { var m = _spLastModel && _spLastModel.plans; return ((m || []).filter(function (p) { return p.shippingPlanId === planId; })[0]) || {}; }
 function _spRcRender_(planId) {
+    var host = document.getElementById('sp-rc-' + planId), r = SP_RC_[planId];
+    if (host && r && (host.getAttribute('data-rc-editable') !== '1' || r.editable === false)) {
+        var body = host.querySelector('.sp-rc-body'); if (body) body.innerHTML = _spRcReadOnlyPreview_(r);
+        return;
+    }
     _spRcRenderBase13_(planId);   // WK1: no Delivery-warehouse / Save route panel
+}
+function _spRcReadOnlyPreview_(r) {
+    var c = r.current || {}, options = (r.options || []).filter(function (o) {
+        return o.carrier_id === c.carrier_id && o.shipping_method === c.shipping_method && (!o.last_mile_delivery || o.last_mile_delivery === c.last_mile_delivery);
+    });
+    var head = '<strong>Quote preview (not saved)</strong><div>Plan is ' + _spEsc(r.status || '') + '; saved terms and approval are unchanged.</div>';
+    if (r.estimate_country) head += '<div>EU planning basis: France (FR). Actual destination and execution pricing remain pending.</div>';
+    if (r.lane && r.lane.customs_applicable !== false && !String(r.lane.customs_type || '').trim()) head += '<div>Customs terms are missing on the saved plan. Preview terms below are not selected.</div>';
+    if (!options.length) return head + '<div>No matching quote for the saved service.</div>';
+    return head + options.map(function (o) { return '<div>' + _spRcQuoteLabel_(o) + (o.customs_type ? ' / ' + _spEsc(o.customs_type) : '') + '</div>'; }).join('');
 }
 // AD4 (Owner 2026-11-22): ONE customs control for the priced and the zero-card paths. The server says when customs does not apply
 // (lane.customs_applicable === false: a proven same-country overseas-3PL transfer) - then no select, only the statement.
@@ -2524,7 +2538,7 @@ function _spRcRenderBase13_(planId) {
         PREVIEW_CUSTOMS: 'Customs changed (not saved yet) - choose a carrier and a method priced for it, then Save.',
         NEEDS_REPRICING: 'NEEDS RE-PRICING: the stored cost no longer matches the rate card or the plan - save again.', COST_SAVED_CARD_UNVERIFIED: _spWk1CardTxt_(r), NOT_APPLICABLE: 'The stored carrier / method no longer applies to this lane - choose again.', PENDING: 'The last carrier / method choice did not finish - choose again. Submit is refused until then.' }[st] || st;
     body.innerHTML =
-        (r.estimate_only ? '<div class="sp-estimate-basis" style="font-size:12px;color:#92400e;margin-bottom:6px;">Estimated: country / service rate. Final destination pricing pending.</div>' : '') +
+        (r.estimate_only ? '<div class="sp-estimate-basis" style="font-size:12px;color:#92400e;margin-bottom:6px;">' + (r.estimate_country ? 'EU planning estimate: France (FR). ' : 'Estimated: country / service rate. ') + 'Final destination pricing pending.</div>' : '') +
         '<div style="color:' + (st === 'PRICED' ? '#059669' : (st === 'NONE' ? '#64748B' : '#B45309')) + ';margin-bottom:6px;">' + _spEsc(stTxt) + '</div>' + _spWk1KnownHtml_(r) +
         '<label style="display:block;font-size:11px;color:#64748B;">Carrier</label>' +
         '<select class="sp-rc-carrier" onchange="spRcPickCarrier(\'' + _spEsc(planId) + '\', this.value)" style="width:100%;max-width:100%;padding:4px 6px;border:1px solid #CBD5E1;border-radius:4px;font-size:12px;box-sizing:border-box;">' +

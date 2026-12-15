@@ -1,0 +1,17 @@
+'use strict';
+const fs=require('node:fs'),assert=require('node:assert/strict'),H=require('./po-main-core-helpers.cjs');
+const {extract}=require('./fixtures/po-main-frontend-extract.cjs');
+const {chromium}=require(require.resolve('playwright',{paths:[process.env.KM_NODE_MODULES]}));
+(async()=>{const browser=await chromium.launch({channel:'chrome',headless:true});let checks=0;
+try{for(const width of [1440,390]){const page=await browser.newPage({viewport:{width,height:900}});await page.route('**/*',r=>r.abort());
+ await page.setContent('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main id="preview"></main><label>Plan quantity <input id="qty" value="80"></label>');
+ await page.addStyleTag({content:'body{font:14px Arial;margin:16px}main{max-width:640px;line-height:1.6;overflow-wrap:anywhere}input{width:100px}'});
+ const source=H.read('assets/js/pages/shipping-plan.js');
+ await page.addScriptTag({content:'function _spEsc(v){return String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;");}\n'+extract(source,n=>['_spMoney_','_spRcQuoteLabel_','_spRcReadOnlyPreview_'].includes(n),()=>false).map(x=>x.text).join('\n')});
+ const r=await page.evaluate(()=>{const plan={status:'pending_approval',estimate_country:'FR',current:{carrier_id:'SYN-CARRIER',shipping_method:'truck',last_mile_delivery:'parcel'},lane:{customs_type:'formal_customs'},options:[{carrier_id:'SYN-CARRIER',shipping_method:'truck',last_mile_delivery:'parcel',customs_type:'formal_customs',estimate_country:'FR',quote:{priced:true,total:199,currency:'USD'}}]};
+  document.getElementById('preview').innerHTML=_spRcReadOnlyPreview_(plan);
+  return {text:document.getElementById('preview').innerText,writes:document.querySelectorAll('button,select,[onclick]').length,overflow:document.documentElement.scrollWidth>innerWidth,qty:document.getElementById('qty').value};});
+ assert.match(r.text,/France \(FR\)/);assert.match(r.text,/not saved/);assert.match(r.text,/USD 199\.00/);assert.equal(r.writes,0);assert.equal(r.overflow,false);assert.equal(r.qty,'80');checks+=6;
+ fs.mkdirSync(process.env.KM_TEST_OUTPUT,{recursive:true});await page.screenshot({path:process.env.KM_TEST_OUTPUT+'/shipping-preview-'+width+'.png',fullPage:true});await page.close();
+}}finally{await browser.close();}console.log('SHIPPING_PREVIEW_BROWSER_PASS '+checks+'; network blocked; business writes=0');
+})().catch(e=>{console.error(e);process.exitCode=1;});
