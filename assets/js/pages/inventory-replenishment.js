@@ -11458,6 +11458,12 @@ function _irOnTheWayCellInner_(key, legacyItem) {
     } else return { html: '--', title: st === IR_EXPOSURE_STATES_.LOADING ? '讀取中' : (st === 'NO_SCOPE' ? '' : '未載入：按 Search 或展開更新') };   // a3 (REVIEW_A1 MINOR-5)
     if (!d) return { html: '--', title: '未載入：按 Search 或展開更新' };
     var t = (d.overdue || 0) + (d.d0_18 || 0) + (d.d19_30 || 0) + (d.d31_45 || 0) + (d.d45_plus || 0) + (d.unknown || 0);
+    if (legacyItem && String(legacyItem.fulfillmentModel || '').trim().toLowerCase() === 'self_fulfilled') {
+        if (!Number.isSafeInteger(t) || t < 0) return {html:'--',title:'在途數量未確認'};
+        var qty = Math.round(t).toLocaleString();
+        return { html: t > 0 ? '<button type="button" class="ir-onway-link" data-no-row-toggle aria-haspopup="dialog" title="查看目的倉與在途數量" onclick="_irOpenOnWayDetail_(event,this)">' + qty + '</button>' : qty,
+            title: '本站在途合計' + (d.untyped > 0 ? '；含目的倉類型未確認 ' + Math.round(d.untyped).toLocaleString() : '') };
+    }
     if (d.plat && d.ovs) {   // AD3 D r5 (Owner P0): platform / overseas as two short lines; an untyped destination stays in the total (tooltip)
         var sum5 = function (b) { return (b.overdue || 0) + (b.d0_18 || 0) + (b.d19_30 || 0) + (b.d31_45 || 0) + (b.d45_plus || 0) + (b.unknown || 0); };
         var pT = sum5(d.plat), oT = sum5(d.ovs);
@@ -11469,14 +11475,66 @@ function _irOnTheWayCellInner_(key, legacyItem) {
 }
 function _irOnTheWayCellHtml_(item) {
     var k = _irOnTheWayKey_(item), c = _irOnTheWayCellInner_(k, item);
-    return '<div class="scroll-cell replen-onway-cell" data-ow-key="' + _irEsc_(k) + '"' + (c.title ? ' title="' + _irEsc_(c.title) + '"' : '') + '>' + c.html + '</div>';
+    return '<div class="scroll-cell replen-onway-cell" data-ow-key="' + _irEsc_(k) + '" data-ow-fulfillment="' + _irEsc_(item.fulfillmentModel || '') + '"' + (c.title ? ' title="' + _irEsc_(c.title) + '"' : '') + '>' + c.html + '</div>';
 }
+// Read-only detail of the same receiver and snapshot as the first-layer display total, never a warehouse pool.
+function _irOnWayDestinationRows_(model, indexes, key) {
+    var byId = Object.create(null), groups = Object.create(null), total = 0;
+    (model.getShipments || []).forEach(function (s) { if (s && s.shipmentId) byId[s.shipmentId] = s; });
+    _irShipmentDisplayReconcile(model.getShipments || [], model.getShipmentLines || [], indexes.builtForDayMs, indexes.lineReceiverById || {}, indexes.builtAtInstantMs).forEach(function (f) {
+        if (!f.display_included || f.receiver !== key) return;
+        var s = byId[f.shipment_id], id = String(s.destinationWarehouseId || s.warehouseId || '').trim();
+        if (!Object.prototype.hasOwnProperty.call(groups, id)) groups[id] = {warehouseId:id,qty:0};
+        groups[id].qty += f.remaining; total += f.remaining;
+    });
+    return {total:total,rows:Object.keys(groups).sort().map(function (id) { return groups[id]; })};
+}
+function _irCloseOnWayDetail_() {
+    var dialog = document.getElementById('ir-onway-detail');
+    if (dialog) dialog.close();
+}
+function _irOpenOnWayDetail_(event, opener) {
+    if (event) { event.stopPropagation(); event.preventDefault(); }
+    _irCloseOnWayDetail_();
+    var cell = opener && opener.closest('.replen-onway-cell'), key = cell && cell.getAttribute('data-ow-key');
+    var entry = _irExposureActiveEntry_(), site = _irExposureSite_(), data = null, error = '';
+    if (!key || !site || key.indexOf(_irReceiverKey(site.company,site.country,site.marketplace,'')) !== 0 ||
+        _irExposureStateForRender_() !== IR_EXPOSURE_STATES_.READY || !entry || !entry.model || !entry.indexes) error = '在途資料尚未確認，請重新讀取。';
+    else {
+        var d = entry.indexes.shipDisplayByReceiver && entry.indexes.shipDisplayByReceiver[key];
+        if (!d) error = '在途資料尚未確認，請重新讀取。';
+        else {
+            data = _irOnWayDestinationRows_(entry.model,entry.indexes,key);
+            var expected = ['overdue','d0_18','d19_30','d31_45','d45_plus','unknown'].reduce(function (n,k) { return n + (d[k] || 0); },0);
+            if (!Number.isSafeInteger(data.total) || data.rows.some(function (r) { return !Number.isSafeInteger(r.qty) || r.qty < 0; }) || data.total !== expected) { data = null; error = '在途明細與合計不符，請重新讀取。'; }
+        }
+    }
+    var names = Object.create(null);
+    (_irWsGet('getWarehouses') || []).forEach(function (w) {
+        if (!w) return;
+        var id = String(w.warehouseId || w.warehouse_id || '').trim();
+        var label = w.warehouseName || w.warehouse_name || w.warehouseCode || w.warehouse_code || id;
+        if (id) names[id] = names[id] && names[id] !== label ? id : label;
+    });
+    var dialog = document.createElement('dialog'); dialog.id = 'ir-onway-detail'; dialog.className = 'ir-onway-dialog';
+    dialog.setAttribute('aria-labelledby','ir-onway-title');
+    dialog.innerHTML = '<header><h3 id="ir-onway-title">在途明細</h3><button type="button" class="ir-onway-close" title="關閉" aria-label="關閉在途明細">&times;</button></header>' +
+        (error ? '<p role="status">' + _irEsc_(error) + '</p>' : '<p class="ir-onway-scope">' + _irEsc_(key.split('|').slice(-1)[0].toUpperCase()) + ' · ' + _irEsc_([site.company,site.country,site.marketplace].join(' / ')) + '</p><table><thead><tr><th>目的倉</th><th>數量</th></tr></thead><tbody>' + data.rows.map(function (r) {
+            return '<tr><td>' + _irEsc_(names[r.warehouseId] || r.warehouseId || '目的倉未提供') + (r.warehouseId ? '<small>' + _irEsc_(r.warehouseId) + '</small>' : '') + '</td><td>' + Math.round(r.qty).toLocaleString() + '</td></tr>';
+        }).join('') + '</tbody><tfoot><tr><th>合計</th><td>' + Math.round(data.total).toLocaleString() + '</td></tr></tfoot></table>');
+    dialog.querySelector('button').onclick = function () { dialog.close(); };
+    dialog.addEventListener('close',function () { dialog.remove(); if (opener && opener.isConnected) opener.focus(); },{once:true});
+    dialog.addEventListener('click',function (e) { var r = dialog.getBoundingClientRect(); if (e.target === dialog && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) dialog.close(); });
+    document.body.appendChild(dialog); dialog.showModal();
+}
+window._irOpenOnWayDetail_ = _irOpenOnWayDetail_;
 // the rows stay as they are (a full re-render would collapse the open row): only the On the Way cells are repainted from the settled entry
 function _irPaintOnTheWayCells_() {
     if (typeof document === 'undefined' || !document.querySelectorAll || _irExposureStateForRender_() === 'LEGACY') return 0;
+    if (typeof _irCloseOnWayDetail_ === 'function') _irCloseOnWayDetail_();
     var n = 0;
     document.querySelectorAll('.replen-onway-cell[data-ow-key]').forEach(function (el) {
-        var c = _irOnTheWayCellInner_(el.getAttribute('data-ow-key'), null); el.innerHTML = c.html;
+        var c = _irOnTheWayCellInner_(el.getAttribute('data-ow-key'), {fulfillmentModel:el.getAttribute('data-ow-fulfillment')}); el.innerHTML = c.html;
         el.removeAttribute('data-cached-result');
         if (c.title) el.setAttribute('title', c.title); else el.removeAttribute('title'); n++; });
     _irRestoreWarmCells_();
@@ -17035,7 +17093,7 @@ function _irTaipeiDay_(ms) {
 var _irRevProbe_ = null, _irRevNow_ = null, _irRevFresh_ = false, _irInvRevNow_ = null;
 window.getSiteInventoryReadDiagnostic = function () {
   var st = _irRecoState || {}, p = _irDisplayProgress_;
-  return {build:'site-inventory-independent-display-20261215-v6',at:new Date().toISOString(),
+  return {build:'site-inventory-onway-destinations-20261215-v1',at:new Date().toISOString(),
     state:{status:st.status,errors:st.errors,scope:st.scope,source:st.source,loadedOk:st.loadedOk},
     progress:p ? {loadedSkus:p.loadedSkus,totalSkus:p.totalSkus} : null,
     epoch:window.KM && window.KM.DB && typeof window.KM.DB.sourceWriteEpoch === 'function' ? window.KM.DB.sourceWriteEpoch() : null};
@@ -19581,6 +19639,7 @@ if (window.KM && window.KM.lifecycle) {
         },
         unmount() {
             console.log('[Replenishment] unmount');
+            _irCloseOnWayDetail_();
             _irCaptureWarmCells_();
             // CP2X-R4-R1 §C — leaving ends the generation too, so a callback that lands while the page
             // is not mounted cannot repaint it.
