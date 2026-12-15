@@ -16835,9 +16835,9 @@ function _irAggregateActionableRecommendedQty(lines) {
 // read policy. The storage key moves with the shape so that records written by the previous build are not
 // merely ignored but unreachable, and the superseded key is dropped rather than left to sit in the
 // operator's session for the rest of the day.
-var _IR_RECO_CACHE_SHAPE = 'horizonBasis.siteDaily.listing.v4';
+var _IR_RECO_CACHE_SHAPE = 'horizonBasis.siteDaily.listing.v5';
 var _IR_RECO_CACHE_KEY = 'km_ir_reco_cache_' + _IR_RECO_CACHE_SHAPE;
-var _IR_RECO_CACHE_SUPERSEDED_KEYS = ['km_ir_reco_cache_v1', 'km_ir_reco_cache_horizonBasis.siteDaily.3pl.v1'];
+var _IR_RECO_CACHE_SUPERSEDED_KEYS = ['km_ir_reco_cache_v1', 'km_ir_reco_cache_horizonBasis.siteDaily.3pl.v1', 'km_ir_reco_cache_horizonBasis.siteDaily.listing.v4'];
 // S8-B3-R3-CP2T-R1 — THE SHAPE IS NOT THE COMPUTATION, AND A MATCHING SHAPE IS NOT A COMPATIBLE ANSWER.
 //
 // CP2T stamped the response SHAPE on every record so a build could not read an envelope it did not
@@ -16858,8 +16858,19 @@ var _IR_RECO_CACHE_SUPERSEDED_KEYS = ['km_ir_reco_cache_v1', 'km_ir_reco_cache_h
 // change to WHAT is cached (a success, including a valid zero and a named quality error), to the key's
 // scope, to the F1A stale-RESPONSE guard, or to any read policy, formula, loader, transport or timeout.
 // DC2-R2: dc2-r2-f7 changed the day horizons (F7); an r5e answer is not cached or served from the store.
-var _IR_RECO_CACHE_HANDLERS = ['dc2-r2-f7'];               // computation versions this build will cache
+var _IR_RECO_CACHE_HANDLERS = ['planning-stock-display-20261212-v1'];
 function _irRecoHandlerOk_(v) { return !!v && _IR_RECO_CACHE_HANDLERS.indexOf(v) !== -1; }
+function _irDisplayCacheComplete_(env) {
+  var m = env && env.meta || {}, d = env && env.data || {}, p = d.pagination || {}, skus = {}, ids = {};
+  if (m.readPurpose !== 'SITE_INVENTORY_DISPLAY' || m.siteInventoryDisplayVersion !== 'site-inventory-display-batches-20261214-v1' ||
+      !Number.isInteger(p.total) || p.total < 0 || p.unit !== 'SKU' || p.page !== 1 || p.totalPages !== 1 || p.size !== p.total ||
+      m.displayBatchCount !== Math.max(1,Math.ceil(p.total / 8)) || !Array.isArray(m.displayBatches) ||
+      m.displayBatches.length !== m.displayBatchCount || !Array.isArray(d.lines)) return false;
+  return d.lines.every(function (l) {
+    if (!l || !l.sku || !l.recommendationLineId || ids[l.recommendationLineId]) return false;
+    ids[l.recommendationLineId] = true; skus[l.sku] = true; return true;
+  }) && Object.keys(skus).length === p.total;
+}
 function _irRecoEnvHandler_(env) {
   var m = (env && env.meta) || {};
   return m.recommendationWorkspaceHandlerVersion || m.handlerVersion || null;
@@ -17097,6 +17108,7 @@ function _irRecoCacheGet(scopeReq) {
   // A record written for a different response shape is not an old answer to be shown with a caveat; it is
   // an answer this build cannot read. It is dropped on the way past so the next lookup is a clean miss.
   if (e.shape !== _IR_RECO_CACHE_SHAPE) { delete c[k]; _irRecoCacheMem = c; _irRecoCachePersist(); _irRecoCacheDecision_('MISS', 'SHAPE_SUPERSEDED'); return null; }
+  if (!_irDisplayCacheComplete_({meta:e.meta,data:e.envelopeData})) { delete c[k]; _irRecoCacheMem = c; _irRecoCachePersist(); _irRecoCacheDecision_('MISS', 'DISPLAY_READ_INCOMPLETE'); return null; }
   if (!_irSiteCalculationDateCurrent_(e.meta && e.meta.calculationDate, scopeReq)) { delete c[k]; _irRecoCacheMem = c; _irRecoCachePersist(); _irRecoCacheDecision_('MISS', 'SITE_DAY_CHANGED'); return null; }
   // CP2T-R1 — and a record this build CAN read but whose values were computed by a handler it no longer
   // accepts is dropped for the same reason: it would render, and what it renders is the pre-repair answer.
@@ -17129,6 +17141,7 @@ function _irRecoCacheSet(scopeReq, env, issueStamp) {
   var k = _irRecoCacheKey(scopeReq);
   if (!k || !env || env.success !== true) { _irRecoCacheDecision_('NOT_STORED', 'NOT_A_SUCCESS'); return; }   // successes only
   if (!env.meta || env.meta.horizonFormula !== 'SITE_DAILY_V2') { _irRecoCacheDecision_('NOT_STORED', 'SITE_FORMULA_NOT_ACCEPTED'); return; }
+  if (!_irDisplayCacheComplete_(env)) { _irRecoCacheDecision_('NOT_STORED', 'DISPLAY_READ_INCOMPLETE'); return; }
   // CP2T-R1 — an answer from a handler whose computation this build does not accept is SHOWN (it is what the
   // server said) and never STORED, so it cannot be replayed after the deployment that produced it is gone.
   var hv = _irRecoEnvHandler_(env);
@@ -17151,6 +17164,10 @@ function _irRecoCacheSet(scopeReq, env, issueStamp) {
       // which 90-day window the numbers describe, missing precisely when nobody re-read the server.
       calculationDate: (env.meta && env.meta.calculationDate) || null,
       horizonFormula: env.meta.horizonFormula,
+      readPurpose: env.meta.readPurpose,
+      siteInventoryDisplayVersion: env.meta.siteInventoryDisplayVersion,
+      displayBatchCount: env.meta.displayBatchCount,
+      displayBatches: env.meta.displayBatches,
       siteTimeZone: env.meta.siteTimeZone || null,
       dataVersion: (env.data && env.data.dataVersion) || null
     },

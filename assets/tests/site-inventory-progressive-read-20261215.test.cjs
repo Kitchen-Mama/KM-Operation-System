@@ -67,3 +67,33 @@ test('scope, source epoch, sequence, cancellation and navigation prevent partial
   const c=display();c.publish();mutate(c);assert.equal(c._irCanonicalSalesBasis_('S0'),null);
  }
 });
+
+function cache(){let persisted=0;const store={},decisions=[];
+ const c=vm.createContext({window:{},Number,Date,Error,Object,store,
+  _irRecoCacheLoad:()=>store,_irRecoCachePersist:()=>{persisted++;},_irRecoCacheDecision_:(a,b)=>decisions.push([a,b]),
+  _irSiteCalculationDateCurrent_:()=>true,_irSourceVerdict_:()=>({verdict:'SAME'}),_irRecoCacheMem:null});
+ const names=['_irRecoCacheKey','_irRecoHandlerOk_','_irRecoEnvHandler_','_irDisplayCacheComplete_',
+  '_irRecoCacheSet','_irRecoCacheGet','_irRecoRevisionFromEnv_','_irRecoRevisionComplete_'];
+ vm.runInContext(extract(source,n=>names.includes(n),n=>['_IR_RECO_CACHE_SHAPE','_IR_RECO_CACHE_HANDLERS','_IR_RECO_REVISION_FIELDS'].includes(n)).map(x=>x.text).join('\n'),c);
+ return {c,store,decisions,persisted:()=>persisted};}
+function complete(){const e=env(1,8);e.meta.recommendationWorkspaceHandlerVersion='planning-stock-display-20261212-v1';
+ e.meta.displayBatchCount=1;e.meta.displayBatches=[{requestId:'P1'}];
+ e.data.dataVersion={formulaVersion:'SYNTHETIC',sourceDataAsOf:'2026-12-15'};return e;}
+test('current deployed handler complete results can be cached and restored; partial or unknown results cannot',()=>{
+ const a=cache(),e=complete(),stamp={planning:1,exposure:1,day:'2026-12-15',server:'R1'};
+ a.c._irRecoCacheSet(scope,e,stamp);const hit=a.c._irRecoCacheGet(scope);
+ assert(hit,'verified current handler must not silently disable the session cache');assert.deepEqual(H.plain(hit.envelopeData.lines),e.data.lines);
+ assert.equal(a.c._irRecoCacheGet({...scope,company:'Other'}),null);
+ for(const mutate of [e=>{delete e.meta.displayBatchCount;},e=>{e.data.pagination.total=16;},e=>{e.data.lines.pop();},
+  e=>{e.meta.recommendationWorkspaceHandlerVersion='dc2-r2-f7';},e=>{e.meta.recommendationWorkspaceHandlerVersion='UNKNOWN';},
+  e=>{e.success=false;},e=>{e.meta.readPurpose='STOCK_DISPLAY';},e=>{e.meta.siteInventoryDisplayVersion='UNKNOWN';}]){
+  const b=cache(),bad=complete();mutate(bad);b.c._irRecoCacheSet(scope,bad,stamp);assert.equal(Object.keys(b.store).length,0);
+ }
+});
+test('cached complete results still require the same source epoch/revision and site day',()=>{
+ for(const mutate of [c=>{c._irSourceVerdict_=()=>({verdict:'SUPERSEDED',reason:'SOURCE_WRITTEN_SINCE'});},
+  c=>{c._irSourceVerdict_=()=>({verdict:'UNKNOWN',reason:'SOURCE_REVISION_UNAVAILABLE'});},c=>{c._irSiteCalculationDateCurrent_=()=>false;}]){
+  const a=cache();a.c._irRecoCacheSet(scope,complete(),{planning:1,exposure:1,day:'2026-12-15',server:'R1'});
+  assert(a.c._irRecoCacheGet(scope));mutate(a.c);assert.equal(a.c._irRecoCacheGet(scope),null);
+ }
+});
