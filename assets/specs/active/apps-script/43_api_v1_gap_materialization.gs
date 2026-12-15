@@ -1108,6 +1108,7 @@ return { contention: { contendedSkus: {}, partition: {}, partitionBySource: {}, 
 candidateScopeCount: 0, harvestedReceiverCount: 0, contendedSkuCount: 0, contendedReceiverCount: 0, issues: [] };
 }
 var harvested = gapOpHarvestReceivers_(discovery.candidateScopes, io, ss, poolFacts, { skuFilter: discovery.candidateSkus });
+gapOpRequireCompleteHarvest_(harvested);
 var contention = gapOpComputeFactoryContention_(harvested.receivers, poolFacts, { calculationDate: harvested.calculationDate });
 // R12 P1-B: candidate SKUs the pre-pass did NOT settle cross-company, with the (< 2) companies it saw receivers for. A slice
 // that finds another company's receivers (or a SKU shared now that is in neither list) refuses it - FACTORY_XCO_INPUT_DRIFT.
@@ -1160,7 +1161,7 @@ var receivers = [], envByScope = {}, s, scope, env, lines, calcMonth = '', calcD
 for (s = 0; s < scopes.length; s++) {
 scope = scopes[s];
 var reqBody = { requestId: 'GAP-OP-H-' + (scope.company + '/' + scope.country + '/' + scope.marketplace), payload: { scope: { company: scope.company, country: scope.country, marketplace: scope.marketplace }, pagination: { page: 1, size: GAP_MAX_SKUS_ } } };
-try { env = gapWorkspaceGetAll_(io, reqBody, ss, skuFilter ? {skuAllowlist:Object.keys(skuFilter)} : null); } catch (e) { env = null; }   // B13: every page, or a failed scope (no partial receivers)
+try { env = gapWorkspaceGetAll_(io, reqBody, ss, skuFilter ? {skuAllowlist:Object.keys(skuFilter)} : null); } catch (e) { env = gapScopeException_(e); }
 envByScope[scope.company + '||' + scope.country + '||' + scope.marketplace] = env;
 if (!env || env.success !== true) continue;
 if (!calcMonth && env.meta && env.meta.calculationMonth) calcMonth = gapStr_(env.meta.calculationMonth);
@@ -1193,6 +1194,24 @@ key: gapReceiverKey_(scope.company, country, scope.marketplace, sku) });
 return { receivers: receivers, envByScope: envByScope, calculationMonth: calcMonth, calculationDate: calcDate };
 }
 
+function gapScopeException_(error) {
+var raw = error && (error.safetyToken || error.schemaStatus || error.code || error.message);
+var code = /^[A-Z][A-Z0-9_]+(?=:|\s|$)/.exec(String(raw || ''));
+return { success: false, errors: [{ code: code ? code[0] : 'SCOPE_CALCULATION_EXCEPTION' }] };
+}
+
+// An incomplete receiver set cannot be used to divide shared factory stock.
+function gapOpRequireCompleteHarvest_(harvested) {
+var envs = harvested.envByScope || {}, errors = [];
+Object.keys(envs).sort().forEach(function (key) {
+if (!envs[key] || envs[key].success !== true) errors.push(gapScopeError_(key, envs[key]));
+});
+if (!errors.length) return;
+var error = new Error('GAP_SCOPE_CALCULATION_FAILED: ' + errors.map(function (e) { return e.scope + '=' + e.code; }).join('; '));
+error.scopeErrors = errors;
+throw error;
+}
+
 
 
 
@@ -1218,6 +1237,7 @@ acc.calculatedAt = ts;
 
 
 var harvested = gapOpHarvestReceivers_(scopes, io, ss, poolFacts);
+gapOpRequireCompleteHarvest_(harvested);
 var receivers = harvested.receivers, envByScope = harvested.envByScope, s, scope;
 
 
@@ -1260,7 +1280,7 @@ var canonKey = scope.company + '||' + gapCanonCountry_(scope.country) + '||' + s
 var env2;
 if (scopeHasAlloc[canonKey]) {
 var reqBody2 = { requestId: 'GAP-OP-M-' + (scope.company + '/' + scope.country + '/' + scope.marketplace), payload: { scope: { company: scope.company, country: scope.country, marketplace: scope.marketplace }, pagination: { page: 1, size: GAP_MAX_SKUS_ }, supplyAllocationByReceiver: allocMap } };
-try { env2 = gapWorkspaceGetAll_(io, reqBody2, ss); } catch (e2) { env2 = null; }   // B13: every page of the re-projection
+try { env2 = gapWorkspaceGetAll_(io, reqBody2, ss); } catch (e2) { env2 = gapScopeException_(e2); }
 if (env2 && env2.success === true) acc.scopesReprojected++;
 } else {
 env2 = envByScope[envKey];

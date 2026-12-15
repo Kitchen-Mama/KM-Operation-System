@@ -157,6 +157,10 @@ function gapJobPublicState_(s) {
     readyCount: s.readyCount, blockedCount: s.blockedCount, skippedCount: s.skippedCount || 0, errorCount: s.errorCount,
     calculationDate: s.calculationDate, calculationMonth: s.calculationMonth, planningCycle: s.planningCycle,
     startedAt: s.startedAt, updatedAt: s.updatedAt, finishedAt: s.finishedAt, cancelledAt: s.cancelledAt, lastError: s.lastError,
+    scopeErrors: s.scopeErrors || [],
+    scopeErrorsTruncated: !!s.scopeErrorsTruncated,
+    scopeFailureCount: s.scopeFailureCount || 0,
+    restartRequired: !!s.restartRequired,
     lastContinuationScheduledAt: s.lastContinuationScheduledAt, lastWorkerStartedAt: s.lastWorkerStartedAt,
     lastWorkerFinishedAt: s.lastWorkerFinishedAt, lastProcessedScope: s.lastProcessedScope,
     // R4J-LIVE10 — observable self-heal + scope (read-only; counts/labels only, never a per-SKU payload). `recovering`
@@ -171,6 +175,21 @@ function gapJobPublicState_(s) {
     factoryXcoInvalidatedCount: s.xcoInvalidated ? Object.keys(s.xcoInvalidated).length : 0, factoryXcoInvalidatedAll: !!(s.xcoInvalidated && s.xcoInvalidated['*']),
     factoryPartitionOrphanKeys: s.factoryPartitionOrphanKeys || 0,   // R12 §6 — this job's partition chunks a cleanup could not delete (removed by a later write)
     recovering: !!s.recovering };
+}
+function gapJobRecordScopeErrors_(state, errors) {
+  var saved = state.scopeErrors || [], seen = {};
+  saved.forEach(function (e) { seen[e.scope + '|' + e.code] = true; });
+  (errors || []).forEach(function (e) {
+    var scope = String(e.scope || '').slice(0, 160), rawCode = String(e.code || 'SCOPE_CALCULATION_FAILED');
+    var code = /^[A-Z][A-Z0-9_]{0,95}$/.test(rawCode) ? rawCode : 'SCOPE_CALCULATION_FAILED';
+    var key = scope + '|' + code;
+    if (!seen[key]) {
+      var next = saved.concat([{ scope: scope, code: code }]);
+      if (saved.length < 24 && gapJobUtf8Len_(JSON.stringify(next)) <= 1800) { saved = next; seen[key] = true; }
+      else state.scopeErrorsTruncated = true;
+    }
+  });
+  state.scopeErrors = saved;
 }
 // Stable group-by-company ordering (first-appearance order preserved). Consecutive scopes of a company are then
 // contiguous, so advancing the cursor past a whole company is clean AND a company is never split across slices.
@@ -294,6 +313,7 @@ function gapJobPartitionPurge_(env, product) {
   return removed;
 }
 function gapJobMarkDone_(env, product, state) {
+  if ((state.errorCount || 0) > 0 || (state.scopeFailureCount || 0) > 0) return gapJobMarkFailed_(env, product, state, 'GAP_SCOPE_ERRORS: ' + Math.max(state.errorCount || 0, state.scopeFailureCount || 0));
   state.status = 'DONE'; state.finishedAt = env.timestamp(); state.updatedAt = state.finishedAt;
   state.lastWorkerFinishedAt = state.finishedAt;
   gapJobTouchMs_(env, state);
@@ -486,6 +506,7 @@ function gapJobContinue_(product, env) {
       var ppStartMs = env.nowMs ? env.nowMs() : 0, pre;
       try { pre = env.runFactoryPrepass(product, ss, ctx) || {}; }
       catch (ppErr) {                                                                          // bounded retry (idempotent — recomputes from current source), then terminal
+        gapJobRecordScopeErrors_(state, ppErr && ppErr.scopeErrors);
         state.lastError = (ppErr && ppErr.message) ? String(ppErr.message) : String(ppErr);
         state.lastWorkerFinishedAt = env.timestamp(); state.updatedAt = state.lastWorkerFinishedAt; gapJobTouchMs_(env, state);
         if (state.prepassAttempts >= GAP_JOB_MAX_SLICE_ATTEMPTS_) { try { env.clearContinuationTriggers(product); } catch (_pp2) {} return gapJobMarkFailed_(env, product, state, 'FACTORY_PREPASS_FAILED: ' + state.lastError); }
@@ -582,6 +603,15 @@ function gapJobContinue_(product, env) {
         // §10 — do NOT advance the cursor (the slice re-runs; latest-state UPSERT keeps it idempotent). Bounded
         // attempts, then TERMINAL FAILED — never an infinite RUNNING at the same cursor.
         state.sliceAttempts = (state.sliceAttempts || 0) + 1;
+        gapJobRecordScopeErrors_(state, procErr && procErr.scopeErrors);
+        var restartCodes = ['ONGOING_INPUT_DRIFT', 'ONGOING_JOB_RESTART_REQUIRED'];
+        var firstCode = String(procErr && procErr.message || '').split(':')[0];
+        if (restartCodes.indexOf(firstCode) >= 0 || (procErr && procErr.scopeErrors || []).some(function (e) { return restartCodes.indexOf(e.code) >= 0; })) {
+          state.restartRequired = true;
+          state.errorCount += Math.max(1, (procErr && procErr.scopeErrors || []).length);
+          try { env.clearContinuationTriggers(product); } catch (_drift) {}
+          return gapJobMarkFailed_(env, product, state, 'GAP_INPUT_CHANGED_RECALCULATE');
+        }
         state.lastError = (procErr && procErr.message) ? String(procErr.message) : String(procErr);
         state.lastWorkerFinishedAt = env.timestamp(); state.updatedAt = state.lastWorkerFinishedAt; gapJobTouchMs_(env, state);
         if (state.sliceAttempts >= GAP_JOB_MAX_SLICE_ATTEMPTS_) { try { env.clearContinuationTriggers(product); } catch (_c5) {} return gapJobMarkFailed_(env, product, state, state.lastError); }
@@ -604,11 +634,15 @@ function gapJobContinue_(product, env) {
       state.readyCount += (inc.ready || 0);
       state.blockedCount += (inc.blocked || 0);
       state.skippedCount = (state.skippedCount || 0) + (inc.skipped || 0);
-      state.errorCount += (inc.errors || 0);
+      state.errorCount += Math.max(inc.errors || 0, (inc.scopeErrors || []).length);
+      state.scopeFailureCount = (state.scopeFailureCount || 0) + (inc.scopeErrors || []).length;
       if (product === 'ORDER_PLANNING') gapJobFoldXcoInvalidation_(state, inc.factoryXco);   // R12 P1-B
       var lastScope = slice.scopes[slice.scopes.length - 1];
       state.lastProcessedScope = lastScope ? (lastScope.company + '/' + lastScope.country + '/' + lastScope.marketplace) : state.lastProcessedScope;
-      if (inc.scopeErrors && inc.scopeErrors.length) state.lastError = 'SCOPE_ERRORS:' + inc.scopeErrors.length;
+      if (inc.scopeErrors && inc.scopeErrors.length) {
+        gapJobRecordScopeErrors_(state, inc.scopeErrors);
+        state.lastError = 'SCOPE_ERRORS:' + inc.scopeErrors.length;
+      }
       state.lastWorkerFinishedAt = env.timestamp(); state.updatedAt = state.lastWorkerFinishedAt; gapJobTouchMs_(env, state);
       state.status = 'RUNNING';
       gapJobWriteState_(env, product, state);                                            // durable checkpoint (recovery trigger still armed as backstop)

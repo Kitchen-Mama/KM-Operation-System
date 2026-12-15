@@ -55,6 +55,7 @@
     // Per-card request_order_lines cache (id -> lines), used as the Company Allocation popup fallback
     // when request_order_line_sources has no rows for a SKU/company.
     var roLinesCache = {};
+    var roDecisionReads = {};
 
     // ---- F1-7D · scoped Request Order workspace read cutover (mirrors the F1-7B Weekly / F1-7C PO pattern) ----
     // The Draft page's PRIMARY render (and every post-write refresh) sources persisted request_orders /
@@ -88,6 +89,7 @@
     // This is ALSO the scoped POST-WRITE refresh (loadAndRender re-enters here) — never a broad reload FROM Workspace mode.
     function _roRefresh_() {
         var mySeq = ++_roReadSeq;
+        roDecisionReads = {};
         var rg = _roRegion_();
         if (_roEffectiveWorkspace()) {
             var el = document.getElementById('ro-groups');
@@ -346,6 +348,7 @@
             '<div class="sp-card-details">' +
                 rejectedBanner +
                 '<div class="ro-decision-grid">' +
+                    renderDecisionDetails(id) +
                     renderTotalBlock(id, tableCompanies) +
                     renderTierBlock(o, 'T1', 'T1 Request', t1Rows, tableCompanies, isDraft, active) +
                     renderTierBlock(o, 'T2T3', 'T2 + T3 Request', t23Rows, tableCompanies, isDraft, active) +
@@ -578,7 +581,128 @@
             if (details) details.style.display = card.classList.contains('is-expanded') ? 'block' : 'none';
         }
         if (b) b.textContent = card.classList.contains('is-expanded') ? 'Collapse' : 'Expand';
-        if (card.classList.contains('is-expanded')) recomputeCard(id);   // build the read-only SKU In Total
+        if (card.classList.contains('is-expanded')) {
+            recomputeCard(id);
+            loadDecisionDetails(id);
+        }
+    }
+
+    function renderDecisionDetails(id) {
+        return '<section class="sp-section ro-decision-details"><div class="ro-details-heading">' +
+            '<h4 class="sp-section-title">Details</h4><button type="button" class="ro-details-refresh" title="重新讀取計算參考" aria-label="重新讀取計算參考" onclick="roRefreshDecisionDetails(this)">&#8635;</button></div>' +
+            '<div class="ro-details-content" data-ro-details="' + esc(id) + '" aria-live="polite">展開後讀取</div></section>';
+    }
+
+    function decisionTargets(id) {
+        var lines = (roLinesCache[id] || []).filter(function (l) { return l.lineStatus !== 'cancelled'; });
+        var ids = {}, targets = {}, order = [];
+        lines.forEach(function (l) { ids[l.requestOrderLineId] = l; });
+        _roGetLineSources().forEach(function (s) {
+            var line = ids[s.requestOrderLineId];
+            if (!line || s.requestOrderId && s.requestOrderId !== id || !s.company || !s.country || !s.marketplace || s.sku !== line.sku || s.company !== companyOf(line)) return;
+            var key = JSON.stringify([s.company, s.country, s.marketplace, s.sku]);
+            if (!targets[key]) { targets[key] = {company:s.company,country:s.country,marketplace:s.marketplace,sku:s.sku,months:[]}; order.push(key); }
+            var month = String(s.sourceMonth || line.requestMonth || '').slice(0, 7);
+            if (/^\d{4}-\d{2}$/.test(month) && targets[key].months.indexOf(month) < 0) targets[key].months.push(month);
+        });
+        return order.map(function (key) { return targets[key]; });
+    }
+
+    function decisionFacts(target, response) {
+        var readiness = response && response.data && response.data.gap_readiness;
+        if (!response || !response.success || !readiness || readiness.ready !== true) return {reason:readiness && readiness.state || 'READ_FAILED'};
+        var rows = (response.data.rows || []).filter(function (r) { return r.company === target.company && r.country === target.country && r.marketplace === target.marketplace && r.sku === target.sku; });
+        if (rows.length !== 1 || typeof _roGapEvidence_ !== 'function') return {reason:'DETAILS_UNAVAILABLE'};
+        var row = rows[0], proof = _roGapEvidence_(row);
+        if (!proof || !target.months.length) return {reason:row.calculation_status === 'BLOCKED' ? 'BLOCKED' : 'DETAILS_UNAVAILABLE'};
+        var months = proof.parts[0].tiers.map(function (t) { return t.month; });
+        if (target.months.some(function (m) { return months.indexOf(m) < 0; })) return {reason:'MONTH_MISMATCH'};
+        var selected = proof.parts.map(function (p) { return p.tiers.filter(function (t) { return target.months.indexOf(t.month) >= 0; }); });
+        var cutoff = target.months.slice().sort().pop() + '-01', way = 0, ongoing = 0, complete = true;
+        proof.parts.forEach(function (part) {
+            if (part.omittedIncomingCount) complete = false;
+            part.incoming.forEach(function (e) {
+                if (e.date > cutoff) return;
+                if (e.source === 'ONGOING_ORDER' || e.source === 'ONGOING_PO') ongoing += e.qty;
+                else if (['KM_SHIPMENT_LINE','SHIPMENT','PLANNED_SHIPMENT','UNATTRIBUTED_SHIPMENT','SHIPPED_IN_TRANSIT'].indexOf(e.source) >= 0) way += e.qty;
+                else complete = false;
+            });
+        });
+        function total(field) { return selected.reduce(function (s, ts) { return s + ts.reduce(function (n, t) { return n + t[field]; }, 0); }, 0); }
+        return {opening:proof.parts.reduce(function (s,p) { return s + p.openingQty; },0),
+            way:complete ? way : null,ongoing:complete ? ongoing : null,factory:total('factoryCoveredQty'),
+            gap:total('destinationGapQty'),parts:selected,at:row.calculated_at || '',months:target.months};
+    }
+
+    function decisionQty(value) { return typeof value === 'number' && isFinite(value) ? value.toLocaleString() : '--'; }
+
+    function decisionEquations(facts) {
+        return facts.parts.map(function (tiers) { return tiers.map(function (t) {
+            return '<div class="ro-details-equation"><strong>' + esc(t.tier + ' · ' + t.month) + '</strong>' +
+                '<div>需求 ' + decisionQty(t.demandQty) + ' − 可抵 ' + decisionQty(t.coveredQty) + ' = 缺口 ' + decisionQty(t.destinationGapQty) + '</div>' +
+                '<div>缺口 ' + decisionQty(t.destinationGapQty) + ' − 海外倉 ' + decisionQty(t.overseasCoveredQty) + ' − 工廠 ' + decisionQty(t.factoryCoveredQty) + ' = 新製 ' + decisionQty(t.newProductionNeedQty) + '</div>' +
+                '<div>前期餘量 ' + decisionQty(t.carryInQty) + ' + 本期下單 ' + decisionQty(t.productionBatchQty) + ' − 本期使用 ' + decisionQty(t.periodUseQty) + ' = 餘量 ' + decisionQty(t.carryOutQty) + '</div></div>';
+        }).join(''); }).join('');
+    }
+
+    function decisionGap(facts, proofId) {
+        if (facts.reason) return '--';
+        return '<button type="button" class="ro-details-gap" title="展開缺口計算" aria-expanded="false" aria-controls="' + esc(proofId) + '" onclick="roToggleDecisionProof(this)">' + decisionQty(facts.gap) + '</button>';
+    }
+
+    function toggleDecisionProof(button) {
+        var row = document.getElementById(button.getAttribute('aria-controls'));
+        if (!row) return;
+        row.hidden = !row.hidden; button.setAttribute('aria-expanded', String(!row.hidden));
+        if (!row.hidden) { var wrap = button.closest('.procurement-table-wrap'); if (wrap) wrap.scrollLeft = 0; }
+    }
+
+    function decisionTable(targets, responses, cardId) {
+        var states = {STALE_RUN:'待重算',IN_FLIGHT:'計算中',FAILED:'計算失敗',READ_FAILED:'讀取失敗',BLOCKED:'計算受阻',MONTH_MISMATCH:'月份不符',DETAILS_UNAVAILABLE:'明細未提供'};
+        var body = targets.map(function (t, i) {
+            var f = decisionFacts(t, responses[i]), proofId = 'ro-details-proof-' + safeKey(cardId || 'preview') + '-' + i;
+            return '<tr><td>' + esc(t.sku) + '</td><td>' + esc([t.company,t.country,t.marketplace].join(' / ')) +
+                (f.reason ? '<span class="ro-details-state">' + esc(states[f.reason] || '計算未確認') + '</span>' : '<span class="ro-details-state">' + esc(String(f.at)) + '</span>') + '</td>' +
+                [f.opening,f.way,f.factory,f.ongoing].map(function (q) { return '<td class="pc-num">' + decisionQty(q) + '</td>'; }).join('') +
+                '<td class="pc-num">' + decisionGap(f, proofId) + '</td></tr>' +
+                (f.reason ? '' : '<tr id="' + esc(proofId) + '" class="ro-details-proof-row" hidden><td colspan="7"><div class="ro-details-equations">' + decisionEquations(f) + '</div></td></tr>');
+        }).join('');
+        return '<div class="procurement-table-wrap"><table class="sp-sku-table procurement-table ro-details-table"><caption>最新計算參考 · 非申請快照</caption>' +
+            '<thead><tr><th>SKU</th><th>站點</th><th class="pc-num" title="計算日的期初可用庫存；海外倉站點為本站配給量">庫存</th><th class="pc-num" title="計算已採用、至最後申請月份期初的出貨到貨量；不含 Ongoing">在途／待到貨</th>' +
+            '<th class="pc-num" title="申請月份實際抵用的本站工廠配給，非全工廠總庫存">工廠配給</th><th class="pc-num" title="計算已採用、至最後申請月份期初的 Ongoing 到貨量；不再重複扣除">Ongoing</th><th class="pc-num">缺口</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+    }
+
+    function loadDecisionDetails(id, force) {
+        var card = document.getElementById('ro-card-' + id), host = card && card.querySelector('[data-ro-details]');
+        if (!host) return Promise.resolve();
+        if (!force && host.dataset.loaded === String(_roReadSeq) && Date.now() - Number(host.dataset.loadedAt || 0) < 60000) return Promise.resolve();
+        var seq = _roReadSeq, targets = decisionTargets(id), db = window.KM && window.KM.DB;
+        var token = String(Number(host.dataset.readToken || 0) + 1); host.dataset.readToken = token;
+        if (!targets.length) { host.textContent = '未提供站點來源'; return Promise.resolve(); }
+        host.textContent = '讀取中…';
+        if (force) targets.forEach(function (t) { delete roDecisionReads[JSON.stringify({company:t.company,country:t.country,marketplace:t.marketplace})]; });
+        var results = [], chain = Promise.resolve();
+        targets.forEach(function (target) {
+            chain = chain.then(function () {
+                if (seq !== _roReadSeq || !host.isConnected || host.dataset.readToken !== token) return;
+                var scope = {company:target.company,country:target.country,marketplace:target.marketplace}, key = JSON.stringify(scope);
+                if (!roDecisionReads[key] || Date.now() - roDecisionReads[key].at >= 60000) roDecisionReads[key] = {
+                    at:Date.now(), promise:Promise.resolve().then(function () {
+                        return db && typeof db.getOrderPlanningGap === 'function' ? db.getOrderPlanningGap(scope) : null;
+                    }).catch(function () { return null; })
+                };
+                return roDecisionReads[key].promise.then(function (r) { results.push(r); });
+            });
+        });
+        return chain.then(function () {
+            if (seq !== _roReadSeq || !host.isConnected || host.dataset.readToken !== token) return;
+            host.innerHTML = decisionTable(targets, results, id); host.dataset.loaded = String(seq); host.dataset.loadedAt = String(Date.now());
+        });
+    }
+
+    function refreshDecisionDetails(button) {
+        var card = button.closest('.ro-decision-card');
+        if (card) return loadDecisionDetails(card.id.slice(8), true);
     }
 
     // ---- Approved / company-split editing (decision layer) ----
@@ -1939,6 +2063,8 @@
 
     // Expose the action handlers globally (inline onclick).
     window.roToggleCard = toggleCard;
+    window.roRefreshDecisionDetails = refreshDecisionDetails;
+    window.roToggleDecisionProof = toggleDecisionProof;
     window.roOnApprovedInput = onApprovedInput;
     window.roOnCompanyInput = onCompanyInput;
     window.roCancelTier = cancelTier;
