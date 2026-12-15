@@ -1,0 +1,26 @@
+{
+  "release": "shipping-fr-estimate-20261215-v1",
+  "parent_commit": "7e815432798c0a9394f35e7fd330bf06252d5a04",
+  "policy_sha256": "a7ada7f0073b8592da66551d4ad8ad00077c136b323a23e12f9fa7d3eb3f8c4d",
+  "previous_policy_sha256": "c2eaf726c396630b0adb7f95382553164bd642be432d3b2f7ec9cf486a6a5db8",
+  "owner_decision_date": "2026-12-15",
+  "planning_scope": "EU_WITHOUT_ACTUAL_DESTINATION",
+  "planning_estimate_country": "FR",
+  "actual_destination_unchanged": true,
+  "allowed_unchanged": true,
+  "reads_unchanged": true,
+  "import_scopes_unchanged": true,
+  "security_flags_unchanged": true,
+  "module_stamp_changes": ["SP_BUILD_VERSION_"],
+  "gs_update_files": ["01_router.gs", "11_shipping_plan_handlers.gs", "63_api_v1_system_health.gs"],
+  "bundle_unchanged": true,
+  "schema_changes": [],
+  "manual_rollout": {
+    "owner_authorized": true,
+    "old_identity_is_not_relabelled": true,
+    "requires_expected_next_frontend_policy": true,
+    "until_utc": "2026-12-16T04:32:14Z",
+    "remove_after_deployed_backend_verification": true
+  },
+  "live_business_writes_by_codex": 0
+}

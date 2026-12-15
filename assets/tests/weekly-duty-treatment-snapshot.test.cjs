@@ -178,10 +178,44 @@ test('a selected card with unknown duty does not borrow a previous known treatme
 
 test('the shipping-plan owner stamp and both deployment expectations move together', () => {
   const stamp = world().c.SP_BUILD_VERSION_;
-  assert(stamp.endsWith('-DUTY2'));
+  assert(stamp.endsWith('-DUTY2-FR1'));
   for (const name of ['01_router.gs', '63_api_v1_system_health.gs']) {
     const source = fs.readFileSync('assets/specs/active/apps-script/' + name, 'utf8');
     const expected = /"symbol":\s*"SP_BUILD_VERSION_",\s*"expected":\s*"([^"]+)"/.exec(source);
     assert.equal(expected && expected[1], stamp, name);
   }
+});
+
+function setField(table,field,value){table.grid[1][table.grid[0].indexOf(field)]=value;}
+test('Owner EU France default is a labelled planning quote, never an actual destination write',()=>{
+ const h=world();setField(h.tables.shipping_plans,'country','EU');setField(h.tables.carrier_rate_cards,'destination_country','FR');
+ const p=h.stored(),lines=h.c.spRcPlanLines_(h.book,'PLAN'),lane=h.c.spRcLaneCards_(h.book,p,lines,'2026-12-15');
+ assert.equal(lane.estimate_only,true);assert.equal(lane.estimate_country,'FR');assert.equal(lane.cards.length,1);
+ const q=h.c.spRcQuote_(h.book,p,lane.cards[0],lines,h.c.spRcTotals_(lines),'2026-12-15',lane.origin,lane);
+ assert.equal(q.rateCardId,'CARD');assert.equal(q.estimatedTotalCost,199);
+ assert.equal(h.stored().country,'EU');assert.equal(h.stored().destination_warehouse_id,'');assert.equal(h.writes(),0);
+});
+test('EU with a chosen German warehouse never falls back to the France estimate',()=>{
+ const h=world();setField(h.tables.shipping_plans,'country','EU');setField(h.tables.shipping_plans,'destination_warehouse_id','DE-WH');
+ h.tables.warehouses.grid.push(['DE-WH','DE-CODE','Synthetic DE warehouse','DE','OVERSEAS','ResTW',true]);
+ setField(h.tables.carrier_rate_cards,'destination_country','FR');
+ const lane=h.c.spRcLaneCards_(h.book,h.stored(),h.c.spRcPlanLines_(h.book,'PLAN'),'2026-12-15');
+ assert.equal(lane.estimate_only,false);assert.equal(lane.estimate_country,'');assert.equal(lane.cards.length,0);assert.equal(h.writes(),0);
+});
+test('EU France default keeps missing customs unpriced and never infers them',()=>{
+ const h=world();setField(h.tables.shipping_plans,'country','EU');setField(h.tables.shipping_plans,'customs_type','');setField(h.tables.carrier_rate_cards,'destination_country','FR');
+ const r=h.c.spRcPricingSnapshot_(h.book,h.stored(),h.c.spRcPlanLines_(h.book,'PLAN'),'2026-12-15');
+ assert.equal(r.priced,false);assert.equal(r.unpriced_reason,'PLAN_CUSTOMS_REQUIRED');assert.equal(h.stored().customs_type,'');assert.equal(h.writes(),0);
+});
+test('a France-only planning card cannot be selected on a pending-approval EU plan',()=>{
+ const h=world({status:'pending_approval'});setField(h.tables.shipping_plans,'country','EU');setField(h.tables.carrier_rate_cards,'destination_country','FR');
+ assert.equal(h.save('card').code,'SHIPPING_PLAN_NOT_EDITABLE');assert.equal(h.writes(),0);
+});
+
+test('pending-approval EU quote options report France as preview only with zero business writes',()=>{
+ const h=world({status:'pending_approval'});setField(h.tables.shipping_plans,'country','EU');setField(h.tables.carrier_rate_cards,'destination_country','FR');
+ const r=h.c.handleShippingPlanRateCardOptions_({shipping_plan_id:'PLAN'});
+ assert.equal(r.success,true,JSON.stringify(r));assert.equal(r.editable,false);assert.equal(r.estimate_country,'FR');
+ assert.equal(r.options[0].estimate_country,'FR');assert.equal(r.options[0].estimate_basis,'EU_FR_PLANNING_ESTIMATE');assert.equal(r.options[0].quote.priced,true);
+ assert.equal(h.stored().country,'EU');assert.equal(h.stored().estimated_total_cost,999);assert.equal(h.writes(),0);
 });

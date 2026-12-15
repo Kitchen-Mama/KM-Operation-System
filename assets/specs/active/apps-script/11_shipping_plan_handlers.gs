@@ -26,7 +26,7 @@
 // recovery object, and the Weekly page BINDS to both. An 11_ one round behind still approves and still fails
 // to create the shipment, but reports plain success — the exact silence this round closes, and
 // indistinguishable from a healthy deployment without this stamp moving.
-var SP_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1G-R15F2-R15G-S2-TAX1-WDL1-SBX-AF1-AD3-AD4-DW1-DW2-MC1-DUTY2';
+var SP_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1G-R15F2-R15G-S2-TAX1-WDL1-SBX-AF1-AD3-AD4-DW1-DW2-MC1-DUTY2-FR1';
 
 var SHIPPING_PLANS_HEADERS_ = [
   'shipping_plan_id', 'parent_shipping_plan_id', 'shipping_plan_no', 'plan_name',
@@ -2046,8 +2046,11 @@ function spRcLaneCards_(ss, p, lines, day) {   // WK1 r3 (D-6): + the plan's ori
   if (bc.unclassified.length) return { cards: [], unclassified: bc.unclassified };
   var mk = spRcStr_(p.marketplace), multi = mk.toUpperCase() === 'MULTI';
   var dest = shipRateDestination_(ss, p);
-  var estimate = !spRcStr_(p.destination_warehouse_id) && !dest.code && !dest.city && !dest.postal && !spRcSetMembers15e_(p.country);
-  var c = shippingMatchRateCards_(ss, { originCountry: org, destinationCountry: p.country, shippingMethod: '', lastMile: '', customsType: spRcStr_(p.customs_type),
+  // Owner 2026-12-15: EU uses France for planning estimates only; the execution lane stays untouched.
+  var unspecified = !spRcStr_(p.destination_warehouse_id) && !dest.code && !dest.city && !dest.postal;
+  var estimateCountry = unspecified && spRcStr_(p.country).toUpperCase() === 'EU' ? 'FR' : '';
+  var estimate = unspecified && (!!estimateCountry || !spRcSetMembers15e_(p.country));
+  var c = shippingMatchRateCards_(ss, { originCountry: org, destinationCountry: estimateCountry || p.country, shippingMethod: '', lastMile: '', customsType: spRcStr_(p.customs_type),
     marketplace: multi ? 'MULTI' : mk, destinationWarehouseCode: shipRateDestination_(ss, p).code,
     destinationCity: dest.city, destinationPostalCode: dest.postal, batteryType: bc.cls, quoteDate: day }, !estimate);
   c = c.filter(function (x) { return !spRcStr_(x.marketplace) || spRcStr_(x.marketplace).toLowerCase() === mk.toLowerCase(); });
@@ -2064,7 +2067,7 @@ function spRcLaneCards_(ss, p, lines, day) {   // WK1 r3 (D-6): + the plan's ori
       if (seen[key]) return false; seen[key] = true; return true;
     });
   }
-  return { cards: c, unclassified: [], origin: org, estimate_only: estimate };
+  return { cards: c, unclassified: [], origin: org, estimate_only: estimate, estimate_country: estimateCountry };
 }
 function spRcQuote_(ss, p, rc, lines, tot, day, org, lane) {   // WK1 r3 (D-6): priced only with the plan's origin; no origin -> not priced
   lane = lane || spRcLaneCards_(ss, p, lines, day);
@@ -2072,7 +2075,7 @@ function spRcQuote_(ss, p, rc, lines, tot, day, org, lane) {   // WK1 r3 (D-6): 
       || ['weight', 'volume', 'carton', 'shipment', 'container'].indexOf(spRcStr_(rc.charge_type).toLowerCase()) < 0)
     return { rateCardId: '', currency: '', estimatedFreightCost: '', estimatedDuty: '', estimatedCustomsFee: '', estimatedTotalCost: '', estimatedUnitCost: '' };
   var dest = lane.estimate_only ? { code: spRcStr_(rc.destination_warehouse_code), city: spRcStr_(rc.destination_city), postal: spRcStr_(rc.destination_postal_code_start) } : shipRateDestination_(ss, p);
-  return shipmentExactRateAndCost_(ss, { originCountry: spRcStr_(org), planRateCardId: spRcStr_(rc.rate_card_id), carrierId: spRcStr_(rc.carrier_id), country: p.country, marketplace: p.marketplace,
+  return shipmentExactRateAndCost_(ss, { originCountry: spRcStr_(org), planRateCardId: spRcStr_(rc.rate_card_id), carrierId: spRcStr_(rc.carrier_id), country: lane.estimate_country || p.country, marketplace: p.marketplace,
     shippingMethod: spRcStr_(rc.shipping_method), lastMile: spRcStr_(rc.last_mile_delivery), importDutyTreatment: spRcStr_(rc.import_duty_treatment) /* R15F2 duty (i): the card's own value only */,
     destinationWarehouseCode: dest.code, destinationCity: dest.city,
     destinationPostalCode: dest.postal, quoteDate: day, grossWeightKg: tot.gw, cbm: tot.cbm, cartons: tot.cartons, totalQty: tot.qty, lines: tot.items });
@@ -2241,23 +2244,24 @@ function handleShippingPlanRateCardOptions_(body) {
     var q = spRcQuote_(ss, p, c, lines, tot, day, lane.origin, lane);
     return { rate_card_id: spRcStr_(c.rate_card_id), rate_card_version: shipRateCardVersion_(c), carrier_id: spRcStr_(c.carrier_id), carrier_name: names[spRcStr_(c.carrier_id)] || '',
       shipping_method: spRcStr_(c.shipping_method), shipping_method_label: spRcStr_(c.shipping_method_label), last_mile_delivery: spRcStr_(c.last_mile_delivery) || spRcStr_(p.last_mile_delivery), customs_type: spRcStr_(c.customs_type),
-      estimate_only: !!lane.estimate_only, estimate_basis: lane.estimate_only ? 'COUNTRY_SERVICE' : '',
+      estimate_only: !!lane.estimate_only, estimate_country: lane.estimate_country || '', estimate_basis: lane.estimate_country ? 'EU_FR_PLANNING_ESTIMATE' : lane.estimate_only ? 'COUNTRY_SERVICE' : '',
       charge_type: spRcStr_(c.charge_type), unit_rate: c.unit_rate, weight_tier: c.weight_tier, weight_tier_unit: spRcStr_(c.weight_tier_unit), effective_from: spRcStr_(c.effective_from), effective_to: spRcStr_(c.effective_to),
       quote: { cost_unknown: q.costUnknown || '', priced: q.rateCardId === spRcStr_(c.rate_card_id) && shippingQuoteComplete_(q), duty_currency: q.estimatedDutyCurrency || '', split_currency: !!q.splitCurrency, tax_reason: q.taxReason || '', currency: q.currency, freight: q.estimatedFreightCost, duty: q.estimatedDuty, customs_fee: q.estimatedCustomsFee, total: q.estimatedTotalCost, unit_cost: q.estimatedUnitCost },
-      lead_time: shipLt1g_(ss, c.carrier_id, c.shipping_method, spRcStr_(c.last_mile_delivery) || spRcStr_(p.last_mile_delivery), org1g, p.country) };
+      lead_time: shipLt1g_(ss, c.carrier_id, c.shipping_method, spRcStr_(c.last_mile_delivery) || spRcStr_(p.last_mile_delivery), org1g, lane.estimate_country || p.country) };
   });
   var curC = spRcStr_(p0.carrier_id), curM = spRcStr_(p0.shipping_method), curL = spRcStr_(p0.last_mile_delivery);
   var curOpt = opts.filter(function (o) { return o.carrier_id === curC && o.shipping_method.toLowerCase() === curM.toLowerCase() && spRcLastMileMatches_(o.last_mile_delivery, curL); });
   var stored = { carrier_id: curC, shipping_method: curM, last_mile_delivery: curL, currency: spRcStr_(p0.currency), freight: p0.estimated_freight_cost, duty: p0.estimated_duty, duty_currency: spRcStr_(p0.estimated_duty_currency),
     customs_fee: p0.estimated_customs_fee, total: p0.estimated_total_cost, carrier_unit_rate: p0.carrier_unit_rate, carrier_rate_type: spRcStr_(p0.carrier_rate_type), customs_type: spRcStr_(p0.customs_type) };
   var priced = curC && spRcStr_(p0.estimated_duty_currency) !== '' && shippingTaxNumber_(p0.estimated_duty) !== null && shippingTaxNumber_(p0.estimated_freight_cost) !== null;
-  var cc = (curC && priced && curOpt.length) ? spRcWk1CardCheck_(ss, p0, curOpt, lane.origin) : null;   // WK1 r3: what is known about the saved card
+  var savedTerms = lane.estimate_country ? Object.assign({}, p0, {country:lane.estimate_country}) : p0;
+  var cc = (curC && priced && curOpt.length) ? spRcWk1CardCheck_(ss, savedTerms, curOpt, lane.origin) : null;   // Today's equivalent quote, not proof of the historical card.
   var available15 = spRcDisplayOptions15_(ss, p, lines, lane, day, opts, names);
   var hasService15 = available15.some(function(o) { return o.carrier_id === curC && o.shipping_method === curM && spRcLastMileMatches_(o.last_mile_delivery, curL); });
   var preview = cxv.asked && cxv.customs_type !== spRcStr_(p0.customs_type);   // WK1: a customs that is not the stored one is a PREVIEW
   var state = (spRcStr_(p0.carrier_rate_type).indexOf(SP_RC_PENDING_1G_) === 0) ? 'PENDING' : preview ? 'PREVIEW_CUSTOMS' : !curC ? 'NONE' : (!priced && hasService15) ? 'NOT_PRICED' : !curOpt.length ? 'NOT_APPLICABLE' : !priced ? 'NOT_PRICED'
     : !cc.cost_reproduced ? 'NEEDS_REPRICING' : (cc.status === 'UNIQUE' || cc.status === 'CURRENT_EQUIVALENT') ? 'PRICED' : 'COST_SAVED_CARD_UNVERIFIED';   // A current equivalent verifies today's quote, not the unrecorded historical card identity.
-  return jsonResponse_({ success: true, shipping_plan_id: planId, estimate_only: !!lane.estimate_only, quote_date: day, status: spRcStr_(p0.status), editable: spRcStr_(p0.status).toLowerCase() === 'draft',
+  return jsonResponse_({ success: true, shipping_plan_id: planId, estimate_only: !!lane.estimate_only, estimate_country: lane.estimate_country || '', quote_date: day, status: spRcStr_(p0.status), editable: spRcStr_(p0.status).toLowerCase() === 'draft',
     service_vocabulary: (typeof shipServiceVocabulary_ === 'function') ? shipServiceVocabulary_(ss) : null,   // AD3-B: explicit service choices (carriers master + server vocabulary), never derived from cards
     preview_customs_type: cxv.asked ? cxv.customs_type : null, lane: sc13PlanLaneOptions_(ss, p0), totals: { gross_weight: tot.gw, cbm: tot.cbm, cartons: tot.cartons, qty: tot.qty }, current: Object.assign({ state: state, lead_time: shipLt1g_(ss, curC, curM, curL, org1g, p.country), cost_saved: !!priced, card_check: cc || { status: 'NOT_CHECKED', basis: 'SAVED_TERMS_NO_CARD_ID' } }, stored), options: available15 });
 }

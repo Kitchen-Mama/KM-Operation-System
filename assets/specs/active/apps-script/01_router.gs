@@ -1738,7 +1738,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "SP_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1G-R15F2-R15G-S2-TAX1-WDL1-SBX-AF1-AD3-AD4-DW1-DW2-MC1-DUTY2",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1G-R15F2-R15G-S2-TAX1-WDL1-SBX-AF1-AD3-AD4-DW1-DW2-MC1-DUTY2-FR1",
       "optional": false
     },
     {
@@ -1924,7 +1924,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     ]
   },
   "order_planning_ai_plan_enabled": true,
-  "policy_sha256": "c2eaf726c396630b0adb7f95382553164bd642be432d3b2f7ec9cf486a6a5db8"
+  "policy_sha256": "a7ada7f0073b8592da66551d4ad8ad00077c136b323a23e12f9fa7d3eb3f8c4d"
 };
 function rtrProductionRequestBody_(e) {
   var p = e && e.parameter || {};

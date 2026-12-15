@@ -18,7 +18,7 @@ test('only the explicitly authorized action is opened, with a matching policy ha
   assert.deepEqual(current.allowed.filter(x=>!previous.allowed.includes(x)),['adjustFactoryInventory']);
   assert.deepEqual(current.blocked,previous.blocked.filter(x=>x!=='adjustFactoryInventory'));
   assert.deepEqual(current.reads,previous.reads);
-  assert.deepEqual(current.module_stamps,previous.module_stamps.map(m=>m.symbol==='RECO_WS_BUILD_VERSION_'?{...m,expected:m.expected+'-SITEDISPLAY1'}:m));
+  assert.deepEqual(current.module_stamps,previous.module_stamps.map(m=>m.symbol==='RECO_WS_BUILD_VERSION_'?{...m,expected:m.expected+'-SITEDISPLAY1'}:m.symbol==='SP_BUILD_VERSION_'?{...m,expected:m.expected+'-FR1'}:m));
   const p={...current};delete p.policy_sha256;assert.equal(current.policy_sha256,H.sha(JSON.stringify(p)));
   const {w}=guard();assert.equal(w.KM_PRODUCTION_CONFIG_.policy_sha256,current.policy_sha256);
 });
