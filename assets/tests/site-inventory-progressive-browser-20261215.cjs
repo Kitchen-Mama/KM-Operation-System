@@ -8,7 +8,10 @@ const {chromium}=require(require.resolve('playwright',{paths:[process.env.KM_NOD
   await page.addScriptTag({content:H.read('assets/js/pages/inventory-replenishment.js')});
   const before=await page.evaluate(()=>{
    _irRecoSeq=7;_irAppliedScopeKey_=()=> 'US|A';_irResultMatchesAppliedScope_=s=>s.appliedScopeKey==='US|A';
-   _irSourceVerdict_=()=>({verdict:'SAME'});_irSearchApplied_=()=>true;_irRecommendationWorkspaceEnabled=()=>true;
+   _irSearchApplied_=()=>true;_irRecommendationWorkspaceEnabled=()=>true;
+   window.testEpoch={planning:1,exposure:1};window.KM=window.KM||{};window.KM.DB=window.KM.DB||{};
+   window.KM.DB.sourceWriteEpoch=()=>({...window.testEpoch});window.KM.DB.probeSourceRevision=()=>Promise.resolve(null);
+   _irRevFresh_=true;_irRevNow_='src2:G1';_irInvRevNow_='INV1:R1';
    const scope={company:'ResUS',country:'US',marketplace:'Amazon'};
    _irRecoState={..._irRecoBlank('LOADING'),scope,contextKey:'C',appliedScopeKey:'US|A'};
    document.getElementById('replenScrollBody').innerHTML=['S0','S1'].map(sku=>'<div class="scroll-row" data-sku="'+sku+'" data-rowkey="'+sku+'"><span>'+sku+'</span><div class="scroll-cell replen-site-overseas-cell">Calculating...</div><div class="scroll-cell replen-avg-cell">…</div><div class="scroll-cell replen-dos-cell">…</div><div class="replen-suggested-cell">999</div></div>').join('');
@@ -20,8 +23,8 @@ const {chromium}=require(require.resolve('playwright',{paths:[process.env.KM_NOD
   const first=await page.evaluate(scope=>{
    const key='resus||us||amazon',summary={version:'WAREHOUSE_STOCK_18D_FC_V1',conditionPolicy:'MARKETPLACE_SKU_CONDITION_V2',roundingPolicy:'FLOOR_PER_WAREHOUSE',allocationPolicy:'STOCK_18D_THEN_FC',openingQty:320,receiverCount:1,
     siteAllocations:[{...scope,siteKey:key,openingQty:320}],reconciliation:[{lotId:'STOCK:W',warehouseId:'W',poolQty:320,allocatedQty:320,unallocatedQty:0,perSite:[{siteKey:key,qty:320}]}]};
-   const env={success:true,meta:{horizonFormula:'SITE_DAILY_V2',sourceRevision:'R1',calculationDate:'2026-12-15'},data:{lines:[{sku:'S0',recommendationLineId:'L0',overseasAllocation:summary,horizonBasis:{avgSalesPerDay:175.8}}]}};
-   _irPublishDisplayBatch_(env,{loadedSkus:1,totalSkus:2},'C',scope,{planning:1},7,'US|A');
+   const env={success:true,meta:{horizonFormula:'SITE_DAILY_V2',sourceRevision:'INV1:R1',inventoryDisplayRevisionVersion:'INVENTORY_SOURCE_V1',calculationDate:'2026-12-15'},data:{lines:[{sku:'S0',recommendationLineId:'L0',overseasAllocation:summary,horizonBasis:{avgSalesPerDay:175.8}}]}};
+   _irPublishDisplayBatch_(env,{loadedSkus:1,totalSkus:2},'C',scope,_irSourceStamp_(),7,'US|A');
    const row=document.querySelector('[data-sku="S0"]'),pending=document.querySelector('[data-sku="S1"]');
    return {stock:row.querySelector('.replen-site-overseas-cell').innerText,avg:row.querySelector('.replen-avg-cell').innerText,
     pending:pending.querySelector('.replen-site-overseas-cell').innerText,progress:document.getElementById('ir-display-progress').innerText,
@@ -32,6 +35,15 @@ const {chromium}=require(require.resolve('playwright',{paths:[process.env.KM_NOD
   assert.equal(first.stock,'320');assert.match(first.avg,/175\.8/);assert.equal(first.pending,'Calculating...');assert.match(first.progress,/1 \/ 2/);checks+=4;
   assert.equal(first.loaded,false);assert.equal(first.cache,before.cache);assert.equal(first.warmVelocity,false);checks+=3;
   assert.equal(first.qty,'123');assert.equal(first.sameNode,true);assert.equal(first.focused,'draft-qty');assert.deepEqual(first.selection,[1,2]);assert.equal(first.suggested,'999');assert.equal(first.overflow,false);checks+=6;
+  const route=await page.evaluate(()=>{
+   window.testEpoch.exposure+=2;_irRevNow_=null;
+   const verdict=_irSourceVerdict_(_irDisplayProgress_.source,'planning');
+   _irPaintSiteOverseasAllocation_();_irRecoUpdateVelocityCells_();
+   return {verdict:verdict.verdict,stock:document.querySelector('[data-sku="S0"] .replen-site-overseas-cell').innerText,
+    avg:document.querySelector('[data-sku="S0"] .replen-avg-cell').innerText,qty:document.getElementById('draft-qty').value,
+    sameNode:window.testQtyNode===document.getElementById('draft-qty'),focused:document.activeElement.id};
+  });
+  assert.equal(route.verdict,'SAME');assert.equal(route.stock,'320');assert.match(route.avg,/175\.8/);assert.equal(route.qty,'123');assert.equal(route.sameNode,true);assert.equal(route.focused,'draft-qty');checks+=6;
   const out=process.env.KM_TEST_OUTPUT||'output/site-inventory-progressive-20261215';fs.mkdirSync(out,{recursive:true});
   await page.screenshot({path:out+'/progressive-'+width+'.png',fullPage:true});
   const failed=await page.evaluate(scope=>{

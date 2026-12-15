@@ -46,7 +46,7 @@ var RECO_WS_HANDLER_VERSION_ = 'planning-stock-display-20261212-v1';
 
 
 
-var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1-CONDVIEWIDX1-SITEDISPLAY1";
+var RECO_WS_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1-CONDVIEWIDX1-SITEDISPLAY1-INVREV1";
 
 
 
@@ -2830,6 +2830,10 @@ return recoWsEnvelope_(false, null, [recoWsErr_('RECOMMENDATION_RUNTIME_BLOCKED'
 }
 var v = validateRecommendationWorkspaceRequest_(body && body.payload);
 if (!v.ok) return recoWsEnvelope_(false, null, [v.error], { requestId: reqId, serverDurationMs: (io.now() - t0), tablesRead: 0, sourceReadCount: 0 });
+if (v.readPurpose === 'SITE_INVENTORY_DISPLAY' && typeof kmSrcInventoryRevision_ === 'function') RECO_WS_SRC_REV_ = kmSrcInventoryRevision_();
+if (v.readPurpose === 'SITE_INVENTORY_DISPLAY' && (typeof RECO_WS_SRC_REV_ !== 'string' || !RECO_WS_SRC_REV_.trim())) {
+return recoWsEnvelope_(false, null, [recoWsErr_('INVENTORY_DISPLAY_SOURCE_UNCONFIRMED', 'Inventory source update in progress or its revision is unavailable.')], {requestId:reqId, sourceReadCount:0});
+}
 if (usingDefaultIo && v.planningProduct === 'ORDER_PLANNING') {
 var orderContext = gapCalcResolveContext_('ORDER_PLANNING');
 if (!orderContext.ok) throw new Error(orderContext.code || 'ORDER_PLANNING_CONTEXT_UNAVAILABLE');
@@ -2985,13 +2989,14 @@ var stockEnvelope = recoWsEnvelope_(true, vm, [], { requestId: reqId, readPurpos
 tablesRead: tablesRead, sourceReadCount: 1, calculationMonth: calc.calculationMonth, planningCycle: calc.planningCycle,
 calculationDate: calc.calculationDate, warehouseAllocationVersion: 'WAREHOUSE_STOCK_18D_FC_V1', canonicalRead: recoWsCanonMeta_(readProfile, io.now() - t0) });
 if (displayPage) {
-var displayEndRevision = typeof kmSrcRevGet_ === 'function' ? kmSrcRevGet_() : null;
+var displayEndRevision = typeof kmSrcInventoryRevision_ === 'function' ? kmSrcInventoryRevision_() : typeof kmSrcRevGet_ === 'function' ? kmSrcRevGet_() : null;
 if (typeof RECO_WS_SRC_REV_ !== 'string' || !RECO_WS_SRC_REV_.trim() || displayEndRevision !== RECO_WS_SRC_REV_) {
 return recoWsEnvelope_(false, null, [recoWsErr_('INVENTORY_DISPLAY_SOURCE_UNCONFIRMED', 'Inventory sources are being updated or could not be verified. Search again after the update finishes.')], { requestId:reqId, sourceReadCount:1 });
 }
 stockEnvelope.meta.siteTimeZone = calc.siteTimeZone || null;
 stockEnvelope.meta.horizonFormula = calc.siteInventoryDaily ? 'SITE_DAILY_V2' : null;
 stockEnvelope.meta.siteInventoryDisplayVersion = 'site-inventory-display-batches-20261214-v1';
+stockEnvelope.meta.inventoryDisplayRevisionVersion = typeof kmSrcInventoryRevision_ === 'function' ? 'INVENTORY_SOURCE_V1' : null;
 }
 return stockEnvelope;
 }

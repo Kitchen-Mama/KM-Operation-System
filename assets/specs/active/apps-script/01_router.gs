@@ -49,7 +49,7 @@
 
 
 
-var RTR_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1F-R15F2-R15G-CP2C-PFI2-PA1-SSK1-R1-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-PO-MAIN-20261209-V1";
+var RTR_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1F-R15F2-R15G-CP2C-PFI2-PA1-SSK1-R1-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-PO-MAIN-20261209-V1-INVREV1";
 
 
 
@@ -153,6 +153,27 @@ return {
 // Apps Script's published per-execution limit is 6 minutes; retain a 10-minute writer lease.
 // https://developers.google.com/apps-script/guides/services/quotas#current_limitations
 var KM_SRC_REV_KEY_ = 'KM_SOURCE_REVISION', KM_SRC_PEND_ = 'KM_SRC_PEND_', KM_SRC_PEND_MS_ = 600000;
+var KM_INV_REV_KEY_ = 'KM_INVENTORY_SOURCE_REVISION';
+// Only the audited scratchpad writer is independent of the inventory/sales projection.
+function kmSrcInventoryIndependent_(ctx) {
+return !!ctx && ctx.version === 1 && ctx.action === 'upsertShippingAllocationDraftAtomic';
+}
+function kmSrcInventoryRevision_() {
+try {
+var p = PropertiesService.getScriptProperties().getProperties(), old = [];
+for (var k in p) if (k.indexOf(KM_SRC_PEND_) === 0) {
+var started = Number(p[k]), ctx = null;
+if (!isFinite(started) || started <= 0) return null;
+try { ctx = JSON.parse(p['KM_SRC_CTX_' + k] || ''); } catch (eCtx) {}
+if (kmSrcInventoryIndependent_(ctx)) continue;
+if (Date.now() - started < KM_SRC_PEND_MS_) return false;
+old.push(k);
+}
+var global = p[KM_SRC_REV_KEY_] || 'R0';
+// Legacy completions remain observable during an upgrade, never interpreted as a known route save.
+return 'INV1:' + (p[KM_INV_REV_KEY_] || 'R0') + (global.indexOf('src2:') === 0 ? '' : '|legacy:' + global) + (old.length ? '+' + old.sort().join('+') : '');
+} catch (e) { return null; }
+}
 function kmSrcRevGet_() {
 try {
 var p = PropertiesService.getScriptProperties().getProperties(), old = [];
@@ -188,13 +209,17 @@ return {ok:!invalid,fingerprint:rev+'|'+parts.join('|'),source_revision:rev+(key
 }
 function kmSrcRevMark_(action, body) {
 var id = KM_SRC_PEND_ + Utilities.getUuid().slice(0, 8);
-try { var values={};values[id]=String(Date.now());values['KM_SRC_CTX_'+id]=JSON.stringify(kmSrcWriterContext_(action,body));PropertiesService.getScriptProperties().setProperties(values,false); } catch (e) { throw new Error('SOURCE_REVISION_UNAVAILABLE: the write was not started.'); }
+try { var values={},ctx=kmSrcWriterContext_(action,body);values[id]=String(Date.now());values['KM_SRC_CTX_'+id]=JSON.stringify(ctx);if(!kmSrcInventoryIndependent_(ctx))values[KM_INV_REV_KEY_]=id;PropertiesService.getScriptProperties().setProperties(values,false); } catch (e) { throw new Error('SOURCE_REVISION_UNAVAILABLE: the write was not started.'); }
 return id;
 }
 function kmSrcRevBump_(id) {
 try {
-var P = PropertiesService.getScriptProperties(), p;
-P.setProperty(KM_SRC_REV_KEY_, Date.now().toString(36) + '-' + Utilities.getUuid().slice(0, 8));
+var P = PropertiesService.getScriptProperties(), p = P.getProperties(), ctx = null, values = {};
+try { ctx = JSON.parse(p['KM_SRC_CTX_' + id] || ''); } catch (eCtx) {}
+var revision = 'src2:' + Date.now().toString(36) + '-' + Utilities.getUuid().slice(0, 8);
+values[KM_SRC_REV_KEY_] = revision;
+if (!kmSrcInventoryIndependent_(ctx) || !p[KM_INV_REV_KEY_] || String(p[KM_SRC_REV_KEY_] || '').indexOf('src2:') !== 0) values[KM_INV_REV_KEY_] = revision;
+P.setProperties(values, false);
 P.deleteProperty(id); P.deleteProperty('KM_SRC_CTX_'+id); p = P.getProperties();
 for (var k in p) if (k.indexOf(KM_SRC_PEND_) === 0 && Date.now() - Number(p[k]) >= KM_SRC_PEND_MS_) { P.deleteProperty(k); P.deleteProperty('KM_SRC_CTX_'+k); }
 } catch (e) {}
@@ -220,9 +245,10 @@ function rtrSha256Hex_(text) { return rtrHex_(Utilities.computeDigest(Utilities.
 
 function rtrIsRead_(a) { return !!rtrGetReadHandlers_()[a] || RTR_POST_READS_.indexOf(' ' + a + ' ') !== -1; }
 function handleSourceRevisionGet_() {
-var r = kmSrcRevGet_();
-return r ? { success: true, data: { source_revision: r } } : r === false ? { success: false, code: 'SOURCE_REVISION_PENDING', error: 'A write is in flight.' }
-: { success: false, code: 'SOURCE_REVISION_UNAVAILABLE', error: 'The source revision could not be read.' };
+var r = kmSrcRevGet_(), inventory = kmSrcInventoryRevision_();
+var data = { source_revision: typeof r === 'string' ? r : null, inventory_display_revision: typeof inventory === 'string' ? inventory : null, inventory_display_revision_version: 'INVENTORY_SOURCE_V1' };
+return r ? { success: true, data: data } : r === false ? { success: false, code: 'SOURCE_REVISION_PENDING', error: 'A write is in flight.', data: data }
+: { success: false, code: 'SOURCE_REVISION_UNAVAILABLE', error: 'The source revision could not be read.', data: data };
 }
 
 function rtrGetReadActionList_() {
@@ -1653,7 +1679,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "SYS_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-R15F2-R15G-S2-TAX1-DOC1-CP1-CP2-CP2A-CP2B-CP2C-PFI2-WDL1-SBX-PA1-SSK1-R2-AF1-FCA1-SC1R2-SC2-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-ND3-PO-MAIN-20261209-V1",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-R15F2-R15G-S2-TAX1-DOC1-CP1-CP2-CP2A-CP2B-CP2C-PFI2-WDL1-SBX-PA1-SSK1-R2-AF1-FCA1-SC1R2-SC2-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-ND3-PO-MAIN-20261209-V1-INVREV1",
       "optional": false
     },
     {
@@ -1788,7 +1814,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "RECO_WS_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1-CONDVIEWIDX1-SITEDISPLAY1",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R68-R15G-AV1-V3A10-A2B12-AD1B-R12CI-R13F4-R15WB-R15X-BCR16-F5-PO-MAIN-20261209-STOCK18FCZERO1-REFURB1-OPMONTHLY1-LISTINGFC2-NEWONLY1-POTIMING1-MONTHLY3PL1-PLATFORM3PL1-ONGOINGT21-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1-CONDVIEWIDX1-SITEDISPLAY1-INVREV1",
       "optional": false
     },
     {
@@ -1803,7 +1829,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "RTR_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1F-R15F2-R15G-CP2C-PFI2-PA1-SSK1-R1-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-PO-MAIN-20261209-V1",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1F-R15F2-R15G-CP2C-PFI2-PA1-SSK1-R1-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-PO-MAIN-20261209-V1-INVREV1",
       "optional": false
     },
     {
@@ -1924,7 +1950,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     ]
   },
   "order_planning_ai_plan_enabled": true,
-  "policy_sha256": "a7ada7f0073b8592da66551d4ad8ad00077c136b323a23e12f9fa7d3eb3f8c4d"
+  "policy_sha256": "c15ca279761d7ac6c6fe1272372a488ade018f60be7b9423cc4bf511939ecc9f"
 };
 function rtrProductionRequestBody_(e) {
   var p = e && e.parameter || {};

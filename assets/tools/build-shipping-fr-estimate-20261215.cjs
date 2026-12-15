@@ -8,6 +8,7 @@ const c={};vm.runInNewContext(read(gs+'01_router.gs'),c);
 const previous='c2eaf726c396630b0adb7f95382553164bd642be432d3b2f7ec9cf486a6a5db8',profile=JSON.parse(JSON.stringify(c.RTR_PRODUCTION_PROFILE_));delete profile.policy_sha256;
 assert(profile.module_stamps.find(x=>x.symbol==='SP_BUILD_VERSION_').expected.endsWith('-DUTY2-FR1'));
 const policy=sha(JSON.stringify(profile));
+assert.equal(policy,'a7ada7f0073b8592da66551d4ad8ad00077c136b323a23e12f9fa7d3eb3f8c4d','Historical France package is frozen; use the current release packager');
 assert([previous,policy].includes(c.RTR_PRODUCTION_PROFILE_.policy_sha256));
 const out=process.env.KM_RELEASE_OUTPUT;
 assert(out&&path.isAbsolute(out),'Set KM_RELEASE_OUTPUT to the approved artifact directory');

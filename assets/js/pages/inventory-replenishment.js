@@ -17032,22 +17032,36 @@ function _irTaipeiDay_(ms) {
 // A page with NO revision channel at all (no KM.DB.probeSourceRevision: a harness, or a db-api older than this page)
 // keeps the epoch + day rule. With the channel, an unknown revision is UNKNOWN, never SAME. An IN-FLIGHT read is
 // deduped on the tab's own epoch only: its answer arrives stamped, and is checked when it is held.
-var _irRevProbe_ = null, _irRevNow_ = null, _irRevFresh_ = false;
+var _irRevProbe_ = null, _irRevNow_ = null, _irRevFresh_ = false, _irInvRevNow_ = null;
+window.getSiteInventoryReadDiagnostic = function () {
+  var st = _irRecoState || {}, p = _irDisplayProgress_;
+  return {build:'site-inventory-route-isolation-20261215-v5',at:new Date().toISOString(),
+    state:{status:st.status,errors:st.errors,scope:st.scope,source:st.source,loadedOk:st.loadedOk},
+    progress:p ? {loadedSkus:p.loadedSkus,totalSkus:p.totalSkus} : null,
+    epoch:window.KM && window.KM.DB && typeof window.KM.DB.sourceWriteEpoch === 'function' ? window.KM.DB.sourceWriteEpoch() : null};
+};
 function _irRevChannel_() { var DB = (typeof window !== 'undefined' && window.KM && window.KM.DB) || null; return !!(DB && typeof DB.probeSourceRevision === 'function'); }
 function _irNeedsProbe_() { return !_irRevFresh_ && _irRevChannel_(); }
 function _irAfterRevisionProbe_(fn) {
   var DB = (typeof window !== 'undefined' && window.KM && window.KM.DB) || null;
   if (!_irNeedsProbe_()) return fn();
-  if (!_irRevProbe_) _irRevProbe_ = Promise.resolve().then(function () { return DB.probeSourceRevision(); })
+  if (!_irRevProbe_) _irRevProbe_ = Promise.resolve().then(function () { return typeof DB.probeSourceRevisions === 'function' ? DB.probeSourceRevisions() : DB.probeSourceRevision(); })
     .then(null, function () { return null; }).then(function (v) { _irRevProbe_ = null; return v; });
   _irRevProbe_.then(function (v) {
-    _irRevNow_ = (typeof v === 'string' && v) ? v : null; _irRevFresh_ = true;
-    try { fn(); } finally { _irRevFresh_ = false; _irRevNow_ = null; }
+    _irRevNow_ = (typeof v === 'string' && v) ? v : v && typeof v.global === 'string' ? v.global : null;
+    _irInvRevNow_ = v && v.inventoryVersion === 'INVENTORY_SOURCE_V1' && typeof v.inventory === 'string' ? v.inventory : null;
+    _irRevFresh_ = true;
+    try { fn(); } finally { _irRevFresh_ = false; _irRevNow_ = null; _irInvRevNow_ = null; }
   });
   return null;
 }
 // A read's echoed start revision fills a stamp that has none; it never replaces a probed one.
 function _irStampEcho_(stamp, meta) {
+  if (stamp && meta && meta.inventoryDisplayRevisionVersion === 'INVENTORY_SOURCE_V1') {
+    stamp.inventoryDisplayRevisionVersion = meta.inventoryDisplayRevisionVersion;
+    if (!stamp.inventoryServer && typeof meta.sourceRevision === 'string' && meta.sourceRevision) stamp.inventoryServer = meta.sourceRevision;
+    return;
+  }
   if (stamp && !stamp.server && meta && typeof meta.sourceRevision === 'string' && meta.sourceRevision) stamp.server = meta.sourceRevision;
 }
 function _irSourceStamp_() {
@@ -17057,6 +17071,7 @@ function _irSourceStamp_() {
   try { e = f(); } catch (x) { return null; }
   if (!e || typeof e.planning !== 'number' || typeof e.exposure !== 'number') return null;
   return { planning: e.planning, exposure: e.exposure, day: _irTaipeiDay_(Date.now()),
+    inventoryServer: (typeof _irRevFresh_ !== 'undefined' && _irRevFresh_ && typeof _irInvRevNow_ !== 'undefined') ? _irInvRevNow_ : null,
     server: (typeof _irRevFresh_ !== 'undefined' && _irRevFresh_) ? _irRevNow_ : null };
 }
 // { verdict: 'SAME' | 'SUPERSEDED' | 'UNKNOWN', reason } for one family ('planning' | 'exposure').
@@ -17067,6 +17082,10 @@ function _irSourceVerdict_(stamp, family, localOnly) {
   if (stamp[family] !== cur[family]) return { verdict: 'SUPERSEDED', reason: 'SOURCE_WRITTEN_SINCE' };
   if (stamp.day !== cur.day) return { verdict: 'SUPERSEDED', reason: 'SOURCE_CYCLE_CHANGED' };
   if (localOnly || typeof _irRevChannel_ !== 'function' || !_irRevChannel_()) return { verdict: 'SAME', reason: null };
+  if (family === 'planning' && stamp.inventoryDisplayRevisionVersion === 'INVENTORY_SOURCE_V1') {
+    if (!cur.inventoryServer || !stamp.inventoryServer) return { verdict:'UNKNOWN', reason:'INVENTORY_SOURCE_REVISION_UNAVAILABLE' };
+    return stamp.inventoryServer === cur.inventoryServer ? { verdict:'SAME', reason:null } : { verdict:'SUPERSEDED', reason:'INVENTORY_SOURCE_REVISION_CHANGED' };
+  }
   if (!cur.server) return { verdict: 'UNKNOWN', reason: 'SOURCE_REVISION_UNAVAILABLE' };
   if (!stamp.server) return { verdict: 'UNKNOWN', reason: 'SOURCE_REVISION_UNKNOWN' };
   if (stamp.server !== cur.server) return { verdict: 'SUPERSEDED', reason: 'SOURCE_REVISION_CHANGED' };
@@ -17168,6 +17187,7 @@ function _irRecoCacheSet(scopeReq, env, issueStamp) {
       horizonFormula: env.meta.horizonFormula,
       readPurpose: env.meta.readPurpose,
       siteInventoryDisplayVersion: env.meta.siteInventoryDisplayVersion,
+      inventoryDisplayRevisionVersion: env.meta.inventoryDisplayRevisionVersion || null,
       displayBatchCount: env.meta.displayBatchCount,
       displayBatches: env.meta.displayBatches,
       siteTimeZone: env.meta.siteTimeZone || null,
@@ -17176,7 +17196,8 @@ function _irRecoCacheSet(scopeReq, env, issueStamp) {
     revision: _irRecoRevisionFromEnv_(env),
     // DC1-R1 - the source epoch and Taipei day the READ WAS ISSUED under (null = unknown, never served).
     // DC2-R2 D-S8-B3-187 - and the server revision it was read under: without it the record is UNKNOWN on every lookup.
-    source: issueStamp ? { planning: issueStamp.planning, exposure: issueStamp.exposure, day: issueStamp.day, server: issueStamp.server || null } : null,
+    source: issueStamp ? { planning: issueStamp.planning, exposure: issueStamp.exposure, day: issueStamp.day, server: issueStamp.server || null,
+      inventoryServer: issueStamp.inventoryServer || null, inventoryDisplayRevisionVersion: issueStamp.inventoryDisplayRevisionVersion || null } : null,
     cachedAt: (typeof Date !== 'undefined' && Date.now) ? Date.now() : null
   };
   _irRecoCacheMem = c; _irRecoCachePersist();
@@ -17639,7 +17660,7 @@ function _irReadDisplayPages_(params, options) {
       if (!first) { first = env; total = p.total; }
       else {
         if (p.total !== total) fail('Inventory listings changed during the read. Search again.');
-        ['calculationDate','calculationMonth','planningCycle','siteTimeZone','sourceRevision','recommendationWorkspaceHandlerVersion'].forEach(function(k) {
+        ['calculationDate','calculationMonth','planningCycle','siteTimeZone','sourceRevision','recommendationWorkspaceHandlerVersion','inventoryDisplayRevisionVersion'].forEach(function(k) {
           if (meta[k] !== first.meta[k]) fail('Inventory sources changed during the read. Search again.', k === 'sourceRevision' ? 'INVENTORY_DISPLAY_SOURCE_CHANGED' : null);
         });
         ['company','country','marketplace'].forEach(function(k) {
@@ -17724,6 +17745,9 @@ function _irReadDisplayStable_(params, options) {
       return wait(2000).then(function () {
         checkAbort(); probes++;
         var db = window.KM && window.KM.DB;
+        if (db && typeof db.probeSourceRevisions === 'function') return Promise.resolve(db.probeSourceRevisions()).then(function (v) {
+          return v && v.inventoryVersion === 'INVENTORY_SOURCE_V1' ? v.inventory : v && v.global;
+        }).catch(function () { return null; });
         return db && typeof db.probeSourceRevision === 'function' ? Promise.resolve(db.probeSourceRevision()).catch(function () { return null; }) : null;
       }).then(function (revision) {
         checkAbort();

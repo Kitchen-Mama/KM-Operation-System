@@ -6002,6 +6002,7 @@ async function _kmGapRead_(action, payload) {
         // problems and leaves them to discover the rest by saving again, three more times. `errors` is
         // additive - absent when the server sent none - so no page that does not ask for it is affected.
         return { success: false, code: json.code || undefined, zero_write: json.zero_write === true,
+            data: action === 'system.sourceRevision' && json.code === 'SOURCE_REVISION_PENDING' ? json.data : undefined,
             errors: (json.errors && json.errors.length > 1) ? json.errors : undefined,
             error: (json.errors && json.errors[0]) || { code: json.code || 'GAP_READ_ERROR', message: typeof json.error === 'string' ? json.error : 'Unable to load data.' } };
     }
@@ -7690,6 +7691,15 @@ window.KM.DB.probeSourceRevision = function () {
     return Promise.resolve(_kmGapRead_('system.sourceRevision', {})).then(function (r) {
         return (r && r.success && r.data && typeof r.data.source_revision === 'string' && r.data.source_revision) ? r.data.source_revision : null;
     }, function () { return null; });
+};
+window.KM.DB.probeSourceRevisions = function () {
+    return Promise.resolve(_kmGapRead_('system.sourceRevision', {})).then(function (r) {
+        var data = r && r.data, ok = !!(r && (r.success === true || r.code === 'SOURCE_REVISION_PENDING'));
+        return { global: ok && data && typeof data.source_revision === 'string' ? data.source_revision : null,
+            inventory: ok && data && data.inventory_display_revision_version === 'INVENTORY_SOURCE_V1' &&
+                typeof data.inventory_display_revision === 'string' && data.inventory_display_revision.trim() ? data.inventory_display_revision : null,
+            inventoryVersion: ok && data && data.inventory_display_revision_version === 'INVENTORY_SOURCE_V1' ? 'INVENTORY_SOURCE_V1' : null };
+    }, function () { return { global:null, inventory:null, inventoryVersion:null }; });
 };
 window.KM.DB.sourceWriteFamilies = function (name) {
     var f = _KM_SOURCE_WRITE_FAMILIES_[String(name)];
