@@ -11816,6 +11816,7 @@ function _irRestoreWarmCells_() {
             if (!cells) return;
             [['velocity', '.replen-avg-cell'], ['dos', '.replen-dos-cell'], ['onway', '.replen-onway-cell']].forEach(function (c) {
                 var saved = cells[c[0]], el = row.querySelector(c[1]);
+                if (c[0] !== 'onway' && typeof _irDisplayStateForSku_ === 'function' && _irDisplayStateForSku_(row.getAttribute('data-sku')) !== _irRecoState) return;
                 if (!saved || !el || !(c[0] === 'onway' ? state.onway : state.velocity)) return;
                 el.innerHTML = saved.html; el.className = saved.cls;
                 el.setAttribute('data-cached-result', 'true');
@@ -16745,6 +16746,45 @@ function _irRecoBlank(status) {
     appliedScopeKey: null, calculationMonth: null, planningCycle: null, loadedOk: false };
 }
 var _irRecoState = _irRecoBlank('DISABLED');   // page-local read state (separate from Allocation Draft state)
+var _irDisplayProgress_ = null; // Verified batches are display-only, never a complete planning/cache result.
+
+function _irDisplayStateForSku_(sku) {
+  var st = _irRecoState, p = _irDisplayProgress_;
+  if (!st || st.status !== 'LOADING' || !p || p.seq !== _irRecoSeq || p.contextKey !== st.contextKey ||
+      !_irResultMatchesAppliedScope_(p) || !p.linesBySku[String(sku)] ||
+      _irSourceVerdict_(p.source, 'planning', true).verdict !== 'SAME') return st;
+  return p;
+}
+function _irPublishDisplayBatch_(env, info, ctxKey, scope, source, seq, appliedKey) {
+  if (seq !== _irRecoSeq || !_irRecoState || _irRecoState.status !== 'LOADING' ||
+      appliedKey !== _irAppliedScopeKey_() || _irSourceVerdict_(source, 'planning', true).verdict !== 'SAME') return;
+  if (!env.meta || env.meta.horizonFormula !== 'SITE_DAILY_V2') return;
+  var p = _irDisplayProgress_;
+  if (!p || p.seq !== seq) {
+    p = _irRecoBlank('READY'); p.contextKey = ctxKey; p.scope = scope; p.seq = seq; p.appliedScopeKey = appliedKey;
+    p.source = Object.assign({}, source); _irStampEcho_(p.source, env.meta);
+    p.calculationDate = env.meta.calculationDate; p.displayOnlyPartial = true;
+    _irDisplayProgress_ = p;
+  }
+  env.data.lines.forEach(function (line) {
+    var mapped = _irRecoMapLine(line); p.lines.push(mapped);
+    (p.linesBySku[mapped.sku] = p.linesBySku[mapped.sku] || []).push(mapped);
+  });
+  p.loadedSkus = info.loadedSkus; p.totalSkus = info.totalSkus;
+  _irPaintDisplayProgress_(); _irPaintSiteOverseasAllocation_(); _irRecoUpdateVelocityCells_();
+}
+function _irPaintDisplayProgress_() {
+  if (typeof document === 'undefined' || !document.getElementById) return;
+  var host = document.getElementById('replen-detail-table'); if (!host) return;
+  var el = document.getElementById('ir-display-progress');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'ir-display-progress'; el.setAttribute('role', 'status');
+    el.style.cssText = 'min-height:22px;font-size:12px;padding:2px 8px;box-sizing:border-box';
+    host.insertBefore(el, host.firstChild);
+  }
+  var p = _irDisplayProgress_, pending = _irRecoState && _irRecoState.status === 'LOADING' && _irResultMatchesAppliedScope_(_irRecoState);
+  el.textContent = pending ? 'Stock / Sales: ' + (p ? p.loadedSkus + ' / ' + p.totalSkus : 'Loading...') : '';
+}
 
 // Effective cutover predicate — the SINGLE source of truth (delegates to the Foundation effective logic).
 function _irRecommendationWorkspaceEnabled() {
@@ -17298,6 +17338,7 @@ function _irRecoMapHorizon(h) {
 // Apply a canonical envelope → state. Failure stays visible (never masked); success indexes lines by SKU
 // (each SKU may carry MULTIPLE destination lines — MARKETPLACE and/or one per WAREHOUSE — kept distinct).
 function _irRecoApplyEnvelope(env, ctxKey, reqScope) {
+  _irDisplayProgress_ = null;
   if (env && env.success === true && (!env.meta || env.meta.horizonFormula !== 'SITE_DAILY_V2')) {
     env = { success: false, meta: env.meta, errors: [{ code: 'SITE_FORMULA_UPDATE_REQUIRED', message: 'Update the Site Inventory backend before recalculating.', details: null }] };
   }
@@ -17312,6 +17353,7 @@ function _irRecoApplyEnvelope(env, ctxKey, reqScope) {
     _irRecoState.appliedScopeKey = _irAppliedScopeKey_();   // S8-R4D-F1A — the scope this result belongs to
     _irRecoState.errors = _errs;
     _irRecoState.requestId = (env && env.meta && env.meta.requestId) || null;
+    if (typeof _irPaintDisplayProgress_ === 'function') _irPaintDisplayProgress_();
     return;
   }
   var data = env.data || {};
@@ -17336,6 +17378,7 @@ function _irRecoApplyEnvelope(env, ctxKey, reqScope) {
   _irRecoState.handlerVersion = _irRecoEnvHandler_(env);   // CP2T-R1: WHICH deployed handler computed this answer
   _irRecoState.updatedAt = (data.dataVersion && data.dataVersion.sourceDataAsOf) || null;   // server value, not browser clock
   _irRecoState.loadedOk = true;
+  if (typeof _irPaintDisplayProgress_ === 'function') _irPaintDisplayProgress_();
 }
 // All destination lines for one page SKU (null when scope not loaded; [] when the SKU has no line).
 function _irRecoLinesForSku(skuData) {
@@ -17370,12 +17413,13 @@ function _irRecoLinesForSku(skuData) {
 // The agreement test is INLINE on purpose (CP2P-R2): ten harnesses slice this function out by name and
 // eval it, so a helper declared beside it would be a ReferenceError in every one of them.
 function _irCanonicalSalesBasis_(sku) {
-  if (sku == null || !_irRecoState || !_irRecoState.scope || !_irRecoState.linesBySku) return null;
+  var state = typeof _irDisplayStateForSku_ === 'function' ? _irDisplayStateForSku_(sku) : _irRecoState;
+  if (sku == null || !state || !state.scope || !state.linesBySku) return null;
   // S8-R4D-F1A §1 — a rate loaded for ANOTHER site is not a slow rate, it is a wrong one. Refusing here
   // falls back to the weekly value, which is computed from THIS render's scope, so the cell is correct
   // rather than merely blank; the canonical rate replaces it when this scope's own result lands.
-  if (!_irResultMatchesAppliedScope_(_irRecoState)) return null;
-  var lines = _irRecoState.linesBySku[String(sku)];
+  if (!_irResultMatchesAppliedScope_(state)) return null;
+  var lines = state.linesBySku[String(sku)];
   if (!lines || !lines.length) return null;
   var picked = null, conflict = false;
   for (var i = 0; i < lines.length; i++) {
@@ -17418,7 +17462,7 @@ function _irRecoStateIsForAnotherScope_(st) {
   return !!st && typeof st.appliedScopeKey === 'string' && st.appliedScopeKey !== _irAppliedScopeKey_();
 }
 function _irAvgSalesCellState_(sku, basisKnown) {
-  var st = _irRecoState || {};
+  var st = (typeof _irDisplayStateForSku_ === 'function' ? _irDisplayStateForSku_(sku) : _irRecoState) || {};
   var status = st.status || null;
   function out(state, reason, detail) {
     return { state: state, status: status, reason: reason || null, detail: detail || null };
@@ -17466,6 +17510,7 @@ window._irAvgSalesCellState_ = _irAvgSalesCellState_;
 
 // Invalidate any in-flight request (bump seq + abort browser response) and reset to a clean status.
 function _irRecoInvalidate(status) {
+  _irDisplayProgress_ = null;
   _irRecoSeq++;
   if (_irRecoAbort && _irRecoAbort.abort) { try { _irRecoAbort.abort(); } catch (e) {} }
   _irRecoAbort = null;
@@ -17493,6 +17538,7 @@ function _irRecoInvalidate(status) {
 // what may paint; it stops a valid answer being discarded for a reason that only applied to a pending
 // one. A load that never completed is still blanked, because a half-arrived read has nothing to keep.
 function _irRecoCancelInFlight_(status) {
+  _irDisplayProgress_ = null;
   _irRecoSeq++;
   if (_irRecoAbort && _irRecoAbort.abort) { try { _irRecoAbort.abort(); } catch (e) {} }
   _irRecoAbort = null;
@@ -17550,13 +17596,18 @@ window._irRecoEnsureForRestoredScope_ = _irRecoEnsureForRestoredScope_;
 
 // SKU batches bound each read; shared-warehouse receivers are never paged out of a SKU's calculation.
 function _irReadDisplayPages_(params, options) {
-  var all = [], seen = {}, seenSkus = {}, batches = [], first = null, total = null;
+  options = options || {};
+  var pages = {}, seen = {}, seenSkus = {}, batches = {}, first = null, total = null, stopped = false, failed = null;
   function fail(message) { var e = new Error(message); e.apiCode = 'INVENTORY_DISPLAY_INCOMPLETE'; throw e; }
   function readPage(page) {
     if (options.signal && options.signal.aborted) return Promise.reject(new Error('Inventory read superseded'));
     var request = Object.assign({}, params, { readPurpose:'SITE_INVENTORY_DISPLAY', pagination:{page:page,size:8} });
-    return Promise.resolve(window.KM.api.getWorkspace('recommendation', request, options)).then(function (env) {
-      if (!env || env.success !== true) return env;
+    return Promise.resolve(window.KM.api.getWorkspace('recommendation', request, {signal:options.signal})).then(function (env) {
+      if (stopped || (options.signal && options.signal.aborted)) return;
+      if (!env || env.success !== true) {
+        stopped = true; failed = env || {success:false,errors:[{code:'INVENTORY_DISPLAY_INCOMPLETE',message:'Inventory read returned no answer.'}]};
+        var refusal = new Error('Inventory display batch failed.'); refusal.inventoryDisplayFailure = failed; throw refusal;
+      }
       var data = env.data || {}, p = data.pagination || {}, meta = env.meta || {};
       if (meta.readPurpose !== 'SITE_INVENTORY_DISPLAY' || meta.siteInventoryDisplayVersion !== 'site-inventory-display-batches-20261214-v1' || p.unit !== 'SKU') fail('Update the inventory display backend before retrying.');
       if (typeof meta.sourceRevision !== 'string' || !meta.sourceRevision.trim()) fail('Inventory source revision could not be verified. Search again after updates finish.');
@@ -17575,26 +17626,48 @@ function _irReadDisplayPages_(params, options) {
           if (!data.scope || data.scope[k] !== first.data.scope[k]) fail('Inventory display scope changed.');
         });
       }
-      batches.push({requestId:meta.requestId || null, serverDurationMs:meta.serverDurationMs,
-        sourceReadCount:meta.sourceReadCount, canonicalRead:meta.canonicalRead || null});
+      batches[page] = {requestId:meta.requestId || null, serverDurationMs:meta.serverDurationMs,
+        sourceReadCount:meta.sourceReadCount, canonicalRead:meta.canonicalRead || null};
       var pageSkus = {};
       data.lines.forEach(function (line) {
         if (!line || !line.sku || !line.recommendationLineId || seen[line.recommendationLineId]) fail('Inventory display contains duplicate or incomplete lines.');
         if (seenSkus[line.sku]) fail('Inventory display repeated a SKU across batches.');
-        seen[line.recommendationLineId] = true; pageSkus[line.sku] = true; all.push(line);
+        seen[line.recommendationLineId] = true; pageSkus[line.sku] = true;
       });
       if (Object.keys(pageSkus).length !== Math.min(8, total - (page - 1) * 8)) fail('Inventory display has missing SKUs.');
       Object.keys(pageSkus).forEach(function(k) { seenSkus[k] = true; });
-      if (page < p.totalPages) return readPage(page + 1);
+      pages[page] = data.lines;
+      if (typeof options.onBatch === 'function') options.onBatch(env, {loadedSkus:Object.keys(seenSkus).length,totalSkus:total});
+    }).catch(function (e) { stopped = true; throw e; });
+  }
+  return readPage(1).then(function () {
+    if (failed) return failed;
+    if (options.signal && options.signal.aborted) throw new Error('Inventory read superseded');
+    var next = 2, count = first.data.pagination.totalPages;
+    function worker() {
+      if (stopped || next > count) return Promise.resolve();
+      return readPage(next++).then(worker);
+    }
+    // Two readers bound server pressure; each SKU still uses the complete receiver graph.
+    return Promise.all([worker(),worker()]).then(function () {
+      if (failed) return failed;
+      if (options.signal && options.signal.aborted) throw new Error('Inventory read superseded');
+      var all = [], ordered = [];
+      for (var page = 1; page <= Math.max(1,count); page++) {
+        if (!pages[page]) fail('Inventory display did not finish every page.');
+        all = all.concat(pages[page]); ordered.push(batches[page]);
+      }
       return Object.assign({}, first, {data:Object.assign({}, first.data, {lines:all,
         pagination:{page:1,size:total,total:total,totalPages:1,unit:'SKU'}}),
-        meta:Object.assign({}, first.meta, {displayBatchCount:page, displayBatches:batches, atomicSnapshot:false,
-          serverDurationMs:batches.every(function(b){return typeof b.serverDurationMs === 'number';}) ? batches.reduce(function(n,b){return n+b.serverDurationMs;},0) : null,
-          sourceReadCount:batches.every(function(b){return typeof b.sourceReadCount === 'number';}) ? batches.reduce(function(n,b){return n+b.sourceReadCount;},0) : null,
+        meta:Object.assign({}, first.meta, {displayBatchCount:ordered.length, displayBatches:ordered, atomicSnapshot:false,
+          serverDurationMs:ordered.every(function(b){return typeof b.serverDurationMs === 'number';}) ? ordered.reduce(function(n,b){return n+b.serverDurationMs;},0) : null,
+          sourceReadCount:ordered.every(function(b){return typeof b.sourceReadCount === 'number';}) ? ordered.reduce(function(n,b){return n+b.sourceReadCount;},0) : null,
           canonicalRead:null})});
     });
-  }
-  return readPage(1);
+  }).catch(function (e) {
+    if (e && e.inventoryDisplayFailure) return e.inventoryDisplayFailure;
+    throw e;
+  });
 }
 
 // The read cutover remains deduped and stale-guarded across the entire scope read.
@@ -17640,6 +17713,7 @@ function loadRecommendationWorkspace_() {
     _irRecoRerenderSummaries(); return null;
   }
   var my = ++_irRecoSeq;
+  _irDisplayProgress_ = null;
   if (_irRecoAbort && _irRecoAbort.abort) { try { _irRecoAbort.abort(); } catch (e) {} }
   _irRecoAbort = (typeof AbortController !== 'undefined') ? new AbortController() : null;
   var signal = _irRecoAbort ? _irRecoAbort.signal : undefined;
@@ -17648,6 +17722,7 @@ function loadRecommendationWorkspace_() {
   _irRecoState.contextKey = ctxKey; _irRecoState.seq = my; _irRecoState.scope = scopeReq;
   _irRecoState.appliedScopeKey = appliedKeyAtIssue;   // S8-R4D-F1A — the scope this request was issued for
   _irRecoState.source = issueStamp;                   // DC1-R1 — and the sources it was issued against
+  _irPaintDisplayProgress_();
   _irRecoRerenderSummaries();
   _irRecoPaintReadStateCells_();   // CP2U-R2: the cells say "still reading" instead of holding a stale number
   var _t0 = (typeof Date !== 'undefined' && Date.now) ? Date.now() : null;   // client-latency stamp (diagnostic only)
@@ -17659,7 +17734,9 @@ function loadRecommendationWorkspace_() {
   var params = { scope: { company: scopeReq.company, country: scopeReq.country, marketplace: scopeReq.marketplace, sku: null, siteSku: null },
     filters: { lts: null, series: null, category: null, sku: null, siteSku: null },
     pagination: { page: 1, size: 100 }, include: { diagnostics: true } };
-  return _irReadDisplayPages_(params, { signal: signal }).then(function (env) {
+  return _irReadDisplayPages_(params, { signal: signal, onBatch:function (env, info) {
+    if (typeof _irPublishDisplayBatch_ === 'function') _irPublishDisplayBatch_(env,info,ctxKey,scopeReq,issueStamp,my,appliedKeyAtIssue);
+  } }).then(function (env) {
     if (my !== _irRecoSeq) return;   // STALE_IGNORED — a newer scope superseded this response (never cached)
     _irRecoRecordDiag(_t0);
     _IR_RECO_DIAG_.marks.responseAt = _irRecoNowMs_();
@@ -17713,6 +17790,7 @@ function loadRecommendationWorkspace_() {
     } catch (_eRaf) {}
   }).catch(function (err) {
     if (my !== _irRecoSeq) return;
+    _irDisplayProgress_ = null;
     _irRecoRecordDiag(_t0);
     _irRecoState = _irRecoBlank('API_ERROR'); _irRecoState.contextKey = ctxKey; _irRecoState.seq = my;
     // CP2U-R2 - WHICH SITE DID THIS FAIL FOR. The server-answered failure arm has always stamped the scope;
@@ -17720,6 +17798,7 @@ function loadRecommendationWorkspace_() {
     // against whatever site happened to be on screen. Stamped with the scope the REQUEST was issued for.
     _irRecoState.scope = scopeReq; _irRecoState.appliedScopeKey = appliedKeyAtIssue;
     _irRecoState.errors = [{ code: (err && err.apiCode) || 'PAGE_READ_FAILED', message: String(err && err.message || err), details: null }];
+    _irPaintDisplayProgress_();
     _irRecoRerenderSummaries();
     _irRecoRefreshVelocityCells_();   // CP2U-R2: a thrown read used to repaint NOTHING
     _irRecoUpdateSuggestedCells();
@@ -19720,7 +19799,7 @@ function _irSiteOverseasAllocation_(sku, physical) {
   var sources = _irSiteOverseasPhysical_.bySku[String(sku)] || [];
   function result(text, qty, reason, audit) { return {text:text,qty:qty,reason:reason,audit:audit || null,physical:sources}; }
   if (!_irRecommendationWorkspaceEnabled()) return result('Unavailable',null,'ALLOCATION_WORKSPACE_DISABLED');
-  var state = _irRecoState;
+  var state = typeof _irDisplayStateForSku_ === 'function' ? _irDisplayStateForSku_(sku) : _irRecoState;
   if (!state || !_irResultMatchesAppliedScope_(state) || state.status === 'LOADING' || state.status === 'DISABLED') return result('Calculating...',null,'ALLOCATION_LOADING');
   var lines = state.linesBySku && state.linesBySku[String(sku)] || [];
   var reasons = lines.filter(function (l) { return l.blocked; }).map(function (l) { return l.blockedReason; }).filter(Boolean);
