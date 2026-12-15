@@ -34,7 +34,7 @@ function fixture(opts={}){
  RO_GAP_READINESS_CONTRACT_:'GAP_READINESS_V1',RO_GAP_KNOWN_STATES_:{DONE:1,IN_FLIGHT:1,PROVEN_ABSENT:1},RO_GAP_READY_STATES_:{DONE:1,PROVEN_ABSENT:1},_opMatRowCycle_:r=>r.calculation_month,
  _roClearAiPlanResult_(){},_roAiPlanSetProgress_(){},_roAiPlanResetUi_(){c._roAiPlanBusy=false;c._roAiPlanCancelRequested=false;c._roAiPlanRunId=null;},
  _roAiPlanShouldShowResult_:()=>false,_roNotify_:m=>notices.push(m),_roAiSupportNotice_:(...n)=>notices.push(n),_roAiPlanCancelBtn_:()=>null,_roCanonicalScope_:()=>scopes[0],
- _roLoadCanonicalDraftsForScope_:async s=>{events.push('readback:'+key(s));return opts.readback===undefined?{}:opts.readback;},
+ _roLoadCanonicalDraftsForScope_:async s=>{events.push('readback:'+key(s));return typeof opts.readback==='function'?opts.readback(s):opts.readback===undefined?{}:opts.readback;},
  _RO_AI_PLAN_BUSY_RETRY_MS:0,_RO_AI_PLAN_CONTINUE_DELAY_MS:0,setTimeout:fn=>Promise.resolve().then(fn)});
  vm.runInContext(opts.pageCode||code,c);return {c,events,notices,drafts,selection:{all:true,scopes},db};
 }
@@ -42,6 +42,47 @@ test('All serializes concrete jobs and waits for each persisted readback; repeat
  const w=fixture(),r=await w.c._roRunAiPlanBatch_(w.selection);assert.equal(r.action,'DONE');assert.equal(r.completed,3);
  for(let i=1;i<scopes.length;i++)assert(w.events.indexOf('readback:'+Object.values(scopes[i-1]).join('|'))<w.events.indexOf('start:'+Object.values(scopes[i]).join('|')));
  const before=JSON.stringify(w.drafts);await w.c._roRunAiPlanBatch_(w.selection);assert.equal(JSON.stringify(w.drafts),before);assert.equal(w.c._roAiPlanBatch_,null);
+});
+
+test('REPRO published baseline: a superseded CA readback reports DONE as the stop reason',async()=>{
+ const baseline=require('node:child_process').execFileSync('git',['show','7869db29:assets/js/pages/request-order.js'],{cwd:H.root,encoding:'utf8',maxBuffer:4000000});
+ const w=fixture({pageCode:extractCode(baseline),readback:s=>s.country==='CA'?null:{}});w.selection.scopes=[scopes[0],scopes[2]];
+ const r=await w.c._roRunAiPlanBatch_(w.selection);assert.equal(r.completed,1);assert.equal(r.code,'DONE');assert.equal(w.events.filter(e=>e.startsWith('start:')).length,2);
+});
+
+test('one fresh readback recovers a superseded CA response without repeating START or CONTINUE',async()=>{
+ let ca=0;
+ const w=fixture({readback:s=>s.country==='CA'&&++ca===1?null:{}});w.selection.scopes=[scopes[0],scopes[2]];
+ const r=await w.c._roRunAiPlanBatch_(w.selection);assert.equal(r.action,'DONE');assert.equal(r.completed,2);assert.equal(ca,2);
+ assert.equal(w.events.filter(e=>e.startsWith('start:')).length,2);assert.equal(w.events.filter(e=>e.startsWith('continue:')).length,2);
+ assert.equal(w.c._roAiPlanFinishDone_.lastReadback.attempts,2);assert.equal(w.c._roAiPlanFinishDone_.lastReadback.code,null);
+ assert.equal(w.c._roAiPlanFinishDone_.lastReadback.reads[0].code,'DRAFT_READBACK_SUPERSEDED');
+});
+
+test('real canonical sequence fence still discards a superseded map; a new read can safely adopt',async()=>{
+ const w=fixture();w.c._roHydrateSeq=0;w.c._roCanonicalDraftBySku={'OTHER|SCOPE|KEEP|SKU':{manualQty:19}};w.c._roNoDraftSkus={};w.c._roSubmittedSkus={};
+ let ca=0;
+ w.c._roReadActiveDraftsForScope_=async(s,drafts)=>{drafts[Object.values(s).join('|')+'|SKU']={manualQty:17};if(s.country==='CA'&&++ca===1)w.c._roHydrateSeq++;return {};};
+ vm.runInContext(extract(pageSource,n=>n==='_roLoadCanonicalDraftsForScope_',()=>false).map(x=>x.text).join('\n'),w.c);
+ const r=await w.c._roRunAiPlanBatch_(w.selection);assert.equal(r.action,'DONE');assert.equal(ca,2);assert.equal(w.c._roCanonicalDraftBySku['OTHER|SCOPE|KEEP|SKU'].manualQty,19);
+ assert.equal(w.events.filter(e=>e.startsWith('start:')).length,3);assert.equal(w.events.filter(e=>e.startsWith('continue:')).length,3);
+});
+
+for(const [value,code] of [[null,'DRAFT_READBACK_SUPERSEDED'],[{ok:false},'DRAFT_READBACK_FAILED']])test('persistent unreadable drafts stop with a named code after two reads: '+code,async()=>{
+ const w=fixture({readback:value}),r=await w.c._roRunAiPlanBatch_(w.selection);
+ assert.equal(r.code,code);assert.equal(r.completed,0);assert.equal(w.events.filter(e=>e.startsWith('readback:')).length,2);assert.equal(w.events.filter(e=>e.startsWith('start:')).length,1);
+ assert.match(w.notices.at(-1)[2],/工作已完成/);assert.match(w.notices.at(-1)[2],/未重送 AI Plan/);
+});
+
+test('one transient read exception retries only the read; a single manual run does not opt in',async()=>{
+ let reads=0;const w=fixture({readback:()=>{if(++reads===1)throw Error('synthetic read');return {};}});
+ assert.equal((await w.c._roRunAiPlanBatch_(w.selection)).action,'DONE');assert.equal(reads,4);assert.equal(w.events.filter(e=>e.startsWith('continue:')).length,3);
+ const single=fixture({readback:null});const r=await single.c._roRunAiPlanJob_(scopes[0]);assert.equal(r.readback,false);assert.equal(single.events.filter(e=>e.startsWith('readback:')).length,1);
+});
+
+for(const mode of ['cancelled','replaced','generation'])test('no recovery read after context is '+mode,async()=>{
+ let w;w=fixture({readback:()=>{if(mode==='cancelled')w.c._roAiPlanBatch_.cancelled=true;else if(mode==='replaced')w.c._roRunAiPlanJob_._context={};else w.c._opGapRun_.gen++;return null;}});
+ const r=await w.c._roRunAiPlanBatch_(w.selection);assert.equal(r.action,'STOPPED');assert.equal(w.events.filter(e=>e.startsWith('readback:')).length,1);assert.equal(w.events.filter(e=>e.startsWith('start:')).length,1);
 });
 test('cancelled confirmation and preflight refusal never start a job',async()=>{
  const no=fixture({confirm:false});await no.c._roRunAiPlanBatch_(no.selection);assert.equal(no.events.length,0);
