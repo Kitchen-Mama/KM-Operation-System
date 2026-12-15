@@ -1095,6 +1095,7 @@
       };
       if (params.planningProduct === 'ORDER_PLANNING') dto.payload.planningProduct = 'ORDER_PLANNING';
       if (params.planningProduct === 'ORDER_PLANNING' && ['STOCK_DISPLAY','ONGOING_DISPLAY'].indexOf(params.readPurpose) !== -1) dto.payload.readPurpose = params.readPurpose;
+      if (params.planningProduct !== 'ORDER_PLANNING' && params.readPurpose === 'SITE_INVENTORY_DISPLAY') dto.payload.readPurpose = 'SITE_INVENTORY_DISPLAY';
       return dto;
     }
     function recommendationResolver(params, helpers, opts) {

@@ -93,7 +93,8 @@ test('stock-display release pins the modified module and keeps the exact parent 
  const stamp=profile.module_stamps.find(s=>s.symbol==='RECO_WS_BUILD_VERSION_').expected;assert.match(stamp,/-READFIX1-STOCKDISPLAY1-ONGOINGPERF1-GAPPROOF1-READYFCZERO1-CONDVIEWIDX1-SITEDISPLAY1$/);
  assert(read('assets/specs/active/apps-script/42_api_v1_recommendation_workspace.gs').includes('"'+stamp+'"'));
  assert(read('assets/specs/active/apps-script/63_api_v1_system_health.gs').includes('"'+stamp+'"'));
- for(const f of ['assets/js/api/km-api-foundation.js','assets/js/core/shipment-on-way-display.js'])assert(read('index.html').includes(f+'?v=planning-ongoing-performance-20261212-v1'));
+ assert(read('index.html').includes('assets/js/api/km-api-foundation.js?v=site-display-dto-20261215-v1'));
+ assert(read('index.html').includes('assets/js/core/shipment-on-way-display.js?v=planning-ongoing-performance-20261212-v1'));
  for(const f of ['production-config.js','production-guard.js'])assert(read('index.html').includes(f+'?v=factory-promotion-targetplus-20261214-v1'));
  assert(read('index.html').includes('assets/js/pages/request-order.js?v=ai-plan-submitted-preserve-20261214-v1'));
  assert(read('index.html').includes('assets/css/pages/request-order.css?v=planning-gap-zh-20261213-v1'));

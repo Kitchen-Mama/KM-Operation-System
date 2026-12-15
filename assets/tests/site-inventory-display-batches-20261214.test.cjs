@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('node:vm');
 const H = require('./po-main-core-helpers.cjs');
+const KMAPI = require('../js/api/km-api-foundation.js');
 const { extract } = require('./fixtures/po-main-frontend-extract.cjs');
 const plain = H.plain;
 function table(rows) {
@@ -30,7 +31,7 @@ function world(count = 19) {
   let projected = [];
   const original = c.recoWsExpandWarehouse_;
   c.recoWsExpandWarehouse_ = function(read,ss,sc,sku,...args) { projected.push(sku); return original(read,ss,sc,sku,...args); };
-  return {scope,rows,c,skus,projected,run(payload={}) { return plain(c.handleRecommendationWorkspaceGet_({payload:{scope,pagination:{page:1,size:100},...payload}},io)); }};
+  return {scope,rows,c,skus,projected,run(payload={},requestId) { return plain(c.handleRecommendationWorkspaceGet_({requestId,payload:{scope,pagination:{page:1,size:100},...payload}},io)); }};
 }
 function client(getWorkspace) {
   const c = vm.createContext({Promise,Number,Error,window:{KM:{api:{getWorkspace}}}});
@@ -93,4 +94,59 @@ test('unknown, active-writer and changing source revisions never publish a displ
     assert.equal(e.success,false);assert.equal(e.data,null);
     assert.equal(e.errors[0].code,'INVENTORY_DISPLAY_SOURCE_UNCONFIRMED');
   }
+});
+
+test('real API dispatch preserves inventory display purpose and bounds every server projection', async () => {
+  const w=world(67), full=w.run(), requests=[];
+  const api=KMAPI.createApiFoundation({workspaceInvoke(action,dto) {
+    assert.equal(action,'recommendation.workspace.get');
+    assert.equal(dto.payload.readPurpose,'SITE_INVENTORY_DISPLAY');
+    assert.equal(dto.payload.planningProduct,undefined);
+    w.projected.length=0;
+    const env=w.run(dto.payload,dto.requestId);
+    assert.equal(env.success,true,JSON.stringify(env));
+    assert(new Set(w.projected).size<=8,'projection must be bounded before the handler does any SKU work');
+    requests.push(dto);
+    return env;
+  }});
+  const combined=await client(api.getWorkspace)({scope:w.scope},{});
+  assert.equal(combined.success,true,JSON.stringify(combined));
+  assert.equal(requests.length,9);
+  assert.deepEqual(requests.map(r=>r.payload.pagination.page),[1,2,3,4,5,6,7,8,9]);
+  assert.deepEqual(plain(combined.data.lines),full.data.lines);
+  assert.equal(combined.meta.atomicSnapshot,false);
+});
+
+test('real DTO allows only the matching display purpose without client calculation overrides', () => {
+  const api=KMAPI.createApiFoundation({});
+  const build=p=>api.recommendation.buildRequestDTO(p).payload;
+  assert.equal(build({readPurpose:'SITE_INVENTORY_DISPLAY'}).readPurpose,'SITE_INVENTORY_DISPLAY');
+  assert.equal(build({planningProduct:'ORDER_PLANNING',readPurpose:'SITE_INVENTORY_DISPLAY'}).readPurpose,undefined);
+  assert.equal(build({readPurpose:'STOCK_DISPLAY'}).readPurpose,undefined);
+  assert.equal(build({readPurpose:'ONGOING_DISPLAY'}).readPurpose,undefined);
+  assert.equal(build({readPurpose:'UNKNOWN'}).readPurpose,undefined);
+  for(const readPurpose of ['STOCK_DISPLAY','ONGOING_DISPLAY'])
+    assert.equal(build({planningProduct:'ORDER_PLANNING',readPurpose}).readPurpose,readPurpose);
+  const dto=build({readPurpose:'SITE_INVENTORY_DISPLAY',calculationDate:'2099-01-01',calculationMonth:'2099-01',planningCycle:'fake',destinationWarehouseId:'fake'});
+  for(const k of ['calculationDate','calculationMonth','planningCycle','destinationWarehouseId']) assert.equal(dto[k],undefined);
+});
+
+test('Amazon stock attribution and normalized sales basis survive the real paged API path unchanged', async () => {
+  const w=world(19);
+  w.scope.marketplace='Amazon';
+  for(const tableRows of Object.values(w.rows)) for(const row of tableRows)
+    if(row.marketplace==='Target Plus') row.marketplace='Amazon';
+  w.rows.marketplaces.find(r=>r.marketplace==='Amazon').fulfillment_model='platform_fulfilled';
+  w.rows.marketplaceSkus.filter(r=>r.marketplace==='Amazon').forEach(r=>{r.replenishment_model='sales_driven';});
+  w.rows.amazonInventorySnapshot=w.skus.map(sku=>({...w.scope,sku,available_qty:10}));
+  w.rows.amazonDailySalesSnapshot=w.skus.flatMap(sku=>Array.from({length:30},(_,i)=>({...w.scope,sku,channel:'Amazon',
+    snapshot_date:new Date(Date.UTC(2026,10,13+i)).toISOString().slice(0,10),sales_units:10})));
+  const full=w.run();
+  assert.equal(full.success,true,JSON.stringify(full));
+  assert(full.data.lines.every(l=>l.horizonBasis?.avgSalesPerDay===10),JSON.stringify(full.data.lines[0]));
+  const api=KMAPI.createApiFoundation({workspaceInvoke(_action,dto){return w.run(dto.payload,dto.requestId);}});
+  const combined=await client(api.getWorkspace)({scope:w.scope},{});
+  assert.equal(combined.success,true,JSON.stringify(combined));
+  assert.deepEqual(plain(combined.data.lines),full.data.lines);
+  assert(combined.data.lines.every(l=>l.horizonBasis.avgSalesPerDay===10 && l.overseasAllocation));
 });
