@@ -65,8 +65,25 @@ function world() {
     return done;
   }
   function readback() { const result = c.handleGetActiveRequestOrderDraftReadback_({ payload: { scope, planningCycle: '2026-12' } }); assert.equal(result.success, true, JSON.stringify(result)); return result; }
-  return { c, sheet, project, run, readback, gapState, writes: () => writes };
+  return { c, sheet, project, run, readback, gapState, sheets, properties, writes: () => writes };
 }
+
+test('AI read recovery uses the real locked writer once and leaves one canonical row and journal', () => {
+  const h=world();h.project();const read=h.c.rpoFlatLoadActive_;let reads=0;
+  h.c.rpoFlatLoadActive_=function(...args){if(++reads===1)throw Error('Service Spreadsheets failed while accessing document SYNTHETIC');return read(...args);};
+  const done=h.run();assert.equal(done.data.counts.created,1);assert.equal(reads,2);
+  assert.equal(h.sheets[h.c.KMRDV2P.HEADER_TABLE].getLastRow(),2);
+  assert.equal(h.sheets[h.c.KMPR.RUN_JOURNAL_TABLE].getLastRow(),2);
+  assert.equal(h.readback().data.drafts.length,1);
+});
+
+test('a service exception after the real header commit is unknown, not retried or falsely successful', () => {
+  const h=world();h.project();const sh=h.sheets[h.c.KMRDV2P.HEADER_TABLE],getRange=sh.getRange;let writes=0;
+  sh.getRange=function(...args){const range=getRange(...args),set=range.setValues;range.setValues=function(values){writes++;set(values);throw Error('Service Spreadsheets failed while accessing document SYNTHETIC');};return range;};
+  const done=h.run();assert.equal(writes,1);assert.equal(done.data.counts.failed,1);assert.equal(done.data.counts.created,0);
+  assert.equal(done.data.reasonCounts.WRITE_OUTCOME_UNKNOWN,1);assert.equal(sh.getLastRow(),2);
+  assert.equal(h.sheets[h.c.KMPR.RUN_JOURNAL_TABLE].getLastRow(),1);
+});
 
 test('real projection -> materialized row -> AI job -> locked flat writer -> readback all use net batches', () => {
   const h = world(), { row, projection } = h.project();

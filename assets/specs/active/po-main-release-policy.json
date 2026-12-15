@@ -167,5 +167,16 @@
     "schema_changes": [],
     "new_calculate_required": false,
     "live_business_writes": 0
+  },
+  "ai_plan_read_recovery": {
+    "release": "ai-plan-read-recovery-20261215-v1",
+    "parent_policy_sha256": "d82cd0bcd8c5d1220ba4c443b3eccc98b2c24dccb6b373553186d0c39bd3e599",
+    "policy_sha256": "62adde03be1e67348704ca1c2e20c4daf35d51461e5a8eb2662e41877372971a",
+    "allowed_added": [],
+    "reads_added": [],
+    "schema_changes": [],
+    "live_business_writes": 0,
+    "pure_read_attempts": 2,
+    "mutation_retries": 0
   }
 }

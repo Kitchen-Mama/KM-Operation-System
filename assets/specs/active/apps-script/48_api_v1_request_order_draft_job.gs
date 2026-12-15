@@ -32,7 +32,18 @@ var REQ_DRAFT_JOB_WORKER_BUDGET_MS_ = 120000;                // §7 elapsed budg
 var REQ_DRAFT_JOB_LEASE_MS_ = 180000;                        // §14 continuation lease (> worker budget → a live continue keeps it; a dead one is reclaimable)
 var REQ_DRAFT_JOB_STALE_MS_ = 600000;                        // a non-terminal job untouched this long is reclaimable by a fresh START
 
-var REQ_DRAFT_JOB_BUILD_VERSION_ = 'ORDER-AI-QUANTITY-20261211-48-V2';
+var REQ_DRAFT_JOB_BUILD_VERSION_ = 'AI-PLAN-READ-RECOVERY-20261215-48-V1';
+
+function reqDraftJobLogFailure_(state, sku, error, stage) {
+  // Private execution logs carry correlation; public reason codes never contain resource IDs or raw errors.
+  try {
+    var redact = function (value, max) { return String(value || '').replace(/https?:\/\/\S+/g, '[url]').replace(/[A-Za-z0-9_-]{24,}/g, '[id]').slice(0, max); };
+    if (typeof Logger !== 'undefined') Logger.log(JSON.stringify({event:'REQUEST_ORDER_DRAFT_FAILURE',
+      runId: state && state.runId || null, scope: state && state.scope || null, sku: sku || null,
+      stage: stage || error && error.stage || 'GENERATION', code: error && error.code || 'WRITE_OUTCOME_UNKNOWN',
+      message: redact(error && error.message || error, 600), stack: redact(error && error.stack, 1600)}));
+  } catch (_logError) {}
+}
 
 // ---- pure helpers (testable) --------------------------------------------------------------------------------
 function reqDraftJobIsTerminal_(status) { return status === 'DONE' || status === 'FAILED' || status === 'CANCELLED'; }
@@ -236,7 +247,16 @@ function reqDraftJobContinue_(env, requestedRunId) {
         confirmRegenerateOverUserEdits: state.confirmRegenerateOverUserEdits, actor: state.actor,
         skipSchemaValidation: processedThisRun > 0   // §21 validate the authorized schemas ONCE per continuation
       }) || { sku: sku, status: 'FAILED', code: 'NO_RESULT' };
-    } catch (ge) { outcome = { sku: sku, status: 'FAILED', code: (ge && ge.message) ? String(ge.message) : String(ge) }; }
+    } catch (ge) {
+      reqDraftJobLogFailure_(state, sku, ge);
+      var safeRead = ge && ge.writeOutcome === 'WRITE_NOT_STARTED';
+      outcome = { sku: sku, status: 'FAILED', code: safeRead ? 'DRAFT_READ_UNAVAILABLE' : 'WRITE_OUTCOME_UNKNOWN',
+        stage: ge && ge.stage || 'GENERATION', requiresReconciliation: !safeRead };
+    }
+    if (outcome.status === 'FAILED') {
+      if (outcome.stage || !/^[A-Z][A-Z0-9_:-]*$/.test(String(outcome.code || ''))) reqDraftJobLogFailure_(state, sku, {code:'GENERATION_FAILURE', message:outcome.code}, outcome.stage);
+      if (!/^[A-Z][A-Z0-9_:-]*$/.test(String(outcome.code || ''))) outcome.code = 'GENERATION_SERVICE_ERROR';
+    }
     var commit = reqDraftJobWithLock_(env, function () {
       var s = reqDraftJobReadState_(env);
       if (!s || s.runId !== state.runId || reqDraftJobIsTerminal_(s.status)) return { stop: true };   // §12 CANCEL landed → stop, don't advance

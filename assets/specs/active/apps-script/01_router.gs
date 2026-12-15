@@ -1839,7 +1839,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "RECGEN_BUILD_VERSION_",
-      "expected": "PO-MAIN-20261209-47-V1",
+      "expected": "AI-PLAN-READ-RECOVERY-20261215-47-V1",
       "optional": false
     },
     {
@@ -1889,7 +1889,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "RPO_BUILD_VERSION_",
-      "expected": "ORDER-AI-QUANTITY-20261211-24-V2-ZEROMONTH1",
+      "expected": "AI-PLAN-READ-RECOVERY-20261215-24-V1",
       "optional": false
     },
     {
@@ -1914,7 +1914,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "REQ_DRAFT_JOB_BUILD_VERSION_",
-      "expected": "ORDER-AI-QUANTITY-20261211-48-V2",
+      "expected": "AI-PLAN-READ-RECOVERY-20261215-48-V1",
       "optional": false
     },
     {
@@ -1950,7 +1950,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     ]
   },
   "order_planning_ai_plan_enabled": true,
-  "policy_sha256": "d82cd0bcd8c5d1220ba4c443b3eccc98b2c24dccb6b373553186d0c39bd3e599"
+  "policy_sha256": "62adde03be1e67348704ca1c2e20c4daf35d51461e5a8eb2662e41877372971a"
 };
 function rtrProductionRequestBody_(e) {
   var p = e && e.parameter || {};

@@ -8250,6 +8250,7 @@ function _roAiPlanDoneMsg_(counts, reasons) {
   if (reallocate) parts.push(reallocate + ' 僅需庫存調撥（未建立調撥單）');
   if (unverified) parts.push(unverified + ' committed but unverified');
   if (failed) parts.push(failed + ' failed');
+  if (n(reasons && reasons.WRITE_OUTCOME_UNKNOWN)) parts.push('寫入結果未確認，需核對草稿');
   var summary = parts.join(', ');
   if (success === 0 && noAction + reallocate > 0 && needsConfirmation + blockedConflict + notReady + failed + unverified === 0) return 'AI Plan completed: ' + summary + '. No new draft was needed.';
   if (success === 0) return 'AI Plan completed but created 0 drafts (' + summary + '). Review existing drafts before retrying.';
@@ -8259,6 +8260,8 @@ function _roAiPlanDoneMsg_(counts, reasons) {
 // PURE truthful terminal message (never converts a backend failure into a success — §4).
 function _roAiPlanFailMsg_(code) {
   var c = String(code == null ? '' : code);
+  if (c === 'WRITE_OUTCOME_UNKNOWN') return '寫入結果未確認。已存草稿保留，請先核對，不要直接重送或 Send。';
+  if (c === 'DRAFT_READ_UNAVAILABLE') return '草稿來源讀取失敗，本筆尚未開始寫入。既有草稿保留。';
   if (/^DRAFT_READBACK_/.test(c)) return '工作已完成，但已儲存草稿的讀回尚未確認。草稿保留，未重送 AI Plan；請先唯讀核對草稿，不要直接重按 All。';
   if (/GAP_GENERATION_CHANGED/.test(c)) return 'Order Planning data changed during AI Plan. Recalculate the gap and review any drafts already saved before running AI Plan again.';
   if (/ORDER_PLANNING_GAP_NOT_READY/.test(c)) return 'The Order Planning gap is not ready yet. Recalculate it first, then run AI Plan.';
@@ -8387,7 +8390,7 @@ function _roRenderAiPlanResult_() {
   // primary human message (never a raw token). Error case names reconciliation explicitly.
   var primary = '';
   if (r.countsKnown === false) { tone = 'warn'; primary = '結果計數尚未確認，不代表 0 筆。已儲存的草稿保留，請先讀取工作狀態，不要重複建立工作。'; }
-  else if (tone === 'bad') { primary = (c.committedUnverified > 0) ? ('Reconciliation required — ' + c.committedUnverified + ' draft(s) committed but unverified.') : (c.failed + ' failed. Review drafts already saved before retrying.'); }
+  else if (tone === 'bad') { primary = _roAiPlanNum_(r.reasonCounts && r.reasonCounts.WRITE_OUTCOME_UNKNOWN) > 0 ? '寫入結果未確認。已存草稿保留，核對前不可重送或 Send。' : (c.committedUnverified > 0) ? ('Reconciliation required — ' + c.committedUnverified + ' draft(s) committed but unverified.') : (c.failed + ' failed. Review drafts already saved before retrying.'); }
   else if (notReadyOnly > 0) { primary = notReadyOnly + ' SKU(s) were not ready. Review the result details.'; }
   else if (reallocate > 0) { primary = reallocate + ' 個 SKU 僅需庫存調撥，不需新增採購；本次未建立調撥單。' + (noAction > 0 ? ' 另有 ' + noAction + ' 個 SKU 不需新增訂單。' : ''); }
   else if (noAction > 0) { primary = noAction + ' 個 SKU 不需新增訂單（建議量為 0）。'; }

@@ -17091,11 +17091,16 @@ function _irTaipeiDay_(ms) {
 // keeps the epoch + day rule. With the channel, an unknown revision is UNKNOWN, never SAME. An IN-FLIGHT read is
 // deduped on the tab's own epoch only: its answer arrives stamped, and is checked when it is held.
 var _irRevProbe_ = null, _irRevNow_ = null, _irRevFresh_ = false, _irInvRevNow_ = null;
+var _irRecoLastReadFailure_ = null;
 window.getSiteInventoryReadDiagnostic = function () {
   var st = _irRecoState || {}, p = _irDisplayProgress_;
-  return {build:'site-inventory-onway-destinations-20261215-v1',at:new Date().toISOString(),
+  var active = typeof document !== 'undefined' && document.querySelector ? document.querySelector('.module-section.active') : null;
+  return {build:'site-inventory-submit-return-20261215-v1',at:new Date().toISOString(),
     state:{status:st.status,errors:st.errors,scope:st.scope,source:st.source,loadedOk:st.loadedOk},
     progress:p ? {loadedSkus:p.loadedSkus,totalSkus:p.totalSkus} : null,
+    lifecycle:{activePage:active ? active.id : null,mountGeneration:_irMountGen,readSequence:_irRecoSeq,
+      searchSequence:_irSearch.seq,bootstrapMode:_irBootstrap.mode,recoRecovery:_irBootstrap.recoRecovery || null},
+    lastReadFailure:_irRecoLastReadFailure_ ? JSON.parse(JSON.stringify(_irRecoLastReadFailure_)) : null,
     epoch:window.KM && window.KM.DB && typeof window.KM.DB.sourceWriteEpoch === 'function' ? window.KM.DB.sourceWriteEpoch() : null};
 };
 function _irRevChannel_() { var DB = (typeof window !== 'undefined' && window.KM && window.KM.DB) || null; return !!(DB && typeof DB.probeSourceRevision === 'function'); }
@@ -17638,6 +17643,13 @@ function _irRecoInvalidate(status) {
 // what may paint; it stops a valid answer being discarded for a reason that only applied to a pending
 // one. A load that never completed is still blanked, because a half-arrived read has nothing to keep.
 function _irRecoCancelInFlight_(status) {
+  if (_irRecoState && (_irRecoState.status === 'API_ERROR' || _irRecoState.status === 'CONFIG_NOT_READY')) {
+    var failed = _irRecoState, error = (failed.errors || [])[0] || {};
+    _irRecoLastReadFailure_ = {at:new Date().toISOString(),status:failed.status,
+      code:/^[A-Z][A-Z0-9_]{0,79}$/.test(error.code || '') ? error.code : 'READ_ERROR',
+      scope:failed.scope ? {company:failed.scope.company,country:failed.scope.country,marketplace:failed.scope.marketplace} : null,
+      sequence:_irRecoSeq};
+  }
   _irDisplayProgress_ = null;
   _irRecoSeq++;
   if (_irRecoAbort && _irRecoAbort.abort) { try { _irRecoAbort.abort(); } catch (e) {} }
@@ -17676,7 +17688,15 @@ function _irRecoCancelInFlight_(status) {
 function _irRecoEnsureForRestoredScope_(onDecided) {
   if (typeof _irRecommendationWorkspaceEnabled !== 'function' || !_irRecommendationWorkspaceEnabled()) return 'DISABLED';
   if ((_irRecoState || {}).loadedOk && _irNeedsProbe_()) {   // DC2-R2 D-S8-B3-187
-    _irAfterRevisionProbe_(function () { var d = _irRecoEnsureForRestoredScope_(); if (typeof onDecided === 'function') onDecided(d); });
+    var mount = typeof _irMountGen === 'number' ? _irMountGen : null;
+    var search = typeof _irSearch !== 'undefined' ? _irSearch.seq : null;
+    var seq = _irRecoSeq, scopeKey = _irAppliedScopeKey_();
+    _irAfterRevisionProbe_(function () {
+      var current = (mount === null || mount === _irMountGen) && (search === null || search === _irSearch.seq) &&
+        seq === _irRecoSeq && scopeKey === _irAppliedScopeKey_();
+      var d = current ? _irRecoEnsureForRestoredScope_() : 'SUPERSEDED';
+      if (typeof onDecided === 'function') onDecided(d);
+    });
     return 'REVISION_CHECK';
   }
   var st = _irRecoState || {};
@@ -17838,8 +17858,16 @@ function loadRecommendationWorkspace_() {
   var ctxKey = JSON.stringify(scopeReq);
   // DC2-R2 D-S8-B3-187 - a HELD answer (this state or the session store) is decided after a revision probe.
   var _ck = _irRecoCacheKey(scopeReq);
-  if (_irNeedsProbe_() && ((_irRecoState.contextKey === ctxKey && _irRecoState.loadedOk) || (_ck && _irRecoCacheLoad()[_ck])))
-    return _irAfterRevisionProbe_(loadRecommendationWorkspace_);
+  if (_irNeedsProbe_() && ((_irRecoState.contextKey === ctxKey && _irRecoState.loadedOk) || (_ck && _irRecoCacheLoad()[_ck]))) {
+    var probeMount = typeof _irMountGen === 'number' ? _irMountGen : null;
+    var probeSearch = typeof _irSearch !== 'undefined' ? _irSearch.seq : null;
+    var probeSeq = _irRecoSeq, probeScope = _irAppliedScopeKey_();
+    return _irAfterRevisionProbe_(function () {
+      if ((probeMount !== null && probeMount !== _irMountGen) || (probeSearch !== null && probeSearch !== _irSearch.seq) ||
+          probeSeq !== _irRecoSeq || probeScope !== _irAppliedScopeKey_()) return;
+      loadRecommendationWorkspace_();
+    });
+  }
   // DC1-R1 - the source epoch and Taipei day THIS request is issued under. Read once, here, so the state,
   // the store entry and the dedupe below all describe the same instant.
   var issueStamp = _irSourceStamp_();
@@ -17884,6 +17912,7 @@ function loadRecommendationWorkspace_() {
   _irPaintDisplayProgress_();
   _irRecoRerenderSummaries();
   _irRecoPaintReadStateCells_();   // CP2U-R2: the cells say "still reading" instead of holding a stale number
+  if (typeof _irPaintSiteOverseasAllocation_ === 'function') _irPaintSiteOverseasAllocation_();
   var _t0 = (typeof Date !== 'undefined' && Date.now) ? Date.now() : null;   // client-latency stamp (diagnostic only)
   _IR_RECO_DIAG_.marks.dispatchAt = _irRecoNowMs_();
   if (_IR_RECO_DIAG_.marks.searchAt != null) {

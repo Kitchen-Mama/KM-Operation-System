@@ -144,6 +144,21 @@ function rpoFlatSchemaGate_(ss) {   // Production Safety S0 — flat V2 authoriz
 function rpoFlatLoadActive_(ss, query) { var b = rprBuildSheetSet_(ss, [KMRDV2P.HEADER_TABLE]); return KMRDV2P.loadActiveFlat(ra10NormalizeSet_(b.set, ss, query), query); }
 function rpoFlatLoadById_(ss, draftId) { var b = rprBuildSheetSet_(ss, [KMRDV2P.HEADER_TABLE]); return KMRDV2P.loadFlatById(ra10NormalizeSet_(b.set, ss, { draftId: draftId }), draftId); }
 function rpoFlatTokenForDraft_(ss, draftId) { var b = rprBuildSheetSet_(ss, [KMRDV2P.HEADER_TABLE]); return KMRDV2P.tokenForDraft(b.set, draftId); }
+// Retry only a pure read, never preparation (which reserves IDs in Properties) or a row write.
+function rpoGenerationRead_(stage, read) {
+  for (var attempt = 0; attempt < 2; attempt++) {
+    try { return read(); }
+    catch (e) {
+      var message = String(e && e.message || e);
+      var transient = /Spreadsheets|試算表/i.test(message) && /accessing|存取/i.test(message) && /failed|錯誤|失敗/i.test(message);
+      var denied = /permission|denied|not found|does not exist|權限|無權|授權|不存在/i.test(message);
+      if (attempt === 0 && transient && !denied) continue;
+      var failure = new Error(message);
+      failure.code = 'DRAFT_READ_UNAVAILABLE'; failure.stage = stage; failure.writeOutcome = 'WRITE_NOT_STARTED';
+      throw failure;
+    }
+  }
+}
 // The ONE flat locked-apply: LockService → reload flat set UNDER the lock → KMRDV2P.applyFlat (single row + shared
 // run journal, NO child lines) → keyed-delta write-back. Mirrors the line engine's governance exactly.
 // F1-7N-FA-3C-R5C-P0 — TRUTHFUL WRITE-RESULT SEMANTICS. Attach an explicit writeOutcome to the applyFlat result so a
@@ -157,13 +172,17 @@ function rpoFlatLockedApply_(ss, plan, expectedToken, opts) {
   var lock = LockService.getScriptLock();
   var got = lock.tryLock(30000);
   if (!got) return { runStatus: 'FAILED', wrote: false, reason: 'LOCK_NOT_ACQUIRED', writeOutcome: 'WRITE_NOT_STARTED' };
+  var recovery = opts && opts.generationReadRecovery === true, stage = 'LOCKED_SNAPSHOT', mayHaveReserved = false;
   try {
-    var built = rprBuildSheetSet_(ss, tables);
+    var built = recovery ? rpoGenerationRead_(stage, function () { return rprBuildSheetSet_(ss, tables); }) : rprBuildSheetSet_(ss, tables);
+    stage = 'GENERATION_RESERVATION'; mayHaveReserved = true;
     var refusal = ra10PreparePlan_(ss, built, plan, opts || {});
     if (refusal) return refusal;
     var before = {}; for (var i = 0; i < tables.length; i++) before[tables[i]] = built.set[tables[i]].rows.map(function (r) { return r.slice(); });
+    stage = 'PLAN_APPLY';
     var resR = KMRDV2P.applyFlat(built.set, plan, expectedToken, opts || {});
     if (resR && resR.wrote === true && resR.runStatus === 'COMPLETED') {
+      stage = 'KEYED_WRITE_OR_READBACK';
       var wres = rpoKeyedDeltaWrite_(built.meta, built.set, before, tables);
       if (wres && wres.verified === false) {
         resR.writeOutcome = 'WRITE_COMMITTED_READBACK_FAILED';
@@ -180,12 +199,18 @@ function rpoFlatLockedApply_(ss, plan, expectedToken, opts) {
       resR.writeOutcome = resR.writeOutcome || 'WRITE_NOT_STARTED';
     }
     return resR;
+  } catch (e) {
+    if (!recovery) throw e;
+    if (typeof reqDraftJobLogFailure_ === 'function') reqDraftJobLogFailure_({scope: plan.businessScope || {}}, plan.row && plan.row.sku, e, stage);
+    return { runStatus: 'FAILED', wrote: false, reason: mayHaveReserved ? 'WRITE_OUTCOME_UNKNOWN' : 'DRAFT_READ_UNAVAILABLE',
+      writeOutcome: mayHaveReserved ? 'WRITE_OUTCOME_UNKNOWN' : 'WRITE_NOT_STARTED', stage: stage,
+      candidateDraftId: plan.draftId, requiresReconciliation: mayHaveReserved };
   } finally { lock.releaseLock(); }
 }
 // deps object shared by generateMonthlyFlat / editMonthlyFlat / submitMonthlyFlat / cancelMonthlyFlat.
-function rpoFlatDeps_(ss, body) {
+function rpoFlatDeps_(ss, body, generationReadRecovery) {
   return {
-    loadActiveContext: function (q) { return rpoFlatLoadActive_(ss, q); },
+    loadActiveContext: function (q) { return generationReadRecovery ? rpoGenerationRead_('ACTIVE_CONTEXT', function () { return rpoFlatLoadActive_(ss, q); }) : rpoFlatLoadActive_(ss, q); },
     loadById: function (id) { return rpoFlatLoadById_(ss, id); },
     computeFacts: function () { return rpoResolveFacts_(body || {}); },
     // AZR-A: the ONE project-time-zone month contract (68_ ra10Month_ -> 47_ recGenProjectCalendarMonth_) for the
@@ -193,6 +218,7 @@ function rpoFlatDeps_(ss, body) {
     normalizeMonth: function (v) { return ra10Month_(v, ss); },
     lockedApply: function (plan, expectedToken, o) {
       o = o || {};
+      if (generationReadRecovery) o.generationReadRecovery = true;
       if (body && body.explicit_creation === true) { o.explicitCreation = true; o.creationBaseId = body.creation_base_id; }
       return rpoFlatLockedApply_(ss, plan, expectedToken, o);
     }
@@ -205,13 +231,20 @@ function rpoGenerateMonthlyFlatResult_(body, opts) {
     try { rpoFlatSchemaGate_(ss); }
     catch (e) { return { success: false, error: (e && e.message) || 'RECOMMENDATION_SCHEMA_NOT_READY', stage: 'schema_validation', schemaValidation: (e && e.schemaValidation) || null, resultShape: 'FLAT_V2' }; }
   }
-  var result = KMRDV2P.generateMonthlyFlat({
+  var result;
+  try { result = KMRDV2P.generateMonthlyFlat({
     recommendationType: 'MONTHLY_ORDER', mode: body.mode, action: body.action, planningCycle: body.planningCycle,
     businessScope: body.businessScope, generationType: body.generationType,
     recommendation: body.recommendation,
     confirmRegenerateOverUserEdits: body.confirmRegenerateOverUserEdits === true,
     actor: (body.actor || body.updated_by || 'system'), now: procurementTimestamp_()
-  }, rpoFlatDeps_(ss, body));
+  }, rpoFlatDeps_(ss, body, true));
+  } catch (e) {
+    if (typeof reqDraftJobLogFailure_ === 'function') reqDraftJobLogFailure_({scope: body.businessScope || {}}, body.businessScope && body.businessScope.sku, e);
+    var safeRead = e && e.writeOutcome === 'WRITE_NOT_STARTED';
+    result = {success: false, wrote: false, result: {writeOutcome: safeRead ? 'WRITE_NOT_STARTED' : 'WRITE_OUTCOME_UNKNOWN',
+      reason: safeRead ? 'DRAFT_READ_UNAVAILABLE' : 'WRITE_OUTCOME_UNKNOWN', stage: e && e.stage || 'GENERATION', requiresReconciliation: !safeRead}};
+  }
   // F1-7N-FA-3C-R5C-P0 — mark the FLAT V2 result shape (no data.status/coreAction; carries outcome/action/wrote and,
   // on a post-write roundtrip failure, result.writeOutcome). The per-SKU batch summarizer (recGenSummarizeDraftResult_)
   // routes on this marker so a committed flat write is classified truthfully (CREATED/…), never GENERATION_FAILED.
@@ -302,4 +335,4 @@ function rpoFlatVerifyWrittenRows_(sh, idCol, cycleCol, beforeCount, delta, writ
   for (var a = 0; a < delta.appends.length; a++) { checkRow_(beforeCount + 2 + a, delta.appends[a][idCol], delta.appends[a][cycleCol]); }
   return writeResult;
 }
-var RPO_BUILD_VERSION_ = 'ORDER-AI-QUANTITY-20261211-24-V2-ZEROMONTH1';
+var RPO_BUILD_VERSION_ = 'AI-PLAN-READ-RECOVERY-20261215-24-V1';

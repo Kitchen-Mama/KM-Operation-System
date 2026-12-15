@@ -353,6 +353,11 @@ function recGenSummarizeDraftResult_(sku, res) {
   // write surfaces the committed id + requiresReconciliation (never a clean success, never a silent GENERATION_FAILED).
   if (d.resultShape === 'FLAT_V2') {
     var wo = d.result && d.result.writeOutcome;
+    if (wo === 'WRITE_OUTCOME_UNKNOWN' || (wo === 'WRITE_NOT_STARTED' && d.result.reason === 'DRAFT_READ_UNAVAILABLE')) {
+      return {sku: sku, status: 'FAILED', code: d.result.reason || wo,
+        draftId: d.draftId || d.result.candidateDraftId || null, stage: d.result.stage || null,
+        writeOutcome: wo, requiresReconciliation: wo === 'WRITE_OUTCOME_UNKNOWN'};
+    }
     if (wo === 'WRITE_COMMITTED_READBACK_FAILED') {
       return { sku: sku, status: 'WRITE_COMMITTED_READBACK_FAILED', code: 'WRITE_COMMITTED_READBACK_FAILED',
         draftId: d.draftId || (d.result && d.result.committedDraftId) || null, requiresReconciliation: true };
@@ -581,7 +586,7 @@ var REQUEST_ORDER_DRAFT_READBACK_MAX_SCOPES_ = 25;
 // verdict and attaches it to the draft body, and recGenSummarizeDraftResult_ classifies the two refusals
 // the eligibility guard can now return. Both are on the live generate path, so a project holding the older
 // copy would persist drafts with no verdict at all and report a truthful refusal as a failure.
-var RECGEN_BUILD_VERSION_ = 'PO-MAIN-20261209-47-V1';
+var RECGEN_BUILD_VERSION_ = 'AI-PLAN-READ-RECOVERY-20261215-47-V1';
 var RECGEN_SNAPSHOT_CONTRACT_ = 'RECOMMENDED_SNAPSHOT_V2';
 var RECGEN_GAP_FORMULA_VERSION_ = 'ORDER_PLANNING_GAP';
 
