@@ -56,6 +56,78 @@
     // when request_order_line_sources has no rows for a SKU/company.
     var roLinesCache = {};
     var roDecisionReads = {};
+    // Unsaved cancellation intent is separate from persisted line_status and uses original line identities.
+    var roPendingCancels = {};
+    function pendingCancelEntries(id) { return Object.keys(roPendingCancels[id] || {}).map(function (k) { return roPendingCancels[id][k]; }); }
+    function pendingCancelKey(sku, bucket) { return JSON.stringify([sku,bucket]); }
+    function pendingLineSignature(lines) {
+        return JSON.stringify(lines.map(function (l) { return [l.requestOrderLineId,l.requestOrderId,l.sku,l.requestBucket,companyOf(l),l.requestMonth,Number(l.approvedQty),Number(l.requestedQty)]; }).sort(function (a,b) { return String(a[0]).localeCompare(String(b[0])); }));
+    }
+    function pendingSourceSignature(lines) {
+        var ids = lines.map(function (l) { return l.requestOrderLineId; });
+        return JSON.stringify(_roGetLineSources().filter(function (s) { return ids.indexOf(s.requestOrderLineId) >= 0; }).map(function (s) {
+            return JSON.stringify(Object.keys(s).sort().map(function (k) { return [k,s[k]]; }));
+        }).sort());
+    }
+    function pendingPreviewHeld(id) {
+        if (_roBusy_(id)) return true;
+        if (!_roNeedsReadback['ro:' + id]) return false;
+        cancelProgress(id,'上次 Save 結果尚未確認。請先按 Save 核對目前資料；此時不新增或撤回標記。');
+        return true;
+    }
+    function pendingGroupLines(id, entry) {
+        return (roLinesCache[id] || []).filter(function (l) { return l.requestOrderId === id && l.sku === entry.sku && l.requestBucket === entry.bucket && l.lineStatus !== 'cancelled'; });
+    }
+    function isPendingLine(id, line) {
+        var entry = (roPendingCancels[id] || {})[pendingCancelKey(line.sku,line.requestBucket)];
+        return !!(entry && !entry.conflict && entry.ids.indexOf(line.requestOrderLineId) >= 0);
+    }
+    function isPendingRow(id, row) {
+        var entry = (roPendingCancels[id] || {})[pendingCancelKey(row.getAttribute('data-sku'),row.getAttribute('data-bucket'))];
+        return !!(entry && !entry.conflict);
+    }
+    function syncPendingCancellations() {
+        Object.keys(roPendingCancels).forEach(function (id) {
+            var order = _roGetOrders().find(function (o) { return o.requestOrderId === id; });
+            roLinesCache[id] = _roGetLines().filter(function (l) { return l.requestOrderId === id; });
+            pendingCancelEntries(id).forEach(function (entry) {
+                var held = roLinesCache[id].filter(function (l) { return entry.ids.indexOf(l.requestOrderLineId) >= 0; });
+                if (held.length === entry.ids.length && pendingLineSignature(held) === entry.signature && held.every(function (l) { return l.lineStatus === 'cancelled'; })) {
+                    delete roPendingCancels[id][pendingCancelKey(entry.sku,entry.bucket)];
+                } else {
+                    var active = pendingGroupLines(id,entry);
+                    entry.conflict = !order || order.status !== 'draft' || pendingLineSignature(active) !== entry.signature || pendingSourceSignature(active) !== entry.sourceSignature;
+                }
+            });
+            if (!pendingCancelEntries(id).length) delete roPendingCancels[id];
+        });
+    }
+    function pendingCancelPreview(id) {
+        var card = document.getElementById('ro-card-' + id); if (!card) return;
+        var entries = pendingCancelEntries(id), banner = card.querySelector('.ro-pending-cancels');
+        if (!banner) { banner = document.createElement('div'); banner.className = 'ro-pending-cancels'; banner.setAttribute('role','status'); card.querySelector('.sp-card-details').prepend(banner); }
+        banner.hidden = !entries.length;
+        banner.innerHTML = entries.length ? '<strong>待儲存取消 ' + entries.length + ' 項</strong><span>按上方 Save 才生效</span><ul>' + entries.map(function (e) {
+            return '<li><span>' + esc(e.sku + ' · ' + e.bucket) + (e.conflict ? '（來源已變，請撤回後重新選擇）' : '') + '</span><button type="button" class="sp-btn ro-cancel-undo" data-card="' + esc(id) + '" data-sku="' + esc(e.sku) + '" data-bucket="' + esc(e.bucket) + '" data-km-entity="ro:' + esc(id) + '" data-km-cmd="undo-cancel" onclick="roUndoSkuCancel(this)" title="撤回取消" aria-label="撤回 ' + esc(e.sku + ' ' + e.bucket) + ' 的取消">&#8630;</button></li>';
+        }).join('') + '</ul>' : '';
+        card.querySelectorAll('.ro-tier tr[data-rk]').forEach(function (row) { row.hidden = isPendingRow(id,row); });
+        var host = card.querySelector('[data-ro-details]'), data = host && host._roDecisionData;
+        if (data) {
+            var targets = decisionTargets(id);
+            var responses = targets.map(function (target) { var i = data.targets.findIndex(function (t) { return ['company','country','marketplace','sku'].every(function (k) { return t[k] === target[k]; }); }); return data.results[i] || null; });
+            host.innerHTML = targets.length ? decisionTable(targets,responses,id) : '本次預覽沒有保留的站點申請';
+        }
+        recomputeCard(id);
+    }
+    function undoSkuCancel(button) {
+        var id = button.getAttribute('data-card'); if (pendingPreviewHeld(id)) return;
+        if (roPendingCancels[id]) delete roPendingCancels[id][pendingCancelKey(button.getAttribute('data-sku'),button.getAttribute('data-bucket'))];
+        pendingCancelPreview(id);
+    }
+    if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('beforeunload', function (e) {
+        if (!Object.keys(roPendingCancels).some(function (id) { return pendingCancelEntries(id).length; })) return;
+        e.preventDefault(); e.returnValue = '';
+    });
 
     // ---- F1-7D · scoped Request Order workspace read cutover (mirrors the F1-7B Weekly / F1-7C PO pattern) ----
     // The Draft page's PRIMARY render (and every post-write refresh) sources persisted request_orders /
@@ -194,7 +266,9 @@
             html = '<div class="procurement-empty">No request orders yet. Click <strong>+ New Manual Draft</strong> to create one.</div>' + html;
         }
         groupsEl.innerHTML = html;
+        syncPendingCancellations();
         _roDirtyRestore_();   // REV19: put back unsaved edits after every re-render
+        Object.keys(roPendingCancels).forEach(pendingCancelPreview);
         _roApplyLocks_();   // REV19: a command still in flight keeps its card busy on the re-rendered buttons
     }
 
@@ -597,7 +671,7 @@
     }
 
     function decisionTargets(id, onlyTier) {
-        var lines = (roLinesCache[id] || []).filter(function (l) { return l.lineStatus !== 'cancelled' && (!onlyTier || tierOf(l.requestBucket) === onlyTier); });
+        var lines = (roLinesCache[id] || []).filter(function (l) { return l.lineStatus !== 'cancelled' && !isPendingLine(id,l) && (!onlyTier || tierOf(l.requestBucket) === onlyTier); });
         var ids = {}, targets = {}, order = [];
         lines.forEach(function (l) { ids[l.requestOrderLineId] = l; });
         _roGetLineSources().forEach(function (s) {
@@ -784,6 +858,7 @@
             }
             host.innerHTML = decisionTable(targets, results, id);
             host._roDecisionData = {targets:targets,results:results};
+            if (pendingCancelEntries(id).length) pendingCancelPreview(id);
             results.forEach(function (r,i) {
                 if (!decisionFacts(targets[i],r).reason) return;
                 var t = targets[i], scope = {company:t.company,country:t.country,marketplace:t.marketplace};
@@ -875,7 +950,7 @@
         var tier = button.closest('.ro-tier'), modal = tier && tier.querySelector('.ro-tier-detail-dialog');
         if (!modal) return;
         var sku = button.getAttribute('data-sku');
-        modal.querySelectorAll('tr[data-rk]').forEach(function (row) { row.hidden = row.getAttribute('data-sku') !== sku; });
+        modal.querySelectorAll('tr[data-rk]').forEach(function (row) { row.hidden = row.getAttribute('data-sku') !== sku || isPendingRow(tier.getAttribute('data-card'),row); });
         modal.querySelector('h3').textContent = sku + ' · 站點與月份';
         modal.addEventListener('close', function () { if (button.isConnected) button.focus(); }, {once:true});
         modal.showModal();
@@ -896,6 +971,7 @@
             var host = tier.querySelector('.ro-tier-summary'); if (!host) return;
             var groups = Object.create(null);
             tier.querySelectorAll('tr[data-rk]').forEach(function (row) {
+                if (isPendingRow(tier.getAttribute('data-card'),row)) return;
                 var sku = row.getAttribute('data-sku'), rk = row.getAttribute('data-rk');
                 var a = groups[sku] || (groups[sku] = {co:{}, req:0, approved:0, carton:0, buckets:{}});
                 a.buckets[row.getAttribute('data-bucket')] = true;
@@ -932,6 +1008,7 @@
         // Per-row carton (from company sums) + per-sku aggregation across tiers.
         var bySku = {};   // sku -> { co:{}, requested, approved, carton }
         card.querySelectorAll('.ro-tier tr[data-rk]').forEach(function (tr) {
+            if (isPendingRow(id,tr)) return;
             var rk = tr.getAttribute('data-rk'), sku = tr.getAttribute('data-sku');
             var appr = card.querySelector('.ro-appr-input[data-rk="' + rk + '"]');
             // Read-only rows have no Approved input; retain the persisted row metadata on expand.
@@ -991,7 +1068,8 @@
         else { el.style.borderColor = ''; el.style.background = ''; el.classList.remove('ro-invalid'); }
     }
     // Validate ONE tier row live; toggles red borders + inline message. Returns detailed messages ([] = ok).
-    function validateRowLive_(card, tr) {
+    function validateRowLive_(card, tr, id) {
+        if (isPendingRow(id,tr)) return [];
         var rk = tr.getAttribute('data-rk'), sku = tr.getAttribute('data-sku');
         var appr = card.querySelector('.ro-appr-input[data-rk="' + rk + '"]');
         if (!appr) return [];   // read-only (non-draft) row — nothing to validate
@@ -1030,12 +1108,12 @@
         if (!card) return [];
         var bad = [];
         card.querySelectorAll('.ro-tier tr[data-rk]').forEach(function (tr) {
-            bad = bad.concat(validateRowLive_(card, tr));
+            bad = bad.concat(validateRowLive_(card, tr, id));
         });
         card.querySelectorAll('.ro-summary-appr-input').forEach(function (input) {
             var tier = input.closest('.ro-tier'), sku = input.getAttribute('data-sku'), sum = 0;
             tier.querySelectorAll('tr[data-rk]').forEach(function (row) {
-                if (row.getAttribute('data-sku') === sku) rowCompanyInputs(card,row.getAttribute('data-rk')).forEach(function (ci) { sum += Number(ci.value); });
+                if (row.getAttribute('data-sku') === sku && !isPendingRow(id,row)) rowCompanyInputs(card,row.getAttribute('data-rk')).forEach(function (ci) { sum += Number(ci.value); });
             });
             var q = Number(input.value), invalid = input.value.trim() === '' || !Number.isSafeInteger(q) || q < 0;
             var mismatch = invalid || !Number.isSafeInteger(sum) || sum !== q;
@@ -1045,7 +1123,12 @@
             input.closest('tr').classList.toggle('ro-summary-mismatch',mismatch);
             if (mismatch) bad.push(sku + ' ' + tier.getAttribute('data-tier') + ': ' + message);
         });
+        if (pendingCancelEntries(id).some(function (e) { return e.conflict; })) bad.push('待取消明細已變更，請撤回標記並重新核對。');
         setSaveBlocked_(card, bad.length > 0);
+        if (pendingCancelEntries(id).length) card.querySelectorAll('.ro-submit-btn').forEach(function (b) {
+            if (b.dataset.kmBusy === '1') b.dataset.kmPrevDisabled = '1'; else b.disabled = true;
+            b.title = '請先 Save 儲存待取消項目，再 Submit。';
+        });
         return bad;
     }
 
@@ -1304,6 +1387,7 @@
         if (!card) return [];
         var byLine = {};
         card.querySelectorAll('.ro-co-input').forEach(function (ci) {
+            if (isPendingRow(id,ci.closest('tr[data-rk]'))) return;
             var k = cellPayloadKey(ci); if (!k) return;
             if (k.isNew) {
                 byLine[k.key] = byLine[k.key] || {
@@ -1356,20 +1440,70 @@
 
     function saveDraft(id) {
         if (_roHold_(id)) return;   // REV19: one command per card at a time
+        syncPendingCancellations();
         var bad = validateCard(id);
         bad = bad.concat(_roDateProblems_(id));   // REV19
         if (bad.length) { alert('Cannot save — fix these first:' + NL + NL + bad.join(NL)); return; }
-        var lines = collectDraftLineEdits(id);
-        if (!lines.length) { alert('Nothing to save.'); return; }
+        var entries = pendingCancelEntries(id), ids = [].concat.apply([],entries.map(function (e) { return e.ids; }));
+        var lines = collectDraftLineEdits(id,ids.length > 0);
+        if (!lines.length && !ids.length) { alert('Nothing to save.'); return; }
+        if (ids.length && !confirm('儲存本張 Request：取消 ' + entries.length + ' 個 SKU／分期項目（' + ids.length + ' 筆明細）。\n' + entries.map(function (e) { return e.sku + ' · ' + e.bucket; }).join('\n') + '\n取消保留歷史；其餘數量與日期修改也會保存。若中途出錯，可能只有部分已儲存；系統會停止並核對，不會自動重送。')) return;
         var sent = _roDirtySnapshot_(id);   // REV19
-        return _roCmd_(id, 'save', 'Saving…', function () {
-            return _roSend_(window.KM.DB.updateRequestOrderLineQty, { lines: lines }).then(function (data) {
-                _roDirtyClear_(sent);
-                // Surface any source-sync warnings (e.g. missing request_order_line_sources row) — non-blocking.
-                var warns = (data && data.warnings) || [];
-                alert(warns.length ? ('Draft saved with warnings:' + NL + NL + warns.join(NL)) : 'Draft saved.');
-                return loadAndRender();
-            }, function (e) { return _roFail_('ro:' + id, 'Save', e); });
+        var originalIds = (roLinesCache[id] || []).map(function (l) { return l.requestOrderLineId; });
+        var entity = 'ro:' + id;
+        return _roCmd_(id, 'save', 'Saving…', function (ctx) {
+            var warnings = [], cancelResult = null, failure = null, phase = 'edits';
+            // Existing endpoints are sequential, not a cross-endpoint transaction. Never continue after an unconfirmed write.
+            var write = lines.length ? _roSend_(window.KM.DB.updateRequestOrderLineQty,{lines:lines}) : Promise.resolve();
+            return write.then(function (data) {
+                warnings = data && data.warnings || [];
+                if (!ids.length) return;
+                if (lines.length && (!data || data.updated !== lines.length || data.skipped !== 0)) {
+                    var incomplete = new Error('數量／日期未完整確認，取消尚未送出。');
+                    incomplete.kmServerAnswered = true; incomplete.zero_write = false; throw incomplete;
+                }
+                phase = 'cancellations'; ctx.setLabel('Cancelling…');
+                return cancelSkuWrite(id,{request_order_line_ids:ids,actor:'operation-system'},0).then(function (result) { cancelResult = result; });
+            }).catch(function (e) { failure = e; }).then(function () {
+                // A proven pre-write lock refusal needs no refresh when this save had no earlier quantity write.
+                if (failure && failure.kmServerAnswered === true && failure.zero_write === true && !lines.length) {
+                    cancelProgress(id,'寫入尚未開始，標記已保留；請稍後再按 Save。');
+                    alert('Save 未寫入：' + failure.message + '\n取消標記已保留。'); return;
+                }
+                ctx.setLabel('Checking…');
+                if (failure && (_roIsUnknown_(failure) || failure.zero_write !== true && !failure.kmNotSent)) _roNeedsReadback[entity] = true;
+                return readCancelledRequest(id).then(function (ok) {
+                    var all = _roGetLines();
+                    var verifiedCancels = !ids.length || cancelResult && cancelResult.cancelled_lines === ids.length && cancelResult.skipped === 0 && entries.every(function (entry) {
+                        return entry.ids.every(function (lid) { var hits = all.filter(function (l) { return l.requestOrderLineId === lid; }); return hits.length === 1 && hits[0].requestOrderId === id && hits[0].sku === entry.sku && hits[0].requestBucket === entry.bucket && hits[0].lineStatus === 'cancelled'; });
+                    });
+                    var dateFields = {inspection_date:'inspectionDate',expected_ready_date:'expectedReadyDate',expected_ship_date:'expectedShipDate',supplier_expected_ready_date:'supplierExpectedReadyDate'};
+                    var verifiedEdits = lines.every(function (edit) {
+                        var hits = all.filter(function (l) { return l.requestOrderId === id && (edit.new_line ? originalIds.indexOf(l.requestOrderLineId) < 0 && l.sku === edit.sku && companyOf(l) === edit.company && l.requestBucket === edit.request_bucket : l.requestOrderLineId === edit.request_order_line_id); });
+                        return hits.length === 1 && hits[0].lineStatus !== 'cancelled' && Number(hits[0].approvedQty) === Number(edit.approved_qty) && Object.keys(dateFields).every(function (field) { return edit[field] === undefined || _roDateInputValue_(hits[0][dateFields[field]]).value === edit[field]; });
+                    });
+                    var parents = _roGetOrders().filter(function (o) { return o.requestOrderId === id; });
+                    var remaining = all.some(function (l) { return l.requestOrderId === id && l.lineStatus !== 'cancelled'; });
+                    var verifiedParent = parents.length === 1 && parents[0].status === (remaining ? 'draft' : 'cancelled');
+                    var verified = ok && !failure && verifiedParent && verifiedCancels && verifiedEdits;
+                    if (verified) { _roDirtyClear_(sent); delete _roNeedsReadback[entity]; renderFromDb(); }
+                    else if (!failure || !ok || _roNeedsReadback[entity]) _roNeedsReadback[entity] = true;
+                    var fresh = document.getElementById('ro-card-' + id);
+                    if (fresh) {
+                        fresh.classList.add('is-expanded'); var expand = fresh.querySelector('.sp-btn-expand'); if (expand) expand.textContent = 'Collapse';
+                        recomputeCard(id);
+                        cancelProgress(id,verified ? '已儲存，取消與數量已核對。' : '保存未完整確認，請核對目前資料；未確認步驟不自動重送。');
+                        // Reference calculations are independent; they do not hold the card's write lock.
+                        var readSeq = _roReadSeq;
+                        Promise.resolve().then(function () { if (readSeq === _roReadSeq) return loadDecisionDetails(id); }).catch(function () {});
+                    }
+                    if (verified) alert(warnings.length ? 'Draft saved with warnings:' + NL + warnings.join(NL) : 'Draft saved.');
+                    else alert('Save 尚未完整確認' + (failure ? '（' + (phase === 'edits' ? '數量／日期' : '取消') + '：' + failure.message + '）' : '') + '。已停止後續步驟；請核對讀回資料，不會自動重送。');
+                }).catch(function () {
+                    _roNeedsReadback[entity] = true;
+                    alert('Save 已嘗試送出，但結果讀回失敗。請先核對 Request，不要重送。');
+                });
+            });
         });
     }
 
@@ -1412,6 +1546,7 @@
 
     function submit(id) {
         if (_roHold_(id)) return;
+        if (pendingCancelEntries(id).length) { alert('請先按 Save 儲存待取消項目，核對後再 Submit。'); return; }
         var bad = validateCard(id);
         bad = bad.concat(_roDateProblems_(id));   // REV19
         if (bad.length) { alert('Fix quantity, company allocation or date errors before Submit:' + NL + NL + bad.join(NL)); return; }
@@ -1460,7 +1595,7 @@
             if (baseline !== _roReadModel || epoch !== JSON.stringify(typeof db.sourceWriteEpoch === 'function' ? db.sourceWriteEpoch() : null) || environment !== (typeof db.envId === 'function' ? db.envId() : null)) return false;
             var d = env && env.success && env.data, p = d && d.pagination, orders = d && d.requestOrders;
             var details = d && d.detailsByRequestOrderId, raw = details && details[id] && details[id].lines;
-            if (!p || p.pageNumber !== 1 || p.totalItems !== 1 || p.totalPages !== 1 || !Array.isArray(orders) || orders.length !== 1 || orders[0].requestOrderId !== id ||
+            if (!p || p.pageNumber !== 1 || p.pageSize !== 1 || p.totalItems !== 1 || p.totalPages !== 1 || !Array.isArray(orders) || orders.length !== 1 || orders[0].requestOrderId !== id ||
                 !details || Object.keys(details).length !== 1 || !Array.isArray(raw) || !Number.isSafeInteger(orders[0].lineCount) || raw.length !== orders[0].lineCount) return false;
             var fresh = window.KM.DB.adaptRequestOrderWorkspace(d), seen = {};
             if (!fresh || !Array.isArray(fresh.orders) || fresh.orders.length !== 1 || fresh.orders[0].requestOrderId !== id || !Array.isArray(fresh.lines) || fresh.lines.length !== raw.length || !Array.isArray(fresh.lineSources)) return false;
@@ -1481,72 +1616,27 @@
 
     function cancelSkuTier(button) {
         var id = button.getAttribute('data-card'), sku = button.getAttribute('data-sku'), bucket = button.getAttribute('data-bucket');
-        if (_roHold_(id)) return;
+        if (pendingPreviewHeld(id)) return;
         var card = document.getElementById('ro-card-' + id);
         var orders = _roGetOrders().filter(function (o) { return o.requestOrderId === id; });
         if (!card || card.getAttribute('data-status') !== 'draft' || orders.length !== 1 || orders[0].status !== 'draft' || ['T1','T2','T3'].indexOf(bucket) < 0) return;
         var lines = (roLinesCache[id] || []).filter(function (l) { return l.requestOrderId === id && l.sku === sku && l.requestBucket === bucket && l.lineStatus !== 'cancelled'; });
         var ids = lines.map(function (l) { return l.requestOrderLineId; });
         if (!ids.length || ids.some(function (lid,i) { return !lid || ids.indexOf(lid) !== i; })) { alert('明細身分不完整，請重新讀取後再操作。未送出取消。'); return; }
-        if (!confirm('取消 ' + sku + ' 的 ' + bucket + ' 申請？\n範圍：本張 Request 的所有公司／站點，共 ' + ids.length + ' 筆明細。\n其他 SKU 與月份不變；未儲存修改不會一併保存。資料保留取消紀錄，不實體刪除。')) return;
-        cancelProgress(id,'正在取消 ' + sku + ' ' + bucket + '…');
-        return _roCmd_(id, 'cancel-sku:' + bucket + ':' + encodeURIComponent(sku), '…', function () {
-            return cancelSkuWrite(id, {request_order_line_ids:ids,actor:'operation-system'},0).then(function (data) {
-                cancelProgress(id,'正在核對取消結果…');
-                return Promise.resolve().then(function () { return readCancelledRequest(id); }).then(function (ok) {
-                    var all = _roGetLines();
-                    var verified = ok && data && data.cancelled_lines === ids.length && data.skipped === 0 && ids.every(function (lid) {
-                        var found = all.filter(function (l) { return l.requestOrderLineId === lid; });
-                        return found.length === 1 && found[0].requestOrderId === id && found[0].sku === sku && found[0].requestBucket === bucket && found[0].lineStatus === 'cancelled';
-                    });
-                    if (!verified) {
-                        _roNeedsReadback['ro:' + id] = true;
-                        alert('取消結果尚未完整確認，請先核對重新讀回的 Request。不要連按取消；本次不自動重送。');
-                    }
-                    var fresh = document.getElementById('ro-card-' + id);
-                    if (ok && fresh && fresh.getAttribute('data-status') === 'draft') {
-                        fresh.classList.add('is-expanded');
-                        var expand = fresh.querySelector('.sp-btn-expand'); if (expand) expand.textContent = 'Collapse';
-                        var details = fresh.querySelector('.sp-card-details'); if (details && fresh.classList.contains('ro-series-member')) details.style.display = 'block';
-                        recomputeCard(id);
-                        cancelProgress(id,verified ? '已取消 ' + sku + ' ' + bucket : '取消結果待核對');
-                        // Gap reference reads are independent of the verified cancellation command.
-                        var readSeq = _roReadSeq;
-                        Promise.resolve().then(function () { if (readSeq === _roReadSeq) return loadDecisionDetails(id); }).catch(function () {
-                            if (readSeq === _roReadSeq) { var host = fresh.querySelector('[data-ro-details]'); if (host) host.textContent = '計算參考讀取失敗，請重新讀取'; }
-                        });
-                    }
-                }).catch(function () {
-                    _roNeedsReadback['ro:' + id] = true;
-                    alert('取消已收到伺服器回應，但讀回發生錯誤。請先核對 Request，不要重送取消。');
-                });
-            }, function (e) {
-                if (e && e.kmServerAnswered === true && e.zero_write === true) {
-                    var message = e.code === 'PO_LOCK_UNAVAILABLE' && e.stage === 'lock' ? '寫入鎖仍忙碌，本次取消尚未開始。請稍後再試；不需要重算或重新 Send。' : '伺服器拒絕取消，未寫入：' + e.message;
-                    cancelProgress(id,message); alert(message); return;
-                }
-                cancelProgress(id,'取消結果待核對');
-                return _roFail_('ro:' + id, 'Cancel SKU ' + bucket, e);
-            });
-        });
+        var key = pendingCancelKey(sku,bucket), map = roPendingCancels[id] || (roPendingCancels[id] = {});
+        if (map[key]) return;
+        map[key] = {sku:sku,bucket:bucket,ids:ids.slice().sort(),signature:pendingLineSignature(lines),sourceSignature:pendingSourceSignature(lines),conflict:false};
+        closeDecisionProof(); pendingCancelPreview(id);
     }
 
     function cancelTier(id, tier) {
-        if (_roHold_(id)) return;
+        if (pendingPreviewHeld(id)) return;
         var card = document.getElementById('ro-card-' + id);
         if (!card) return;
         var tierEl = card.querySelector('.ro-tier[data-tier="' + tier + '"]');
         if (!tierEl) return;
-        var ids = [];
-        tierEl.querySelectorAll('.ro-co-input').forEach(function (ci) { var lid = ci.getAttribute('data-line-id'); if (lid && ids.indexOf(lid) === -1) ids.push(lid); });
-        if (!ids.length) { alert('Nothing to cancel in this tier.'); return; }
-        if (!confirm('Cancel ' + (tier === 'T2T3' ? 'T2 + T3' : tier) + ' request tier? Lines are marked cancelled (kept in the DB), not deleted.')) return;
-        return _roCmd_(id, 'cancel-tier:' + tier, '…', function () {
-            return _roSend_(window.KM.DB.cancelRequestOrderTier, { request_order_line_ids: ids, actor: 'operation-system' }).then(function (data) {
-                if (data && data.cancelled_requests && data.cancelled_requests.length) alert('Tier cancelled. The whole request had no active lines left and was cancelled.');
-                return loadAndRender();
-            }, function (e) { return _roFail_('ro:' + id, 'Cancel tier', e); });
-        });
+        var buttons = Array.prototype.slice.call(tierEl.querySelectorAll('.ro-sku-cancel'));
+        buttons.forEach(cancelSkuTier);
     }
     function addNote(id, tier) {
         var box = document.getElementById('ro-note-box-' + id + '-' + tier);
@@ -2375,6 +2465,7 @@
     window.roOnCompanyInput = onCompanyInput;
     window.roCancelTier = cancelTier;
     window.roCancelSkuTier = cancelSkuTier;
+    window.roUndoSkuCancel = undoSkuCancel;
     window.roAddNote = addNote;
     window.roSaveTierNote = saveTierNote;
     window.roShowAllocation = showAllocation;

@@ -426,6 +426,13 @@ select.pc-input:disabled {
 #request-order-draft-section .ro-sku-cancel:hover { background: #FEF2F2; }
 #request-order-draft-section .ro-sku-cancel:focus-visible { outline: 2px solid #B91C1C; outline-offset: 2px; }
 #request-order-draft-section .ro-sku-cancel:disabled { opacity: .5; cursor: wait; }
+.ro-pending-cancels { margin: 0 0 16px; padding: 12px; border-left: 3px solid #BD7412; background: #FFFAEC; color: #704611; font-size: 13px; }
+.ro-pending-cancels[hidden] { display: none; }
+.ro-pending-cancels > span { display: inline-block; margin-left: 12px; }
+.ro-pending-cancels ul { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 8px 0 0; padding: 0; list-style: none; }
+.ro-pending-cancels li { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.ro-pending-cancels .ro-cancel-undo { min-width: 32px; min-height: 32px; padding: 4px; font-size: 18px; }
+#request-order-draft-section .ro-submit-btn:disabled { opacity: .5; cursor: not-allowed; }
 @media (max-width: 600px) {
     .ro-review-metrics, .ro-site-quantities { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .ro-review-modal .pc-modal__body { padding: 14px; }
