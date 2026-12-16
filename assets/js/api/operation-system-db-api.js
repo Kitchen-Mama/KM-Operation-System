@@ -6927,15 +6927,15 @@ window.KM.DB.cancelRequestOrderTier = async function(payload) {
         console.warn('[KM.DB] API not configured, cancelRequestOrderTier skipped');
         return { success: false, error: 'API not configured' };
     }
-    var resp = await fetch(OP_DB_API_BASE_URL, {
+    var resp = await _kmFetchBounded_(OP_DB_API_BASE_URL, {
         method: 'POST',
         cache: 'no-store',
         headers: { 'Content-Type': 'text/plain' },
         body: JSON.stringify(Object.assign({ action: 'cancelRequestOrderTier' }, payload))
-    });
+    }, 'write', 'cancelRequestOrderTier');
     if (!resp.ok) throw new Error('API returned ' + resp.status);
     var json = await resp.json();
-    if (!json.success) throw new Error(json.error || 'Cancel request order tier failed');
+    if (!json.success) { var cancelE = new Error(json.error || 'Cancel request order tier failed'); cancelE.kmServerAnswered = true; cancelE.code = json.code || null; cancelE.stage = json.stage || null; cancelE.data = json.data || null; cancelE.zero_write = json.zero_write === true; throw cancelE; }
     await _kmWriterPostWrite_();
     return json.data;
 };

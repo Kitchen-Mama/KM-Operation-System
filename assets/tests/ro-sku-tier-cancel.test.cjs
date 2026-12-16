@@ -22,11 +22,26 @@ async function setup(width=1440){
  await page.setContent('<!doctype html><html><body><section id="request-order-draft-section"><div id="ro-groups"></div></section></body></html>');
  for(const p of ['assets/css/base.css','assets/css/components.css','assets/css/pages/procurement.css'])await page.addStyleTag({content:read(p)});
  await page.evaluate(f=>{
-  window.fixture=f;window.calls=[];window.confirms=[];window.alerts=[];window.reads=0;window.otherWrites=[];window.epoch=1;
+  window.fixture=f;window.calls=[];window.confirms=[];window.alerts=[];window.reads=0;window.otherWrites=[];window.epoch=1;window.requests=[];window.gapResolvers=[];window.environment='SYNTHETIC';
   window.alert=s=>window.alerts.push(s);window.confirm=s=>{window.confirms.push(s);return !window.decline;};
-  window.KM={api:{workspaceApiActive:()=>true,getWorkspace:async()=>{window.reads++;if(window.failRead)return {success:false,errors:[{code:'OFFLINE',message:'Synthetic read failure'}]};return {success:true,data:structuredClone(window.fixture)};}},DB:{
-   isScopedReadEligible:()=>true,getRequestOrders:()=>window.fixture.orders,adaptRequestOrderWorkspace:d=>d,sourceWriteEpoch:()=>({planning:window.epoch}),
-   getOrderPlanningGap:async scope=>({success:true,data:{gap_readiness:{ready:true},rows:['SKU-A','SKU-B'].map(sku=>({...scope,sku,calculated_at:'2026-12-16'}))}}),
+  window.KM={api:{workspaceApiActive:()=>true,getWorkspace:async(_name,params,opts)=>{
+   window.requests.push({params,hasSignal:!!(opts&&opts.signal)});
+   window.reads++;if(window.failRead)return {success:false,errors:[{code:'OFFLINE',message:'Synthetic read failure'}]};
+   const data=structuredClone(window.fixture),id=params&&params.filters&&params.filters.requestOrderId;
+   if(id){data.orders=data.orders.filter(o=>o.requestOrderId===id);data.lines=data.lines.filter(l=>l.requestOrderId===id);
+    data.requestOrders=data.orders.map(o=>({...o,lineCount:data.lines.length}));data.detailsByRequestOrderId={[id]:{lines:data.lines}};
+    data.pagination={pageNumber:1,pageSize:1,totalItems:data.orders.length,totalPages:data.orders.length};
+    if(window.corruptTarget==='pagination')data.pagination.totalItems=2;
+    if(window.corruptTarget==='missingLine')data.requestOrders[0].lineCount++;
+    if(window.corruptTarget==='foreignHeader')data.requestOrders[0].requestOrderId='OTHER';
+    if(window.corruptTarget==='foreignLine')data.lines[0].requestOrderId='OTHER';
+    if(window.corruptTarget==='duplicateLine'){data.lines.push({...data.lines[0]});data.requestOrders[0].lineCount++;}
+    if(window.corruptTarget==='epoch')window.epoch++;
+    if(window.corruptTarget==='environment')window.environment='CHANGED';}
+   return {success:true,data};
+  }},DB:{
+   isScopedReadEligible:()=>true,getRequestOrders:()=>window.fixture.orders,getRequestOrderLines:()=>window.fixture.lines,getRequestOrderLineSources:()=>window.fixture.lineSources,adaptRequestOrderWorkspace:d=>d,sourceWriteEpoch:()=>({planning:window.epoch}),envId:()=>window.environment,
+   getOrderPlanningGap:async scope=>{const result={success:true,data:{gap_readiness:{ready:true},rows:['SKU-A','SKU-B'].map(sku=>({...scope,sku,calculated_at:'2026-12-16'}))}};if(window.holdGap)await new Promise(resolve=>window.gapResolvers.push(resolve));return result;},
    cancelRequestOrderTier:async payload=>{
     window.calls.push(payload);if(window.hold)await new Promise(r=>window.release=r);
     if(window.rejectWrite){const e=new Error('Synthetic refusal');e.kmServerAnswered=true;throw e;}
@@ -85,6 +100,7 @@ test('removing all months removes only that SKU from Details; last line cancels 
   for(const sku of ['SKU-A','SKU-B'])for(const bucket of ['T1','T2','T3']){
    await cancel(page,bucket,sku).click();await settled(page,++n);
    if(sku==='SKU-A'&&bucket==='T3'){
+    await page.waitForSelector('#ro-card-R [data-ro-details] .ro-details-table');
     assert.equal(await page.locator('#ro-card-R [data-ro-details] tbody > tr').filter({hasText:'SKU-A'}).count(),0);
     assert.equal(await page.locator('#ro-card-R [data-ro-details] tbody > tr').filter({hasText:'SKU-B'}).count(),1);
    }
@@ -138,5 +154,55 @@ test('command lock survives re-render and unrelated unsaved allocations survive 
   await cancel(page,'T2').click();await settled(page,2);
   assert.equal(await page.locator('#ro-card-R .ro-co-input[data-line-id="SKU-B-T2-US"]').inputValue(),'77');
   assert.deepEqual(await page.evaluate(()=>window.otherWrites),[]);
+ }finally{await browser.close();}
+});
+
+test('verified cancellation reads one Request and releases its lock before slow gap references',async()=>{
+ const {browser,page}=await setup();
+ try{
+  await page.evaluate(()=>window.holdGap=true);
+  await cancel(page,'T1').click();await settled(page,1);
+  const requests=await page.evaluate(()=>window.requests);
+  assert.equal(requests.length,2);assert.deepEqual(requests[1].params.filters,{requestOrderId:'R'});
+  assert.deepEqual(requests[1].params.page,{number:1,size:1});assert.equal(requests[1].hasSignal,true);
+  assert.equal(await cancel(page,'T1').count(),0);assert.equal(await cancel(page,'T2').isDisabled(),false);
+  assert.equal(await page.locator('#ro-total-qty-R').textContent(),'400');
+  assert.deepEqual(await page.evaluate(()=>window.__ui.needsReadback),[]);
+  await page.waitForFunction(()=>window.gapResolvers.length>0);
+  assert.deepEqual(await page.evaluate(()=>window.__ui.locks),[]);
+ }finally{await browser.close();}
+});
+for(const mode of ['pagination','missingLine','foreignHeader','foreignLine','duplicateLine','epoch','environment'])test('targeted read rejects '+mode+' without declaring cancellation verified or replaying',async()=>{
+ const {browser,page}=await setup();
+ try{
+  await page.evaluate(mode=>window.corruptTarget=mode,mode);
+  await cancel(page,'T1').click();await settled(page,1);
+  assert.deepEqual(await page.evaluate(()=>window.__ui.needsReadback),['ro:R']);
+  assert.equal(await cancel(page,'T1').count(),1);assert.equal(await page.evaluate(()=>window.calls.length),1);
+  assert((await page.evaluate(()=>window.alerts)).some(s=>s.includes('尚未完整確認')));
+ }finally{await browser.close();}
+});
+test('legacy mode retains its existing authoritative read path',async()=>{
+ const {browser,page}=await setup();
+ try{
+  await page.evaluate(()=>window.KM.api.workspaceApiActive=()=>false);
+  await cancel(page,'T1').click();await settled(page,1);
+  assert.equal(await cancel(page,'T1').count(),0);assert.equal(await page.locator('#ro-total-qty-R').textContent(),'400');
+  assert.deepEqual(await page.evaluate(()=>window.__ui.needsReadback),[]);
+ }finally{await browser.close();}
+});
+test('overlapping card readbacks settle through a full authoritative read without losing either card',async()=>{
+ const {browser,page}=await setup();
+ try{
+  await page.evaluate(()=>{
+   roToggleCard('OTHER');const original=window.KM.api.getWorkspace;
+   window.KM.api.getWorkspace=async(...args)=>{const result=await original(...args);if(args[1]?.filters?.requestOrderId==='R')return new Promise(resolve=>window.releaseTarget=()=>resolve(result));return result;};
+  });
+  await cancel(page,'T1').click();await page.waitForFunction(()=>!!window.releaseTarget);
+  await page.locator('#ro-card-OTHER .ro-sku-cancel[data-bucket="T1"]').click();
+  await page.waitForFunction(()=>window.calls.length===2&&document.getElementById('ro-card-OTHER')===null);
+  await page.evaluate(()=>window.releaseTarget());await settled(page,2);
+  assert.equal(await cancel(page,'T1').count(),0);assert.equal(await page.locator('#ro-card-OTHER').count(),0);
+  assert.deepEqual(await page.evaluate(()=>window.__ui.needsReadback),[]);
  }finally{await browser.close();}
 });
