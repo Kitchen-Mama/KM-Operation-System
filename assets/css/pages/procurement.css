@@ -420,6 +420,11 @@ select.pc-input:disabled {
 .ro-summary-error { display: block; color: #B91C1C; font-size: 11px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; margin-top: 3px; }
 .ro-summary-error:empty { display: none; }
 .ro-summary-mismatch { background: #FEF2F2; }
+.ro-sku-cancel-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+#request-order-draft-section .ro-sku-cancel { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 28px; min-width: 38px; padding: 3px 5px; border: 1px solid #FECACA; border-radius: 4px; background: #FFF; color: #B91C1C; font-size: 11px; line-height: 1; }
+#request-order-draft-section .ro-sku-cancel:hover { background: #FEF2F2; }
+#request-order-draft-section .ro-sku-cancel:focus-visible { outline: 2px solid #B91C1C; outline-offset: 2px; }
+#request-order-draft-section .ro-sku-cancel:disabled { opacity: .5; cursor: wait; }
 @media (max-width: 600px) {
     .ro-review-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .ro-review-modal .pc-modal__body { padding: 14px; }

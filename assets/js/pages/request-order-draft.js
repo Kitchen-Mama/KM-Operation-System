@@ -891,7 +891,8 @@
             var groups = Object.create(null);
             tier.querySelectorAll('tr[data-rk]').forEach(function (row) {
                 var sku = row.getAttribute('data-sku'), rk = row.getAttribute('data-rk');
-                var a = groups[sku] || (groups[sku] = {co:{}, req:0, approved:0, carton:0});
+                var a = groups[sku] || (groups[sku] = {co:{}, req:0, approved:0, carton:0, buckets:{}});
+                a.buckets[row.getAttribute('data-bucket')] = true;
                 a.req += num(row.getAttribute('data-req'));
                 var appr = row.querySelector('.ro-appr-input');
                 if (appr) a.approved += num(appr.value);
@@ -905,7 +906,11 @@
                 var draft = card.getAttribute('data-status') === 'draft';
                 var value = tier._roApprovalTargets && Object.prototype.hasOwnProperty.call(tier._roApprovalTargets,sku) ? tier._roApprovalTargets[sku] : a.approved;
                 var approval = draft ? '<input type="number" min="0" step="1" class="pc-input pc-input--qty ro-summary-appr-input" aria-label="' + esc(sku) + ' ' + tier.getAttribute('data-tier') + ' 核准量" data-sku="' + esc(sku) + '" value="' + esc(value) + '" oninput="roOnSummaryApprovedInput(this)"><span class="ro-summary-error" role="status"></span>' : decisionQty(a.approved);
-                return '<tr><td><button type="button" class="ro-details-gap" aria-haspopup="dialog" data-sku="' + esc(sku) + '" onclick="roOpenTierSku(this)">' + esc(sku) + '</button></td>' + companies.map(function (co) { return '<td class="pc-num">' + (draft ? '<button type="button" class="ro-details-gap" title="' + esc(co) + ' 站點分配" data-sku="' + esc(sku) + '" onclick="roOpenTierSku(this)">' + decisionQty(a.co[co] || 0) + '</button>' : decisionQty(a.co[co] || 0)) + '</td>'; }).join('') + '<td class="pc-num">' + decisionQty(a.req) + '</td><td class="pc-num">' + approval + '</td><td class="pc-num">' + decisionQty(a.carton) + '</td></tr>';
+                var cancelButtons = draft ? '<span class="ro-sku-cancel-actions">' + ['T1','T2','T3'].filter(function (bucket) { return a.buckets[bucket]; }).map(function (bucket) {
+                    var label = '取消 ' + sku + ' 的 ' + bucket + ' 申請（所有公司／站點）';
+                    return '<button type="button" class="ro-sku-cancel" title="' + esc(label) + '" aria-label="' + esc(label) + '" data-card="' + esc(tier.getAttribute('data-card')) + '" data-sku="' + esc(sku) + '" data-bucket="' + bucket + '" data-km-entity="ro:' + esc(tier.getAttribute('data-card')) + '" data-km-cmd="' + esc('cancel-sku:' + bucket + ':' + encodeURIComponent(sku)) + '" onclick="roCancelSkuTier(this)"><span>' + bucket + '</span><span aria-hidden="true">&times;</span></button>';
+                }).join('') + '</span>' : '';
+                return '<tr><td><button type="button" class="ro-details-gap" aria-haspopup="dialog" data-sku="' + esc(sku) + '" onclick="roOpenTierSku(this)">' + esc(sku) + '</button>' + cancelButtons + '</td>' + companies.map(function (co) { return '<td class="pc-num">' + (draft ? '<button type="button" class="ro-details-gap" title="' + esc(co) + ' 站點分配" data-sku="' + esc(sku) + '" onclick="roOpenTierSku(this)">' + decisionQty(a.co[co] || 0) + '</button>' : decisionQty(a.co[co] || 0)) + '</td>'; }).join('') + '<td class="pc-num">' + decisionQty(a.req) + '</td><td class="pc-num">' + approval + '</td><td class="pc-num">' + decisionQty(a.carton) + '</td></tr>';
             }).join('') + '</tbody></table>';
         });
     }
@@ -967,6 +972,7 @@
         set('ro-total-ctn-', totCtn.toLocaleString());
         // Re-run live validation after every recompute (expand + every Approved / company input change).
         refreshTierSummaries(card, companies);
+        _roApplyLocks_();
         validateCard(id);
     }
 
@@ -1414,6 +1420,44 @@
     }
 
     // ---- X (cancel tier) + Add Note ----
+    function cancelSkuTier(button) {
+        var id = button.getAttribute('data-card'), sku = button.getAttribute('data-sku'), bucket = button.getAttribute('data-bucket');
+        if (_roHold_(id)) return;
+        var card = document.getElementById('ro-card-' + id);
+        var orders = _roGetOrders().filter(function (o) { return o.requestOrderId === id; });
+        if (!card || card.getAttribute('data-status') !== 'draft' || orders.length !== 1 || orders[0].status !== 'draft' || ['T1','T2','T3'].indexOf(bucket) < 0) return;
+        var lines = (roLinesCache[id] || []).filter(function (l) { return l.requestOrderId === id && l.sku === sku && l.requestBucket === bucket && l.lineStatus !== 'cancelled'; });
+        var ids = lines.map(function (l) { return l.requestOrderLineId; });
+        if (!ids.length || ids.some(function (lid,i) { return !lid || ids.indexOf(lid) !== i; })) { alert('明細身分不完整，請重新讀取後再操作。未送出取消。'); return; }
+        if (!confirm('取消 ' + sku + ' 的 ' + bucket + ' 申請？\n範圍：本張 Request 的所有公司／站點，共 ' + ids.length + ' 筆明細。\n其他 SKU 與月份不變；未儲存修改不會一併保存。資料保留取消紀錄，不實體刪除。')) return;
+        return _roCmd_(id, 'cancel-sku:' + bucket + ':' + encodeURIComponent(sku), '…', function () {
+            return _roSend_(window.KM.DB.cancelRequestOrderTier, {request_order_line_ids:ids,actor:'operation-system'}).then(function (data) {
+                return Promise.resolve().then(function () { return loadAndRender(); }).then(function (ok) {
+                    var all = _roGetLines();
+                    var verified = ok && data && data.cancelled_lines === ids.length && data.skipped === 0 && ids.every(function (lid) {
+                        var found = all.filter(function (l) { return l.requestOrderLineId === lid; });
+                        return found.length === 1 && found[0].requestOrderId === id && found[0].sku === sku && found[0].requestBucket === bucket && found[0].lineStatus === 'cancelled';
+                    });
+                    if (!verified) {
+                        _roNeedsReadback['ro:' + id] = true;
+                        alert('取消結果尚未完整確認，請先核對重新讀回的 Request。不要連按取消；本次不自動重送。');
+                    }
+                    var fresh = document.getElementById('ro-card-' + id);
+                    if (ok && fresh && fresh.getAttribute('data-status') === 'draft') {
+                        fresh.classList.add('is-expanded');
+                        var expand = fresh.querySelector('.sp-btn-expand'); if (expand) expand.textContent = 'Collapse';
+                        var details = fresh.querySelector('.sp-card-details'); if (details && fresh.classList.contains('ro-series-member')) details.style.display = 'block';
+                        recomputeCard(id);
+                        return loadDecisionDetails(id);
+                    }
+                }).catch(function () {
+                    _roNeedsReadback['ro:' + id] = true;
+                    alert('取消已收到伺服器回應，但讀回發生錯誤。請先核對 Request，不要重送取消。');
+                });
+            }, function (e) { return _roFail_('ro:' + id, 'Cancel SKU ' + bucket, e); });
+        });
+    }
+
     function cancelTier(id, tier) {
         if (_roHold_(id)) return;
         var card = document.getElementById('ro-card-' + id);
@@ -2257,6 +2301,7 @@
     window.roOnSummaryApprovedInput = onSummaryApprovedInput;
     window.roOnCompanyInput = onCompanyInput;
     window.roCancelTier = cancelTier;
+    window.roCancelSkuTier = cancelSkuTier;
     window.roAddNote = addNote;
     window.roSaveTierNote = saveTierNote;
     window.roShowAllocation = showAllocation;
