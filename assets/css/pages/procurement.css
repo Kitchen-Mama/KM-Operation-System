@@ -413,6 +413,7 @@ select.pc-input:disabled {
 .ro-review-metrics div { min-width: 0; border-left: 2px solid #DCE2E8; padding-left: 10px; }
 .ro-review-metrics dt { color: #526172; font-size: 12px; overflow-wrap: anywhere; }
 .ro-review-metrics dd { margin: 6px 0 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.ro-site-quantities { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ro-review-note { margin: 6px 0 0; overflow-wrap: anywhere; }
 .ro-review-technical { margin-top: 16px; }
 .ro-review-technical summary { cursor: pointer; color: #526172; font-size: 13px; padding: 8px 0; }
@@ -426,7 +427,7 @@ select.pc-input:disabled {
 #request-order-draft-section .ro-sku-cancel:focus-visible { outline: 2px solid #B91C1C; outline-offset: 2px; }
 #request-order-draft-section .ro-sku-cancel:disabled { opacity: .5; cursor: wait; }
 @media (max-width: 600px) {
-    .ro-review-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ro-review-metrics, .ro-site-quantities { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .ro-review-modal .pc-modal__body { padding: 14px; }
 }
 #request-order-draft-section .ro-decision-grid { gap: 12px; }

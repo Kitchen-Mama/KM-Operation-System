@@ -626,7 +626,8 @@
             part.incoming.forEach(function (e) {
                 if (e.date > cutoff) return;
                 if (e.source === 'ONGOING_ORDER' || e.source === 'ONGOING_PO') ongoing += e.qty;
-                else if (['KM_SHIPMENT_LINE','SHIPMENT','PLANNED_SHIPMENT','UNATTRIBUTED_SHIPMENT','SHIPPED_IN_TRANSIT'].indexOf(e.source) >= 0) way += e.qty;
+                // Qualified incoming is persisted as KM by the canonical owner, not KM_SHIPMENT_LINE.
+                else if (['KM','KM_SHIPMENT_LINE','SHIPMENT','PLANNED_SHIPMENT','UNATTRIBUTED_SHIPMENT','SHIPPED_IN_TRANSIT'].indexOf(e.source) >= 0) way += e.qty;
                 else complete = false;
             });
         });
@@ -721,10 +722,14 @@
             function total(field) { return f.reason ? null : tiers.reduce(function (n,r) { return n + r[field]; },0); }
             return '<section class="ro-site-review"><div class="ro-site-review-heading"><strong>' + esc([t.company,t.country,t.marketplace].join(' / ')) + '</strong><span>' + esc(f.reason ? states[f.reason] || '計算未確認' : '計算日 ' + decisionDate(f.at)) + '</span></div>' +
                 '<p class="ro-review-note">申請月份：' + esc(t.months.join('、')) + '</p>' +
-                '<dl class="ro-review-metrics"><div><dt>需求</dt><dd>' + decisionQty(total('demandQty')) + '</dd></div>' +
-                '<div><dt>庫存／在途抵用</dt><dd>' + decisionQty(total('coveredQty')) + '</dd></div>' +
-                '<div><dt>海外倉＋工廠抵用</dt><dd>' + decisionQty(f.reason ? null : f.overseas + f.factory) + '</dd></div>' +
-                '<div><dt>仍需新製</dt><dd>' + decisionQty(total('newProductionNeedQty')) + '</dd></div></dl>' +
+                '<dl class="ro-review-metrics ro-site-quantities"><div><dt>期初庫存</dt><dd>' + decisionQty(f.opening) + '</dd></div>' +
+                '<div><dt>在途／待到貨</dt><dd>' + decisionQty(f.way) + '</dd></div>' +
+                '<div><dt>海外倉抵用</dt><dd>' + decisionQty(f.overseas) + '</dd></div>' +
+                '<div><dt>工廠抵用</dt><dd>' + decisionQty(f.factory) + '</dd></div>' +
+                '<div><dt>Ongoing</dt><dd>' + decisionQty(f.ongoing) + '</dd></div>' +
+                '<div><dt>缺口</dt><dd>' + decisionQty(f.gap) + '</dd></div></dl>' +
+                '<p class="ro-review-note">需求 ' + decisionQty(total('demandQty')) + '；仍需新製 ' + decisionQty(total('newProductionNeedQty')) + '</p>' +
+                '<p class="ro-review-note">在途／Ongoing 計入範圍：本批計算至最晚申請月份期初。</p>' +
                 (f.reason ? '' : '<button type="button" class="ro-details-gap" data-proof="' + esc(proofId) + '" onclick="roOpenDecisionProof(this)">按月下單理由</button><template id="' + esc(proofId) + '"><p class="ro-proof-scope"><strong>' + esc(t.sku) + '</strong> · ' + esc([t.company,t.country,t.marketplace].join(' / ')) + '</p>' + decisionEquations(f) + '</template>') + '</section>';
         }
         if (siteOnly) return '<div class="ro-site-reviews">' + targets.map(function (t,i) { return siteReview({target:t,index:i}); }).join('') + '</div>';
