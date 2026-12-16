@@ -400,6 +400,30 @@ select.pc-input:disabled {
 .ro-details-modal .pc-modal__close { width: 32px; min-width: 32px; height: 32px; padding: 0; }
 .ro-details-modal .ro-proof-scope { margin: 0 0 8px; font-size: 13px; overflow-wrap: anywhere; }
 .ro-details-modal .ro-details-equation { padding: 12px 0; border-bottom: 1px solid #E2E8F0; line-height: 1.7; font-size: 13px; overflow-wrap: anywhere; }
+.ro-review-modal { width: min(1040px, calc(100vw - 24px)); }
+.ro-review-modal .pc-modal__body { min-width: 0; overflow-x: hidden; }
+.ro-site-review, .ro-review-period { padding: 16px 0; border-bottom: 1px solid #DCE2E8; }
+.ro-site-review:first-child, .ro-review-period:first-child { padding-top: 0; }
+.ro-site-review-heading { display: flex; justify-content: space-between; gap: 8px 24px; flex-wrap: wrap; margin-bottom: 12px; font-size: 14px; overflow-wrap: anywhere; }
+.ro-site-review-heading span, .ro-review-note { color: #526172; font-size: 12px; line-height: 1.6; }
+.ro-review-period h4 { margin: 0 0 8px; font-size: 14px; }
+.ro-review-verdict { margin: 0 0 16px; font-size: 15px; line-height: 1.7; overflow-wrap: anywhere; }
+.ro-review-verdict strong { color: #1D4ED8; font-size: 20px; }
+.ro-review-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 12px; }
+.ro-review-metrics div { min-width: 0; border-left: 2px solid #DCE2E8; padding-left: 10px; }
+.ro-review-metrics dt { color: #526172; font-size: 12px; overflow-wrap: anywhere; }
+.ro-review-metrics dd { margin: 6px 0 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.ro-review-note { margin: 6px 0 0; overflow-wrap: anywhere; }
+.ro-review-technical { margin-top: 16px; }
+.ro-review-technical summary { cursor: pointer; color: #526172; font-size: 13px; padding: 8px 0; }
+.ro-tier-summary .ro-summary-appr-input { width: 100%; min-width: 0; padding: 4px; height: 30px; text-align: right; font-size: 12px; }
+.ro-summary-error { display: block; color: #B91C1C; font-size: 11px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; margin-top: 3px; }
+.ro-summary-error:empty { display: none; }
+.ro-summary-mismatch { background: #FEF2F2; }
+@media (max-width: 600px) {
+    .ro-review-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ro-review-modal .pc-modal__body { padding: 14px; }
+}
 #request-order-draft-section .ro-decision-grid { gap: 12px; }
 #request-order-draft-section .ro-decision-grid .sp-section { padding: 12px; }
 #request-order-draft-section .ro-decision-grid .ro-co-input,
