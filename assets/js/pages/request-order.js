@@ -6001,9 +6001,19 @@ function _roSendWrittenSoFar_(acc, payload) {
     if (isFinite(vh) && vh > out.headers) out.headers = vh;
     if (isFinite(sd) && sd > out.series) out.series = sd;
   }
-  var key = function (x) { return (x && (x.request_order_id || x.request_order_no)) ? String(x.request_order_id || x.request_order_no) : JSON.stringify(x); };
-  var add = function (list, items) { (Array.isArray(items) ? items : []).forEach(function (x) { var k = key(x); if (!list.some(function (y) { return key(y) === k; })) list.push(x); }); };
+  var aliases = function (x) { return typeof x === 'string' ? [x] : x && [x.request_order_id, x.request_order_no].filter(Boolean).map(String) || []; };
+  var same = function (a,b) { return aliases(a).some(function (k) { return aliases(b).indexOf(k) >= 0; }); };
+  var add = function (list, items) { (Array.isArray(items) ? items : []).forEach(function (x) {
+    var index = list.findIndex(function (y) { return same(x,y); });
+    if (index >= 0 && x && typeof x === 'object') list[index] = Object.assign({},typeof list[index] === 'object' ? list[index] : {},x);
+    else if (index < 0 && aliases(x).length) list.push(x);
+  }); };
   if (payload && typeof payload === 'object') { add(out.created, payload.request_orders_created); add(out.reused, payload.request_orders_reused); }
+  out.reused = out.reused.filter(function (x) {
+    var index = out.created.findIndex(function (y) { return same(x,y); });
+    if (index >= 0 && x && typeof x === 'object') out.created[index] = Object.assign({},typeof out.created[index] === 'object' ? out.created[index] : {},x);
+    return index < 0;
+  });
   return out;
 }
 
@@ -6465,14 +6475,20 @@ function _roSendOrchestrationErrorMessage_(res, indeterminate, phase, prior) {
   // REV22 review (Send text): a refusal's payload is in res.error.details (db-api _kmCmdErr_ returns data:null); ROs written by
   // EARLIER continuations arrive in `prior` ({ created, reused }). Union by RO id / number.
   var dd = (res && res.data) || (res && res.error && res.error.details) || {};
-  var _wk = function (x) { return (x && (x.request_order_id || x.request_order_no)) ? String(x.request_order_id || x.request_order_no) : JSON.stringify(x); };
-  var _ws = {};
+  var _wk = function (x) { return typeof x === 'string' ? [x] : x && [x.request_order_id,x.request_order_no].filter(Boolean).map(String) || []; };
+  var _ws = [];
   [(prior && prior.created) || [], (prior && prior.reused) || [], dd.request_orders_created || [], dd.request_orders_reused || []].forEach(function (l) {
-    (Array.isArray(l) ? l : []).forEach(function (x) { _ws[_wk(x)] = 1; });
+    (Array.isArray(l) ? l : []).forEach(function (x) {
+      var keys = _wk(x), matches = [];
+      if (!keys.length) return;
+      _ws.forEach(function (known,i) { if (keys.some(function (k) { return known.indexOf(k) >= 0; })) matches.push(i); });
+      matches.reverse().forEach(function (i) { keys = keys.concat(_ws.splice(i,1)[0]); });
+      _ws.push(keys);
+    });
   });
   // REV22 final nit F-2: counts-only evidence (verified_headers / series_done of earlier continuations or of this answer) counts too.
   var _num = function (v) { v = Number(v); return isFinite(v) && v > 0 ? v : 0; };
-  var wrote = Math.max(Object.keys(_ws).length, _num(prior && prior.headers), _num(dd.verified_headers));
+  var wrote = Math.max(_ws.length, _num(prior && prior.headers), _num(dd.verified_headers));
   var any = wrote > 0 || _num(prior && prior.series) > 0 || _num(dd.series_done) > 0;
   var wroteTxt = wrote > 0 ? (wrote + ' Request Order(s)') : 'some Request Orders';
   var sbx = false;   // REV20 A5: see _roSendUnexpectedMessage_ (guard-verified Sandbox only; Production text unchanged)

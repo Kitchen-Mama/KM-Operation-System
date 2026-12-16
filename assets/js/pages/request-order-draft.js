@@ -474,7 +474,7 @@
             // REV22: a company with two lines of this SKU + tier (one per site) has two rows; name each row's site(s). Such a row is
             // identified by its OWN line ids (data-row-lines), never by which line the read happened to return first.
             var rowLines = '';
-            if (rows.filter(function (x) { return x.bucket === r.bucket && x.sku === r.sku; }).length > 1) {
+            {
                 var ids = {}, srcSites = [];
                 Object.keys(r.cells).forEach(function (co) { if (r.cells[co].lineId) ids[r.cells[co].lineId] = 1; });
                 rowLines = Object.keys(ids).sort().join(',');
@@ -488,7 +488,7 @@
             var apprCell = isDraft
                 ? apprInput + '<div class="ro-row-msg" id="ro-msg-' + rk + '" style="display:none;color:#DC2626;font-size:11px;line-height:1.3;margin-top:2px;text-align:right;"></div>'
                 : apprInput;
-            return '<tr data-rk="' + rk + '" data-sku="' + esc(r.sku) + '" data-bucket="' + esc(r.bucket) + '" data-upc="' + upc + '" data-req="' + rowReq + '"' + (rowLines ? ' data-row-lines="' + esc(rowLines) + '"' : '') + '>' +
+            return '<tr data-rk="' + rk + '" data-sku="' + esc(r.sku) + '" data-bucket="' + esc(r.bucket) + '" data-upc="' + upc + '" data-req="' + rowReq + '" data-approved="' + rowApproved + '" data-company-qty="' + esc(JSON.stringify(companies.reduce(function (map,co) { map[co] = r.cells[co] ? num(r.cells[co].approved) : 0; return map; },{}))) + '"' + (rowLines ? ' data-row-lines="' + esc(rowLines) + '"' : '') + '>' +
                 '<td>' + dash(r.sku) + bucketTag + '</td>' + coCells +
                 '<td class="pc-num">' + rowReq.toLocaleString() + '</td>' +
                 '<td class="pc-num">' + apprCell + '</td>' +
@@ -516,10 +516,11 @@
         return '<div class="sp-section ro-tier" data-tier="' + tier + '" data-card="' + esc(id) + '">' +
             '<h4 class="sp-section-title" style="display:flex;justify-content:space-between;align-items:center;">' +
                 '<span>' + esc(title) + '</span><span class="ro-tier-actions">' + actionBtns + '</span></h4>' +
-            '<div class="procurement-table-wrap"><table class="sp-sku-table procurement-table">' +
+            '<div class="procurement-table-wrap ro-tier-summary"></div>' +
+            '<dialog class="pc-modal ro-details-modal ro-tier-detail-dialog" aria-label="SKU 站點與月份"><div class="pc-modal__head"><h3>站點與月份</h3><button type="button" class="pc-modal__close" aria-label="關閉" onclick="this.closest(\'dialog\').close()">&times;</button></div><div class="pc-modal__body procurement-table-wrap"><div class="ro-tier-gap-reference"></div><h4>申請與核准</h4><table class="sp-sku-table procurement-table">' +
                 '<thead><tr><th>SKU</th>' + companyHeaders(companies) +
                     '<th class="pc-num" title="Requested quantity">Req.</th><th class="pc-num" title="Approved quantity">Appr.</th><th class="pc-num" title="Cartons">Ctn</th></tr></thead>' +
-                '<tbody>' + body + '</tbody></table></div>' +
+                '<tbody>' + body + '</tbody></table></div></dialog>' +
             '<div class="ro-sched-row">' +
                 sched('inspection_date', 'Inspection Date', s0.inspectionDate) +
                 sched('expected_ready_date', 'Expected Completion', s0.expectedReadyDate) +
@@ -594,8 +595,8 @@
             '<div class="ro-details-content" data-ro-details="' + esc(id) + '" aria-live="polite">展開後讀取</div></section>';
     }
 
-    function decisionTargets(id) {
-        var lines = (roLinesCache[id] || []).filter(function (l) { return l.lineStatus !== 'cancelled'; });
+    function decisionTargets(id, onlyTier) {
+        var lines = (roLinesCache[id] || []).filter(function (l) { return l.lineStatus !== 'cancelled' && (!onlyTier || tierOf(l.requestBucket) === onlyTier); });
         var ids = {}, targets = {}, order = [];
         lines.forEach(function (l) { ids[l.requestOrderLineId] = l; });
         _roGetLineSources().forEach(function (s) {
@@ -631,15 +632,36 @@
         });
         function total(field) { return selected.reduce(function (s, ts) { return s + ts.reduce(function (n, t) { return n + t[field]; }, 0); }, 0); }
         return {opening:proof.parts.reduce(function (s,p) { return s + p.openingQty; },0),
-            way:complete ? way : null,ongoing:complete ? ongoing : null,factory:total('factoryCoveredQty'),
-            gap:total('destinationGapQty'),parts:selected,at:row.calculated_at || '',months:target.months};
+            way:complete ? way : null,ongoing:complete ? ongoing : null,overseas:total('overseasCoveredQty'),factory:total('factoryCoveredQty'),
+            gap:total('destinationGapQty'),parts:selected,proof:proof,at:row.calculated_at || '',months:target.months};
     }
 
     function decisionQty(value) { return typeof value === 'number' && isFinite(value) ? value.toLocaleString() : '--'; }
 
+    function decisionDate(value) {
+        var date = _roDateInputValue_(value);
+        return date.invalid || !date.value ? '--' : date.value;
+    }
+
     function decisionEquations(facts) {
-        return facts.parts.map(function (tiers) { return tiers.map(function (t) {
+        return facts.parts.map(function (tiers, index) { return tiers.map(function (t) {
+            var p = facts.proof.parts[index], f = t.forecast;
+            var demand = f && [f.regularBase,f.targetPct,f.adjustedRegular,f.special].every(function (n) { return typeof n === 'number' && isFinite(n); })
+                ? '<div>一般預測 ' + decisionQty(f.regularBase) + ' × ' + decisionQty(f.targetPct) + '% → ' + decisionQty(f.adjustedRegular) + ' + 活動 ' + decisionQty(f.special) + ' = 需求 ' + decisionQty(t.demandQty) + '</div>'
+                : '<div>需求 ' + decisionQty(t.demandQty) + '（此批未保存預測拆分）</div>';
+            if (f && /^DEFAULT_ZERO_/.test(f.provenance || '')) demand += '<div>一般預測未填，依規則以 0 計；活動另計</div>';
+            var opening = p.openingSource === 'platform stock: available + FC transfer + FC processing' ? '站點庫存' : p.openingSource === 'allocated overseas warehouse stock (not the shared whole pool)' ? '海外倉期初本站配給' : '期初可用庫存（來源類型待確認）';
+            var previous = p.tiers.filter(function (r) { return r.month < t.month; });
+            var flow = previous.map(function (r) { return '<div>' + esc(r.tier + ' ' + r.month) + '：期初 ' + decisionQty(r.openingSupplyQty) + ' + 到貨 ' + decisionQty(r.incomingAddedQty) + ' − 已使用 ' + decisionQty(r.coveredQty) + ' = 剩餘 ' + decisionQty(r.remainingSupplyQty) + '</div>'; }).join('');
+            var cm = p.currentMonth;
+            if (cm) {
+                var cmIncoming = p.incoming.filter(function (e) { return e.date <= cm.requiredByDate; }).reduce(function (n,e) { return n + e.qty; },0);
+                flow = '<div>' + esc(cm.month) + ' 剩餘 ' + decisionQty(cm.remainingDays) + ' 天需求 ' + decisionQty(cm.demandQty) + '</div>' +
+                    (p.omittedIncomingCount ? '<div>本月到貨拆分未完整保存</div>' : '<div>期初 ' + decisionQty(p.openingQty) + ' + 本月到貨 ' + decisionQty(cmIncoming) + ' − 本月抵用 ' + decisionQty(Math.min(p.openingQty + cmIncoming,cm.demandQty)) + ' = 留到 T1 ' + decisionQty(Math.max(0,p.openingQty + cmIncoming-cm.demandQty)) + '</div>') + flow;
+            } else flow = '<div>本月剩餘需求明細未保存</div>' + flow;
             return '<div class="ro-details-equation"><strong>' + esc(t.tier + ' · ' + t.month) + '</strong>' +
+                demand + '<div>' + opening + ' ' + decisionQty(p.openingQty) + '（計算日 ' + esc(p.calculationDate) + '）</div>' + flow +
+                '<div>本期期初 ' + decisionQty(t.openingSupplyQty) + ' + 期內到貨 ' + decisionQty(t.incomingAddedQty) + '；需求日前可用 ' + decisionQty(t.coveredQty) + '</div>' +
                 '<div>需求 ' + decisionQty(t.demandQty) + ' − 可抵 ' + decisionQty(t.coveredQty) + ' = 缺口 ' + decisionQty(t.destinationGapQty) + '</div>' +
                 '<div>缺口 ' + decisionQty(t.destinationGapQty) + ' − 海外倉 ' + decisionQty(t.overseasCoveredQty) + ' − 工廠 ' + decisionQty(t.factoryCoveredQty) + ' = 新製 ' + decisionQty(t.newProductionNeedQty) + '</div>' +
                 '<div>前期餘量 ' + decisionQty(t.carryInQty) + ' + 本期下單 ' + decisionQty(t.productionBatchQty) + ' − 本期使用 ' + decisionQty(t.periodUseQty) + ' = 餘量 ' + decisionQty(t.carryOutQty) + '</div></div>';
@@ -659,12 +681,14 @@
     function openDecisionProof(button) {
         var template = document.getElementById(button.getAttribute('data-proof'));
         if (!template) return;
+        var content = template.content.cloneNode(true);
         closeDecisionProof();
         var modal = document.createElement('dialog');
         modal.id = 'ro-decision-proof'; modal.className = 'pc-modal ro-details-modal';
         modal.setAttribute('aria-labelledby', 'ro-decision-proof-title');
         modal.innerHTML = '<div class="pc-modal__head"><h3 id="ro-decision-proof-title">缺口計算</h3><button type="button" class="pc-modal__close" aria-label="關閉缺口計算" title="關閉">&times;</button></div><div class="pc-modal__body"></div>';
-        modal.querySelector('.pc-modal__body').appendChild(template.content.cloneNode(true));
+        modal.querySelector('h3').textContent = button.getAttribute('data-proof-title') || '缺口計算';
+        modal.querySelector('.pc-modal__body').appendChild(content);
         modal.querySelector('button').onclick = function () { modal.close(); };
         modal.addEventListener('close', function () { modal.remove(); if (button.isConnected) button.focus(); }, {once:true});
         modal.addEventListener('click', function (e) {
@@ -675,46 +699,77 @@
         document.body.appendChild(modal); modal.showModal();
     }
 
-    function decisionTable(targets, responses, cardId) {
+    function decisionTable(targets, responses, cardId, siteOnly) {
         var states = {STALE_RUN:'待重算',IN_FLIGHT:'計算中',FAILED:'計算失敗',READ_FAILED:'讀取失敗',BLOCKED:'計算受阻',MONTH_MISMATCH:'月份不符',DETAILS_UNAVAILABLE:'明細未提供'};
-        var body = targets.map(function (t, i) {
+        var groups = Object.create(null);
+        targets.forEach(function (t, i) { (groups[t.sku] || (groups[t.sku] = [])).push({target:t, facts:decisionFacts(t, responses[i]), index:i}); });
+        function siteRow(entry) {
+            var t = entry.target, i = entry.index;
             var f = decisionFacts(t, responses[i]), proofId = 'ro-details-proof-' + safeKey(cardId || 'preview') + '-' + i;
             return '<tr><td>' + esc(t.sku) + '</td><td>' + esc([t.company,t.country,t.marketplace].join(' / ')) +
-                (f.reason ? '<span class="ro-details-state">' + esc(states[f.reason] || '計算未確認') + '</span>' : '<span class="ro-details-state">' + esc(String(f.at)) + '</span>') + '</td>' +
-                [f.opening,f.way,f.factory,f.ongoing].map(function (q) { return '<td class="pc-num">' + decisionQty(q) + '</td>'; }).join('') +
+                (f.reason ? '<span class="ro-details-state">' + esc(states[f.reason] || '計算未確認') + '</span>' : '<span class="ro-details-state">計算更新日 ' + esc(decisionDate(f.at)) + '</span>') + '</td>' +
+                [f.opening,f.way,f.overseas,f.factory,f.ongoing].map(function (q) { return '<td class="pc-num">' + decisionQty(q) + '</td>'; }).join('') +
                 '<td class="pc-num">' + decisionGap(f, proofId) +
                 (f.reason ? '' : '<template id="' + esc(proofId) + '"><p class="ro-proof-scope"><strong>' + esc(t.sku) + '</strong> · ' + esc([t.company,t.country,t.marketplace].join(' / ')) + '</p><div class="ro-details-equations">' + decisionEquations(f) + '</div></template>') + '</td></tr>';
+        }
+        if (siteOnly) return '<div class="procurement-table-wrap"><table class="sp-sku-table procurement-table"><thead><tr><th>SKU</th><th>站點／更新日</th><th>期初庫存</th><th>在途</th><th>海外倉抵用</th><th>工廠抵用</th><th>Ongoing</th><th>本層缺口</th></tr></thead><tbody>' + targets.map(function (t,i) { return siteRow({target:t,index:i}); }).join('') + '</tbody></table></div>';
+        var body = Object.keys(groups).sort().map(function (sku, i) {
+            var entries = groups[sku], templateId = 'ro-details-sites-' + safeKey(cardId || 'preview') + '-' + i;
+            // Cross-site figures are reference sums only; an unknown component stays unknown.
+            function sum(field) { return entries.every(function (e) { return !e.facts.reason && typeof e.facts[field] === 'number'; }) ? entries.reduce(function (n,e) { return n + e.facts[field]; },0) : null; }
+            return '<tr><td><button type="button" class="ro-details-gap" data-proof-title="' + esc(sku) + ' · 站點缺口" data-proof="' + esc(templateId) + '" aria-haspopup="dialog" onclick="roOpenDecisionProof(this)">' + esc(sku) + '</button></td><td>' + entries.length + ' 站點</td>' +
+                ['opening','way','overseas','factory','ongoing','gap'].map(function (field) { return '<td class="pc-num">' + decisionQty(sum(field)) + '</td>'; }).join('') + '</tr>' +
+                '<template id="' + esc(templateId) + '" data-ro-sku="' + esc(sku) + '"><div class="procurement-table-wrap"><table class="sp-sku-table procurement-table"><thead><tr><th>SKU</th><th>站點／計算日</th><th>庫存</th><th>在途</th><th>海外倉抵用</th><th>工廠抵用</th><th>Ongoing</th><th>缺口</th></tr></thead><tbody>' + entries.map(siteRow).join('') + '</tbody></table></div></template>';
         }).join('');
-        return '<div class="procurement-table-wrap"><table class="sp-sku-table procurement-table ro-details-table"><caption>最新計算參考 · 非申請快照</caption>' +
+        return '<div class="procurement-table-wrap"><table class="sp-sku-table procurement-table ro-details-table"><caption>最新計算參考 · 非申請快照 · 跨站顯示加總，非共用庫存池</caption>' +
             '<thead><tr><th>SKU</th><th>站點</th><th class="pc-num" title="計算日的期初可用庫存；海外倉站點為本站配給量">庫存</th><th class="pc-num" title="計算已採用、至最後申請月份期初的出貨到貨量；不含 Ongoing">在途／待到貨</th>' +
-            '<th class="pc-num" title="申請月份實際抵用的本站工廠配給，非全工廠總庫存">工廠配給</th><th class="pc-num" title="計算已採用、至最後申請月份期初的 Ongoing 到貨量；不再重複扣除">Ongoing</th><th class="pc-num">缺口</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+            '<th class="pc-num">海外倉抵用</th><th class="pc-num" title="申請月份實際抵用的本站工廠配給，非全工廠總庫存">工廠配給</th><th class="pc-num" title="計算已採用、至最後申請月份期初的 Ongoing 到貨量；不再重複扣除">Ongoing</th><th class="pc-num">缺口</th></tr></thead><tbody>' + body + '</tbody></table></div>';
     }
 
     function loadDecisionDetails(id, force) {
         var card = document.getElementById('ro-card-' + id), host = card && card.querySelector('[data-ro-details]');
         if (!host) return Promise.resolve();
-        if (!force && host.dataset.loaded === String(_roReadSeq) && Date.now() - Number(host.dataset.loadedAt || 0) < 60000) return Promise.resolve();
         var seq = _roReadSeq, targets = decisionTargets(id), db = window.KM && window.KM.DB;
+        var epoch = db && typeof db.sourceWriteEpoch === 'function' ? db.sourceWriteEpoch() : {};
+        var stamp = JSON.stringify([seq,decisionDate(new Date().toISOString()),epoch,targets]);
+        if (!force && host.dataset.loaded === stamp) return Promise.resolve();
+        host._roDecisionData = null;
         var token = String(Number(host.dataset.readToken || 0) + 1); host.dataset.readToken = token;
         if (!targets.length) { host.textContent = '未提供站點來源'; return Promise.resolve(); }
         host.textContent = '讀取中…';
-        if (force) targets.forEach(function (t) { delete roDecisionReads[JSON.stringify({company:t.company,country:t.country,marketplace:t.marketplace})]; });
-        var results = [], chain = Promise.resolve();
+        var results = [], chain = Promise.resolve(), forced = {};
         targets.forEach(function (target) {
             chain = chain.then(function () {
                 if (seq !== _roReadSeq || !host.isConnected || host.dataset.readToken !== token) return;
                 var scope = {company:target.company,country:target.country,marketplace:target.marketplace}, key = JSON.stringify(scope);
-                if (!roDecisionReads[key] || Date.now() - roDecisionReads[key].at >= 60000) roDecisionReads[key] = {
-                    at:Date.now(), promise:Promise.resolve().then(function () {
+                key = JSON.stringify([seq,epoch,decisionDate(new Date().toISOString()),scope]);
+                if (force && !forced[key]) { delete roDecisionReads[key]; forced[key] = true; }
+                if (!roDecisionReads[key]) roDecisionReads[key] = {
+                    promise:Promise.resolve().then(function () {
                         return db && typeof db.getOrderPlanningGap === 'function' ? db.getOrderPlanningGap(scope) : null;
                     }).catch(function () { return null; })
                 };
-                return roDecisionReads[key].promise.then(function (r) { results.push(r); });
+                var record = roDecisionReads[key];
+                return record.promise.then(function (r) {
+                    if ((!r || !r.success || !r.data || !r.data.gap_readiness || r.data.gap_readiness.ready !== true) && roDecisionReads[key] === record) delete roDecisionReads[key];
+                    results.push(r);
+                });
             });
         });
         return chain.then(function () {
             if (seq !== _roReadSeq || !host.isConnected || host.dataset.readToken !== token) return;
-            host.innerHTML = decisionTable(targets, results, id); host.dataset.loaded = String(seq); host.dataset.loadedAt = String(Date.now());
+            if (JSON.stringify(db && typeof db.sourceWriteEpoch === 'function' ? db.sourceWriteEpoch() : {}) !== JSON.stringify(epoch)) {
+                host.textContent = '來源已更新，請重新讀取'; delete host.dataset.loaded; return;
+            }
+            host.innerHTML = decisionTable(targets, results, id);
+            host._roDecisionData = {targets:targets,results:results};
+            results.forEach(function (r,i) {
+                if (!decisionFacts(targets[i],r).reason) return;
+                var t = targets[i], scope = {company:t.company,country:t.country,marketplace:t.marketplace};
+                delete roDecisionReads[JSON.stringify([seq,epoch,decisionDate(new Date().toISOString()),scope])];
+            });
+            if (results.length === targets.length && results.every(function (r,i) { return !decisionFacts(targets[i],r).reason; })) host.dataset.loaded = stamp;
+            else delete host.dataset.loaded;
         });
     }
 
@@ -760,6 +815,48 @@
         recomputeCard(input.getAttribute('data-card'));
     }
 
+    function openTierSku(button) {
+        var tier = button.closest('.ro-tier'), modal = tier && tier.querySelector('.ro-tier-detail-dialog');
+        if (!modal) return;
+        var sku = button.getAttribute('data-sku');
+        modal.querySelectorAll('tr[data-rk]').forEach(function (row) { row.hidden = row.getAttribute('data-sku') !== sku; });
+        modal.querySelector('h3').textContent = sku + ' · 站點與月份';
+        modal.addEventListener('close', function () { if (button.isConnected) button.focus(); }, {once:true});
+        modal.showModal();
+        var reference = modal.querySelector('.ro-tier-gap-reference');
+        reference.textContent = '讀取站點缺口…';
+        loadDecisionDetails(tier.getAttribute('data-card')).then(function () {
+            if (!modal.open || modal.querySelector('h3').textContent !== sku + ' · 站點與月份') return;
+            var card = tier.closest('.ro-decision-card'), host = card.querySelector('[data-ro-details]'), data = host && host._roDecisionData;
+            var targets = decisionTargets(tier.getAttribute('data-card'),tier.getAttribute('data-tier')).filter(function (t) { return t.sku === sku; });
+            if (!data || !targets.length) { reference.textContent = '站點缺口明細未提供'; return; }
+            var responses = targets.map(function (t) { var ix = data.targets.findIndex(function (s) { return ['company','country','marketplace','sku'].every(function (k) { return s[k] === t[k]; }); }); return data.results[ix] || null; });
+            reference.innerHTML = decisionTable(targets,responses,tier.getAttribute('data-card') + '-' + tier.getAttribute('data-tier'),true);
+        });
+    }
+
+    function refreshTierSummaries(card, companies) {
+        card.querySelectorAll('.ro-tier').forEach(function (tier) {
+            var host = tier.querySelector('.ro-tier-summary'); if (!host) return;
+            var groups = Object.create(null);
+            tier.querySelectorAll('tr[data-rk]').forEach(function (row) {
+                var sku = row.getAttribute('data-sku'), rk = row.getAttribute('data-rk');
+                var a = groups[sku] || (groups[sku] = {co:{}, req:0, approved:0, carton:0});
+                a.req += num(row.getAttribute('data-req'));
+                var appr = row.querySelector('.ro-appr-input');
+                if (appr) a.approved += num(appr.value);
+                else a.approved += num(row.getAttribute('data-approved'));
+                var inputs = rowCompanyInputs(card,rk), saved = JSON.parse(row.getAttribute('data-company-qty') || '{}');
+                companies.forEach(function (co) { var input = inputs.filter(function (x) { return x.getAttribute('data-company') === co; })[0]; a.co[co] = (a.co[co] || 0) + num(input ? input.value : saved[co]); });
+                a.carton += num(String((document.getElementById('ro-ctn-' + rk) || {}).textContent || '').replace(/,/g,''));
+            });
+            host.innerHTML = '<table class="sp-sku-table procurement-table"><thead><tr><th>SKU</th>' + companyHeaders(companies) + '<th class="pc-num">Req.</th><th class="pc-num">Appr.</th><th class="pc-num">Ctn</th></tr></thead><tbody>' + Object.keys(groups).sort().map(function (sku) {
+                var a = groups[sku];
+                return '<tr><td><button type="button" class="ro-details-gap" aria-haspopup="dialog" data-sku="' + esc(sku) + '" onclick="roOpenTierSku(this)">' + esc(sku) + '</button></td>' + companies.map(function (co) { return '<td class="pc-num">' + decisionQty(a.co[co] || 0) + '</td>'; }).join('') + '<td class="pc-num">' + decisionQty(a.req) + '</td><td class="pc-num">' + decisionQty(a.approved) + '</td><td class="pc-num">' + decisionQty(a.carton) + '</td></tr>';
+            }).join('') + '</tbody></table>';
+        });
+    }
+
     // Rebuild the read-only SKU In Total block + header totals from the tier inputs (company sums).
     function recomputeCard(id) {
         var card = document.getElementById('ro-card-' + id);
@@ -779,6 +876,7 @@
             var coInputs = rowCompanyInputs(card, rk);
             var coSum = 0, coMap = {};
             coInputs.forEach(function (ci) { var v = parseInt(ci.value, 10) || 0; coSum += v; coMap[ci.getAttribute('data-company')] = v; });
+            if (!coInputs.length) { coMap = JSON.parse(tr.getAttribute('data-company-qty') || '{}'); coSum = num(tr.getAttribute('data-approved')); }
             var carton = upc > 0 ? Math.ceil(coSum / upc) : 0;
             var ctnCell = document.getElementById('ro-ctn-' + rk);
             if (ctnCell) ctnCell.textContent = carton.toLocaleString();
@@ -815,6 +913,7 @@
         set('ro-total-qty-', totAppr.toLocaleString());     // header Total Qty / Ctn
         set('ro-total-ctn-', totCtn.toLocaleString());
         // Re-run live validation after every recompute (expand + every Approved / company input change).
+        refreshTierSummaries(card, companies);
         validateCard(id);
     }
 
@@ -2082,6 +2181,7 @@
     // Expose the action handlers globally (inline onclick).
     window.roToggleCard = toggleCard;
     window.roRefreshDecisionDetails = refreshDecisionDetails;
+    window.roOpenTierSku = openTierSku;
     window.roOpenDecisionProof = openDecisionProof;
     window.roOnApprovedInput = onApprovedInput;
     window.roOnCompanyInput = onCompanyInput;

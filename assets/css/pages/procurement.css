@@ -388,6 +388,14 @@ select.pc-input:disabled {
 .ro-details-modal { padding: 0; margin: auto; inset: 0; border: 1px solid #CBD5E1; border-radius: 8px; width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); color: #1E293B; }
 .ro-details-modal:not([open]) { display: none; }
 .ro-details-modal::backdrop { background: rgba(15, 23, 42, .45); }
+.ro-tier-detail-dialog { width: min(960px, calc(100vw - 24px)); }
+.ro-tier-detail-dialog .sp-sku-table { min-width: 640px; }
+.ro-tier-gap-reference .sp-sku-table { min-width: 860px; table-layout: auto !important; }
+.ro-tier-gap-reference th { white-space: nowrap; }
+.ro-tier-summary .ro-details-gap { overflow-wrap: anywhere; text-align: left; }
+.ro-details-modal .ro-details-gap { border: 0; background: none; padding: 0; color: #2563EB; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font: inherit; }
+.ro-details-modal .ro-details-gap:focus-visible { outline: 2px solid #2563EB; outline-offset: 3px; }
+.ro-details-modal .ro-details-table, .ro-details-modal table { width: 100%; }
 .ro-details-modal .pc-modal__head { flex-shrink: 0; gap: 12px; }
 .ro-details-modal .pc-modal__close { width: 32px; min-width: 32px; height: 32px; padding: 0; }
 .ro-details-modal .ro-proof-scope { margin: 0 0 8px; font-size: 13px; overflow-wrap: anywhere; }
