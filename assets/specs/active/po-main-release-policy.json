@@ -178,5 +178,17 @@
     "live_business_writes": 0,
     "pure_read_attempts": 2,
     "mutation_retries": 0
+  },
+  "mixed_carton_numbering_release": {
+    "release": "shipment-carton-number-20261216-v1",
+    "parent_policy_sha256": "62adde03be1e67348704ca1c2e20c4daf35d51461e5a8eb2662e41877372971a",
+    "policy_sha256": "11a7964090060282958f1fece63751d69119764e5831bae803c554a714f32b9f",
+    "previous_web_app_version": 402,
+    "numbering_version": "MIXED_CARTON_NUMBERING_V1",
+    "gated_request_field": "updateShipment.packing_carton_numbers",
+    "allowed_added": [],
+    "reads_added": [],
+    "schema_changes": [],
+    "manual_apps_script_sync_required": true
   }
 }

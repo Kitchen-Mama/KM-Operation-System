@@ -371,7 +371,7 @@ return out;
 
 
 
-var SHIPMENT_BUILD_VERSION_ = 'F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1G-R15F2-R15G-S2-TAX1-CP1-SC1R2-SCF1-N01-AD1B-AD3-AD4-DW1-DW2-MC1-REVIEW1-EUD1-NR1';
+var SHIPMENT_BUILD_VERSION_ = 'shipment-mixed-numbering-20261216-v1';
 
 
 
@@ -2418,8 +2418,60 @@ function shipDestAliasN01_(ss, s, rowVals, body) {
   var cn = col('country'), wn = g(r, 'country'); if (cn && wn && !shipDestinationCountryOk_(wn, cn)) return no('SHIPMENT_DESTINATION_COUNTRY_MISMATCH', 'Warehouse ' + out.target + ' is in ' + wn + ', the shipment is for ' + cn + '.', { requested: out.target });
   return out;
 }
+function shipPackingNumberRows_(ss, sid) {
+  var t = pmiTable_(ss, 'shipment_lines');
+  var required = ['shipment_id', 'shipment_line_id', 'sku', 'shipment_qty', 'shipment_carton_qty', 'shipment_carton_cbm', 'gross_weight', 'net_weight', 'note'];
+  if (!t || required.some(function (k) { return t.col(k) < 0 || t.headers.indexOf(k) !== t.headers.lastIndexOf(k); })) {
+    throw new Error('MIXED_PACKING_LINES_UNREADABLE');
+  }
+  var counts = Object.create(null);
+  t.rows.forEach(function (l) {
+    var id = String(l.shipment_line_id || '').trim();
+    if (id) counts[id] = (counts[id] || 0) + 1;
+  });
+  var lines = t.rows.filter(function (l) {
+    if (String(l.shipment_id).trim() !== sid || sc13LineRemoved_(l)) return false;
+    var id = String(l.shipment_line_id || '');
+    if (String(l.shipment_id) !== sid || !id || id !== id.trim() || counts[id] !== 1) throw new Error('MIXED_PACKING_LINE_ID_INVALID');
+    return true;
+  });
+  return { table: t, lines: lines, records: mcpRecords_(lines, 'shipment') };
+}
+function shipPackingNumberPlan_(ss, sid, numbers) {
+  var rows = shipPackingNumberRows_(ss, sid);
+  if (!rows.records.some(function (r) { return String(r.note).indexOf('[KMPACK1:') >= 0; })) throw new Error('MIXED_PACKING_REQUIRED');
+  if (typeof KMPACK === 'undefined' || typeof KMPACK.renumber !== 'function') throw new Error('MIXED_PACKING_BACKEND_INCOMPLETE');
+  var before = KMPACK.layout(rows.records), next = KMPACK.renumber(rows.records, numbers), after = KMPACK.layout(next);
+  if (!before || !after || next.length !== rows.records.length || after.physicalCartons !== before.physicalCartons) {
+    throw new Error('MIXED_PACKING_RENUMBER_INVALID');
+  }
+  var expected = Object.create(null), changes = [];
+  next.forEach(function (r, i) {
+    var old = rows.records[i];
+    if (r.id !== old.id || typeof r.note !== 'string') throw new Error('MIXED_PACKING_RENUMBER_INVALID');
+    expected[r.id] = r.note;
+    if (r.note !== String(old.note == null ? '' : old.note)) changes.push({ row: rows.lines[i].__r, note: r.note });
+  });
+  return { table: rows.table, changes: changes, expected: expected, physicalCartons: after.physicalCartons };
+}
+function shipApplyPackingNumbers_(ss, sid, plan, now) {
+  var t = plan.table, noteCol = t.col('note'), stampCol = t.col('updated_at');
+  plan.changes.forEach(function (change) {
+    SHIP_EDIT_WROTE_ = true;
+    t.sheet.getRange(change.row, noteCol + 1).setValue(change.note);
+    if (stampCol >= 0) t.sheet.getRange(change.row, stampCol + 1).setValue(now);
+  });
+  SpreadsheetApp.flush();
+  var saved = shipPackingNumberRows_(ss, sid).records;
+  var layout = KMPACK.layout(saved);
+  if (!layout || layout.physicalCartons !== plan.physicalCartons || saved.length !== Object.keys(plan.expected).length ||
+      saved.some(function (r) { return !Object.prototype.hasOwnProperty.call(plan.expected, r.id) || String(r.note == null ? '' : r.note) !== plan.expected[r.id]; })) {
+    throw new Error('MIXED_PACKING_RENUMBER_READBACK_FAILED');
+  }
+}
 function shipUpdateShipmentCore_(body) {   // INT-CAND8 r8 (CH7-4): only ever called by handleUpdateShipment_, which holds the script lock
 var shipmentId = String((body && body.shipment_id) || '').trim();
+var renumberPacking = !!body && Object.prototype.hasOwnProperty.call(body, 'packing_carton_numbers');
 if (body && (body.hasOwnProperty('rate_card_id') || body.hasOwnProperty('rate_card_version'))) return shipRcNo_('RATE_CARD_SELECT_REQUIRED', { use: 'shipment.selectRateCard' });
 var actor = String((body && (body.updated_by || body.actor)) || 'system_user').trim();
 if (!shipmentId) return jsonResponse_({ success: false, error: 'Missing shipment_id' });
@@ -2429,7 +2481,7 @@ var sheet = ss.getSheetByName('shipments');
 if (!sheet) return jsonResponse_({ success: false, error: 'shipments sheet not found' });
 
 
-sheetEnsureColumns_(sheet, ['external_shipment_id', 'shipped_at', 'shipped_by', 'hidden_from_draft_at', 'hidden_from_draft_by',
+if (!renumberPacking) sheetEnsureColumns_(sheet, ['external_shipment_id', 'shipped_at', 'shipped_by', 'hidden_from_draft_at', 'hidden_from_draft_by',
 'last_mile_delivery', 'shipments_customs_type', 'booking_no', 'note',
 'shipment_total_gross_weight', 'shipment_total_net_weight',
 
@@ -2442,15 +2494,21 @@ if (idCol === -1) return jsonResponse_({ success: false, error: 'shipment_id col
 
 var targetRow = -1;
 for (var i = 1; i < s.rows.length; i++) {
-if (String(s.rows[i][idCol]).trim() === shipmentId) { targetRow = i + 1; break; }
+if (String(s.rows[i][idCol]).trim() !== shipmentId) continue;
+if (targetRow !== -1) return shipRcNo_('MIXED_PACKING_SHIPMENT_ID_INVALID', { shipment_id: shipmentId });
+targetRow = i + 1;
+if (!renumberPacking) break;
 }
 if (targetRow === -1) return jsonResponse_({ success: false, error: 'Shipment not found: ' + shipmentId });
 
 var rowVals = s.rows[targetRow - 1] || [];
-try {
+if (!renumberPacking) try {
   var packing = typeof mcpShipment_ === 'function' ? mcpShipment_(ss, shipmentId) : null;
   if (packing && body.lines && body.lines.length) return shipRcNo_('MIXED_CARTON_NUMBERING_AUTOMATIC', {error:'Mixed shipment carton numbers follow the saved packing groups. No fields were changed.'});
 } catch (packingError) { return shipRcNo_(packingError.code || 'MIXED_PACKING_INVALID', {error:String(packingError.message)}); }
+if (renumberPacking && String(body.expected_updated_at == null ? '' : body.expected_updated_at).trim() === '') {
+  return shipRcNo_('EDIT_TOKEN_REQUIRED', { shipment_id: shipmentId, error: 'Reload the shipment before changing packing carton numbers. Nothing was written.' });
+}
 var p1u_ = editP1Gate15f2_(s.col('updated_at') === -1 ? undefined : rowVals[s.col('updated_at')], body && body.expected_updated_at); if (p1u_) return jsonResponse_(Object.assign({ success: false, zero_write: true, shipment_id: shipmentId }, p1u_));   /* R15F2 P1 */ if (body && body.expected_updated_at != null && String(body.expected_updated_at).trim() !== '') {   // INT-CAND8 r8 (edit conflict): the optimistic token, read under the lock
 var ucE_ = s.col('updated_at'), curTok_ = ucE_ === -1 ? '' : editTok_(rowVals[ucE_]), expTok_ = editTok_(body.expected_updated_at);
 if (ucE_ !== -1 && editTokSame_(rowVals[ucE_], body.expected_updated_at) === 'DIFF') {   /* INT-CAND9 r8 (CH8-1): epoch seconds; unparsable / coarse = ignored (run 1: a line comment here swallowed the rest of the line) */ var curRow_ = editRowObj_(s.headers, rowVals), diff_ = Object.keys(body).filter(function (k) { return k !== 'updated_at' && k !== 'expected_updated_at' && Object.prototype.hasOwnProperty.call(curRow_, k) && editTok_(body[k]) !== curRow_[k]; }).slice(0, 12);
@@ -2542,6 +2600,24 @@ var now = shipmentTimestamp_();
 var srcCol_ = s.col('source_warehouse_id');
 var curSrc_ = srcCol_ === -1 ? '' : String(rowVals[srcCol_] == null ? '' : rowVals[srcCol_]).trim();
 var wantSrc_ = body.hasOwnProperty('source_warehouse_id') ? String(body.source_warehouse_id == null ? '' : body.source_warehouse_id).trim() : null;
+var packingPlan_ = null;
+if (renumberPacking) {
+  if (SHIPMENT_PRE_DISPATCH_STATUSES_.indexOf(csl_) < 0 || (newStatus && SHIPMENT_PRE_DISPATCH_STATUSES_.indexOf(nsl_) < 0)) {
+    return shipRcNo_('SHIPMENT_NOT_EDITABLE', { shipment_id: shipmentId, status: curStatus, error: 'Packing carton numbers can be changed only on a draft or ready-to-ship shipment. Nothing was written.' });
+  }
+  if (body.lines != null && (!Array.isArray(body.lines) || body.lines.length)) {
+    return shipRcNo_('MIXED_CARTON_NUMBERING_AUTOMATIC', { error: 'Send the complete packing_carton_numbers list, not per-SKU carton numbers. Nothing was written.' });
+  }
+  if (wantSrc_ !== null && wantSrc_ !== curSrc_) {
+    return shipRcNo_('MIXED_PACKING_SOURCE_CHANGE', { shipment_id: shipmentId, error: 'Save the source warehouse change separately from packing carton numbers. Nothing was written.' });
+  }
+  if (xcoKl_ && xcoKl_.assign) {
+    return shipRcNo_('MIXED_PACKING_DESTINATION_ASSIGNMENT', { shipment_id: shipmentId, error: 'Save the destination assignment separately from packing carton numbers. Nothing was written.' });
+  }
+  // Prove every packing note before a header field or any shipment line can be written.
+  try { packingPlan_ = shipPackingNumberPlan_(ss, shipmentId, body.packing_carton_numbers); }
+  catch (ePack_) { return shipRcNo_(ePack_.code || 'MIXED_PACKING_INVALID', { shipment_id: shipmentId, error: String(ePack_.message || ePack_) + '. Nothing was written.' }); }
+}
 var reservationMoved_ = null;
 if (wantSrc_ !== null && wantSrc_ !== curSrc_) {
 // INT-CAND8 r7 (3.4): ONE script lock for the whole source change - the hold read, the checks, the moves and the field write; the
@@ -2715,6 +2791,7 @@ if (xcoKl_ && xcoKl_.assign) xcoAssignWrite_(ss, shipmentId, xcoKl_.assign, setC
 var changed = 0;
 for (var f = 0; f < SHIPMENT_EDITABLE_FIELDS_.length; f++) {
 var fld = SHIPMENT_EDITABLE_FIELDS_[f];
+if (packingPlan_ && fld === 'source_warehouse_id') continue;   // unchanged source; renumber never writes reservations or source
 if (body.hasOwnProperty(fld)) { if ((fld === 'warehouse_id' || fld === 'warehouse_code') && n01_.skipAlias) continue;   /* N01: an ignored blank alias writes nothing */ if (fld === 'source_warehouse_id' && typeof srcInLock_ !== 'undefined' && srcInLock_) { changed++; continue; } setCell(fld, body[fld]); changed++; }   // r7: written in the lock already
 }
 
@@ -2760,7 +2837,8 @@ linesUpdated++;
 }
 
 
-var cartonCheck = shipmentValidateCartons_(ss, shipmentId, false);
+if (packingPlan_) shipApplyPackingNumbers_(ss, shipmentId, packingPlan_, now);
+var cartonCheck = packingPlan_ ? { ok: true } : shipmentValidateCartons_(ss, shipmentId, false);
 if (!cartonCheck.ok) {
 return jsonResponse_({ success: false, error: cartonCheck.error });
 }
@@ -2848,7 +2926,7 @@ if (linesUpdated > 0) {
 shipmentRecalcTotals_(ss, shipmentId);
 }
 
-return jsonResponse_({ success: true, data: { shipment_id: shipmentId, fields_updated: changed, lines_updated: linesUpdated, status: newStatus || curStatus, updated_at: (typeof p1Stamp_ !== 'undefined' && s.col('updated_at') !== -1) ? editTokWritten15f2_(p1Stamp_) : '', service: shipSvcStateOf_(ss, { shipment_id: shipmentId, rate_card_version: typeof svcAd3_.marker === 'string' ? svcAd3_.marker : (s.col('rate_card_version') < 0 ? '' : rowVals[s.col('rate_card_version')]), carrier_id: body.hasOwnProperty('carrier_id') ? body.carrier_id : (s.col('carrier_id') < 0 ? '' : rowVals[s.col('carrier_id')]), shipping_method: body.hasOwnProperty('shipping_method') ? body.shipping_method : (s.col('shipping_method') < 0 ? '' : rowVals[s.col('shipping_method')]), last_mile_delivery: body.hasOwnProperty('last_mile_delivery') ? body.last_mile_delivery : (s.col('last_mile_delivery') < 0 ? '' : rowVals[s.col('last_mile_delivery')]) }) } });   // R15F2 step 29: the version this Save wrote; AD3-B: + service
+return jsonResponse_({ success: true, data: { shipment_id: shipmentId, fields_updated: changed, lines_updated: linesUpdated + (packingPlan_ ? packingPlan_.changes.length : 0), status: newStatus || curStatus, updated_at: (typeof p1Stamp_ !== 'undefined' && s.col('updated_at') !== -1) ? editTokWritten15f2_(p1Stamp_) : '', service: shipSvcStateOf_(ss, { shipment_id: shipmentId, rate_card_version: typeof svcAd3_.marker === 'string' ? svcAd3_.marker : (s.col('rate_card_version') < 0 ? '' : rowVals[s.col('rate_card_version')]), carrier_id: body.hasOwnProperty('carrier_id') ? body.carrier_id : (s.col('carrier_id') < 0 ? '' : rowVals[s.col('carrier_id')]), shipping_method: body.hasOwnProperty('shipping_method') ? body.shipping_method : (s.col('shipping_method') < 0 ? '' : rowVals[s.col('shipping_method')]), last_mile_delivery: body.hasOwnProperty('last_mile_delivery') ? body.last_mile_delivery : (s.col('last_mile_delivery') < 0 ? '' : rowVals[s.col('last_mile_delivery')]) }) } });   // R15F2 step 29: the version this Save wrote; AD3-B: + service
 }
 
 

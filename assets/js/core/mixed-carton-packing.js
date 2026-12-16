@@ -6,6 +6,7 @@
 })(this, function () {
   'use strict';
   var VERSION = 'MIXED_CARTONS_V1';
+  var NUMBERING_VERSION = 'MIXED_CARTON_NUMBERING_V1';
   function str(v) { return String(v == null ? '' : v).trim(); }
   function fail(code, detail) { var e = new Error(code + (detail ? ': ' + detail : '')); e.code = code; throw e; }
   function integer(v, positive) {
@@ -88,6 +89,7 @@
     return m;
   }
   function clean(note) { return str(note).replace(MARK, '').trim(); }
+  function marker(m) { return '[KMPACK1:' + encodeURIComponent(JSON.stringify(m)) + ']'; }
   function annotate(lines, groups) {
     var p = project({ lines: lines, groups: groups });
     return p.lines.map(function (r) {
@@ -96,15 +98,43 @@
         var m = { version: VERSION, ref: r.id, sku: r.sku, quantity: r.quantity, unitsPerCarton: r.unitsPerCarton,
           itemKg: known(l.itemKg), box: r.box, series: str(l.series),
           groups: p.groups.filter(function (g) { return g.members.some(function (a) { return a.lineId === r.id; }); }) };
-        note += (note ? '\n' : '') + '[KMPACK1:' + encodeURIComponent(JSON.stringify(m)) + ']';
+        note += (note ? '\n' : '') + marker(m);
       }
       if (note.length > 45000) fail('MIXED_PACKING_NOTE_LIMIT');
       return Object.assign({}, r, { note: note });
     });
   }
+  function canonicalNumbers(blocks, numbers) {
+    var sizes = new Map(blocks.map(function (b) { return [b.id, b.cartons]; }));
+    if (sizes.size !== blocks.length || !Array.isArray(numbers) || numbers.length !== blocks.length) fail('MIXED_CARTON_NUMBERING_INVALID');
+    var seen = new Set(), canonical = [];
+    for (var i = 0; i < numbers.length; i++) {
+      var n = numbers[i];
+      if (!n || !sizes.has(n.blockId) || seen.has(n.blockId) || !Number.isSafeInteger(n.start) || !Number.isSafeInteger(n.end) ||
+          n.start < 1 || n.end < n.start || n.end - n.start + 1 !== sizes.get(n.blockId)) fail('MIXED_CARTON_NUMBERING_INVALID', n && n.blockId);
+      seen.add(n.blockId);
+      canonical.push({ blockId: n.blockId, start: n.start, end: n.end });
+    }
+    canonical.sort(function (a, b) { return a.start - b.start; });
+    for (var j = 1; j < canonical.length; j++) {
+      if (canonical[j].start <= canonical[j - 1].end) fail('MIXED_CARTON_NUMBERING_OVERLAP', canonical[j].blockId);
+    }
+    return canonical.sort(function (a, b) { return a.blockId < b.blockId ? -1 : a.blockId > b.blockId ? 1 : 0; });
+  }
+  function savedNumbers(blocks, metas) {
+    var envelopes = metas.filter(Boolean), numbered = envelopes.filter(function (m) {
+      return Object.prototype.hasOwnProperty.call(m, 'cartonNumbers');
+    });
+    if (!numbered.length) return null;
+    if (numbered.length !== envelopes.length) fail('MIXED_CARTON_NUMBERING_CONFLICT');
+    var first = canonicalNumbers(blocks, numbered[0].cartonNumbers), key = JSON.stringify(first);
+    for (var i = 1; i < numbered.length; i++) {
+      if (JSON.stringify(canonicalNumbers(blocks, numbered[i].cartonNumbers)) !== key) fail('MIXED_CARTON_NUMBERING_CONFLICT');
+    }
+    return first;
+  }
   // The versioned JSON envelope travels with the existing canonical line note and its frozen snapshot.
-  function layout(records) {
-    var metas = records.map(function (r) { return metadata(r.note); });
+  function buildLayout(records, metas) {
     if (!metas.some(Boolean)) return null;
     var groups = Object.create(null), inputs = [], byRef = Object.create(null);
     records.forEach(function (r, i) {
@@ -135,10 +165,38 @@
       p.blocks.push({ id: 'ORDINARY:' + r.id, mixed: false, cartons: Number(r.cartons), quantity: Number(r.quantity),
         box: {}, rows: [{ lineId: r.id, sku: r.sku, quantity: Number(r.quantity), source: r }] });
     });
-    var next = 1;
-    p.blocks.forEach(function (b) { b.start = next; b.end = next + b.cartons - 1; next += b.cartons; });
-    p.physicalCartons = next - 1;
+    var numbers = savedNumbers(p.blocks, metas), byBlock = new Map(), count = 0;
+    if (numbers) {
+      p.cartonNumbers = numbers;
+      numbers.forEach(function (n) { byBlock.set(n.blockId, n); });
+    }
+    p.blocks.forEach(function (b) {
+      var n = byBlock.get(b.id), previous = count;
+      count += b.cartons;
+      if (!Number.isSafeInteger(count)) fail('MIXED_QUANTITY_INVALID');
+      b.start = n ? n.start : previous + 1;
+      b.end = n ? n.end : count;
+    });
+    p.physicalCartons = count;
     return p;
+  }
+  function layout(records) {
+    return buildLayout(records, records.map(function (r) { return metadata(r.note); }));
+  }
+  function renumber(records, numbers) {
+    var metas = records.map(function (r) { return metadata(r.note); }), p = buildLayout(records, metas);
+    if (!p) fail('MIXED_CARTON_NUMBERING_REQUIRES_METADATA');
+    var canonical = canonicalNumbers(p.blocks, numbers);
+    return records.map(function (r, i) {
+      var m = metas[i], copy = Object.assign({}, r);
+      if (!m) return copy;
+      var raw = String(r.note), trimmed = raw.trimStart(), encoded = marker(Object.assign({}, m, { cartonNumbers: canonical }));
+      copy.note = raw.slice(0, raw.length - trimmed.length) + trimmed.replace(MARK, function (match) {
+        return (match[0] === '\n' ? '\n' : '') + encoded;
+      });
+      if (copy.note.length > 45000) fail('MIXED_PACKING_NOTE_LIMIT');
+      return copy;
+    });
   }
   function portions(records, family) {
     var p = layout(records); if (!p) return null;
@@ -184,6 +242,6 @@
         grossKg: value('gross_weight','grossWeight'), netKg: value('net_weight','netWeight'), note: value('note','note'), source: l };
     });
   }
-  return { VERSION: VERSION, project: project, parse: parse, serialize: serialize,
-    metadata: metadata, clean: clean, annotate: annotate, layout: layout, portions: portions, uiRecords: uiRecords };
+  return { VERSION: VERSION, NUMBERING_VERSION: NUMBERING_VERSION, project: project, parse: parse, serialize: serialize,
+    metadata: metadata, clean: clean, annotate: annotate, layout: layout, renumber: renumber, portions: portions, uiRecords: uiRecords };
 });

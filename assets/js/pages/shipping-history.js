@@ -1315,9 +1315,9 @@ function renderShipmentOverview() {
 // execution fields / carton numbers typed and not saved, the focused field and the card's place on screen. A typed value is put back
 // only while the server still holds the value it was typed over; if the server value moved it is NOT applied silently - the operator is
 // told which fields (nothing is sent either way).
-function _shFieldKey_(n) { return n.getAttribute('data-field') ? 'f:' + n.getAttribute('data-field') : (n.getAttribute('data-carton') ? 'c:' + (n.getAttribute('data-line-id') || n.getAttribute('data-shipment-line-id') || '') + ':' + n.getAttribute('data-carton') : ''); }
+function _shFieldKey_(n) { return n.getAttribute('data-packing-block') ? 'p:' + n.getAttribute('data-packing-block') + ':' + n.getAttribute('data-packing-source') : n.getAttribute('data-field') ? 'f:' + n.getAttribute('data-field') : (n.getAttribute('data-carton') ? 'c:' + (n.getAttribute('data-line-id') || n.getAttribute('data-shipment-line-id') || '') + ':' + n.getAttribute('data-carton') : ''); }
 function _shFieldBase_(n) { if (n.tagName === 'SELECT') { for (var i = 0; i < n.options.length; i++) if (n.options[i].defaultSelected) return n.options[i].value; return n.options.length ? n.options[0].value : ''; } return _shRenderedBaseline_(n); }
-function _shCardFields_(card) { var list = card.querySelectorAll('input[data-field], select[data-field], input[data-carton]'), out = []; Array.prototype.forEach.call(list, function (n) { if (n.type !== 'hidden') out.push(n); }); return out; }
+function _shCardFields_(card) { var list = card.querySelectorAll('input[data-field], select[data-field], input[data-carton], input[data-packing-start]'), out = []; Array.prototype.forEach.call(list, function (n) { if (n.type !== 'hidden') out.push(n); }); return out; }
 function _shCaptureCards_(listEl) {
     var st = { open: {}, typed: {}, focus: null, anchor: null };
     if (!listEl || !listEl.querySelectorAll) return st;
@@ -1347,6 +1347,7 @@ function _shRestoreCards_(listEl, st) {
             if (String(nb) === String(t.value)) return;   // the server now holds what was typed (e.g. this very Save)
             if (String(nb) !== String(t.base) || n.disabled || n.readOnly) { lost.push(t.label + ' (typed ' + t.value + ', the server now has ' + (nb === '' ? 'blank' : nb) + ')'); return; }
             n.value = t.value;
+            if (n.getAttribute('data-packing-block')) shPackingNumberInput(n);
         });
     });
     if (st.focus) { var fc = document.getElementById(st.focus.card); if (fc && listEl.contains(fc)) { var hit = null; _shCardFields_(fc).forEach(function (n) { if (_shFieldKey_(n) === st.focus.key) hit = n; }); if (hit && hit.focus) { try { hit.focus({ preventScroll: true }); if (st.focus.s != null && hit.setSelectionRange) hit.setSelectionRange(st.focus.s, st.focus.e); } catch (eF) {} } } }
@@ -1526,7 +1527,25 @@ function _shOverviewLogistics_(s, lines, details) {
 }
 
 function _shSkuOrder_(a,b) { return String(a.sku||'').localeCompare(String(b.sku||''),'en',{numeric:true,sensitivity:'base'}); }
-function _shPackingRows_(lines) {
+function _shPackingNumberingReady_() {
+    var core = window.KM && window.KM.mixedCartons, guard = window.KM_PRODUCTION_GUARD_;
+    if (!core || typeof core.renumber !== 'function') return false;
+    if (window.KM_PRODUCTION_CONFIG_ || guard) return !!(guard && typeof guard.canEditMixedCartonNumbers === 'function' && guard.canEditMixedCartonNumbers());
+    return true;
+}
+function shPackingNumberInput(input) {
+    var row = input.closest('tr'), end = row && row.querySelector('[data-packing-end]');
+    var start = String(input.value || '').trim(), count = Number(input.getAttribute('data-packing-cartons'));
+    if (end) end.textContent = /^\d+$/.test(start) && Number.isSafeInteger(Number(start)) && Number(start) > 0 && Number.isSafeInteger(Number(start) + count - 1) ? String(Number(start) + count - 1) : '--';
+    var card = input.closest('[id^="sh-lines-"]'); if (card) _shClearCartonError(card.id.slice(9));
+}
+function _shPackingNumberPairs_(box) {
+    return Array.prototype.map.call(box.querySelectorAll('input[data-packing-start]'), function (input) {
+        var start = String(input.value || '').trim(), count = Number(input.getAttribute('data-packing-cartons'));
+        return {blockId:input.getAttribute('data-packing-block'),start:start === '' ? null : Number(start),end:start === '' ? null : Number(start) + count - 1};
+    });
+}
+function _shPackingRows_(lines, editable, shipmentId) {
     var core=window.KM.mixedCartons,records=core.uiRecords(lines,'shipment'),p=core.layout(records),number=0;
     function n(v,d){return v==null||v===''?'--':Number(v).toFixed(d);}
     var blocks=p.blocks.slice().sort(function(a,b){return _shSkuOrder_(a.rows.slice().sort(_shSkuOrder_)[0],b.rows.slice().sort(_shSkuOrder_)[0]);});
@@ -1534,9 +1553,12 @@ function _shPackingRows_(lines) {
         var portions=core.portions(records,'SHIPDETAIL').filter(function(r){return r.groupId===b.id;}).sort(_shSkuOrder_);
         var cartonOwner=portions.find(function(r){return r.cartons>0;})||portions[0];
         return portions.map(function(r,i){var span=' rowspan="'+portions.length+'" style="text-align:right;vertical-align:middle;"';
+            var canEdit = editable && _shPackingNumberingReady_();
+            var source = JSON.stringify([b.cartons,b.rows.map(function (member) { return [member.lineId,member.quantity]; })]);
+            var startCell = canEdit ? '<input type="number" min="1" step="1" data-packing-start data-packing-block="'+_shEsc(b.id)+'" data-packing-source="'+_shEsc(source)+'" data-packing-cartons="'+b.cartons+'" value="'+b.start+'" aria-label="'+_shEsc((b.mixed?'Mixed '+number:r.sku)+' Carton No. Start')+'" oninput="shPackingNumberInput(this)" style="width:78px;text-align:right;padding:2px 4px;border:1px solid #E2E8F0;border-radius:4px;font-size:12px;">' : b.start;
             return '<tr'+(b.mixed?' class="sp-mixed-row"':'')+'><td>'+(i===0?'<small class="sp-packing-label">'+(b.mixed?'Mixed '+number:'Standard')+'</small>':'')+_shEsc(r.sku)+'</td><td style="text-align:right">'+r.quantity+'</td>'+
                 (i===0?'<td'+span+'>'+b.cartons+'</td><td'+span+'>'+n(cartonOwner.cbm,3)+'</td><td'+span+'>'+n(cartonOwner.grossKg,2)+'</td>':'')+
-                '<td style="text-align:right">'+n(r.netKg,2)+'</td>'+(i===0?'<td'+span+'>'+b.start+'</td><td'+span+'>'+b.end+'</td>':'')+'</tr>';
+                '<td style="text-align:right">'+n(r.netKg,2)+'</td>'+(i===0?'<td'+span+'>'+startCell+'</td><td'+span+'><span data-packing-end>'+b.end+'</span></td>':'')+'</tr>';
         }).join('');
     }).join('');
 }
@@ -1572,7 +1594,10 @@ function _shRenderDbCard(s, planLines, mode) {
             '</tr>';
     }).join('');
     if(hasPacking) {
-        try { rows=_shPackingRows_(planLines); }
+        try {
+            rows=_shPackingRows_(planLines,fieldsEditable,sid);
+            if (fieldsEditable && !_shPackingNumberingReady_()) rows += '<tr><td colspan="8" role="status">拼箱箱號編輯待 GS 更新；現有箱號與資料未變更。</td></tr>';
+        }
         catch(e) {rows='<tr><td colspan="8" role="alert">'+_shEsc(e.code||e.message)+'</td></tr>';}
     }
     // Totals row. Total CBM = Σ(shipment_carton_cbm) — each line already holds its LINE-TOTAL CBM, so
@@ -1958,7 +1983,7 @@ function toggleShipmentCard(shipmentId, evt) {
 // Clear carton-number error styling / message for a shipment card (called on input).
 function _shClearCartonError(shipmentId) {
     var linesBox = document.getElementById('sh-lines-' + shipmentId);
-    if (linesBox) linesBox.querySelectorAll('input[data-carton]').forEach(function(inp) { inp.style.borderColor = '#E2E8F0'; });
+    if (linesBox) linesBox.querySelectorAll('input[data-carton], input[data-packing-start]').forEach(function(inp) { inp.style.borderColor = '#E2E8F0'; });
     var errBox = document.getElementById('sh-lines-err-' + shipmentId);
     if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
 }
@@ -1970,6 +1995,20 @@ function _shValidateCartons(shipmentId, requireComplete) {
     var linesBox = document.getElementById('sh-lines-' + shipmentId);
     if (!linesBox) return { ok: true };
     _shClearCartonError(shipmentId);
+    if (linesBox.querySelector('input[data-packing-start]')) {
+        try {
+            if (!_shPackingNumberingReady_()) throw new Error('PRODUCTION_MIXED_NUMBERING_BACKEND_UPDATE_REQUIRED');
+            var records = window.KM.mixedCartons.uiRecords(_shGetShipmentLines().filter(function (l) { return l.shipmentId === shipmentId && !l.lineRemoved; }),'shipment');
+            window.KM.mixedCartons.renumber(records,_shPackingNumberPairs_(linesBox));
+            return {ok:true};
+        } catch (packingError) {
+            var packingMessage = 'Invalid carton numbers: ' + (packingError.code || packingError.message);
+            linesBox.querySelectorAll('input[data-packing-start]').forEach(function (input) { input.style.borderColor = '#DC2626'; });
+            var packingErrorBox = document.getElementById('sh-lines-err-' + shipmentId);
+            if (packingErrorBox) { packingErrorBox.textContent = packingMessage; packingErrorBox.style.display = 'block'; }
+            return {ok:false,error:packingMessage};
+        }
+    }
     var byId = {};
     linesBox.querySelectorAll('input[data-carton]').forEach(function(inp) {
         var id = inp.getAttribute('data-line-id');
@@ -2035,7 +2074,7 @@ var SH_UPD_WAIT_DEFAULT_MS_15C_ = 120000;   // AGL02-SH: the longest a shipment 
 function _shUpd_(shipmentId, payload, afterSave) {
     if (_shInFlight_[shipmentId]) return Promise.reject(new Error('IN_FLIGHT'));
     _shInFlight_[shipmentId] = true;
-    SH_UPD_PHASE_17_[shipmentId] = 'update'; SH_AFTER_SENT_17_[shipmentId] = null; SH_LAST_SENT_17_[shipmentId] = { at: Date.now(), perfAt: _shPerf17_(), sess: SH_PAGE_SESS_17_, token: String((payload && payload.expected_updated_at) || ''), lines: !!(payload && payload.lines), fields: _shChangedFields17_(shipmentId, payload) };   // R15e step 3 (r2): the token it was sent with + only the fields it CHANGED
+    SH_UPD_PHASE_17_[shipmentId] = 'update'; SH_AFTER_SENT_17_[shipmentId] = null; SH_LAST_SENT_17_[shipmentId] = { at: Date.now(), perfAt: _shPerf17_(), sess: SH_PAGE_SESS_17_, token: String((payload && payload.expected_updated_at) || ''), lines: !!(payload && (payload.lines || payload.packing_carton_numbers)), fields: _shChangedFields17_(shipmentId, payload) };   // R15e step 3 (r2): the token it was sent with + only the fields it CHANGED
     var _rel11 = _shHoldCard_(shipmentId, payload);   // R71-FE-11
     var gaveUp = false, timer = null, waitMs = Number(window.SH_UPD_WAIT_MS_15C_) > 0 ? Number(window.SH_UPD_WAIT_MS_15C_) : SH_UPD_WAIT_DEFAULT_MS_15C_;
     var call = Promise.resolve().then(function () { return window.KM.DB.updateShipment(payload); })
@@ -2043,6 +2082,10 @@ function _shUpd_(shipmentId, payload, afterSave) {
             SH_UPD_PHASE_17_[shipmentId] = 'after'; clearTimeout(timer); timer = setTimeout(function () { gaveUp = true; var e2 = new Error('NO_ANSWER_AFTER_' + Math.round(waitMs / 1000) + 'S_RATE_CARD_STEP'); e2.kmNoAnswer = true; e2.kmPhase = 'after'; if (noAnswerRej17) noAnswerRej17(e2); }, waitMs);   // R15e step 3 r3 (m-r2-1): the update ANSWERED; the auto rate-card step has its OWN timer
             var ap17 = afterSave(r); if (!SH_AFTER_SENT_17_[shipmentId]) _shAfterSent17_(shipmentId, null);   // r4 m-r3-1: the window starts at the auto step (its selection send re-stamps it)
             return Promise.resolve(ap17).then(function (quote) { _shAfterSettled17_(shipmentId, quote); if (quote && quote.sent === true && quote.answered !== true && !_shSaveHoldHas17_(shipmentId)) _shSaveHoldSet17_(shipmentId, 'Save', 'after'); return Object.assign({}, r, { auto_rate_card: quote }); }); });
+    if (payload && payload.packing_carton_numbers) call = call.catch(function (e) {
+        if (e && e.code === 'SHIPMENT_UPDATE_FAILED' && e.zero_write !== true) e.kmPackingOutcomeUnknown = true;
+        throw e;
+    });
     var noAnswerRej17 = null; var noAnswer = new Promise(function (res, rej) { noAnswerRej17 = rej; timer = setTimeout(function () { gaveUp = true; var e = new Error('NO_ANSWER_AFTER_' + Math.round(waitMs / 1000) + 'S'); e.kmNoAnswer = true; rej(e); }, waitMs); });
     return Promise.race([call, noAnswer])
         .then(function (r) { clearTimeout(timer); delete _shInFlight_[shipmentId]; _rel11(); return r; }, function (e) { clearTimeout(timer); delete _shInFlight_[shipmentId]; _rel11(); throw e; });
@@ -2063,7 +2106,7 @@ function _shHoldCard_(shipmentId, payload) {
     return function () { held.forEach(function (x) { try { x.b.innerHTML = x.t; x.b.disabled = x.d; x.b.style.minWidth = x.w; x.b.style.minHeight = x.h; x.b.removeAttribute('aria-busy'); } catch (e2) {} }); };
 }
 function _shUnknown11_(shipmentId, err, what) {   // an update that got no server answer: never resent - read back and say so
-    if (err && err.kmServerAnswered) return false;
+    if (err && err.kmServerAnswered && !err.kmPackingOutcomeUnknown) return false;
     _shSaveHoldSet17_(shipmentId, what, err && err.kmPhase === 'after' ? 'after' : 'update');   // R15e step 3: held until definite evidence (survives reload / page switch); r3: which step had no answer
     alert(what + ': the outcome is UNKNOWN (' + ((err && err.message) || err) + '). Nothing was resent. The shipment is being re-read - check it before doing anything else.');
     try { _shLoadAndRender(); } catch (e) {}
@@ -2475,6 +2518,12 @@ function _shCollectExec(shipmentId) {
     // Editable shipment_line fields: carton number range.
     var linesBox = document.getElementById('sh-lines-' + shipmentId);
     if (linesBox) {
+        if (linesBox.querySelector('input[data-packing-start]')) {
+            if (!_shPackingNumberingReady_()) throw new Error('PRODUCTION_MIXED_NUMBERING_BACKEND_UPDATE_REQUIRED');
+            var packingRecords = window.KM.mixedCartons.uiRecords(_shGetShipmentLines().filter(function (l) { return l.shipmentId === shipmentId && !l.lineRemoved; }),'shipment');
+            var packingLayout = window.KM.mixedCartons.layout(packingRecords), packingPairs = _shPackingNumberPairs_(linesBox);
+            if (packingPairs.some(function (pair) { var block = packingLayout.blocks.find(function (b) { return b.id === pair.blockId; }); return !block || Number(pair.start) !== block.start || Number(pair.end) !== block.end; })) payload.packing_carton_numbers = packingPairs;
+        }
         var byId = {};
         linesBox.querySelectorAll('input[data-carton]').forEach(function(inp) {
             var id = inp.getAttribute('data-line-id');
@@ -2716,7 +2765,7 @@ function _shYmd_(v) {
     function p(n) { return (n < 10 ? '0' : '') + n; }
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
 }
-function _shRememberSaved_(shipmentId, payload) { var o = {}; Object.keys(payload || {}).forEach(function (k) { if (k !== 'lines' && k !== 'actor' && k !== 'shipment_id' && k !== 'expected_updated_at' && k !== 'status') o[k] = String(payload[k] == null ? '' : payload[k]); }); SH_SAVED_[shipmentId] = o; }
+function _shRememberSaved_(shipmentId, payload) { var o = {}; Object.keys(payload || {}).forEach(function (k) { if (k !== 'lines' && k !== 'packing_carton_numbers' && k !== 'actor' && k !== 'shipment_id' && k !== 'expected_updated_at' && k !== 'status') o[k] = String(payload[k] == null ? '' : payload[k]); }); SH_SAVED_[shipmentId] = o; }
 // FIX7-NEXT-1030 (K1, candidate): the saved choice as the server keeps it (shipments.rate_card_version, the selection receipt)
 function _shRcState_(s) {
     var v = String((s && s.rateCardVersion) || '').trim(), id = String((s && s.rateCardId) || '').trim();
@@ -2735,10 +2784,10 @@ function _shRenderedBaseline_(input) {
 function _shExecDirty(shipmentId) {
     var out = [];
     [document.getElementById('sh-exec-' + shipmentId), document.getElementById('sh-lines-' + shipmentId)].forEach(function (b) {
-        if (b) b.querySelectorAll('input[data-field], select[data-field], input[data-carton]').forEach(function (n) {
+        if (b) b.querySelectorAll('input[data-field], select[data-field], input[data-carton], input[data-packing-start]').forEach(function (n) {
             var d = 0;
             if (n.tagName === 'SELECT') Array.prototype.forEach.call(n.options, function (o, i) { if (o.defaultSelected) d = i; });
-            var _f = n.getAttribute('data-field') || 'carton_no_' + n.getAttribute('data-carton');
+            var _f = n.getAttribute('data-field') || (n.getAttribute('data-packing-block') ? 'packing_carton_numbers' : 'carton_no_' + n.getAttribute('data-carton'));
             var _raw = n.tagName === 'SELECT' ? n.selectedIndex !== d : n.type !== 'hidden' && n.value !== _shRenderedBaseline_(n);
             if (_raw && n.type === 'date' && _shYmd_(n.value) === _shYmd_(n.defaultValue)) _raw = false;   // R71-FE-8 (SH1): one calendar day either way
             var _sv = n.getAttribute('data-field') ? (SH_SAVED_[shipmentId] || {})[n.getAttribute('data-field')] : undefined;
