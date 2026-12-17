@@ -49,7 +49,7 @@
 
 
 
-var RTR_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1F-R15F2-R15G-CP2C-PFI2-PA1-SSK1-R1-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-PO-MAIN-20261209-V1-INVREV1-MCNUM1-POGROUP1";
+var RTR_BUILD_VERSION_ = "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1F-R15F2-R15G-CP2C-PFI2-PA1-SSK1-R1-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-PO-MAIN-20261209-V1-INVREV1-MCNUM1-POGROUP1-ROSKU1";
 
 
 
@@ -1679,7 +1679,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "SYS_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-R15F2-R15G-S2-TAX1-DOC1-CP1-CP2-CP2A-CP2B-CP2C-PFI2-WDL1-SBX-PA1-SSK1-R2-AF1-FCA1-SC1R2-SC2-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-ND3-PO-MAIN-20261209-V1-INVREV1-NETDISPLAY1-MCNUM1-POGROUP1",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-R15F2-R15G-S2-TAX1-DOC1-CP1-CP2-CP2A-CP2B-CP2C-PFI2-WDL1-SBX-PA1-SSK1-R2-AF1-FCA1-SC1R2-SC2-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-ND3-PO-MAIN-20261209-V1-INVREV1-NETDISPLAY1-MCNUM1-POGROUP1-ROSKU1",
       "optional": false
     },
     {
@@ -1779,12 +1779,12 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "SHIPMENT_BUILD_VERSION_",
-      "expected": "shipment-mixed-numbering-20261216-v1",
+      "expected": "shipment-mixed-numbering-20261216-v1-MERGEFIX1",
       "optional": false
     },
     {
       "symbol": "PROC_BUILD_VERSION_",
-      "expected": "PO-MAIN-20261209-13-V1-LISTINGFC2-ONGOINGT21-GROUPING20261217",
+      "expected": "PO-MAIN-20261209-13-V1-LISTINGFC2-ONGOINGT21-GROUPING20261217-ADDSKU1",
       "optional": false
     },
     {
@@ -1829,7 +1829,7 @@ var RTR_PRODUCTION_PROFILE_ = {
     },
     {
       "symbol": "RTR_BUILD_VERSION_",
-      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1F-R15F2-R15G-CP2C-PFI2-PA1-SSK1-R1-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-PO-MAIN-20261209-V1-INVREV1-MCNUM1-POGROUP1",
+      "expected": "F1-7N-FC-1B-E3-R4-A2-R1-R6-R7-R71-SBX1F-R15F2-R15G-CP2C-PFI2-PA1-SSK1-R1-PROD1-AV1-IU3-IU4N1-PGSC1N1-A2S-SHTPL1-SHTPL2-AFINAL1-AFINAL2-AFINAL3-AFINAL4-A2ROUTE-AD1-AD1B-AD2-AD3-AD4-DS1-DW1-DW2-DR4-MA1-DSR1-DSR2-PO-MAIN-20261209-V1-INVREV1-MCNUM1-POGROUP1-ROSKU1",
       "optional": false
     },
     {
@@ -1952,7 +1952,7 @@ var RTR_PRODUCTION_PROFILE_ = {
   "order_planning_ai_plan_enabled": true,
   "mixed_carton_numbering_enabled": true,
   "request_po_grouping_enabled": true,
-  "policy_sha256": "ca7ddff7b1f4a98ed5e49b77fee73dac4b929c51cc12fe5f891d399b3d29ce49"
+  "policy_sha256": "c3b35e9610058947d98af9f8de06fca0ca0285c377754028089e047dd5aa277d"
 };
 function rtrProductionRequestBody_(e) {
   var p = e && e.parameter || {};
@@ -1989,7 +1989,8 @@ function rtrProductionGateInfo_() {
     bound_equals_constant: ready, module_stamps_ok: ready, flat_v2: ready, administration_enabled: false, ai_plan_enabled: false,
     order_planning_ai_plan_enabled: ready && RTR_PRODUCTION_PROFILE_.order_planning_ai_plan_enabled === true,
     mixed_carton_numbering_enabled: ready && RTR_PRODUCTION_PROFILE_.mixed_carton_numbering_enabled === true,
-    request_po_grouping_enabled: ready && RTR_PRODUCTION_PROFILE_.request_po_grouping_enabled === true };
+    request_po_grouping_enabled: ready && RTR_PRODUCTION_PROFILE_.request_po_grouping_enabled === true,
+    request_manual_sku_add_enabled: ready && typeof PROC_BUILD_VERSION_ !== 'undefined' && /-ADDSKU1$/.test(PROC_BUILD_VERSION_) };
 }
 function rtrWithProductionGate_(out) {
   var j;

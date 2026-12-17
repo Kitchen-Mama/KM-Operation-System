@@ -239,7 +239,7 @@
       "ROUTE_INIT"
     ]
   },
-  "policy_sha256": "ca7ddff7b1f4a98ed5e49b77fee73dac4b929c51cc12fe5f891d399b3d29ce49",
+  "policy_sha256": "c3b35e9610058947d98af9f8de06fca0ca0285c377754028089e047dd5aa277d",
   "order_planning_ai_plan_enabled": true,
   "mixed_carton_numbering_enabled": true,
   "request_po_grouping_enabled": true

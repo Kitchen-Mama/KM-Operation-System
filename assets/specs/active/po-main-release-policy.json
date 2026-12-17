@@ -203,5 +203,17 @@
     "reads_added": [],
     "schema_changes": [],
     "manual_apps_script_sync_required": true
+  },
+  "request_manual_sku_release": {
+    "release": "shipment-request-ux-20261217-v1",
+    "parent_policy_sha256": "ca7ddff7b1f4a98ed5e49b77fee73dac4b929c51cc12fe5f891d399b3d29ce49",
+    "policy_sha256": "c3b35e9610058947d98af9f8de06fca0ca0285c377754028089e047dd5aa277d",
+    "allowed_added": [],
+    "reads_added": [],
+    "schema_changes": [],
+    "manual_apps_script_sync_required": true,
+    "manual_add_key": "request_order_lines.note / RO_MANUAL_ADD_V1",
+    "source_type": "manual_sku_add",
+    "live_business_writes": 0
   }
 }

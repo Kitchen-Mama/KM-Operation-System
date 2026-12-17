@@ -250,7 +250,7 @@ test('physical merge key ignores Submit batch, cycle and recommendation group; c
   for (const field of ['carrier_id', 'shipping_method', 'last_mile_delivery', 'source_warehouse_id', 'destination_warehouse_id', 'import_duty_treatment']) assert.notEqual(c.sc13Key_({ ...p, [field]: 'OTHER' }, true), c.sc13Key_(s, false), field);
 });
 
-test('later approval actually merges separate Submit batches after customs edit, preserving links and signed line lineage', () => {
+for (const mixed of [false,true,'invalid-zero','changed-metadata','no-validator']) test('later approval merges batches with signed lineage; mixed=' + mixed, () => {
   const h = harness(), c = h.c; h.addDraft('H1'); h.addDraft('H2');
   const id1 = h.submit(['H1'], 'ROUND1').data.plans[0], id2 = h.submit(['H2'], 'ROUND2').data.plans[0];
   for (const id of [id1, id2]) for (const [k, v] of Object.entries({ status: 'approved', carrier_id: 'C1', customs_type: id === id1 ? 'DDP' : 'DDU', import_duty_treatment: 'prepaid' })) h.sheets.shipping_plans.set('shipping_plan_id', id, k, v);
@@ -270,6 +270,15 @@ test('later approval actually merges separate Submit batches after customs edit,
   h.sheets.shipping_plans.set('shipping_plan_id', id2, 'customs_type', 'DDP');
   const prepared = c.sc13Prepare_(h.ss, id2, { mode: 'SAME_COMPANY' }); assert.equal(prepared.handled, true); assert.equal(prepared.ship.shipment_id, 'SHIP1'); assert.equal(prepared.plan.submit_batch_id, 'ROUND2');
   assert.equal(prepared.incoming.length, 1); assert(prepared.incoming[0].source_reason.includes('allocation_draft:H2'));
+  const addQty=mixed?40:80;
+  if(mixed){
+    const pack=require('../js/core/mixed-carton-packing.js');c.KMPACK=pack;
+    vm.runInContext(extract(source('83_api_v1_weekly_draft_lines.gs'),n=>['mcpRecords_','mcpLayout_'].includes(n),()=>false).map(x=>x.text).join('\n'),c);
+    const inputs=[32,7,1].map((quantity,i)=>({id:'MIX-'+i,sku:'SKU-'+i,quantity,unitsPerCarton:40,itemKg:.2,series:'DEMO',box:{length:50,width:40,height:30,unit:'cm',grossKg:12}}));
+    const group={id:'MIX-BOX',representativeId:'MIX-0',members:inputs.map(l=>({lineId:l.id,quantity:l.quantity}))};
+    const rows=pack.annotate(inputs,[group]).map(l=>({...prepared.incoming[0],shipping_plan_line_id:l.id,sku:l.sku,approved_qty:l.quantity,plan_carton_qty:l.ownedCartons,cbm:l.cbm,gross_weight:l.grossKg,net_weight:l.netKg,units_per_carton:40,note:l.note}));
+    const sh=h.sheets.shipping_plan_lines,ix=sh.data.findIndex((r,i)=>i&&r[sh.data[0].indexOf('shipping_plan_id')]===id2);sh.deleteRow(ix+1);rows.forEach(r=>sh.append(r));prepared.incoming=rows;
+  }
   const held = { 'SOURCE||SKU': 80 };
   h.sheets.factory_stock = new Sheet(['sku']); h.sheets.factory_stock_movements = new Sheet(['sku']);
   c.shipmentSourceDomain_ = () => 'FACTORY'; c.SHIPMENT_DOMAIN_OVERSEAS_ = 'OVERSEAS';
@@ -278,10 +287,19 @@ test('later approval actually merges separate Submit batches after customs edit,
   c.csdCountRowsFor_ = () => 0; c.csdEventExists_ = c.csdMovementExists_ = () => false;
   c.shipmentTimestamp_ = () => '2026-11-24 14:00:00'; c.shipmentToday_ = () => '2026-11-24'; c.editNextStamp_ = now => now;
   c.shipmentAppendByHeader_ = (sheet, row) => sheet.append(row);
+  if(typeof mixed==='string') {
+    if(mixed==='invalid-zero')prepared.incoming[1].note='ordinary';
+    if(mixed==='changed-metadata')prepared.incoming[1].approved_qty++;
+    if(mixed==='no-validator')c.mcpLayout_=undefined;
+    const before=JSON.stringify(Object.values(h.sheets).map(s=>s.data)),reserved=JSON.stringify(held);
+    assert.throws(()=>c.sc13MergeLocked_(h.ss,prepared,'Owner'),/MIXED_|CONSOLIDATION_BAD_QUANTITY/);
+    assert.equal(JSON.stringify(Object.values(h.sheets).map(s=>s.data)),before);assert.equal(JSON.stringify(held),reserved);return;
+  }
   const merged = c.sc13MergeLocked_(h.ss, prepared, 'Owner'); assert.equal(merged.consolidated, true, JSON.stringify(merged));
-  assert.equal(h.sheets.shipments.objects().length, 1); assert.equal(h.sheets.shipments.objects()[0].shipment_total_qty, 160);
+  assert.equal(h.sheets.shipments.objects().length, 1); assert.equal(h.sheets.shipments.objects()[0].shipment_total_qty, 80+addQty);
   assert.deepEqual(h.sheets.shipment_plan_links.objects().map(l => l.shipping_plan_id), [id1, id2]);
-  assert.equal(h.sheets.shipment_lines.objects().length, 2); assert.equal(held['SOURCE||SKU'], 160);
+  assert.equal(h.sheets.shipment_lines.objects().length, mixed?4:2); assert.equal(held['SOURCE||SKU'], mixed?80:160);
+  if(mixed){assert.equal(h.sheets.shipments.objects()[0].shipment_total_cartons,3);assert.equal(held['SOURCE||SKU-0'],32);assert.equal(held['SOURCE||SKU-1'],7);assert.equal(held['SOURCE||SKU-2'],1);}
   for (const l of h.sheets.shipment_lines.objects()) {
     const marker = JSON.parse(decodeURIComponent(l.note.match(/\[SC13_SOURCE:([^\]]+)\]/)[1]));
     assert.equal(marker.v, 2); assert(marker.sig); assert.equal(marker.plan_line_id, l.shipping_plan_line_id);

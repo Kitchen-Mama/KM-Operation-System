@@ -1409,6 +1409,7 @@ if (statusById[roId] !== 'draft') return null;
 var approved = parseFloat(rq.approved_qty); if (isNaN(approved) || approved < 0) approved = 0;
 if (approved <= 0) return null;
 var bucket = String(rq.request_bucket || '').trim();
+if (rq.manual_add_key && manualReplays[rq.manual_add_key]) return {roId:roId,lineId:manualReplays[rq.manual_add_key],reused:true};
 
 
 var sib = findSiblingLine_(roId, sku, bucket);
@@ -1425,6 +1426,7 @@ var inspection = procurementDateOnly_(String(rq.inspection_date || '').trim() ||
 var readyDate = procurementDateOnly_(String(rq.expected_ready_date || '').trim() || (sib && readyCol !== -1 ? sib[readyCol] : ''));
 var shipDate = procurementDateOnly_(String(rq.expected_ship_date || '').trim() || (sib && shipCol !== -1 ? sib[shipCol] : ''));
 var note = String(rq.note || '').trim() || sibStr(noteCol);
+if (rq.manual_add_key) note = '[RO_MANUAL_ADD_V1:' + rq.manual_add_key + ']';
 var cq = procurementCompanyQty_(company, approved);
 var newLineId = 'ROL-' + Utilities.getUuid().substring(0, 10).toUpperCase();
 
@@ -1442,7 +1444,7 @@ inspection_date: inspection,
 expected_ready_date: readyDate,
 expected_ship_date: shipDate,
 supplier_expected_ready_date: procurementDateOnly_(rq.supplier_expected_ready_date !== undefined ? rq.supplier_expected_ready_date : (sib && supplierReadyCol !== -1 ? sib[supplierReadyCol] : '')),
-requested_qty: 0,
+requested_qty: rq.manual_add_key ? approved : 0,
 approved_qty: approved,
 km_qty: cq.km_qty, resus_qty: cq.resus_qty, restw_qty: cq.restw_qty,
 recommended_qty: '',
@@ -1467,7 +1469,7 @@ if (srcSheet) {
 
 
 var sf = (srcSiblingByKey && srcSiblingByKey[nl_(sku) + '|' + nl_(bucket) + '|' + nl_(company)]) || null;
-if (!sf || !sf.site_sku) {
+if (!rq.manual_add_key && (!sf || !sf.site_sku)) {
 var mf = siteFieldsFor_(sku, company);
 if (mf) {
 sf = sf || { site_sku: '', marketplace_product_id: '', country: '', marketplace: '', ownership_company: '', warehouse_id: '' };
@@ -1475,6 +1477,7 @@ sf = sf || { site_sku: '', marketplace_product_id: '', country: '', marketplace:
 }
 }
 sf = sf || {};
+if (rq.manual_add_key) sf = {};
 var sid = 'ROLS-' + Utilities.getUuid().substring(0, 10).toUpperCase();
 tx.intent('request_order_line_sources', sid);
 procurementAppendByHeader_(srcSheet, {
@@ -1492,12 +1495,12 @@ site_sku: sf.site_sku || '',
 marketplace_product_id: sf.marketplace_product_id || '',
 tier_type: bucket,
 source_month: month,
-requested_qty: 0,
+requested_qty: rq.manual_add_key ? approved : 0,
 approved_qty: approved,
 allocation_method: 'manual_order_allocation',
 source_bucket: bucket,
 source_priority: procurementSourcePriority_(bucket),
-source_type: 'manual_reallocation',
+source_type: rq.manual_add_key ? 'manual_sku_add' : 'manual_reallocation',
 created_at: now,
 updated_at: now
 });
@@ -1506,9 +1509,35 @@ return { roId: roId, lineId: newLineId };
 }
 
 // REV19: resolve every new line's series before the first write, so a conflict refuses the whole Save with zero writes.
-var seriesByReq = {};
+// Validate every manual addition before any edit; a saved marker reuses exactly one complete line/source pair.
+var seriesByReq = {}, manualReplays = {}, manualSeen = {}, manualMasters = null;
 for (var sq = 0; sq < reqLines.length; sq++) {
 var sr = reqLines[sq] || {};
+if (sr.manual_add_key !== undefined) {
+function manualRefuse_(code) { return jsonResponse_({success:false,code:code,zero_write:true,error:code + ': manual SKU addition not saved; reload and review.'}); }
+var mk = String(sr.manual_add_key), mc = String(sr.company || ''), ms = String(sr.sku || ''), mr = String(sr.request_order_id || ''), mb = String(sr.request_bucket || ''), mm = String(sr.request_month || '');
+if ([noteCol,companyCol,skuCol,bucketCol,monthCol,upcCol,lineStatusCol,roLineIdCol,approvedCol].some(function(c){return c<0;})) return manualRefuse_('RO_MANUAL_ADD_SCHEMA_MISSING');
+if (!srcSheet || !sH || ['request_order_line_id','request_order_id','sku','company','tier_type','source_month','approved_qty','source_type'].some(function(k){return sH.indexOf(k)<0;})) return manualRefuse_('RO_MANUAL_ADD_SCHEMA_MISSING');
+if (!sr.new_line || !/^[A-Za-z0-9_-]{16,120}$/.test(mk) || manualSeen[mk] || ['KM','ResUS','ResTW'].indexOf(mc)<0 || !/^(T1|T2|T3)$/.test(mb) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(mm) || statusById[mr]!=='draft' || typeof sr.approved_qty==='boolean' || typeof sr.units_per_carton==='boolean' || !Number.isSafeInteger(Number(sr.approved_qty)) || Number(sr.approved_qty)<=0) return manualRefuse_('RO_MANUAL_ADD_INVALID');
+manualSeen[mk]=true;
+if (manualMasters===null) {var mt=ss.getSheetByName('sku_details');manualMasters=mt?mt.getDataRange().getValues():[];}
+var mh=manualMasters[0]||[], msku=mh.indexOf('sku'), mupc=mh.indexOf('units_per_carton');
+var masters=manualMasters.slice(1).filter(function (a) {return String(a[msku]||'').trim()===ms;});
+if (msku<0 || mupc<0 || masters.length!==1 || !Number.isSafeInteger(Number(sr.units_per_carton)) || Number(sr.units_per_carton)<=0 || Number(masters[0][mupc])!==Number(sr.units_per_carton)) return manualRefuse_('RO_MANUAL_ADD_MASTER_CHANGED');
+var mlc=mh.indexOf('lifecycle');if(mlc>=0 && RO_TERMINAL_LIFECYCLE_[String(masters[0][mlc]||'').trim().toLowerCase()]===1) return manualRefuse_('RO_MANUAL_ADD_SKU_INACTIVE');
+var marker='[RO_MANUAL_ADD_V1:'+mk+']';
+var replay=data.slice(1).filter(function (a) {return noteCol>=0 && String(a[noteCol]||'').split('\n').indexOf(marker)>=0;});
+if (replay.length>1) return manualRefuse_('RO_MANUAL_ADD_CONFLICT');
+if (replay.length) {
+var a=replay[0];
+if (String(a[roLineIdCol])!==mr || String(a[skuCol])!==ms || String(a[companyCol])!==mc || String(a[bucketCol])!==mb || String(a[monthCol])!==mm || Number(a[approvedCol])!==Number(sr.approved_qty) || String(a[lineStatusCol])!=='draft') return manualRefuse_('RO_MANUAL_ADD_CONFLICT');
+var manualDates={inspection_date:inspCol,expected_ready_date:readyCol,expected_ship_date:shipCol,supplier_expected_ready_date:supplierReadyCol};
+if(Object.keys(manualDates).some(function(k){return sr[k]!==undefined && (manualDates[k]<0 || procurementDateOnly_(a[manualDates[k]])!==procurementDateOnly_(sr[k]));})) return manualRefuse_('RO_MANUAL_ADD_CONFLICT');
+var sourceHits=sData.slice(1).filter(function(r){return String(r[sH.indexOf('request_order_line_id')])===String(a[idCol]);});
+if(sourceHits.length!==1 || [['request_order_id',mr],['sku',ms],['company',mc],['tier_type',mb],['source_month',mm],['source_type','manual_sku_add']].some(function(k){return String(sourceHits[0][sH.indexOf(k[0])])!==k[1];}) || Number(sourceHits[0][sH.indexOf('approved_qty')])!==Number(sr.approved_qty)) return manualRefuse_('RO_MANUAL_ADD_SOURCE_INCOMPLETE');
+manualReplays[mk]=String(a[idCol]);
+} else if (data.slice(1).some(function (a) {return String(a[roLineIdCol])===mr && String(a[skuCol])===ms && String(a[bucketCol])===mb && String(a[companyCol])===mc && String(a[lineStatusCol])!=='cancelled';})) return manualRefuse_('RO_MANUAL_ADD_ALREADY_EXISTS');
+}
 if (!sr.new_line || !(parseFloat(sr.approved_qty) > 0)) continue;
 var sRo = String(sr.request_order_id || '').trim(), sSku = String(sr.sku || '').trim();
 if (!sRo || !sSku || !String(sr.company || '').trim() || statusById[sRo] !== 'draft') continue;
@@ -1525,7 +1554,7 @@ var rq = reqLines[r] || {};
 
 if (rq.new_line) {
 var np = createManualAllocLine_(rq, seriesByReq[r]);
-if (np) { createdLines++; updated++; affectedRoIds[np.roId] = true; }
+if (np) { if (!np.reused) createdLines++; updated++; affectedRoIds[np.roId] = true; }
 else skipped++;
 continue;
 }
@@ -3033,7 +3062,7 @@ return jsonResponse_({ success: true, data: { updated: updated, skipped: skipped
 
 
 
-var PROC_BUILD_VERSION_ = 'PO-MAIN-20261209-13-V1-LISTINGFC2-ONGOINGT21-GROUPING20261217';
+var PROC_BUILD_VERSION_ = 'PO-MAIN-20261209-13-V1-LISTINGFC2-ONGOINGT21-GROUPING20261217-ADDSKU1';
 
 function poReceiptEvaluateLine_(inp) {
 inp = inp || {};

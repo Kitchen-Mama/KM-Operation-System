@@ -6,6 +6,7 @@
     // Frozen from the deployed v402 profile, not from the new configuration.
     var priorNumberingPolicy = '62adde03be1e67348704ca1c2e20c4daf35d51461e5a8eb2662e41877372971a';
     var priorShipmentPolicy = '11a7964090060282958f1fece63751d69119764e5831bae803c554a714f32b9f';
+    var priorGroupingPolicy = 'ca7ddff7b1f4a98ed5e49b77fee73dac4b929c51cc12fe5f891d399b3d29ce49';
     var priorNumberingActions = Object.freeze([
         "adjustFactoryInventory", "adjustOverseasInventory", "aiPlanFirstLayer.get", "appendShippingPlanNote",
         "auditFcSpecialEventIds", "automationSchedule.get", "automationSchedule.update", "campaign.builder.get",
@@ -74,7 +75,7 @@
             var p = r && r.production_gate;
             if (r && r.success === false && /^PRODUCTION_(MODULE_MISMATCH|TARGET_MISMATCH|TARGET_UNAVAILABLE|FLAT_V2_REQUIRED)$/.test(r.code || '')) throw fail(r.code, r);
             if (!r || !r.success || !p || p.environment !== 'KM_PRODUCTION' || p.environment !== C.environment || p.profile_id !== C.profile_id ||
-                (p.policy_sha256 !== C.policy_sha256 && p.policy_sha256 !== priorNumberingPolicy && p.policy_sha256 !== priorShipmentPolicy) ||
+                (p.policy_sha256 !== C.policy_sha256 && p.policy_sha256 !== priorNumberingPolicy && p.policy_sha256 !== priorShipmentPolicy && p.policy_sha256 !== priorGroupingPolicy) ||
                 p.db_fp !== C.db_fp || p.bound_equals_constant !== true || p.module_stamps_ok !== true || p.flat_v2 !== true ||
                 p.administration_enabled !== false || p.ai_plan_enabled !== false) throw fail('PRODUCTION_IDENTITY_MISMATCH');
             G.identity = p; G.modules = []; G.verdict = 'VERIFIED'; restrictUi(); return true;
@@ -105,21 +106,24 @@
         return !!C && !!policy && policy !== priorNumberingPolicy && policy === C.policy_sha256;
     }
     function orderAiReady() {
-        return (currentPolicyVerified() || verifiedPolicy() === priorNumberingPolicy || verifiedPolicy() === priorShipmentPolicy) &&
+        return (currentPolicyVerified() || verifiedPolicy() === priorGroupingPolicy || verifiedPolicy() === priorNumberingPolicy || verifiedPolicy() === priorShipmentPolicy) &&
             C.order_planning_ai_plan_enabled === true && G.identity.order_planning_ai_plan_enabled === true;
     }
     G.canEditMixedCartonNumbers = function () {
-        return !!C && (currentPolicyVerified() || verifiedPolicy() === priorShipmentPolicy) && C.mixed_carton_numbering_enabled === true &&
+        return !!C && (currentPolicyVerified() || verifiedPolicy() === priorGroupingPolicy || verifiedPolicy() === priorShipmentPolicy) && C.mixed_carton_numbering_enabled === true &&
             G.identity.mixed_carton_numbering_enabled === true && C.allowed.indexOf('updateShipment') >= 0;
     };
     G.canMergeRequestTiers = function () {
-        return currentPolicyVerified() && C.request_po_grouping_enabled === true && G.identity.request_po_grouping_enabled === true;
+        return (currentPolicyVerified() || verifiedPolicy() === priorGroupingPolicy) && C.request_po_grouping_enabled === true && G.identity.request_po_grouping_enabled === true;
+    };
+    G.canAddRequestSku = function () {
+        return currentPolicyVerified() && G.identity.request_manual_sku_add_enabled === true;
     };
     G.isActionAllowed = function (action) {
         if (!C || C.allowed.indexOf(action) < 0) return false;
         if ((verifiedPolicy() === priorNumberingPolicy || verifiedPolicy() === priorShipmentPolicy) && priorNumberingActions.indexOf(action) < 0) return false;
         if (orderAiActions.indexOf(action) >= 0) return orderAiReady();
-        return currentPolicyVerified() || verifiedPolicy() === priorNumberingPolicy || verifiedPolicy() === priorShipmentPolicy;
+        return currentPolicyVerified() || verifiedPolicy() === priorGroupingPolicy || verifiedPolicy() === priorNumberingPolicy || verifiedPolicy() === priorShipmentPolicy;
     };
     function editsCartonNumbers(action, body) {
         return action === 'updateShipment' && (Object.prototype.hasOwnProperty.call(body, 'packing_carton_numbers') ||
@@ -147,6 +151,7 @@
         } catch (e) { return Promise.reject(e); }
         return identity().then(function () {
             var payload = body.payload || body;
+            if (action === 'updateRequestOrderLineQty' && Array.isArray(payload.lines) && payload.lines.some(function (l) { return l && l.manual_add_key !== undefined; }) && !G.canAddRequestSku()) throw clientRefusal('PRODUCTION_MANUAL_SKU_BACKEND_UPDATE_REQUIRED');
             if (action === 'updateRequestOrderStatus' && payload.transition === 'set_po_grouping' && !G.canMergeRequestTiers()) throw clientRefusal('PRODUCTION_PO_GROUPING_BACKEND_UPDATE_REQUIRED');
             if (editsCartonNumbers(action, body) && !G.canEditMixedCartonNumbers()) {
                 throw clientRefusal('PRODUCTION_MIXED_NUMBERING_BACKEND_UPDATE_REQUIRED');

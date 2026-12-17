@@ -40,6 +40,49 @@ async function setup(width) {
  });
  return {browser,page,requests,errors};
 }
+
+test('selected-period tiles conserve supply and carry without deducting the physical stock twice',async()=>{
+ const {browser,page}=await setup(1440);
+ try{
+  const facts=await page.evaluate(()=>{
+   const original=window._roGapEvidence_;
+   window._roGapEvidence_=()=>{const p=original();p.parts[0].tiers[2]={...p.parts[0].tiers[2],demandQty:200,coveredQty:50,overseasCoveredQty:20,factoryCoveredQty:30,newProductionNeedQty:100,carryInQty:25,productionBatchQty:80,periodUseQty:100,carryOutQty:5};return p;};
+   return __ui.decisionFacts({company:'KM',country:'US',marketplace:'Amazon',sku:'SKU-DEMO',months:['2027-03']},{success:true,data:{gap_readiness:{ready:true},rows:[{company:'KM',country:'US',marketplace:'Amazon',sku:'SKU-DEMO'}]}});
+  });
+  assert.equal(facts.demand,200);assert.equal(facts.credited,125);assert.equal(facts.carryUsed,25);assert.equal(facts.suggested,80);assert.equal(facts.suggested-(facts.demand-facts.credited),5);assert.equal(facts.opening,3202);
+ }finally{await browser.close();}
+});
+
+for(const width of [1440,390,320])test('Add SKU stages one manual SKU and tier, preserves edits, and makes no write at '+width,async()=>{
+ const {browser,page,requests,errors}=await setup(width);
+ try{
+  await page.evaluate(()=>{fixture.skuDetails=[{sku:'SKU-NEW',unitsPerCarton:40,series:'DEMO',lifecycle:'Active'}];KM_PRODUCTION_GUARD_={canAddRequestSku:()=>true};__ui.setModel(fixture);paint();});
+  await page.locator('.ro-tier[data-tier="T1"] .ro-add-sku').click();
+  const modal=page.locator('#ro-add-sku-dialog');await modal.locator('[name=sku]').selectOption('SKU-NEW');await modal.locator('[name=KM]').fill('41');
+  const size=await modal.evaluate(el=>({width:el.getBoundingClientRect().width,view:innerWidth,scroll:el.scrollWidth,client:el.clientWidth}));assert(size.width<=size.view);assert(size.scroll<=size.client+1);
+  if(process.env.RO_DISPLAY_ARTIFACTS)await page.screenshot({path:path.join(process.env.RO_DISPLAY_ARTIFACTS,'add-sku-'+width+'.png')});
+  await modal.locator('button[type=submit]').click();
+  assert.equal(await modal.count(),0);assert.equal(await page.evaluate(()=>writes.length),0);
+  const pending=await page.evaluate(()=>__ui.collectDraftLineEdits('R',true).filter(l=>l.manual_add_key));
+  assert.equal(pending.length,1);assert.equal(pending[0].sku,'SKU-NEW');assert.equal(pending[0].request_bucket,'T1');assert.equal(pending[0].request_month,'2027-01');assert.equal(pending[0].approved_qty,41);assert(pending[0].manual_add_key);
+  await page.evaluate(()=>{paint();__ui._roDirtyRestore_();});
+  assert.equal(await page.locator('.ro-tier[data-tier="T1"] .ro-tier-summary [data-sku="SKU-NEW"]').first().count(),1);
+  await page.locator('.ro-tier[data-tier="T1"] .ro-sku-cancel[data-sku="SKU-NEW"]').click();
+  assert.equal(await page.locator('.ro-tier[data-tier="T1"] .ro-tier-summary [data-sku="SKU-NEW"]').count(),0);assert.equal(await page.evaluate(()=>writes.length),0);assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+ }finally{await browser.close();}
+});
+
+test('a manual addition observed after a lost reply keeps the same key without double-counting or inventing site evidence',async()=>{
+ const {browser,page}=await setup(1440);
+ try{
+  await page.evaluate(()=>{fixture.skuDetails=[{sku:'SKU-NEW',unitsPerCarton:40,series:'DEMO'}];KM_PRODUCTION_GUARD_={canAddRequestSku:()=>true};__ui.setModel(fixture);paint();});
+  await page.locator('.ro-tier[data-tier="T2T3"] .ro-add-sku').click();const modal=page.locator('#ro-add-sku-dialog');await modal.locator('[name=sku]').selectOption('SKU-NEW');await modal.locator('[name=bucket]').selectOption('T3');await modal.locator('[name=ResUS]').fill('41');await modal.locator('button[type=submit]').click();
+  const edits=await page.evaluate(()=>__ui.collectDraftLineEdits('R',true).filter(l=>l.manual_add_key));assert.equal(edits.length,1);assert.equal(edits[0].request_bucket,'T3');assert.equal(edits[0].request_month,'2027-03');
+  await page.evaluate(p=>{fixture.lines.push({requestOrderId:'R',requestOrderLineId:'CONFIRMED-MANUAL',sku:p.sku,company:p.company,requestBucket:p.request_bucket,requestMonth:p.request_month,unitsPerCarton:p.units_per_carton,approvedQty:p.approved_qty,requestedQty:0,lineStatus:'draft',note:'[RO_MANUAL_ADD_V1:'+p.manual_add_key+']'});paint();__ui._roDirtyRestore_();},edits[0]);
+  const replay=await page.evaluate(()=>__ui.collectDraftLineEdits('R',true).filter(l=>l.manual_add_key));assert.equal(replay.length,1);assert.equal(replay[0].manual_add_key,edits[0].manual_add_key);assert.equal(replay[0].approved_qty,41);
+  assert.equal(await page.locator('.ro-tier[data-tier="T2T3"] .ro-summary-appr-input[data-sku="SKU-NEW"]').inputValue(),'41');assert.equal(await page.evaluate(()=>writes.length),0);
+ }finally{await browser.close();}
+});
 test('horizon includes current remaining FC and every preceding month, independently of selected request months',async()=>{
  const {browser,page}=await setup(1440);
  try {

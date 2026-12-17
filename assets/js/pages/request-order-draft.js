@@ -115,7 +115,7 @@
         if (data) {
             var targets = decisionTargets(id);
             var responses = targets.map(function (target) { var i = data.targets.findIndex(function (t) { return ['company','country','marketplace','sku'].every(function (k) { return t[k] === target[k]; }); }); return data.results[i] || null; });
-            host.innerHTML = targets.length ? decisionTable(targets,responses,id) : '本次預覽沒有保留的站點申請';
+            host.innerHTML = (targets.length ? decisionTable(targets,responses,id) : '本次預覽沒有保留的站點申請') + manualDecisionNote(id);
         }
         recomputeCard(id);
     }
@@ -125,7 +125,7 @@
         pendingCancelPreview(id);
     }
     if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('beforeunload', function (e) {
-        if (!Object.keys(roPendingCancels).some(function (id) { return pendingCancelEntries(id).length; }) && !Object.keys(roPoGroupingEdits || {}).length) return;
+        if (!Object.keys(roPendingCancels).some(function (id) { return pendingCancelEntries(id).length; }) && !Object.keys(roPoGroupingEdits || {}).length && !Object.keys(roPendingAdds || {}).some(function (id) { return roPendingAdds[id].length; })) return;
         e.preventDefault(); e.returnValue = '';
     });
 
@@ -349,8 +349,9 @@
             // line (its id is what Save writes), so a second line of that company gets its own row instead of being summed into the
             // first line's cell - summing put the total on the first line and never sent the second.
             for (var _n = 2; byKey[k] && byKey[k].cells[co] && byKey[k].cells[co].lineId && l.requestOrderLineId && byKey[k].cells[co].lineId !== l.requestOrderLineId; _n++) k = bucket + '||' + sku + '||#' + _n;
-            if (!byKey[k]) { byKey[k] = { bucket: bucket, sku: sku, upc: num(l.unitsPerCarton), series: l.series || '', requested: 0, cells: {} }; order.push(k); }
+            if (!byKey[k]) { byKey[k] = { bucket: bucket, sku: sku, upc: num(l.unitsPerCarton), series: l.series || '', requested: 0, cells: {}, addKey:l.manualAddKey || '', month:l.requestMonth || '' }; order.push(k); }
             var row = byKey[k];
+            if (l.manualAddKey) {row.addKey=l.manualAddKey;row.month=l.requestMonth;}
             if (!row.upc) row.upc = num(l.unitsPerCarton);
             row.requested += num(l.requestedQty);
             var cell = row.cells[co] || { lineId: l.requestOrderLineId, approved: 0, requested: 0 };
@@ -376,6 +377,13 @@
 
         // Cancelled lines are hidden (X = soft cancel). If the whole request is cancelled it is filtered upstream.
         var active = roLines.filter(function (l) { return l.lineStatus !== 'cancelled'; });
+        if (isDraft) {
+            active=active.map(function(l){
+                var a=(roPendingAdds[id]||[]).filter(function(a){return String(l.note||'').split('\n').indexOf('[RO_MANUAL_ADD_V1:'+a.key+'_'+companyOf(l)+']')>=0;});
+                return a.length===1?Object.assign({},l,{manualAddKey:a[0].key}):l;
+            });
+            active = active.concat(pendingAddLines(id,active));
+        }
         var model = buildRowModel(active);
         var companies = model.companies;   // companies actually present on lines (drives the header summary)
 
@@ -501,7 +509,7 @@
         var id = o.requestOrderId;
         if (!rows.length) {
             return '<div class="sp-section ro-tier" data-tier="' + tier + '" data-card="' + esc(id) + '">' +
-                '<h4 class="sp-section-title">' + esc(title) + '</h4>' +
+                '<h4 class="sp-section-title">' + esc(title) + (isDraft ? ' <button type="button" class="sp-btn ro-add-sku" onclick="roAddSku(\'' + esc(id) + '\',\'' + tier + '\')">+ Add SKU</button>' : '') + '</h4>' +
                 '<p class="procurement-group__empty">No ' + esc(title) + ' lines.</p></div>';
         }
         var body = rows.map(function (r, i) {
@@ -534,7 +542,7 @@
                 }
                 var val = num(cell.approved);
                 return '<td class="pc-num"><input type="number" min="0" step="1" class="ro-co-input pc-input pc-input--qty' + (locked ? '' : ' ro-co-editable') + '" ' +
-                    'data-line-id="' + esc(cell.lineId) + '" data-card="' + esc(id) + '" data-rk="' + rk + '" ' +
+                    (r.addKey ? 'data-new-line="1" data-add-key="' + esc(r.addKey) + '" data-month="' + esc(r.month) + '" data-sku="' + esc(r.sku) + '" data-bucket="' + esc(r.bucket) + '" data-upc="' + upc + '" ' : 'data-line-id="' + esc(cell.lineId) + '" ') + 'data-card="' + esc(id) + '" data-rk="' + rk + '" ' +
                     'data-company="' + esc(co) + '" data-req="' + num(cell.requested) + '" ' +
                     (locked ? 'readonly ' : '') + 'value="' + val + '" ' +
                     'oninput="roOnCompanyInput(this)" style="text-align:right;width:80px;"></td>';
@@ -586,6 +594,7 @@
         }
         var actionBtns = isDraft
             ? '<button class="ro-tier-x" title="Cancel this request tier (soft — kept in DB)" data-km-entity="ro:' + esc(id) + '" data-km-cmd="cancel-tier:' + tier + '" onclick="roCancelTier(\'' + esc(id) + '\',\'' + tier + '\')">✕</button>' +
+              '<button type="button" class="sp-btn ro-add-sku" onclick="roAddSku(\'' + esc(id) + '\',\'' + tier + '\')">+ Add SKU</button>' +
               '<button class="sp-btn ro-tier-note-btn" onclick="roAddNote(\'' + esc(id) + '\',\'' + tier + '\')">+ Add Note</button>'
             : '';
 
@@ -703,7 +712,7 @@
         lines.forEach(function (l) { ids[l.requestOrderLineId] = l; });
         _roGetLineSources().forEach(function (s) {
             var line = ids[s.requestOrderLineId];
-            if (!line || s.requestOrderId && s.requestOrderId !== id || !s.company || !s.country || !s.marketplace || s.sku !== line.sku || s.company !== companyOf(line)) return;
+            if (!line || s.sourceType === 'manual_sku_add' || s.requestOrderId && s.requestOrderId !== id || !s.company || !s.country || !s.marketplace || s.sku !== line.sku || s.company !== companyOf(line)) return;
             var key = JSON.stringify([s.company, s.country, s.marketplace, s.sku]);
             if (!targets[key]) { targets[key] = {company:s.company,country:s.country,marketplace:s.marketplace,sku:s.sku,months:[]}; order.push(key); }
             var month = String(s.sourceMonth || line.requestMonth || '').slice(0, 7);
@@ -749,6 +758,10 @@
             way:complete ? way : null,ongoing:complete ? ongoing : null,overseas:total('overseasCoveredQty'),factory:total('factoryCoveredQty'),
             gap:total('destinationGapQty'),horizonGap:horizonComplete ? horizonGap : null,horizonDemand:horizonComplete ? horizonDemand : null,
             period:starts.length === 1 ? starts[0] + ' 至 ' + end : '計算起日待核對，至 ' + end,
+            covered:total('coveredQty'),demand:total('demandQty'),credited:complete ? total('coveredQty') + total('overseasCoveredQty') + total('factoryCoveredQty') +
+                selected.reduce(function (s,ts) { return s + ts.reduce(function (n,t) { return n + Math.min(t.carryInQty,t.newProductionNeedQty); },0); },0) : null,
+            suggested:total('productionBatchQty'),
+            carryUsed:selected.reduce(function (s,ts) { return s + ts.reduce(function (n,t) { return n + Math.min(t.carryInQty,t.newProductionNeedQty); },0); },0),
             newNeed:total('newProductionNeedQty'),parts:selected,proof:proof,at:row.calculated_at || '',months:target.months};
     }
 
@@ -765,9 +778,9 @@
             return '<section class="ro-review-period"><h4>' + esc(t.tier + ' · ' + t.month) + '</h4>' +
                 '<p class="ro-review-verdict">本期仍需新製 <strong>' + decisionQty(t.newProductionNeedQty) + '</strong>；建議下單 <strong>' + decisionQty(t.productionBatchQty) + '</strong></p>' +
                 '<dl class="ro-review-metrics"><div><dt>銷售與活動需求</dt><dd>' + decisionQty(t.demandQty) + '</dd></div>' +
-                '<div><dt>庫存／在途已抵用</dt><dd>− ' + decisionQty(t.coveredQty) + '</dd></div>' +
-                '<div><dt>海外倉再抵用</dt><dd>− ' + decisionQty(t.overseasCoveredQty) + '</dd></div>' +
-                '<div><dt>工廠再抵用</dt><dd>− ' + decisionQty(t.factoryCoveredQty) + '</dd></div></dl>' +
+                '<div><dt>可售庫存＋在途</dt><dd>− ' + decisionQty(t.coveredQty) + '</dd></div>' +
+                '<div><dt>海外倉</dt><dd>− ' + decisionQty(t.overseasCoveredQty) + '</dd></div>' +
+                '<div><dt>工廠</dt><dd>− ' + decisionQty(t.factoryCoveredQty) + '</dd></div></dl>' +
                 '<p class="ro-review-note">計算日期初' + (p.openingSource === 'allocated overseas warehouse stock (not the shared whole pool)' ? '海外倉本站配給' : '庫存') + ' ' + decisionQty(p.openingQty) + '；扣除前期用量並按到貨時點計算，本期抵用 ' + decisionQty(t.coveredQty) + '。</p>' +
                 (f ? '<p class="ro-review-note">需求來源：一般銷售 ' + decisionQty(f.adjustedRegular) + ' ＋ 活動 ' + decisionQty(f.special) + '</p>' : '') +
                 '<p class="ro-review-note">前期已備新製餘量 ' + decisionQty(t.carryInQty) + '；本期下單後預計餘 ' + decisionQty(t.carryOutQty) + '，留待後期使用。</p></section>';
@@ -836,20 +849,8 @@
             var tiers = f.reason ? [] : [].concat.apply([], f.parts);
             function total(field) { return f.reason ? null : tiers.reduce(function (n,r) { return n + r[field]; },0); }
             return '<section class="ro-site-review"><div class="ro-site-review-heading"><strong>' + esc([t.company,t.country,t.marketplace].join(' / ')) + '</strong><span>' + esc(f.reason ? states[f.reason] || '計算未確認' : '計算日 ' + decisionDate(f.at)) + '</span></div>' +
-                '<p class="ro-review-note"><strong>規劃期間：' + esc(f.period || '待確認') + '</strong><br>包含本月剩餘 FC，以及期間內各月 FC／活動需求。申請月份：' + esc(t.months.join('、')) + '</p>' +
-                '<dl class="ro-review-metrics"><div><dt>期間總需求</dt><dd>' + decisionQty(f.horizonDemand) + '</dd></div>' +
-                '<div><dt>期間淨缺口（未扣海外倉／工廠）</dt><dd>' + decisionQty(f.horizonGap) + '</dd></div>' +
-                '<div><dt>申請月份仍需新製</dt><dd>' + decisionQty(f.newNeed) + '</dd></div></dl>' +
-                '<p class="ro-review-note">庫存與到貨須先供應本月及前期需求；淨缺口已扣可抵用量，不能再扣一次。申請月份仍需新製量另扣海外倉／工廠抵用，不等於整段期間缺口。</p>' +
-                '<details class="ro-review-technical"><summary>庫存與抵用參考</summary><dl class="ro-review-metrics ro-site-quantities"><div><dt>期初庫存</dt><dd>' + decisionQty(f.opening) + '</dd></div>' +
-                '<div><dt>在途／待到貨</dt><dd>' + decisionQty(f.way) + '</dd></div>' +
-                '<div><dt>海外倉抵用</dt><dd>' + decisionQty(f.overseas) + '</dd></div>' +
-                '<div><dt>工廠抵用</dt><dd>' + decisionQty(f.factory) + '</dd></div>' +
-                '<div><dt>Ongoing</dt><dd>' + decisionQty(f.ongoing) + '</dd></div>' +
-                '<div><dt>申請月份缺口（抵海外倉／工廠前）</dt><dd>' + decisionQty(f.gap) + '</dd></div></dl>' +
-                '<p class="ro-review-note">在途／Ongoing 計入範圍：本批計算至最晚申請月份期初。</p>' +
-                '</details>' +
-                (f.reason ? '' : '<button type="button" class="ro-details-gap" data-proof="' + esc(proofId) + '" onclick="roOpenDecisionProof(this)">按月下單理由</button><template id="' + esc(proofId) + '"><p class="ro-proof-scope"><strong>' + esc(t.sku) + '</strong> · ' + esc([t.company,t.country,t.marketplace].join(' / ')) + '</p>' + decisionEquations(f) + '</template>') + '</section>';
+                decisionTiles(f) +
+                (f.reason ? '' : '<button type="button" class="ro-details-gap" data-proof-title="缺口明細" data-proof="' + esc(proofId) + '" onclick="roOpenDecisionProof(this)">缺口明細</button><template id="' + esc(proofId) + '"><p class="ro-proof-scope"><strong>' + esc(t.sku) + '</strong> · ' + esc([t.company,t.country,t.marketplace].join(' / ')) + '</p>' + decisionEquations(f) + '</template>') + '</section>';
         }
         if (siteOnly) return '<div class="ro-site-reviews">' + targets.map(function (t,i) { return siteReview({target:t,index:i}); }).join('') + '</div>';
         var body = Object.keys(groups).sort().map(function (sku, i) {
@@ -857,14 +858,39 @@
             // Cross-site figures are reference sums only; an unknown component stays unknown.
             function sum(field) { return entries.every(function (e) { return !e.facts.reason && typeof e.facts[field] === 'number'; }) ? entries.reduce(function (n,e) { return n + e.facts[field]; },0) : null; }
             return '<tr data-ro-selected-gap="' + esc(sum('gap')) + '"><td><button type="button" class="ro-details-gap" data-proof-title="' + esc(sku) + ' · 站點缺口" data-proof="' + esc(templateId) + '" aria-haspopup="dialog" onclick="roOpenDecisionProof(this)">' + esc(sku) + '</button></td><td>' + entries.length + ' 站點</td>' +
-                ['opening','way','overseas','factory','ongoing','horizonGap'].map(function (field) { return '<td class="pc-num">' + decisionQty(sum(field)) + (field === 'horizonGap' ? '<small class="ro-gap-period">' + esc(entries.map(function (e) { return e.facts.period || '期間待確認'; }).filter(function (v,i,a) { return a.indexOf(v) === i; }).join('；')) + '</small>' : '') + '</td>'; }).join('') + '</tr>' +
+                '<td>' + decisionTiles({covered:sum('covered'),demand:sum('demand'),credited:sum('credited'),suggested:sum('suggested'),opening:sum('opening'),way:sum('way'),overseas:sum('overseas'),factory:sum('factory'),ongoing:sum('ongoing'),carryUsed:sum('carryUsed'),months:entries.reduce(function (a,e) { return a.concat(e.target.months); },[]).filter(function (m,i,a) { return a.indexOf(m) === i; }).sort(),entries:entries}) + '</td></tr>' +
                 '<template id="' + esc(templateId) + '" data-ro-sku="' + esc(sku) + '"><div class="ro-site-reviews">' + entries.map(siteReview).join('') + '</div></template>';
         }).join('');
-        return '<div class="procurement-table-wrap"><table class="sp-sku-table procurement-table ro-details-table"><caption>最新計算參考 · 非申請快照 · 跨站顯示加總，非共用庫存池；期間淨缺口已抵庫存／合格到貨，請勿重複扣除</caption>' +
-            '<thead><tr><th>SKU</th><th>站點</th><th class="pc-num" title="計算日的期初可用庫存；海外倉站點為本站配給量">庫存</th><th class="pc-num" title="計算已採用、至最後申請月份期初的出貨到貨量；不含 Ongoing">在途／待到貨</th>' +
-            '<th class="pc-num">海外倉抵用</th><th class="pc-num" title="申請月份實際抵用的本站工廠配給，非全工廠總庫存">工廠配給</th><th class="pc-num" title="計算已採用、至最後申請月份期初的 Ongoing 到貨量；不再重複扣除">Ongoing</th><th class="pc-num" title="本月剩餘需求＋至最後申請月份各月需求，抵庫存／合格到貨後、抵海外倉及工廠前的缺口；不等於本次申請量">期間淨缺口</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+        return '<div class="procurement-table-wrap"><table class="sp-sku-table procurement-table ro-details-table"><caption>申請月份需求與抵用 · 最新計算參考，非核准量 · 跨站加總不代表共用庫存</caption>' +
+            '<thead><tr><th>SKU</th><th>站點</th><th>需求 → 可抵用庫存 → 建議下單</th></tr></thead><tbody>' + body + '</tbody></table></div>';
     }
 
+    function decisionTiles(f) {
+        function qty(n) { return decisionQty(n); }
+        function tile(label,value,tip,body) {
+            return '<details class="ro-decision-tile"><summary title="' + esc(tip) + '"><span>' + label + '</span><small>' + (label==='總庫存'?'本期可抵用':'&nbsp;') + '</small><strong>' + qty(value) + '</strong></summary><div class="ro-tile-breakdown">' + body + '</div></details>';
+        }
+        var entries = f.entries || [{facts:f}];
+        var regular = 0, special = 0, forecastKnown = true;
+        entries.forEach(function (e) { if (!e.facts.parts) { forecastKnown = false; return; } e.facts.parts.forEach(function (ts) { ts.forEach(function (t) { if (!t.forecast) forecastKnown=false; else {regular+=t.forecast.adjustedRegular;special+=t.forecast.special;} }); }); });
+        var extra = typeof f.suggested === 'number' && typeof f.demand === 'number' && typeof f.credited === 'number' ? f.suggested - (f.demand-f.credited) : null;
+        function line(label,value) { return '<p><span>' + label + '</span><b>' + qty(value) + '</b></p>'; }
+        return '<p class="ro-tile-scope">申請月份：' + esc((f.months || []).join('、') || '待確認') + '</p><div class="ro-decision-tiles">' +
+            tile('總需求',f.demand,'僅計本次申請月份；本月與前期需求已先扣除庫存。',
+                '<p class="ro-tile-scope">' + esc((f.months || []).join('、') || '月份待確認') + '</p>' + line('一般銷售需求',forecastKnown?regular:null) + line('活動需求',forecastKnown?special:null)) +
+            tile('總庫存',f.credited,'本次申請月份能抵用的量，不是把現在庫存與所有到貨直接相加。',
+                '<p class="ro-tile-scope">本期可抵用量；已扣除前期需求。</p>' + line('前期新製餘量抵用',f.carryUsed) +
+                '<p class="ro-tile-scope">來源參考（勿再相加扣除）</p>' + line('可售庫存（計算日期初）',f.opening) + line('在途貨量',f.way) + line('海外倉庫存（本期配給）',f.overseas) + line('工廠庫存（本期配給）',f.factory) + line('待生產庫存（Ongoing 合格到貨）',f.ongoing) +
+                '<p class="ro-tile-scope">本期抵用：可售／在途／待生產 ' + qty(f.covered) + ' ＋ 海外倉 ' + qty(f.overseas) + ' ＋ 工廠 ' + qty(f.factory) + ' ＋ 前期新製餘量 ' + qty(f.carryUsed) + '。</p>' +
+                '<p class="ro-tile-scope">在途與待生產只列至最晚申請月期初；未證實逐來源耗用時，不拆算已抵用量。</p>') +
+            tile('建議下單量',f.suggested,'建議量來自同批計算；不等於下方人工核准量。',
+                line('總需求',f.demand) + line('減：本期可抵用庫存',f.credited) + line('加：整箱補足',extra) + line('建議下單量',f.suggested)) + '</div>';
+    }
+
+    function manualDecisionNote(id) {
+        var skus=roDistinct((roLinesCache[id]||[]).filter(function(l){return l.lineStatus!=='cancelled' && !isPendingLine(id,l) && /\[RO_MANUAL_ADD_V1:/.test(l.note||'');}).map(function(l){return l.sku;}).concat((roPendingAdds[id]||[]).map(function(a){return a.sku;})));
+        return skus.length?'<p class="ro-tile-scope" role="status">手動新增 SKU：'+esc(skus.join('、'))+'。未提供站點預測，不納入需求合計；數量請見下方申請與核准。</p>':'';
+    }
     function loadDecisionDetails(id, force) {
         var card = document.getElementById('ro-card-' + id), host = card && card.querySelector('[data-ro-details]');
         if (!host) return Promise.resolve();
@@ -874,7 +900,7 @@
         if (!force && host.dataset.loaded === stamp) return Promise.resolve();
         host._roDecisionData = null;
         var token = String(Number(host.dataset.readToken || 0) + 1); host.dataset.readToken = token;
-        if (!targets.length) { host.textContent = '未提供站點來源'; return Promise.resolve(); }
+        if (!targets.length) { host.innerHTML = manualDecisionNote(id) || '未提供站點來源'; return Promise.resolve(); }
         host.textContent = '讀取中…';
         var results = [], chain = Promise.resolve(), forced = {};
         targets.forEach(function (target) {
@@ -900,7 +926,7 @@
             if (JSON.stringify(db && typeof db.sourceWriteEpoch === 'function' ? db.sourceWriteEpoch() : {}) !== JSON.stringify(epoch)) {
                 host.textContent = '來源已更新，請重新讀取'; delete host.dataset.loaded; return;
             }
-            host.innerHTML = decisionTable(targets, results, id);
+            host.innerHTML = decisionTable(targets, results, id) + manualDecisionNote(id);
             host._roDecisionData = {targets:targets,results:results};
             if (pendingCancelEntries(id).length) pendingCancelPreview(id);
             results.forEach(function (r,i) {
@@ -1442,6 +1468,10 @@
                     request_bucket: ci.getAttribute('data-bucket') || '',
                     units_per_carton: parseFloat(ci.getAttribute('data-upc')) || 0
                 };
+                if (ci.getAttribute('data-add-key')) {
+                    byLine[k.key].manual_add_key = ci.getAttribute('data-add-key') + '_' + ci.getAttribute('data-company');
+                    byLine[k.key].request_month = ci.getAttribute('data-month');
+                }
             } else {
                 byLine[k.key] = byLine[k.key] || { request_order_line_id: k.key };
             }
@@ -1491,7 +1521,8 @@
         var entries = pendingCancelEntries(id), ids = [].concat.apply([],entries.map(function (e) { return e.ids; }));
         var option = roPoGroupingEdits[id];
         if (option && !poGroupingReady()) { alert('合併 PO 選項需要先更新 GS；本次尚未送出。'); return; }
-        var lines = collectDraftLineEdits(id,ids.length > 0 || !!option);
+        var lines = collectDraftLineEdits(id,ids.length > 0 || !!option || (roPendingAdds[id] || []).length > 0);
+        if (lines.some(function (l) { return l.manual_add_key; }) && !manualAddReady()) { alert('Add SKU 需要先更新 GS；尚未送出。'); return; }
         if (!lines.length && !ids.length && !option) { alert('Nothing to save.'); return; }
         if (ids.length && !confirm('儲存本張 Request：取消 ' + entries.length + ' 個 SKU／分期項目（' + ids.length + ' 筆明細）。\n' + entries.map(function (e) { return e.sku + ' · ' + e.bucket; }).join('\n') + '\n取消保留歷史；其餘數量與日期修改也會保存。若中途出錯，可能只有部分已儲存；系統會停止並核對，不會自動重送。')) return;
         var sent = _roDirtySnapshot_(id);   // REV19
@@ -1529,8 +1560,8 @@
                     });
                     var dateFields = {inspection_date:'inspectionDate',expected_ready_date:'expectedReadyDate',expected_ship_date:'expectedShipDate',supplier_expected_ready_date:'supplierExpectedReadyDate'};
                     var verifiedEdits = lines.every(function (edit) {
-                        var hits = all.filter(function (l) { return l.requestOrderId === id && (edit.new_line ? originalIds.indexOf(l.requestOrderLineId) < 0 && l.sku === edit.sku && companyOf(l) === edit.company && l.requestBucket === edit.request_bucket : l.requestOrderLineId === edit.request_order_line_id); });
-                        return hits.length === 1 && hits[0].lineStatus !== 'cancelled' && Number(hits[0].approvedQty) === Number(edit.approved_qty) && Object.keys(dateFields).every(function (field) { return edit[field] === undefined || _roDateInputValue_(hits[0][dateFields[field]]).value === edit[field]; });
+                        var hits = all.filter(function (l) { return l.requestOrderId === id && (edit.new_line ? (!!edit.manual_add_key || originalIds.indexOf(l.requestOrderLineId) < 0) && l.sku === edit.sku && companyOf(l) === edit.company && l.requestBucket === edit.request_bucket : l.requestOrderLineId === edit.request_order_line_id); });
+                        return hits.length === 1 && hits[0].lineStatus !== 'cancelled' && Number(hits[0].approvedQty) === Number(edit.approved_qty) && (!edit.manual_add_key || String(hits[0].note || '').split('\n').indexOf('[RO_MANUAL_ADD_V1:' + edit.manual_add_key + ']') >= 0 && hits[0].requestMonth === edit.request_month) && Object.keys(dateFields).every(function (field) { return edit[field] === undefined || _roDateInputValue_(hits[0][dateFields[field]]).value === edit[field]; });
                     });
                     var parents = _roGetOrders().filter(function (o) { return o.requestOrderId === id; });
                     var remaining = all.some(function (l) { return l.requestOrderId === id && l.lineStatus !== 'cancelled'; });
@@ -1539,7 +1570,7 @@
                     var optionConfirmed = option && ok && verifiedOption && roPoGroupingEdits[id] === option;
                     if (optionConfirmed) delete roPoGroupingEdits[id];
                     var verified = ok && !failure && verifiedParent && verifiedCancels && verifiedEdits && verifiedOption;
-                    if (verified) { _roDirtyClear_(sent); delete _roNeedsReadback[entity]; renderFromDb(); }
+                    if (verified) { _roDirtyClear_(sent); delete roPendingAdds[id]; delete _roNeedsReadback[entity]; renderFromDb(); }
                     else if (!failure || !ok || _roNeedsReadback[entity]) _roNeedsReadback[entity] = true;
                     if (optionConfirmed && !verified) renderFromDb();
                     var fresh = document.getElementById('ro-card-' + id);
@@ -1600,6 +1631,7 @@
 
     function submit(id) {
         if (_roHold_(id)) return;
+        if ((roPendingAdds[id] || []).length) { alert('請先按 Save 保存新增 SKU，核對後再 Submit。'); return; }
         if (groupingBlocked(id)) return;
         if (roPoGroupingEdits[id]) { alert('請先按 Save 保存合併 PO 選項，核對後再 Submit。'); return; }
         if (pendingCancelEntries(id).length) { alert('請先按 Save 儲存待取消項目，核對後再 Submit。'); return; }
@@ -1673,6 +1705,10 @@
     function cancelSkuTier(button) {
         var id = button.getAttribute('data-card'), sku = button.getAttribute('data-sku'), bucket = button.getAttribute('data-bucket');
         if (pendingPreviewHeld(id)) return;
+        if ((roPendingAdds[id] || []).some(function (a) { return a.sku === sku && a.bucket === bucket; })) {
+            roPendingAdds[id] = roPendingAdds[id].filter(function (a) { return a.sku !== sku || a.bucket !== bucket; });
+            repaintAddedCard(id); return;
+        }
         var card = document.getElementById('ro-card-' + id);
         var orders = _roGetOrders().filter(function (o) { return o.requestOrderId === id; });
         if (!card || card.getAttribute('data-status') !== 'draft' || orders.length !== 1 || orders[0].status !== 'draft' || ['T1','T2','T3'].indexOf(bucket) < 0) return;
@@ -1693,6 +1729,69 @@
         if (!tierEl) return;
         var buttons = Array.prototype.slice.call(tierEl.querySelectorAll('.ro-sku-cancel'));
         buttons.forEach(cancelSkuTier);
+    }
+    var roPendingAdds = {};
+    function manualAddReady() {
+        var g = window.KM_PRODUCTION_GUARD_;
+        return !!g && typeof g.canAddRequestSku === 'function' && g.canAddRequestSku();
+    }
+    function pendingAddLines(id, persisted) {
+        var out = [];
+        (roPendingAdds[id] || []).forEach(function (a) {
+            RO_CANON_COMPANIES.forEach(function (co) {
+                var marker = '[RO_MANUAL_ADD_V1:' + a.key + '_' + co + ']';
+                if (persisted.some(function (l) { return String(l.note || '').split('\n').indexOf(marker) >= 0; })) return;
+                out.push({requestOrderId:id,sku:a.sku,company:co,requestBucket:a.bucket,requestMonth:a.month,unitsPerCarton:a.upc,
+                    series:a.series,requestedQty:a.quantities[co],approvedQty:a.quantities[co],lineStatus:'draft',manualAddKey:a.key});
+            });
+        });
+        return out;
+    }
+    function repaintAddedCard(id) {
+        closeDecisionProof();
+        var old = document.getElementById('ro-card-' + id), orders = _roGetOrders().filter(function(o){return o.requestOrderId===id;});
+        if (!old || orders.length!==1) return;
+        var wrapper=document.createElement('div');wrapper.innerHTML=renderCard(orders[0],_roGetLines().filter(function(l){return l.requestOrderId===id;}));
+        old.replaceWith(wrapper.firstElementChild);
+        _roDirtyRestore_();
+        if(pendingCancelEntries(id).length)pendingCancelPreview(id);
+        var card = document.getElementById('ro-card-' + id);
+        if (card) {card.classList.add('is-expanded');var b=card.querySelector('.sp-btn-expand');if(b)b.textContent='Collapse';recomputeCard(id);loadDecisionDetails(id);}
+    }
+    function addSku(id,tier) {
+        if (_roHold_(id)) return;
+        if (!manualAddReady()) {alert('Add SKU 需要先更新 GS；尚未送出。');return;}
+        var order = _roGetOrders().filter(function (o) {return o.requestOrderId===id;});
+        if (order.length!==1 || order[0].status!=='draft' || ['T1','T2T3'].indexOf(tier)<0) return;
+        var old=document.getElementById('ro-add-sku-dialog');if(old)return;
+        var all=_roGetSkuMaster(), count={};
+        all.forEach(function(s){count[s.sku]=(count[s.sku]||0)+1;});
+        var choices=all.filter(function(s){return count[s.sku]===1 && !_roSkuTerminal(s) && Number.isSafeInteger(Number(s.unitsPerCarton)) && Number(s.unitsPerCarton)>0;}).sort(function(a,b){return String(a.sku).localeCompare(String(b.sku));});
+        var modal=document.createElement('dialog');modal.id='ro-add-sku-dialog';modal.className='pc-modal ro-details-modal';
+        modal.setAttribute('aria-labelledby','ro-add-sku-title');
+        modal.innerHTML='<form method="dialog"><div class="pc-modal__head"><h3 id="ro-add-sku-title">Add SKU</h3><button type="button" class="pc-modal__close" aria-label="關閉">&times;</button></div><div class="pc-modal__body ro-add-sku-fields">' +
+            '<label>SKU<select name="sku" required><option value="">選擇 SKU</option>' + choices.map(function(s){return '<option value="'+esc(s.sku)+'">'+esc(s.sku)+'</option>';}).join('') + '</select></label>' +
+            '<label>分期<select name="bucket">' + (tier==='T1'?['T1']:['T2','T3']).map(function(b){return '<option>'+b+'</option>';}).join('') + '</select></label>' +
+            '<label>申請月份<input type="month" name="month" required></label>' + RO_CANON_COMPANIES.map(function(co){return '<label>'+co+'<input type="number" name="'+co+'" min="0" step="1" value="0" required></label>';}).join('') +
+            '<p role="status" class="ro-add-sku-error"></p><button type="submit" class="sp-btn sp-btn-save">加入下單卡</button></div></form>';
+        function close(){modal.close();}
+        modal.querySelector('.pc-modal__close').onclick=close;
+        modal.addEventListener('close',function(){modal.remove();},{once:true});
+        var form=modal.querySelector('form');
+        form.elements.bucket.onchange=function(){var months=roDistinct((roLinesCache[id]||[]).filter(function(l){return l.requestBucket===form.elements.bucket.value && l.lineStatus!=='cancelled';}).map(function(l){return String(l.requestMonth||'').slice(0,7);}));form.elements.month.value=months.length===1?months[0]:'';};
+        form.elements.bucket.onchange();
+        form.onsubmit=function(ev){
+            ev.preventDefault();if(_roHold_(id))return;
+            var sku=form.elements.sku.value,bucket=form.elements.bucket.value,month=form.elements.month.value,quantities={},master=choices.filter(function(s){return s.sku===sku;});
+            RO_CANON_COMPANIES.forEach(function(co){quantities[co]=Number(form.elements[co].value);});
+            var duplicate=(roLinesCache[id]||[]).some(function(l){return l.sku===sku && l.requestBucket===bucket && l.lineStatus!=='cancelled';}) || (roPendingAdds[id]||[]).some(function(a){return a.sku===sku && a.bucket===bucket;});
+            var valid=master.length===1 && /^(T1|T2|T3)$/.test(bucket) && tierOf(bucket)===tier && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && RO_CANON_COMPANIES.every(function(co){return form.elements[co].value.trim()!=='' && Number.isSafeInteger(quantities[co]) && quantities[co]>=0;}) && RO_CANON_COMPANIES.reduce(function(n,co){return n+quantities[co];},0)>0;
+            if(!valid || duplicate){modal.querySelector('[role=status]').textContent=duplicate?'此 SKU 已有相同分期，請修改既有明細。':'請核對 SKU、分期、月份及公司數量。';return;}
+            var key='ADD_'+Date.now()+'_'+Math.random().toString(36).slice(2,14);
+            (roPendingAdds[id]||(roPendingAdds[id]=[])).push({sku:sku,bucket:bucket,month:month,upc:Number(master[0].unitsPerCarton),series:master[0].series||'',quantities:quantities,key:key});
+            close();repaintAddedCard(id);cancelProgress(id,'SKU 已加入本機下單卡，尚未儲存；請按上方 Save。手動新增不推定站點缺口。');
+        };
+        document.body.appendChild(modal);modal.showModal();
     }
     function addNote(id, tier) {
         var box = document.getElementById('ro-note-box-' + id + '-' + tier);
@@ -2527,6 +2626,7 @@
     window.roCancelSkuTier = cancelSkuTier;
     window.roUndoSkuCancel = undoSkuCancel;
     window.roAddNote = addNote;
+    window.roAddSku = addSku;
     window.roSaveTierNote = saveTierNote;
     window.roShowAllocation = showAllocation;
     window.roCloseAllocation = closeAllocation;

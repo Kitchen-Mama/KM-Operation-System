@@ -371,7 +371,7 @@ return out;
 
 
 
-var SHIPMENT_BUILD_VERSION_ = 'shipment-mixed-numbering-20261216-v1';
+var SHIPMENT_BUILD_VERSION_ = 'shipment-mixed-numbering-20261216-v1-MERGEFIX1';
 
 
 
@@ -3340,6 +3340,7 @@ function sc13Prepare_(ss, planId, policy) {
 }
 function sc13MergeLocked_(ss, prepared, actor) {
   var p = prepared.plan, ship = prepared.ship, sid = sc13Str_(ship.shipment_id), pid = sc13Str_(p.shipping_plan_id);
+  var packing = typeof mcpLayout_ === 'function' ? mcpLayout_(prepared.incoming, 'plan') : null;
   var lt = sc13Read_(ss, 'shipment_lines', ['shipment_line_id', 'shipment_id', 'sku', 'shipment_qty', 'shipping_plan_line_id', 'note']);
   ['shipment_carton_qty', 'units_per_carton', 'shipment_carton_cbm', 'gross_weight', 'net_weight', 'created_at', 'updated_at'].forEach(function (k) {
     if (lt.headers.indexOf(k) < 0) sc13Fail_('CONSOLIDATION_COLUMN_MISSING:shipment_lines.' + k);
@@ -3356,7 +3357,10 @@ function sc13MergeLocked_(ss, prepared, actor) {
   var need = Object.assign({}, prepared.before.need), now = shipmentTimestamp_(), journal = [];
   var newLines = prepared.incoming.map(function (pl) {
     var qty = Number(pl.approved_qty), cartons = Number(pl.plan_carton_qty === '' || pl.plan_carton_qty == null ? pl.carton_qty : pl.plan_carton_qty);
-    if (!Number.isSafeInteger(qty) || qty <= 0 || !Number.isFinite(cartons) || cartons <= 0) sc13Fail_('CONSOLIDATION_BAD_QUANTITY');
+    // A validated mixed-carton member owns zero cartons; the representative owns the physical box.
+    var packed = packing && packing.lines.filter(function (l) { return l.id === sc13Str_(pl.shipping_plan_line_id); });
+    var zeroMember = packed && packed.length === 1 && packed[0].quantity === qty && packed[0].ownedCartons === 0 && packed[0].packedQuantity === qty && packed[0].groups.length > 0;
+    if (!Number.isSafeInteger(qty) || qty <= 0 || !Number.isSafeInteger(cartons) || cartons < 0 || cartons === 0 && !zeroMember) sc13Fail_('CONSOLIDATION_BAD_QUANTITY');
     var l = { shipment_line_id: 'SHL-' + Utilities.getUuid(), shipment_id: sid, sku: pl.sku,
       shipment_qty: qty, shipment_carton_qty: cartons, units_per_carton: pl.units_per_carton,
       shipment_carton_cbm: pl.cbm, gross_weight: pl.gross_weight, net_weight: pl.net_weight,
@@ -3366,6 +3370,7 @@ function sc13MergeLocked_(ss, prepared, actor) {
     Object.keys(pl).forEach(function (k) { if (k.indexOf('snapshot_') === 0) l[k] = pl[k]; });
     need[src.sku] = (need[src.sku] || 0) + qty; return l;
   });
+  if (typeof mcpLayout_ === 'function') mcpLayout_(prepared.before.lines.concat(newLines), 'shipment');
   var skus = Object.keys(need), books = shipmentReservationBooks_(dom, sheets, wh, skus);
   if (books.verdict !== 'RECONCILED') sc13Fail_('CONSOLIDATION_RESERVATION_BOOKS_NOT_RECONCILED');
   var held = shipmentDomainHeld_(dom, sheets, sid);
