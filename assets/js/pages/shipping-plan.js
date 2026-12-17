@@ -1267,7 +1267,7 @@ function _spRenderDbSection(containerId, plans, statusType, linesByPlan, emptyMs
             // §C.1 — THE RETRY THAT DID NOT EXIST. The approval is committed and kept; only the Execution
             // Commit is outstanding. Done is deliberately NOT offered here - marking the planning task
             // complete while its shipment is missing is precisely how this state used to disappear from view.
-            actions += '<button class="sp-btn"' /* INT-CAND9 r3 F4: not primary - outcome UNKNOWN here */ + (recovery.canRetry ? '' : (' disabled title="' +
+            actions += '<button class="sp-btn" data-sp-retry="1"' /* INT-CAND9 r3 F4: not primary - outcome UNKNOWN here */ + (recovery.canRetry ? '' : (' disabled title="' +
                         _spEsc(recovery.blockedBy === 'RETRY_IN_FLIGHT'
                             ? 'A retry is already running for this plan.'
                             : _spContractMsg_()) + '"')) +
@@ -1292,9 +1292,9 @@ function _spRenderDbSection(containerId, plans, statusType, linesByPlan, emptyMs
                + '<strong>Approved — Shipment Draft state UNKNOWN from this view.</strong> No Shipment Draft is recorded on this plan. The approval is committed and kept. '
                + 'Whether a Shipment Draft or a stock reservation was already written is NOT confirmed from this view (it reads the plan only). '
                + '<em>Retry Shipment Draft</em> is re-checked by the server before anything is written: an existing draft that names this plan is re-used or refused for review, a shipment linked to this plan only through a legacy plan column blocks it, and stock keys whose reservation books disagree are refused.'
-               + (recovery.canRetry ? '' : ('<br><span style="color:#991b1b;">Retry is unavailable: '
+               + '<span class="sp-recovery-blocker" style="color:#991b1b;">' + (recovery.canRetry ? '' : ('<br>Retry is unavailable: '
                    + _spEsc(recovery.blockedBy === 'RETRY_IN_FLIGHT' ? 'a retry is already running.' : _spContractMsg_())
-                   + '</span>'))
+                   )) + '</span>'
                + '</div>')
             : '';
 
@@ -1747,6 +1747,16 @@ function _spReholdBusy_(onlyPlan) {
 function _spUnholdPlan_(planId) {
     if (_spPlanBusy_(planId)) return;   // another command of this plan still runs
     _spHeldButtonsOf_(planId).forEach(function (b) { if (b.getAttribute('data-sp-held') !== '1') return; b.innerHTML = b.getAttribute('data-sp-held-text') || b.innerHTML; b.disabled = b.getAttribute('data-sp-held-disabled') === '1'; ['data-sp-held', 'data-sp-held-text', 'data-sp-held-disabled', 'aria-busy'].forEach(function (a) { b.removeAttribute(a); }); });
+    // Readback can paint a retry as disabled while this command still owns the hold.
+    // Recompute that control after release; do not re-read or replay the command.
+    var card = document.getElementById('sp-card-' + planId), button = card && card.querySelector('[data-sp-retry]');
+    if (!button) return;
+    var allowed = !_spReadbackBlocked_ && _spContractOk_() !== false;
+    button.disabled = !allowed;
+    var message = _spReadbackBlocked_ ? 'Reload the plans successfully before another change.' : allowed ? '' : _spContractMsg_();
+    if (message) button.setAttribute('title', message); else button.removeAttribute('title');
+    var blocker = card.querySelector('.sp-recovery-blocker');
+    if (blocker) blocker.textContent = message ? 'Retry is unavailable: ' + message : '';
 }
 var _SP_UNKNOWN_CODES_ = { HTTP_TRANSPORT_ERROR: 1, REQUEST_TIMEOUT_WRITE_INDETERMINATE: 1, NO_RESULT: 1, RATE_CARD_SELECTION_INTERRUPTED: 1, RATE_CARD_SELECTION_UNVERIFIED: 1 };   // WK1: + the two 11_ partial-write outcomes
 function _spRunCommand_(key, invokeFn, opts) {
@@ -2191,7 +2201,7 @@ function spDbRetryShipment(planId) {
     if (!(window.KM && window.KM.DB && typeof window.KM.DB.createShipmentFromPlan === 'function')) {
         _spNotify_('Retry unavailable: this build cannot reach createShipmentFromPlan.'); return;
     }
-    _spRunCommand_(planId + ':retryshipment', function () {
+    return _spRunCommand_(planId + ':retryshipment', function () {
         return window.KM.DB.createShipmentFromPlan({
             shipping_plan_id: planId,
             actor: 'operation-system',
@@ -2201,6 +2211,7 @@ function spDbRetryShipment(planId) {
         });
     }, {
         failPrefix: 'Retry Shipment Draft failed',
+        planId: planId,
         onSuccess: function (res) {
             var d = (res && res.data) || {};
             if (d.outcome === 'REUSED') {

@@ -3735,7 +3735,40 @@ function shViewShipmentDocuments(shipmentId) {
     });
 }
 window.shViewShipmentDocuments = shViewShipmentDocuments;
-shRegisterDocumentRefresh('shipment', function (id) { return shViewShipmentDocuments(id); });
+// The scoped collection projects registry rows, but document.list also checks the
+// active generation job. Refresh only this panel, preserving unsaved card inputs.
+var SH_DOC_READ_ = Object.create(null);
+function shRefreshShipmentDocumentMetadata(shipmentId) {
+    var sid = String(shipmentId || '').trim(), db = window.KM && window.KM.DB;
+    if (!sid || !db || typeof db.listEntityDocuments !== 'function') return Promise.reject(new Error('Document status unavailable.'));
+    if (SH_DOC_READ_[sid]) return SH_DOC_READ_[sid];
+    var request = Promise.resolve().then(function () { return db.listEntityDocuments('shipment', sid); }).then(function (res) {
+        var data = res && (res.data || res);
+        if (!res || res.success !== true || !data || data.related_entity_type !== 'shipment' || data.related_entity_id !== sid || !Array.isArray(data.documents) || !data.status) {
+            throw new Error('Document status could not be verified.');
+        }
+        var shipment = _shFindShipment_(sid);
+        if (shipment) {
+            shipment.documents = data.documents;
+            shipment.documentFolderUrl = data.folder_url || '';
+            shipment.documentGenerationStatus = data.status;
+            shipment.documentGenerationError = data.error_assistance || null;
+            shipment.canRetryDocuments = data.can_retry === true;
+        }
+        var model = { title: 'Shipment Documents', entity_type: 'shipment', entity_id: sid,
+            documents: data.documents, folder_url: data.folder_url || '', generation_status: data.status,
+            error: data.error_assistance || null, can_retry: data.can_retry === true };
+        Array.prototype.forEach.call(document.querySelectorAll('.history-card'), function (card) {
+            if (card.id !== 'sh-card-' + sid) return;
+            var panel = card.querySelector('.sh-doc-panel');
+            if (panel) panel.outerHTML = shDocumentPanelHtml(model);
+        });
+        return true;
+    }).finally(function () { delete SH_DOC_READ_[sid]; });
+    SH_DOC_READ_[sid] = request;
+    return request;
+}
+shRegisterDocumentRefresh('shipment', shRefreshShipmentDocumentMetadata);
 
 // F1-7N-FB-1B §Q/§O — Retry. It regenerates ONLY the missing/failed documents: the backend reuses every
 // already-generated output, so a retry can never duplicate a folder, a file, a PDF or a registry row, and it
