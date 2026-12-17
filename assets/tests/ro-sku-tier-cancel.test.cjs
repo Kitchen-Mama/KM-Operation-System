@@ -208,6 +208,49 @@ const idle = page => page.waitForFunction(() => __ui.locks.length === 0);
 const resolve = (page, key) => page.evaluate(key => f.releases[key](), key);
 const defaults = { timeout: 15000 };
 
+async function enableGrouping(page, behavior) {
+    await page.evaluate(behavior => {
+        window.KM_PRODUCTION_GUARD_ = {canMergeRequestTiers:()=>true};
+        window.KM.DB.updateRequestOrderStatus = async payload => {
+            f.writes.push({kind:'option',payload:structuredClone(payload)});f.events.push('option');
+            if(behavior==='unknown') throw Object.assign(new Error('Synthetic lost response'),{zero_write:false});
+            const order=f.data.orders.find(o=>o.requestOrderId===payload.request_order_id);
+            if(behavior!=='mismatch') {order.poGroupingMode=payload.po_grouping_mode;order.note='KM_PO_GROUPING_V1:'+JSON.stringify({mode:payload.po_grouping_mode});}
+            f.epoch++;
+            return {po_grouping_mode:payload.po_grouping_mode};
+        };
+    },behavior);
+    await page.evaluate(async()=>{await initRequestOrderDraftPage();roToggleCard('R');});
+    await details(page).waitFor();
+}
+
+test('PO option is gated on an old/unknown backend and makes no write',defaults,async t=>{
+    const page=await setup(t);assert(await card(page).locator('.ro-po-merge').isDisabled());assert.deepEqual(await writes(page),[]);
+});
+test('merge option and multiple cancellations stage locally; Save persists option then one cancellation union and one read',defaults,async t=>{
+    const page=await setup(t);await enableGrouping(page);
+    const checkbox=card(page).locator('.ro-po-merge');await card(page).locator('.ro-po-options summary').click();
+    await checkbox.check();await mark(page,'T1').click();await mark(page,'T2').click();
+    assert.deepEqual(await writes(page),[]);assert(await checkbox.isChecked());
+    await page.evaluate(()=>roSubmit('R'));assert.deepEqual(await writes(page),[]);
+    const before=await page.evaluate(()=>f.requests.length);await save(page).click();await idle(page);
+    const records=await writes(page);assert.deepEqual(records.map(r=>r.kind),['option','cancel']);
+    assert.equal(records[0].payload.transition,'set_po_grouping');assert.equal(records[0].payload.expected_po_grouping_mode,'SPLIT');
+    assert.equal(records[0].payload.expected_note,'');assert.equal(records[1].payload.request_order_line_ids.length,4);
+    assert.equal(await page.evaluate(()=>f.requests.length),before+1);assert(await checkbox.isChecked());
+    assert.deepEqual(await gates(page),[]);assert.match((await page.evaluate(()=>f.alerts)).pop(),/Draft saved/);
+});
+for(const behavior of ['unknown','mismatch'])test('unconfirmed merge setting blocks completion/replay; unknown stops before cancellation: '+behavior,defaults,async t=>{
+    const page=await setup(t);await enableGrouping(page,behavior);
+    await card(page).locator('.ro-po-options summary').click();await card(page).locator('.ro-po-merge').check();await mark(page,'T1').click();
+    await save(page).click();await idle(page);
+    const records=await writes(page);
+    if(behavior==='unknown')assert.deepEqual(records.map(r=>r.kind),['option']);
+    assert(!(await page.evaluate(()=>f.alerts)).some(s=>/^Draft saved/.test(s)));
+    assert.deepEqual(await gates(page),['ro:R']);const count=records.length;
+    await page.evaluate(()=>roSaveDraft('R'));await idle(page);assert.equal((await writes(page)).length,count);
+});
+
 async function editLine(page, id, value) {
     await lineInput(page, id).evaluate((input, value) => {
         const approved = input.closest('tr').querySelector('.ro-appr-input');
@@ -262,7 +305,8 @@ for (const bucket of buckets) test('mark and Undo ' + bucket + ' filter only tha
     assert(await undo(page, bucket).isVisible());
     assert.equal(await qty(page), '400');
     assert.equal(await page.locator('#ro-total-ctn-R').textContent(), '10');
-    assert.equal(await alpha(page).locator('td').last().textContent(), '160');
+    assert.equal(await alpha(page).getAttribute('data-ro-selected-gap'), '160');
+    assert.match(await alpha(page).locator('td').last().textContent(), /^--2026-12-16 至 /, 'missing current-month evidence must not be called a complete horizon');
     const targets = await page.evaluate(() => __ui.decisionTargets('R').filter(target => target.sku === 'SKU-A'));
     assert.equal(targets.length, 2);
     assert(targets.every(target => target.months.length === 2 && !target.months.includes('2027-0' + bucket.slice(1))));
@@ -270,7 +314,7 @@ for (const bucket of buckets) test('mark and Undo ' + bucket + ' filter only tha
     assert.equal(await page.evaluate(() => f.data.lines.filter(line => line.lineStatus === 'cancelled').length), 0);
     await undo(page, bucket).click();
     assert.equal(await qty(page), '480');
-    assert.equal(await alpha(page).locator('td').last().textContent(), '240');
+    assert.equal(await alpha(page).getAttribute('data-ro-selected-gap'), '240');
     assert.equal(await card(page).locator('.ro-pending-cancels').isVisible(), false);
     assert.deepEqual(await activity(page), beforeMark);
 });

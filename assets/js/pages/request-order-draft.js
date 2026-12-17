@@ -125,7 +125,7 @@
         pendingCancelPreview(id);
     }
     if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('beforeunload', function (e) {
-        if (!Object.keys(roPendingCancels).some(function (id) { return pendingCancelEntries(id).length; })) return;
+        if (!Object.keys(roPendingCancels).some(function (id) { return pendingCancelEntries(id).length; }) && !Object.keys(roPoGroupingEdits || {}).length) return;
         e.preventDefault(); e.returnValue = '';
     });
 
@@ -405,7 +405,8 @@
             roSummary('Total Qty', '<span id="ro-total-qty-' + esc(id) + '">' + totalQty.toLocaleString() + '</span>') +
             roSummary('Total Ctn', '<span id="ro-total-ctn-' + esc(id) + '">' + totalCartons.toLocaleString() + '</span>') +
             roSummary('Est. Amount', money(o.estimatedAmount, o.currency)) +
-            roSummary('Created', createdDate(o.createdAt));
+            roSummary('Created', createdDate(o.createdAt)) +
+            (poGroupingMode(o) === 'MERGED' ? roSummary('PO', 'T1 + T2/T3 合併一單') : '');
 
         var actions = '<button class="sp-btn sp-btn-expand" onclick="roToggleCard(\'' + esc(id) + '\')">Expand</button>' + renderActions(o);
         var rejectedBanner = (String(o.rejectedReason || '').trim())
@@ -626,7 +627,7 @@
         if (o.status === 'draft') {
             // Save / Submit carry marker classes so live validation can disable them while invalid.
             // "Cancel Request" is the real data cancel; a dialog's Cancel only closes the dialog.
-            return '<button class="sp-btn sp-btn-submit ro-save-btn"' + tag('save') + ' onclick="roSaveDraft(' + id + ')">Save</button>' +
+            return renderPoGroupingOption(o) + '<button class="sp-btn sp-btn-submit ro-save-btn"' + tag('save') + ' onclick="roSaveDraft(' + id + ')">Save</button>' +
                    '<button class="sp-btn sp-btn-submit ro-submit-btn"' + tag('submit') + ' onclick="roSubmit(' + id + ')">Submit</button>' +
                    act('cancel', 'roCancel', 'Cancel Request', 'danger');
         }
@@ -645,6 +646,32 @@
                    act('done', 'roDone', 'Done', 'ghost');
         }
         return '';
+    }
+
+    var roPoGroupingEdits = {};
+    function poGroupingMode(o) { return o.poGroupingMode || 'SPLIT'; }
+    function poGroupingReady() {
+        var g = window.KM_PRODUCTION_GUARD_;
+        return !!g && typeof g.canMergeRequestTiers === 'function' && g.canMergeRequestTiers();
+    }
+    function mergedPo(id) { return _roGetOrders().some(function (o) { return o.requestOrderId === id && poGroupingMode(o) === 'MERGED'; }); }
+    function groupingBlocked(id) {
+        var invalid = _roGetOrders().some(function (o) { return o.requestOrderId === id && poGroupingMode(o) === 'INVALID'; });
+        if (invalid || mergedPo(id) && !poGroupingReady()) { alert(invalid ? 'PO 合併設定無法確認，請先核對資料。' : '本張申請已設定合併 PO；後端版本尚未確認，請先更新 GS。未送出核准或轉單。'); return true; }
+        return false;
+    }
+    function renderPoGroupingOption(o) {
+        var pending = roPoGroupingEdits[o.requestOrderId], mode = pending ? pending.mode : poGroupingMode(o);
+        return '<details class="ro-po-options"><summary title="下單選項" aria-label="下單選項">&#9881; Option</summary><label><input type="checkbox" data-card="' + esc(o.requestOrderId) + '" class="ro-po-merge"' +
+            (mode === 'MERGED' ? ' checked' : '') + (!poGroupingReady() || mode === 'INVALID' ? ' disabled' : '') + ' onchange="roSetPoGrouping(this)">T1 + T2/T3 合併一張 PO</label>' +
+            '<small>' + (poGroupingReady() ? '按 Save 保存；核准後依此建單。' : '需先更新 GS 才能啟用。') + '</small>' + (pending ? '<small>選項尚未儲存</small>' : '') + '</details>';
+    }
+    function setPoGrouping(input) {
+        var id = input.getAttribute('data-card'), order = _roGetOrders().filter(function (o) { return o.requestOrderId === id; });
+        if (_roHold_(id) || !poGroupingReady() || order.length !== 1 || order[0].status !== 'draft') { input.checked = order.length === 1 && poGroupingMode(order[0]) === 'MERGED'; return; }
+        var mode = input.checked ? 'MERGED' : 'SPLIT';
+        if (mode === poGroupingMode(order[0])) delete roPoGroupingEdits[id];
+        else roPoGroupingEdits[id] = {mode:mode,expected:poGroupingMode(order[0]),note:String(order[0].note || '').trim()};
     }
 
     // ---- card toggle (matches Weekly Shipping Plan: .is-expanded drives .sp-card-details) ----
@@ -707,9 +734,22 @@
             });
         });
         function total(field) { return selected.reduce(function (s, ts) { return s + ts.reduce(function (n, t) { return n + t[field]; }, 0); }, 0); }
+        var lastMonth = target.months.slice().sort().pop(), horizonDemand = 0, horizonGap = 0, horizonComplete = complete;
+        proof.parts.forEach(function (p) {
+            var cm = p.currentMonth;
+            if (!cm || p.omittedIncomingCount) { horizonComplete = false; return; }
+            var incoming = p.incoming.filter(function (e) { return e.date <= cm.requiredByDate; }).reduce(function (n,e) { return n + e.qty; },0);
+            horizonDemand += cm.demandQty;
+            horizonGap += Math.max(0,cm.demandQty - p.openingQty - incoming);
+            p.tiers.filter(function (t) { return t.month <= lastMonth; }).forEach(function (t) { horizonDemand += t.demandQty; horizonGap += t.destinationGapQty; });
+        });
+        var starts = proof.parts.map(function (p) { return p.calculationDate; }).filter(function (d,i,a) { return a.indexOf(d) === i; });
+        var end = new Date(Date.UTC(Number(lastMonth.slice(0,4)),Number(lastMonth.slice(5,7)),0)).toISOString().slice(0,10);
         return {opening:proof.parts.reduce(function (s,p) { return s + p.openingQty; },0),
             way:complete ? way : null,ongoing:complete ? ongoing : null,overseas:total('overseasCoveredQty'),factory:total('factoryCoveredQty'),
-            gap:total('destinationGapQty'),parts:selected,proof:proof,at:row.calculated_at || '',months:target.months};
+            gap:total('destinationGapQty'),horizonGap:horizonComplete ? horizonGap : null,horizonDemand:horizonComplete ? horizonDemand : null,
+            period:starts.length === 1 ? starts[0] + ' 至 ' + end : '計算起日待核對，至 ' + end,
+            newNeed:total('newProductionNeedQty'),parts:selected,proof:proof,at:row.calculated_at || '',months:target.months};
     }
 
     function decisionQty(value) { return typeof value === 'number' && isFinite(value) ? value.toLocaleString() : '--'; }
@@ -796,15 +836,19 @@
             var tiers = f.reason ? [] : [].concat.apply([], f.parts);
             function total(field) { return f.reason ? null : tiers.reduce(function (n,r) { return n + r[field]; },0); }
             return '<section class="ro-site-review"><div class="ro-site-review-heading"><strong>' + esc([t.company,t.country,t.marketplace].join(' / ')) + '</strong><span>' + esc(f.reason ? states[f.reason] || '計算未確認' : '計算日 ' + decisionDate(f.at)) + '</span></div>' +
-                '<p class="ro-review-note">申請月份：' + esc(t.months.join('、')) + '</p>' +
-                '<dl class="ro-review-metrics ro-site-quantities"><div><dt>期初庫存</dt><dd>' + decisionQty(f.opening) + '</dd></div>' +
+                '<p class="ro-review-note"><strong>規劃期間：' + esc(f.period || '待確認') + '</strong><br>包含本月剩餘 FC，以及期間內各月 FC／活動需求。申請月份：' + esc(t.months.join('、')) + '</p>' +
+                '<dl class="ro-review-metrics"><div><dt>期間總需求</dt><dd>' + decisionQty(f.horizonDemand) + '</dd></div>' +
+                '<div><dt>期間淨缺口（未扣海外倉／工廠）</dt><dd>' + decisionQty(f.horizonGap) + '</dd></div>' +
+                '<div><dt>申請月份仍需新製</dt><dd>' + decisionQty(f.newNeed) + '</dd></div></dl>' +
+                '<p class="ro-review-note">庫存與到貨須先供應本月及前期需求；淨缺口已扣可抵用量，不能再扣一次。申請月份仍需新製量另扣海外倉／工廠抵用，不等於整段期間缺口。</p>' +
+                '<details class="ro-review-technical"><summary>庫存與抵用參考</summary><dl class="ro-review-metrics ro-site-quantities"><div><dt>期初庫存</dt><dd>' + decisionQty(f.opening) + '</dd></div>' +
                 '<div><dt>在途／待到貨</dt><dd>' + decisionQty(f.way) + '</dd></div>' +
                 '<div><dt>海外倉抵用</dt><dd>' + decisionQty(f.overseas) + '</dd></div>' +
                 '<div><dt>工廠抵用</dt><dd>' + decisionQty(f.factory) + '</dd></div>' +
                 '<div><dt>Ongoing</dt><dd>' + decisionQty(f.ongoing) + '</dd></div>' +
-                '<div><dt>缺口</dt><dd>' + decisionQty(f.gap) + '</dd></div></dl>' +
-                '<p class="ro-review-note">需求 ' + decisionQty(total('demandQty')) + '；仍需新製 ' + decisionQty(total('newProductionNeedQty')) + '</p>' +
+                '<div><dt>申請月份缺口（抵海外倉／工廠前）</dt><dd>' + decisionQty(f.gap) + '</dd></div></dl>' +
                 '<p class="ro-review-note">在途／Ongoing 計入範圍：本批計算至最晚申請月份期初。</p>' +
+                '</details>' +
                 (f.reason ? '' : '<button type="button" class="ro-details-gap" data-proof="' + esc(proofId) + '" onclick="roOpenDecisionProof(this)">按月下單理由</button><template id="' + esc(proofId) + '"><p class="ro-proof-scope"><strong>' + esc(t.sku) + '</strong> · ' + esc([t.company,t.country,t.marketplace].join(' / ')) + '</p>' + decisionEquations(f) + '</template>') + '</section>';
         }
         if (siteOnly) return '<div class="ro-site-reviews">' + targets.map(function (t,i) { return siteReview({target:t,index:i}); }).join('') + '</div>';
@@ -812,13 +856,13 @@
             var entries = groups[sku], templateId = 'ro-details-sites-' + safeKey(cardId || 'preview') + '-' + i;
             // Cross-site figures are reference sums only; an unknown component stays unknown.
             function sum(field) { return entries.every(function (e) { return !e.facts.reason && typeof e.facts[field] === 'number'; }) ? entries.reduce(function (n,e) { return n + e.facts[field]; },0) : null; }
-            return '<tr><td><button type="button" class="ro-details-gap" data-proof-title="' + esc(sku) + ' · 站點缺口" data-proof="' + esc(templateId) + '" aria-haspopup="dialog" onclick="roOpenDecisionProof(this)">' + esc(sku) + '</button></td><td>' + entries.length + ' 站點</td>' +
-                ['opening','way','overseas','factory','ongoing','gap'].map(function (field) { return '<td class="pc-num">' + decisionQty(sum(field)) + '</td>'; }).join('') + '</tr>' +
+            return '<tr data-ro-selected-gap="' + esc(sum('gap')) + '"><td><button type="button" class="ro-details-gap" data-proof-title="' + esc(sku) + ' · 站點缺口" data-proof="' + esc(templateId) + '" aria-haspopup="dialog" onclick="roOpenDecisionProof(this)">' + esc(sku) + '</button></td><td>' + entries.length + ' 站點</td>' +
+                ['opening','way','overseas','factory','ongoing','horizonGap'].map(function (field) { return '<td class="pc-num">' + decisionQty(sum(field)) + (field === 'horizonGap' ? '<small class="ro-gap-period">' + esc(entries.map(function (e) { return e.facts.period || '期間待確認'; }).filter(function (v,i,a) { return a.indexOf(v) === i; }).join('；')) + '</small>' : '') + '</td>'; }).join('') + '</tr>' +
                 '<template id="' + esc(templateId) + '" data-ro-sku="' + esc(sku) + '"><div class="ro-site-reviews">' + entries.map(siteReview).join('') + '</div></template>';
         }).join('');
-        return '<div class="procurement-table-wrap"><table class="sp-sku-table procurement-table ro-details-table"><caption>最新計算參考 · 非申請快照 · 跨站顯示加總，非共用庫存池</caption>' +
+        return '<div class="procurement-table-wrap"><table class="sp-sku-table procurement-table ro-details-table"><caption>最新計算參考 · 非申請快照 · 跨站顯示加總，非共用庫存池；期間淨缺口已抵庫存／合格到貨，請勿重複扣除</caption>' +
             '<thead><tr><th>SKU</th><th>站點</th><th class="pc-num" title="計算日的期初可用庫存；海外倉站點為本站配給量">庫存</th><th class="pc-num" title="計算已採用、至最後申請月份期初的出貨到貨量；不含 Ongoing">在途／待到貨</th>' +
-            '<th class="pc-num">海外倉抵用</th><th class="pc-num" title="申請月份實際抵用的本站工廠配給，非全工廠總庫存">工廠配給</th><th class="pc-num" title="計算已採用、至最後申請月份期初的 Ongoing 到貨量；不再重複扣除">Ongoing</th><th class="pc-num">缺口</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+            '<th class="pc-num">海外倉抵用</th><th class="pc-num" title="申請月份實際抵用的本站工廠配給，非全工廠總庫存">工廠配給</th><th class="pc-num" title="計算已採用、至最後申請月份期初的 Ongoing 到貨量；不再重複扣除">Ongoing</th><th class="pc-num" title="本月剩餘需求＋至最後申請月份各月需求，抵庫存／合格到貨後、抵海外倉及工廠前的缺口；不等於本次申請量">期間淨缺口</th></tr></thead><tbody>' + body + '</tbody></table></div>';
     }
 
     function loadDecisionDetails(id, force) {
@@ -1445,16 +1489,22 @@
         bad = bad.concat(_roDateProblems_(id));   // REV19
         if (bad.length) { alert('Cannot save — fix these first:' + NL + NL + bad.join(NL)); return; }
         var entries = pendingCancelEntries(id), ids = [].concat.apply([],entries.map(function (e) { return e.ids; }));
-        var lines = collectDraftLineEdits(id,ids.length > 0);
-        if (!lines.length && !ids.length) { alert('Nothing to save.'); return; }
+        var option = roPoGroupingEdits[id];
+        if (option && !poGroupingReady()) { alert('合併 PO 選項需要先更新 GS；本次尚未送出。'); return; }
+        var lines = collectDraftLineEdits(id,ids.length > 0 || !!option);
+        if (!lines.length && !ids.length && !option) { alert('Nothing to save.'); return; }
         if (ids.length && !confirm('儲存本張 Request：取消 ' + entries.length + ' 個 SKU／分期項目（' + ids.length + ' 筆明細）。\n' + entries.map(function (e) { return e.sku + ' · ' + e.bucket; }).join('\n') + '\n取消保留歷史；其餘數量與日期修改也會保存。若中途出錯，可能只有部分已儲存；系統會停止並核對，不會自動重送。')) return;
         var sent = _roDirtySnapshot_(id);   // REV19
         var originalIds = (roLinesCache[id] || []).map(function (l) { return l.requestOrderLineId; });
         var entity = 'ro:' + id;
         return _roCmd_(id, 'save', 'Saving…', function (ctx) {
-            var warnings = [], cancelResult = null, failure = null, phase = 'edits';
+            var warnings = [], cancelResult = null, failure = null, phase = option ? 'option' : 'edits', optionWritten = false;
             // Existing endpoints are sequential, not a cross-endpoint transaction. Never continue after an unconfirmed write.
-            var write = lines.length ? _roSend_(window.KM.DB.updateRequestOrderLineQty,{lines:lines}) : Promise.resolve();
+            var write = option ? transition(id,'set_po_grouping',{po_grouping_mode:option.mode,expected_po_grouping_mode:option.expected,expected_note:option.note}).then(function (data) {
+                if (!data || data.po_grouping_mode !== option.mode) throw new Error('合併 PO 選項未確認，已停止後續儲存。');
+                optionWritten = true;
+            }) : Promise.resolve();
+            write = write.then(function () { phase = 'edits'; return lines.length ? _roSend_(window.KM.DB.updateRequestOrderLineQty,{lines:lines}) : null; });
             return write.then(function (data) {
                 warnings = data && data.warnings || [];
                 if (!ids.length) return;
@@ -1466,7 +1516,7 @@
                 return cancelSkuWrite(id,{request_order_line_ids:ids,actor:'operation-system'},0).then(function (result) { cancelResult = result; });
             }).catch(function (e) { failure = e; }).then(function () {
                 // A proven pre-write lock refusal needs no refresh when this save had no earlier quantity write.
-                if (failure && failure.kmServerAnswered === true && failure.zero_write === true && !lines.length) {
+                if (failure && failure.kmServerAnswered === true && failure.zero_write === true && !lines.length && !optionWritten) {
                     cancelProgress(id,'寫入尚未開始，標記已保留；請稍後再按 Save。');
                     alert('Save 未寫入：' + failure.message + '\n取消標記已保留。'); return;
                 }
@@ -1485,9 +1535,13 @@
                     var parents = _roGetOrders().filter(function (o) { return o.requestOrderId === id; });
                     var remaining = all.some(function (l) { return l.requestOrderId === id && l.lineStatus !== 'cancelled'; });
                     var verifiedParent = parents.length === 1 && parents[0].status === (remaining ? 'draft' : 'cancelled');
-                    var verified = ok && !failure && verifiedParent && verifiedCancels && verifiedEdits;
+                    var verifiedOption = !option || parents.length === 1 && poGroupingMode(parents[0]) === option.mode;
+                    var optionConfirmed = option && ok && verifiedOption && roPoGroupingEdits[id] === option;
+                    if (optionConfirmed) delete roPoGroupingEdits[id];
+                    var verified = ok && !failure && verifiedParent && verifiedCancels && verifiedEdits && verifiedOption;
                     if (verified) { _roDirtyClear_(sent); delete _roNeedsReadback[entity]; renderFromDb(); }
                     else if (!failure || !ok || _roNeedsReadback[entity]) _roNeedsReadback[entity] = true;
+                    if (optionConfirmed && !verified) renderFromDb();
                     var fresh = document.getElementById('ro-card-' + id);
                     if (fresh) {
                         fresh.classList.add('is-expanded'); var expand = fresh.querySelector('.sp-btn-expand'); if (expand) expand.textContent = 'Collapse';
@@ -1498,7 +1552,7 @@
                         Promise.resolve().then(function () { if (readSeq === _roReadSeq) return loadDecisionDetails(id); }).catch(function () {});
                     }
                     if (verified) alert(warnings.length ? 'Draft saved with warnings:' + NL + warnings.join(NL) : 'Draft saved.');
-                    else alert('Save 尚未完整確認' + (failure ? '（' + (phase === 'edits' ? '數量／日期' : '取消') + '：' + failure.message + '）' : '') + '。已停止後續步驟；請核對讀回資料，不會自動重送。');
+                    else alert('Save 尚未完整確認' + (failure ? '（' + (phase === 'option' ? '合併 PO 選項' : phase === 'edits' ? '數量／日期' : '取消') + '：' + failure.message + '）' : '') + '。已停止後續步驟；請核對讀回資料，不會自動重送。');
                 }).catch(function () {
                     _roNeedsReadback[entity] = true;
                     alert('Save 已嘗試送出，但結果讀回失敗。請先核對 Request，不要重送。');
@@ -1546,6 +1600,8 @@
 
     function submit(id) {
         if (_roHold_(id)) return;
+        if (groupingBlocked(id)) return;
+        if (roPoGroupingEdits[id]) { alert('請先按 Save 保存合併 PO 選項，核對後再 Submit。'); return; }
         if (pendingCancelEntries(id).length) { alert('請先按 Save 儲存待取消項目，核對後再 Submit。'); return; }
         var bad = validateCard(id);
         bad = bad.concat(_roDateProblems_(id));   // REV19
@@ -1766,12 +1822,13 @@
     }
 
     function approve(id) {
+        if (groupingBlocked(id)) return;
         if (_roDirty['factory|' + id]) { alert('Save the selected factory before approving.'); return; }
         if (Object.keys(_roDirty).some(function (k) { return _roDirty[k].card === id && k.indexOf('sched|') === 0; })) {
             alert('Save Dates before approving this request.'); return;
         }
         if (_roHold_(id)) return;
-        if (!confirm('Approve this request order?' + NL + NL + 'The Purchase Order(s) are then created with the existing conversion: active T1 → one PO; active T2 + T3 → one combined PO.')) return;
+        if (!confirm('Approve this request order?' + NL + NL + (mergedPo(id) ? '本張申請已選擇合併：有效 T1 + T2 + T3 建立一張 PO，各期與公司明細保留。' : 'The Purchase Order(s) are then created with the existing conversion: active T1 → one PO; active T2 + T3 → one combined PO.'))) return;
         // R12: confirmed approval proceeds directly to Create PO under the same card lock and consent. If conversion does not
         // finish, the request stays visible as the recovery item (已核准、轉PO待完成); its retry converts only.
         return _roCmd_(id, 'approve', 'Approving…', function (ctx) {
@@ -1784,6 +1841,7 @@
     // The recovery item's Create PO: the existing idempotent conversion only (no approval is sent).
     function convertCommand(id) {
         if (_roHold_(id)) return;
+        if (groupingBlocked(id)) return;
         return _roCmd_(id, 'convert', 'Creating PO…', function () {
             return Promise.resolve().then(function () { return _roConvertChain_(id); })
                 .catch(function (e) { return _roFail_('ro:' + id, 'Create PO', e); });
@@ -1821,9 +1879,10 @@
     // whether conversion already happened. An idempotent reuse/repair (data.reused / data.repaired) is surfaced.
     var _convertInFlight = {};
     function convertToPo(id) {
+        if (groupingBlocked(id)) return;
         if (_convertInFlight[id]) return;
         // Phase 1: supplier/price setup is not a conversion prerequisite. Unknown money stays blank.
-        if (!confirm('Convert this approved request into Purchase Order(s)?\n\nActive T1 → one PO; active T2+T3 → one combined PO. Cancelled lines are excluded.')) return;
+        if (!confirm(mergedPo(id) ? '本張申請已選擇合併：有效 T1 + T2 + T3 建立一張 PO。已取消明細不納入。' : 'Convert this approved request into Purchase Order(s)?\n\nActive T1 → one PO; active T2+T3 → one combined PO. Cancelled lines are excluded.')) return;
         runConvert(id);
     }
 
@@ -1931,6 +1990,7 @@
     }
 
     function runConvert(id, setup, checksum) {
+        if (groupingBlocked(id)) return;
         var ch = _roChain[id];
         if (!ch) {   // never a lock-free conversion
             if (_roHold_(id)) return;
@@ -2490,6 +2550,7 @@
     window.roOnCreateCompanyChange = onCreateCompanyChange;
     window.roOnCreateSupplierChange = onCreateSupplierChange;
     window.roOnCreateFactoryChange = onCreateFactoryChange;
+    window.roSetPoGrouping = setPoGrouping;
     window.roSaveFactory = saveFactory;
     window.roOnCreateLineSku = onCreateLineSku;
     window.roUpdateCreateGate = _roUpdateCreateGate;

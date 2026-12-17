@@ -190,5 +190,18 @@
     "reads_added": [],
     "schema_changes": [],
     "manual_apps_script_sync_required": true
+  },
+  "request_po_grouping_release": {
+    "release": "request-draft-review-20261217-v1",
+    "parent_policy_sha256": "11a7964090060282958f1fece63751d69119764e5831bae803c554a714f32b9f",
+    "policy_sha256": "ca7ddff7b1f4a98ed5e49b77fee73dac4b929c51cc12fe5f891d399b3d29ce49",
+    "header_metadata": "request_orders.note / KM_PO_GROUPING_V1 JSON record",
+    "default_mode": "SPLIT",
+    "merged_header_bucket": "MERGED",
+    "line_buckets_preserved": true,
+    "allowed_added": [],
+    "reads_added": [],
+    "schema_changes": [],
+    "manual_apps_script_sync_required": true
   }
 }

@@ -1407,12 +1407,20 @@ function normalizeShipmentLineRecord(raw) {
 // ========================================
 
 // Request Order (Procurement Planning Draft) header.
+function requestOrderPoGroupingMode(note) {
+    var entries = String(note || '').split('\n').filter(function (line) { return line.indexOf('KM_PO_GROUPING_V1:') === 0; });
+    if (!entries.length) return 'SPLIT';
+    if (entries.length !== 1) return 'INVALID';
+    try { var value = JSON.parse(entries[0].slice('KM_PO_GROUPING_V1:'.length)); return value && Object.keys(value).length === 1 && ['SPLIT','MERGED'].indexOf(value.mode) >= 0 ? value.mode : 'INVALID'; }
+    catch (e) { return 'INVALID'; }
+}
 function normalizeRequestOrderRecord(raw) {
     var r = raw || {};
     return {
         requestOrderId: String(r.request_order_id || '').trim(),
         requestOrderNo: String(r.request_order_no || '').trim(),
         requestOrderVersion: parseFloat(r.request_order_version) || 1,
+        poGroupingMode: requestOrderPoGroupingMode(r.note),
         parentRequestOrderId: String(r.parent_request_order_id || '').trim(),
         company: String(r.company || '').trim(),
         supplierId: String(r.supplier_id || '').trim(),

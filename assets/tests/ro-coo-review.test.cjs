@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = process.env.PO_RELEASE_ROOT || path.resolve(__dirname,'../..');
 const base = process.env.BASE_MAIN_ROOT || root;
 const read = p => fs.readFileSync(path.join(fs.existsSync(path.join(root,p)) ? root : base,p),'utf8');
-const instrumented = read('assets/js/pages/request-order-draft.js').replace(/\}\)\(\);\s*$/, 'window.__ui={renderCard,recomputeCard,validateCard,loadDecisionDetails,collectDraftLineEdits,_roDirtyRestore_,setModel:m=>_roReadModel=m};})();');
+const instrumented = read('assets/js/pages/request-order-draft.js').replace(/\}\)\(\);\s*$/, 'window.__ui={renderCard,recomputeCard,validateCard,loadDecisionDetails,decisionFacts,collectDraftLineEdits,_roDirtyRestore_,setModel:m=>_roReadModel=m};})();');
 const fixture = {
  orders:[{requestOrderId:'R',requestOrderNo:'REQ-DEMO',status:'draft',company:'KM',createdAt:'2026-12-16'}],
  lines:[],lineSources:[],warehouses:[],skuDetails:[],supplierPriceList:[]
@@ -40,6 +40,30 @@ async function setup(width) {
  });
  return {browser,page,requests,errors};
 }
+test('horizon includes current remaining FC and every preceding month, independently of selected request months',async()=>{
+ const {browser,page}=await setup(1440);
+ try {
+  const values=await page.evaluate(()=>{
+   const response={success:true,data:{gap_readiness:{ready:true},rows:[{company:'KM',country:'US',marketplace:'Amazon',sku:'SKU-DEMO'}]}};
+   return [['2027-01','2027-03'],['2027-03'],['2027-02']].map(months=>window.__ui.decisionFacts({company:'KM',country:'US',marketplace:'Amazon',sku:'SKU-DEMO',months},response));
+  });
+  assert.equal(values[0].horizonDemand,33439);assert.equal(values[0].horizonGap,30237);
+  assert.equal(values[0].period,'2026-12-15 至 2027-03-31');assert.equal(values[0].gap,19626);
+  assert.equal(values[1].horizonGap,30237);assert.equal(values[1].gap,9813);
+  assert.equal(values[2].horizonGap,20424);assert.equal(values[2].period,'2026-12-15 至 2027-02-28');
+ }finally{await browser.close();}
+});
+test('a missing current-month record or omitted incoming stays unknown, never substitutes selected-month gap',async()=>{
+ const {browser,page}=await setup(1440);
+ try {
+  const values=await page.evaluate(()=>{
+   const original=window._roGapEvidence_;
+   const response={success:true,data:{gap_readiness:{ready:true},rows:[{company:'KM',country:'US',marketplace:'Amazon',sku:'SKU-DEMO'}]}};
+   return ['current','incoming'].map(type=>{window._roGapEvidence_=()=>{const p=original();if(type==='current')delete p.parts[0].currentMonth;else p.parts[0].omittedIncomingCount=1;return p;};return window.__ui.decisionFacts({company:'KM',country:'US',marketplace:'Amazon',sku:'SKU-DEMO',months:['2027-03']},response);});
+  });
+  for(const value of values){assert.equal(value.horizonGap,null);assert.equal(value.horizonDemand,null);assert.equal(value.gap,9813);}
+ }finally{await browser.close();}
+});
 for (const width of [1440,1024,390,320]) test('COO review is complete without sideways scroll at '+width,async()=>{
  const {browser,page,requests,errors}=await setup(width);
  try {

@@ -1005,6 +1005,7 @@ return roLockedMutation_('status', body, function (tx) { return roUpdateStatus_(
 }
 function roUpdateStatus_(body, tx) {
 if (body && body.transition === 'set_factory') return procurementSetRequestFactory_(body);
+if (body && body.transition === 'set_po_grouping') return roSetPoGrouping_(body);
 var roId = String((body && body.request_order_id) || '').trim();
 var transition = String((body && body.transition) || '').trim();
 var actor = String((body && body.actor) || 'operation-system').trim();
@@ -1801,6 +1802,42 @@ result.checksum = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSO
 return result;
 }
 
+// Persist the versioned option in the existing header note, inside the same locked/snapshotted row.
+// No schema mutation is needed and all unrelated note text is retained.
+var RO_PO_GROUPING_PREFIX_ = 'KM_PO_GROUPING_V1:';
+function roPoGrouping_(note) {
+var records = String(note || '').split('\n').filter(function (line) { return line.indexOf(RO_PO_GROUPING_PREFIX_) === 0; });
+if (!records.length) return 'SPLIT';
+if (records.length !== 1) throw new Error('RO_PO_GROUPING_INVALID');
+var value = JSON.parse(records[0].slice(RO_PO_GROUPING_PREFIX_.length));
+if (!value || Object.keys(value).length !== 1 || ['SPLIT', 'MERGED'].indexOf(value.mode) < 0) throw new Error('RO_PO_GROUPING_INVALID');
+return value.mode;
+}
+function roSetPoGrouping_(body) {
+var mode = body.po_grouping_mode, expected = body.expected_po_grouping_mode;
+if (['SPLIT','MERGED'].indexOf(mode) < 0 || ['SPLIT','MERGED'].indexOf(expected) < 0 || typeof body.expected_note !== 'string') return jsonResponse_({success:false,code:'RO_PO_GROUPING_INVALID',zero_write:true});
+var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('request_orders');
+var ref = sh && procurementFindRow_(sh, 'request_order_id', String(body.request_order_id || '').trim());
+if (!ref || procurementReqStatus_(ref) !== 'draft') return jsonResponse_({success:false,code:'RO_PO_GROUPING_DRAFT_REQUIRED',zero_write:true});
+var noteCol = ref.col('note'), updatedCol = ref.col('updated_at'), actorCol = ref.col('updated_by');
+if (noteCol < 0 || updatedCol < 0 || actorCol < 0) return jsonResponse_({success:false,code:'RO_PO_GROUPING_COLUMNS_MISSING',zero_write:true});
+var note = String(ref.vals[noteCol] || ''), current;
+try { current = roPoGrouping_(note); } catch (e) { return jsonResponse_({success:false,code:'RO_PO_GROUPING_INVALID',zero_write:true}); }
+if (current !== expected || note.trim() !== body.expected_note) return jsonResponse_({success:false,code:'RO_PO_GROUPING_CONFLICT',zero_write:true});
+var existing = poFindConversionState_(ss, body.request_order_id, []);
+if (existing.hasAnyOutput || existing.conflict || existing.orphanPoIds.length || existing.presentSummaries.length) return jsonResponse_({success:false,code:'RO_PO_GROUPING_ALREADY_CONVERTING',zero_write:true});
+if (current !== mode) {
+var text = note.split('\n').filter(function (line) { return line.indexOf(RO_PO_GROUPING_PREFIX_) !== 0; }).join('\n');
+var next = (text ? text + '\n' : '') + RO_PO_GROUPING_PREFIX_ + JSON.stringify({mode:mode});
+sh.getRange(ref.row,noteCol+1).setValue(next);
+sh.getRange(ref.row,updatedCol+1).setValue(procurementTimestamp_());
+sh.getRange(ref.row,actorCol+1).setValue(String(body.actor || 'operation-system'));
+var saved = procurementFindRow_(sh,'request_order_id',body.request_order_id);
+if (!saved || roPoGrouping_(saved.vals[noteCol]) !== mode) throw new Error('RO_PO_GROUPING_READBACK_FAILED');
+}
+return jsonResponse_({success:true,data:{request_order_id:body.request_order_id,po_grouping_mode:mode}});
+}
+
 function roCreatePurchaseOrder_(body, tx) {
 var roId = String((body && body.request_order_id) || '').trim();
 var actor = String((body && body.actor) || 'operation-system').trim();
@@ -1831,6 +1868,8 @@ var now = procurementTimestamp_();
 var today = procurementToday_();
 
 function roVal(name) { var c = col(name); return c !== -1 ? ref.vals[c] : ''; }
+var groupingMode;
+try { groupingMode = roPoGrouping_(roVal('note')); } catch (e) { return jsonResponse_({success:false,code:'RO_PO_GROUPING_INVALID',zero_write:true}); }
 var company = String(roVal('company') || '').trim();
 var supplierId = String(roVal('supplier_id') || '').trim();
 var supplierName = String(roVal('supplier_name') || '').trim();
@@ -1861,6 +1900,7 @@ var groupKey = (bucket === 'T2' || bucket === 'T3') ? 'T2_T3' : 'T1';
 groups[groupKey].push({ rowIndex: i, bucket: (bucket || 'T1') });
 }
 var expectedGroups = ['T1', 'T2_T3'].filter(function (g) { return groups[g].length; });
+if (groupingMode === 'MERGED' && expectedGroups.length) { groups.MERGED = groups.T1.concat(groups.T2_T3); expectedGroups = ['MERGED']; }
 if (!expectedGroups.length) {
 return jsonResponse_({ success: false, error: 'Request order has no active (non-cancelled) lines to convert', zero_write: true });
 }
@@ -1921,6 +1961,16 @@ ctx.supplierId = setup.supplierId; ctx.supplierName = setup.supplierName; ctx.cu
 ctx.commercialByRow = setup.byRow;
 ctx.setupNote = 'Purchase setup confirmed by ' + actor + ' at ' + now + '; supplier_price_list: ' + (setup.priceIds.join(', ') || 'matched supplier/SKU/effective date');
 }
+if (groupingMode === 'MERGED' && !ctx.commercialByRow) {
+var incompatible = ['supplier_id','supplier_name','supplier_warehouse_id','currency'].some(function (key) {
+var values = {};
+groups.MERGED.forEach(function (m) { var at = lc(key), value = at < 0 ? '' : String(data[m.rowIndex][at] || '').trim(); if (value) values[value] = true; });
+var headerValue = key === 'supplier_id' ? ctx.supplierId : key === 'supplier_name' ? ctx.supplierName : key === 'currency' ? ctx.currency : ctx.warehouseId;
+if (headerValue) values[headerValue] = true;
+return Object.keys(values).length > 1;
+});
+if (incompatible) return jsonResponse_({success:false,code:'RO_PO_GROUPING_COMMERCIAL_CONFLICT',zero_write:true});
+}
 var createdSummaries = [];
 det.missingGroups.forEach(function (groupKey) {
 var summary = poCreateBucketGroup_(ss, ctx, groupKey, groups[groupKey]);
@@ -1949,10 +1999,11 @@ recovered: det.presentSummaries.length > 0
 
 
 function poFindConversionState_(ss, roId, expectedGroups) {
-function normGroup(b) { b = String(b || '').trim().toUpperCase(); return (b === 'T2' || b === 'T3' || b === 'T2_T3') ? 'T2_T3' : 'T1'; }
-var expected = { 'T1': expectedGroups.indexOf('T1') !== -1, 'T2_T3': expectedGroups.indexOf('T2_T3') !== -1 };
-var headersByGroup = { 'T1': [], 'T2_T3': [] };
+function normGroup(b) { b = String(b || '').trim().toUpperCase(); return b === 'MERGED' ? 'MERGED' : (b === 'T2' || b === 'T3' || b === 'T2_T3') ? 'T2_T3' : 'T1'; }
+var expected = { 'T1': expectedGroups.indexOf('T1') !== -1, 'T2_T3': expectedGroups.indexOf('T2_T3') !== -1, 'MERGED': expectedGroups.indexOf('MERGED') !== -1 };
+var headersByGroup = { 'T1': [], 'T2_T3': [], 'MERGED': [] };
 var headerIds = {};
+var hasAnyOutput = false;
 var poSheet = ss.getSheetByName('purchase_orders');
 if (poSheet) {
 var pd = poSheet.getDataRange().getValues();
@@ -1963,6 +2014,7 @@ cNo = ph.indexOf('po_no'), cBucket = ph.indexOf('request_bucket'),
 cStatus = ph.indexOf('order_status'), cQty = ph.indexOf('total_qty');
 for (var i = 1; i < pd.length; i++) {
 if (cRo === -1 || String(pd[i][cRo]).trim() !== roId) continue;
+hasAnyOutput = true;
 var poId = cId !== -1 ? String(pd[i][cId]).trim() : '';
 if (poId) headerIds[poId] = 1;
 var st = cStatus !== -1 ? String(pd[i][cStatus]).trim().toLowerCase() : '';
@@ -1994,7 +2046,7 @@ if (lpo && !headerIds[lpo]) orphanPoIds[lpo] = 1;
 var conflict = false, conflictDetail = [];
 // A landed header with missing children/backlinks is not a completed conversion to reuse.
 var activePo = Object.create(null), polById = Object.create(null), childCount = Object.create(null), requestLines = Object.create(null), linkErrors = [];
-['T1', 'T2_T3'].forEach(function (g) { headersByGroup[g].forEach(function (p) { activePo[p.purchase_order_id] = true; }); });
+['T1', 'T2_T3', 'MERGED'].forEach(function (g) { headersByGroup[g].forEach(function (p) { activePo[p.purchase_order_id] = true; }); });
 if (polSheet && ld && lhx) {
 var idAt = lhx.indexOf('purchase_order_line_id'), parentAt = lhx.indexOf('purchase_order_id'), requestAt = lhx.indexOf('request_order_line_id');
 for (var x = 1; x < ld.length; x++) {
@@ -2016,7 +2068,7 @@ if (back && (!polById[back] || polById[back].duplicate || polById[back].requestL
 Object.keys(activePo).forEach(function (id) { if (!childCount[id]) linkErrors.push('header without lines ' + id); });
 Object.keys(polById).forEach(function (id) { var line = polById[id]; if (activePo[line.parent] && (!line.requestLine || requestLines[line.requestLine] !== id || line.duplicate)) linkErrors.push('incomplete line linkage ' + id); });
 if (linkErrors.length) { conflict = true; conflictDetail = conflictDetail.concat(linkErrors); }
-['T1', 'T2_T3'].forEach(function (g) {
+['T1', 'T2_T3', 'MERGED'].forEach(function (g) {
 if (headersByGroup[g].length > 1) { conflict = true; conflictDetail.push(g + ' x' + headersByGroup[g].length); }
 if (headersByGroup[g].length >= 1 && !expected[g]) { conflict = true; conflictDetail.push('unexpected ' + g); }
 });
@@ -2027,6 +2079,7 @@ else if (headersByGroup[g].length === 0) missingGroups.push(g);
 
 });
 return { headersByGroup: headersByGroup, conflict: conflict, conflictDetail: conflictDetail,
+hasAnyOutput: hasAnyOutput,
 orphanPoIds: Object.keys(orphanPoIds), presentGroups: presentGroups, presentSummaries: presentSummaries,
 missingGroups: missingGroups };
 }
@@ -2051,6 +2104,12 @@ var s0 = members[0].rowIndex;
 var hdrInspection = cellDate(s0, 'inspection_date');
 var hdrCompletion = cellDate(s0, 'expected_ready_date');
 var hdrShip = cellDate(s0, 'expected_ship_date');
+if (groupKey === 'MERGED') {
+// Different tier schedules remain on their lines; do not invent one header date.
+if (members.some(function (m) { return cellDate(m.rowIndex,'inspection_date') !== hdrInspection; })) hdrInspection = '';
+if (members.some(function (m) { return cellDate(m.rowIndex,'expected_ready_date') !== hdrCompletion; })) hdrCompletion = '';
+if (members.some(function (m) { return cellDate(m.rowIndex,'expected_ship_date') !== hdrShip; })) hdrShip = '';
+}
 
 members.forEach(function (m) {
 var row = m.rowIndex;
@@ -2974,7 +3033,7 @@ return jsonResponse_({ success: true, data: { updated: updated, skipped: skipped
 
 
 
-var PROC_BUILD_VERSION_ = 'PO-MAIN-20261209-13-V1-LISTINGFC2-ONGOINGT21';
+var PROC_BUILD_VERSION_ = 'PO-MAIN-20261209-13-V1-LISTINGFC2-ONGOINGT21-GROUPING20261217';
 
 function poReceiptEvaluateLine_(inp) {
 inp = inp || {};

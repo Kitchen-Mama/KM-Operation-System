@@ -59,7 +59,11 @@ for(const width of [1440,1024,390,320])test('SKU totals and each site match, wit
   const ts=[target(),target('CA')],rs=[response('US',makeProof([event('KM',60),event('ONGOING_ORDER',25,'2027-02-01')])),response('CA',makeProof([event('KM',40),event('ONGOING_ORDER',15,'2027-02-01')]))];
   await page.evaluate(({ts,rs})=>document.getElementById('host').innerHTML=window.__ui.decisionTable(ts,rs,'R'),{ts,rs});
   const row=page.locator('.ro-details-table > tbody > tr');
-  assert.equal(await row.count(),1);assert.deepEqual(await row.locator('td').allTextContents(),['SKU-DEMO','2 站點','100','100','40','20','40','320']);
+  assert.equal(await row.count(),1);
+  const displayed=await row.locator('td').allTextContents();
+  assert.deepEqual(displayed.slice(0,7),['SKU-DEMO','2 站點','100','100','40','20','40']);
+  assert.equal(await row.getAttribute('data-ro-selected-gap'),'320');
+  assert.equal(displayed[7],'--2026-12-16 至 2027-03-31','historical proof without remaining-month FC cannot prove a whole-period gap');
   await row.locator('button').click();
   const popup=page.locator('#ro-decision-proof');assert.equal(await popup.locator('.ro-site-review').count(),2);
   const values=await popup.locator('.ro-site-quantities').evaluateAll(xs=>xs.map(el=>[...el.querySelectorAll('dd')].map(e=>e.textContent)));
