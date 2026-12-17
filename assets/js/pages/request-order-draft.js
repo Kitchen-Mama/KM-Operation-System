@@ -737,7 +737,7 @@
         var lastMonth = target.months.slice().sort().pop(), horizonDemand = 0, horizonGap = 0, horizonComplete = complete;
         proof.parts.forEach(function (p) {
             var cm = p.currentMonth;
-            if (!cm || p.omittedIncomingCount) { horizonComplete = false; return; }
+            if (!cm || !/^\d{4}-\d{2}-\d{2}$/.test(cm.requiredByDate || '') || decisionDate(cm.requiredByDate) !== cm.requiredByDate || p.omittedIncomingCount) { horizonComplete = false; return; }
             var incoming = p.incoming.filter(function (e) { return e.date <= cm.requiredByDate; }).reduce(function (n,e) { return n + e.qty; },0);
             horizonDemand += cm.demandQty;
             horizonGap += Math.max(0,cm.demandQty - p.openingQty - incoming);

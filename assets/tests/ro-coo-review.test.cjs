@@ -59,7 +59,7 @@ test('a missing current-month record or omitted incoming stays unknown, never su
   const values=await page.evaluate(()=>{
    const original=window._roGapEvidence_;
    const response={success:true,data:{gap_readiness:{ready:true},rows:[{company:'KM',country:'US',marketplace:'Amazon',sku:'SKU-DEMO'}]}};
-   return ['current','incoming'].map(type=>{window._roGapEvidence_=()=>{const p=original();if(type==='current')delete p.parts[0].currentMonth;else p.parts[0].omittedIncomingCount=1;return p;};return window.__ui.decisionFacts({company:'KM',country:'US',marketplace:'Amazon',sku:'SKU-DEMO',months:['2027-03']},response);});
+   return ['current','incoming','deadline','invalidDeadline'].map(type=>{window._roGapEvidence_=()=>{const p=original();if(type==='current')delete p.parts[0].currentMonth;else if(type==='incoming')p.parts[0].omittedIncomingCount=1;else if(type==='deadline')delete p.parts[0].currentMonth.requiredByDate;else p.parts[0].currentMonth.requiredByDate='2026-12-32';return p;};return window.__ui.decisionFacts({company:'KM',country:'US',marketplace:'Amazon',sku:'SKU-DEMO',months:['2027-03']},response);});
   });
   for(const value of values){assert.equal(value.horizonGap,null);assert.equal(value.horizonDemand,null);assert.equal(value.gap,9813);}
  }finally{await browser.close();}
