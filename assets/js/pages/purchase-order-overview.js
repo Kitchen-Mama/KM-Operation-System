@@ -1111,9 +1111,61 @@
 
     function _poSendLockMessage_(env) {
         if (!env || env.stage !== 'lock' || env.zero_write !== true) return '';
-        if (env.code === 'PO_LOCK_UNAVAILABLE') return 'Send PO is waiting for another update to finish. This request did not start and was not automatically retried.\n\nWait briefly, then press Send PO once. You do not need to wait for another shipment to finish all its documents.';
+        if (env.code === 'PO_LOCK_UNAVAILABLE') return env.client_lock_retries > 0
+            ? 'Send PO could not get the shared server lock after a bounded wait. The last attempt did not start; no further attempts will be sent.\n\nAnother update is still busy. Check server activity before trying again.'
+            : 'Another update held the shared server lock. This request did not start and was not automatically retried.\n\nWait briefly, then press Send PO once. If this keeps happening, check server activity.';
         if (env.code === 'PO_LOCK_ERROR') return 'Send PO could not check the shared lock. No document preparation was started.\n\nCheck server status before trying again.';
         return '';
+    }
+
+    function _poCanWaitForLock_(env) {
+        return !!(env && env.success === false && env.stage === 'lock' && env.code === 'PO_LOCK_UNAVAILABLE' &&
+            env.zero_write === true && env.retryable === true &&
+            (env.writes_performed === undefined || env.writes_performed === 0) &&
+            !env.document_generation && !env.document_id && !env.partial_file_id &&
+            (!env.data || (!env.data.document_generation && !env.data.document_id && !env.data.partial_file_id && env.data.zero_write !== false)) &&
+            (env.files_created === undefined || env.files_created === 0));
+    }
+
+    // Continue only a confirmed pre-start refusal, never a document attempt or an unknown outcome.
+    function _poIssueWithLockWait_(payload, progress) {
+        var frozen = JSON.stringify(payload), retries = 0;
+        progress = typeof progress === 'function' ? progress : function () { return false; };
+        function answer(res, error, rejected) {
+            var env = rejected ? error && error.envelope : res;
+            if (_poCanWaitForLock_(env) && retries < 2 && progress('Waiting...') !== false) {
+                var delay = ++retries * 1200;
+                return new Promise(function (resolve) { setTimeout(resolve, delay); }).then(function () {
+                    if (progress('Sending...') === false) return finish();
+                    return dispatch();
+                });
+            }
+            return finish();
+            function finish() {
+                if (env && env.code === 'PO_LOCK_UNAVAILABLE' && retries > 0) {
+                    var noted = Object.assign({}, env, { client_lock_retries: retries });
+                    if (rejected) error.envelope = noted; else res = noted;
+                }
+                if (rejected) throw error;
+                return res;
+            }
+        }
+        function dispatch() {
+            return Promise.resolve().then(function () {
+                return window.KM.DB.updatePurchaseOrderStatus(JSON.parse(frozen));
+            }).then(function (res) { return answer(res, null, false); }, function (e) { return answer(null, e, true); });
+        }
+        return dispatch();
+    }
+
+    function _poSendProgress_(key, label) {
+        var entity = _poEntity_(key), active = _poInFlightCmds[entity];
+        var card = document.getElementById('po-card-' + String(key).slice(0, -6));
+        if (!active || active.ending || !card || card.getAttribute('data-status') !== 'draft') return false;
+        active.label = label;
+        if (active.btn) _poMark_(active.btn, active, true);
+        _poApplyLocks_();
+        return true;
     }
 
     function sendPo(id, btn) {
@@ -1126,7 +1178,7 @@
         if (!confirm('Send / issue this PO to the supplier?\n\nThe Purchase Order document is generated first; the PO moves to In Production (order_status: issued) only if it succeeds. No email is sent.')) return;
         var key = id + ':issue';
         if (!_poBeginCmd(key, btn)) return;   // in-flight → suppress the duplicate write (status precheck reads DOM, unchanged until readback)
-        window.KM.DB.updatePurchaseOrderStatus({ purchase_order_id: id, transition: 'issue', actor: 'operation-system' })
+        _poIssueWithLockWait_({ purchase_order_id: id, transition: 'issue', actor: 'operation-system' }, function (label) { return _poSendProgress_(key, label); })
             .then(function (res) {
                 var lockMessage = _poSendLockMessage_(res);
                 if (lockMessage) { _poEndCmd(key, btn); alert(lockMessage); return; }

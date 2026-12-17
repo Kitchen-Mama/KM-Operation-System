@@ -749,7 +749,7 @@ purchase_order_id: header.purchase_order_id, header: header, lines: factory.line
 problems: factory.problems, totals: totals };
 }
 
-function dgsPoMap_(model, rows) {
+function dgsPoMap_(model, rows, fileNameRule) {
 if (model.problems && model.problems.length) return { values: {}, missing: [], problems: model.problems, reason: 'PO_SKU_SUMMARY_CONFLICT' };
 var fs = rows.filter(function (f) { return dgsBool_(f.is_active) || !dgsStr_(f.is_active); })
 .sort(function (a, b) { return dgsNum_(a.sort_order) - dgsNum_(b.sort_order); });
@@ -790,7 +790,20 @@ var o = {}; fs.forEach(function (c) { if (kid(c) && dgsStr_(c.collection_key) ==
 });
 });
 if (!missing.length && !bad.length) dgsPoFilenameSeries_(model, values, fs);
+if (!missing.length && !bad.length) dgsPoFilenameScalars_(model, values, rows, fileNameRule);
 return { values: values, missing: missing, problems: bad, reason: bad.length ? bad[0].reason : missing.length ? 'DOCUMENT_REQUIRED_FIELD_MISSING' : '' };
+}
+function dgsPoFilenameScalars_(model, values, fields, rule) {
+// Filename-only tokens use this PO's canonical facts, never another template's mappings.
+var h = model.header || {}, date = dgsDateOnly_(h.expected_ship_date);
+var facts = { PO_NO: h.po_no, KM_NO: h.km_po_no,
+TOTAL_QTY: typeof h.total_qty === 'number' && isFinite(h.total_qty) && h.total_qty > 0 && h.total_qty % 1 === 0 ? h.total_qty : '',
+SHIP_MONTH: date ? date.slice(0, 7) : '' };
+dgsFileNameLeft_(rule, values).forEach(function (key) {
+if (!Object.prototype.hasOwnProperty.call(facts, key) || dgsStr_(facts[key]) === '' ||
+(fields || []).some(function (f) { return dgsStr_(f.placeholder) === key; })) return;
+values[key] = facts[key];
+});
 }
 function dgsPoFilenameSeries_(model, values, fields) {
 // A filename-only SERIES need not be a cell placeholder. Never override an explicit field definition.
@@ -875,7 +888,16 @@ return { todo: todo, reuse: reuse, complete: todo.length === 0 };
 
 
 function dgsDb_() { return SpreadsheetApp.openById(prodExpectedDbId_()); }
-function dgsTemplates_(ss) { return dtReadTable_(ss, 'document_templates', DOCUMENT_TEMPLATES_HEADERS_); }
+function dgsTemplateAssetId_(value) {
+var text = dgsStr_(value);
+var match = /^(?:https:\/\/(?:docs\.google\.com\/(?:document|spreadsheets|presentation)\/d\/|drive\.google\.com\/file\/d\/))?([A-Za-z0-9_-]{10,})(?:\/(?:edit|view)(?:[?#][^\s]*)?)?$/.exec(text);
+return match ? match[1] : text;
+}
+function dgsTemplates_(ss) {
+return dtReadTable_(ss, 'document_templates', DOCUMENT_TEMPLATES_HEADERS_).map(function (row) {
+return Object.assign({}, row, { template_file_id: dgsTemplateAssetId_(row.template_file_id) });
+});
+}
 function dgsFieldsFor_(ss, templateId) {
 var id = dgsStr_(templateId);
 return dtReadTable_(ss, 'document_template_fields', DOCUMENT_TEMPLATE_FIELDS_HEADERS_)
@@ -1483,7 +1505,7 @@ fs.forEach(function (f) { if (dgsLc_(f.field_type) === 'collection') ch[dgsStr_(
 return dgsSheetPolicyCarrierR2_({ name: w, scalars: sp.scalars, collections: sp.collections, children: ch,
 required: fs.filter(function (f) { return dgsBool_(f.required) && dgsLc_(f.field_type) !== 'collection'; }).map(function (f) { return dgsStr_(f.placeholder); }) }, tpl);
 });
-} else mapped = entry.render === 'PO' ? dgsPoMap_(model, fields) : dtMapPlaceholders_(seriesModel ? seriesModel.model : model, fields);
+} else mapped = entry.render === 'PO' ? dgsPoMap_(model, fields, tpl.file_name_rule) : dtMapPlaceholders_(seriesModel ? seriesModel.model : model, fields);
 
 
 var unresolved = (entry.render === 'CI') ? docCiUnresolvedFields_(fields) : [];
@@ -2503,7 +2525,7 @@ note: 'READ-ONLY diagnostic. No Drive folder or file was created; the folder sho
 if (sel.ok) {
 var fields = dgsFieldsFor_(ss, sel.template_id);
 var model = dgsPoPayloadModel_(Object.assign({}, po, { series: pc.ctx.series }), poLines, { order_date_candidate: today, sku_labels: {} });
-var mapped = dgsPoMap_(model, fields), fok = !mapped.reason;
+var mapped = dgsPoMap_(model, fields, sel.template.file_name_rule), fok = !mapped.reason;
 var built = dgsBuildRenderPayload_({ template: sel.template, values: mapped.values, class_key: 'PURCHASE_ORDER',
 related_entity_type: 'purchase_order', related_entity_id: poId, folder_id: '(preview)', fallback_file_name: 'KitchenMama_PO_' + dgsStr_(po.po_no) });
 var existing = dgsGeneratedFor_(ss, 'purchase_order', poId);

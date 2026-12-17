@@ -4132,20 +4132,34 @@ async function _evtCanonicalCreate_(campaign,lines) {
   function remember(value){_evtCanonicalPending_=value;try{if(value)sessionStorage.setItem(key,JSON.stringify(value));else sessionStorage.removeItem(key);}catch(e){}}
   try{
     if(!_evtCanonicalPending_){try{_evtCanonicalPending_=JSON.parse(sessionStorage.getItem(key)||'null');}catch(e){}}
-    var pending=_evtCanonicalPending_,result;
+    var pending=_evtCanonicalPending_,result,send=false,recovering=!!_evtCanonicalPending_;
     if(pending){
       var status=await DB.getCampaignBuilderStatus(pending.request_id);
-      if(!status.success)throw Error((status.error||{}).message||'Receipt could not be read. No second save was sent.');
-      var receipt=status.data.receipt;
-      if(receipt.status==='FAILED_ROLLED_BACK'){remember(null);outcome=FC_WRITE_.REFUSAL;alert('The previous save was rolled back. Review this form before saving again.');return;}
-      if(receipt.status!=='COMMITTED')throw Error('Receipt status: '+receipt.status+'. No second save was sent.');
-      result=JSON.parse(receipt.result_json);
+      if(!status.success){
+        if((status.error||{}).code!=='IMPORT_BATCH_NOT_FOUND'&&status.code!=='IMPORT_BATCH_NOT_FOUND')throw Error((status.error||{}).message||'Receipt could not be read. No second save was sent.');
+        if(pending.retry_missing_receipt!==true){
+          pending.retry_missing_receipt=true;remember(pending);
+          alert('No server receipt was found. The previous request and your entries are kept. Retry Previous Save requires confirmation and uses the identical request ID and original values; no new save was sent.');return;
+        }
+        var summary=pending.scope.country+' / '+pending.scope.marketplace+' / '+pending.scope.campaign_name+'\n'+pending.lines.map(function(l){return l.sku+': '+l.fc_qty;}).join('\n');
+        if(!window.confirm('Retry the PREVIOUS save with its original values?\n'+summary+'\nRequest: '+pending.request_id+'\nAny newer form edits are NOT included.'))return;
+        send=true;
+      }else{
+        var receipt=status.data&&status.data.receipt;
+        if(!receipt)throw Error('Receipt could not be read. No second save was sent.');
+        if(receipt.status==='FAILED_ROLLED_BACK'){remember(null);outcome=FC_WRITE_.REFUSAL;alert('The previous save was rolled back. Review this form before saving again.');return;}
+        if(receipt.status!=='COMMITTED')throw Error('Receipt status: '+receipt.status+'. No second save was sent.');
+        result=JSON.parse(receipt.result_json);
+      }
     }else{
       var scope={};['company','country','marketplace','marketplace_id','promotion_type','event_flag','start_date','end_date','campaign_name','append_campaign_id'].forEach(function(k){if(campaign[k]!==undefined)scope[k]=campaign[k];});scope.source='fc_summary_builder:'+_evtAssistMethod();
       var bytes=new Uint32Array(4);window.crypto.getRandomValues(bytes);
       pending={request_id:'FC-CB-'+Array.from(bytes).map(function(n){return n.toString(16);}).join('-'),scope:scope,lines:lines.map(function(l){return {marketplace_sku_id:l.marketplaceSkuId,sku:l.sku,regular_price:l.regularPrice,price_units:l.currency,promo_price:l.dealPrice,fc_qty:l.fcQty};})};remember(pending);
-      var answer=await DB.saveCampaignBundle(Object.assign({builder_version:window.KM.campaignBuilderCore.VERSION},pending),{onProgress:function(phase){if(button)button.textContent=phase==='WAITING_LOCK'?'Waiting for write lock...':'Retrying save...';}});
-      if(!answer.success){var error=answer.error||{},details=error.details||{};if(details.zero_write){remember(null);outcome=FC_WRITE_.REFUSAL;}throw Error(error.code==='LOCK_UNAVAILABLE'&&details.zero_write===true?'The server is still busy. Your entries are kept; save again later.':(details.issues||[]).map(function(i){return i.message||i.code;}).join('; ')||error.message||error.code||'Save not confirmed.');}
+      send=true;
+    }
+    if(send){
+      var answer=await DB.saveCampaignBundle({builder_version:window.KM.campaignBuilderCore.VERSION,request_id:pending.request_id,scope:pending.scope,lines:pending.lines},{onProgress:function(phase){if(button)button.textContent=phase==='WAITING_LOCK'?'Waiting for write lock...':'Retrying save...';}});
+      if(!answer.success){var error=answer.error||{},details=error.details||{};if(details.zero_write===true&&(details.writes_performed===undefined||details.writes_performed===0)){remember(null);outcome=FC_WRITE_.REFUSAL;}throw Error(error.code==='LOCK_UNAVAILABLE'&&details.zero_write===true?'The server is still busy. Your entries are kept; save again later.':(details.issues||[]).map(function(i){return i.message||i.code;}).join('; ')||error.message||error.code||'Save not confirmed.');}
       result=answer.data;
     }
     if(!result||result.readback_verified!==true)throw Error('Save receipt is not confirmed.');
@@ -4153,9 +4167,9 @@ async function _evtCanonicalCreate_(campaign,lines) {
     var data=read.data,id=result.campaign_id,headers=data.campaigns.filter(function(c){return c.campaign_id===id;}),savedLines=data.campaignSkuLines.filter(function(l){return l.campaign_id===id;}),events=data.fcSpecialEvents.filter(function(e){return e.campaign_id===id;});
     if(headers.length!==1||savedLines.length!==result.sku_count||events.length!==result.fc_count||!pending.lines.every(function(l){var line=savedLines.filter(function(s){return s.marketplace_sku_id===l.marketplace_sku_id&&s.sku===l.sku;});return line.length===1&&events.some(function(e){return e.campaign_sku_line_id===line[0].campaign_sku_line_id&&Number(e.fc_qty)===Number(l.fc_qty);});}))throw Error('Saved; the campaign graph is not confirmed.');
     outcome=FC_WRITE_.SUCCESS;remember(null);
-    _fcAfterWriteScoped_(FC_SLICE_.EVENTS,function(){closeFcModal();alert('Saved '+events.length+' period forecasts. Campaign '+id+'.');});
-  }catch(e){if(button)button.textContent=_evtCanonicalPending_?'Check Save Status':'Save';alert((_evtCanonicalPending_?'Completion unconfirmed. Press Check Save Status; no second save will be sent.\n':'Nothing was written.\n')+e.message);}
-  finally{_fcWriteEnd_('eventBuilder',outcome);if(button){button.disabled=false;button.textContent=_evtCanonicalPending_?'Check Save Status':'Save';}}
+    _fcAfterWriteScoped_(FC_SLICE_.EVENTS,function(){if(!recovering)closeFcModal();alert((recovering?'Previous save verified; form entries retained. ':'Saved ')+events.length+' period forecasts. Campaign '+id+'.');});
+  }catch(e){alert((outcome===FC_WRITE_.SUCCESS?'Save verified; the display refresh failed. Do not submit it again.\n':_evtCanonicalPending_?'Completion unconfirmed. The original request is kept; nothing is automatically resent.\n':'Nothing was written.\n')+e.message);}
+  finally{_fcWriteEnd_('eventBuilder',outcome);if(button){button.disabled=false;button.textContent=_evtCanonicalPending_?(_evtCanonicalPending_.retry_missing_receipt?'Retry Previous Save':'Check Save Status'):'Save';}}
 }
 function _evtOpenLegacyModal_() {
   // SECONDARY surface: the Special Event Builder reads campaigns / marketplace_skus / sku_details / pricing_list from
@@ -6027,6 +6041,15 @@ function _evtGraphUnknownText_(campaignId) {
 }
 
 async function saveEventUpdate() {
+  // Resolve a held request before validating newer edits or checking the cached event membership.
+  if (!demoOn && window.KM && window.KM.DB && window.KM.DB.envId) {
+    var held = _evtCanonicalPending_;
+    if (!held) {
+      try { held = JSON.parse(sessionStorage.getItem('km.fc.event.pending.v1:' + window.KM.DB.envId()) || 'null'); }
+      catch (pendingError) { alert('The previous save record cannot be read. No new save was sent.'); return; }
+    }
+    if (held) { _evtCanonicalPending_ = held; await _evtCanonicalCreate_({}, []); return; }
+  }
   var site = _evtSelectedSite();
   var country = site.country || (document.getElementById('event-country') || {}).value || '';
   var mkey = _fcResolveMarketplaceKey(site.marketplace);

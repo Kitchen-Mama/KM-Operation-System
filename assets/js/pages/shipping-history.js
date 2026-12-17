@@ -1315,9 +1315,9 @@ function renderShipmentOverview() {
 // execution fields / carton numbers typed and not saved, the focused field and the card's place on screen. A typed value is put back
 // only while the server still holds the value it was typed over; if the server value moved it is NOT applied silently - the operator is
 // told which fields (nothing is sent either way).
-function _shFieldKey_(n) { return n.getAttribute('data-packing-block') ? 'p:' + n.getAttribute('data-packing-block') + ':' + n.getAttribute('data-packing-source') : n.getAttribute('data-field') ? 'f:' + n.getAttribute('data-field') : (n.getAttribute('data-carton') ? 'c:' + (n.getAttribute('data-line-id') || n.getAttribute('data-shipment-line-id') || '') + ':' + n.getAttribute('data-carton') : ''); }
+function _shFieldKey_(n) { return n.getAttribute('data-packing-block') ? 'p:' + n.getAttribute('data-packing-block') + ':' + n.getAttribute('data-packing-source') + (n.getAttribute('data-packing-end') ? ':end' : '') : n.getAttribute('data-field') ? 'f:' + n.getAttribute('data-field') : (n.getAttribute('data-carton') ? 'c:' + (n.getAttribute('data-line-id') || n.getAttribute('data-shipment-line-id') || '') + ':' + n.getAttribute('data-carton') : ''); }
 function _shFieldBase_(n) { if (n.tagName === 'SELECT') { for (var i = 0; i < n.options.length; i++) if (n.options[i].defaultSelected) return n.options[i].value; return n.options.length ? n.options[0].value : ''; } return _shRenderedBaseline_(n); }
-function _shCardFields_(card) { var list = card.querySelectorAll('input[data-field], select[data-field], input[data-carton], input[data-packing-start]'), out = []; Array.prototype.forEach.call(list, function (n) { if (n.type !== 'hidden') out.push(n); }); return out; }
+function _shCardFields_(card) { var list = card.querySelectorAll('input[data-field], select[data-field], input[data-carton], input[data-packing-start], input[data-packing-end]'), out = []; Array.prototype.forEach.call(list, function (n) { if (n.type !== 'hidden') out.push(n); }); return out; }
 function _shCaptureCards_(listEl) {
     var st = { open: {}, typed: {}, focus: null, anchor: null };
     if (!listEl || !listEl.querySelectorAll) return st;
@@ -1534,15 +1534,18 @@ function _shPackingNumberingReady_() {
     return true;
 }
 function shPackingNumberInput(input) {
-    var row = input.closest('tr'), end = row && row.querySelector('[data-packing-end]');
-    var start = String(input.value || '').trim(), count = Number(input.getAttribute('data-packing-cartons'));
-    if (end) end.textContent = /^\d+$/.test(start) && Number.isSafeInteger(Number(start)) && Number(start) > 0 && Number.isSafeInteger(Number(start) + count - 1) ? String(Number(start) + count - 1) : '--';
+    var row = input.closest('tr'), fromEnd = !!input.getAttribute('data-packing-end');
+    var other = row && row.querySelector(fromEnd ? 'input[data-packing-start]' : 'input[data-packing-end]');
+    var value = String(input.value || '').trim(), count = Number(input.getAttribute('data-packing-cartons'));
+    var next = Number(value) + (fromEnd ? 1 - count : count - 1);
+    if (other) other.value = /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0 && Number.isSafeInteger(next) && next > 0 ? String(next) : '';
     var card = input.closest('[id^="sh-lines-"]'); if (card) _shClearCartonError(card.id.slice(9));
 }
 function _shPackingNumberPairs_(box) {
     return Array.prototype.map.call(box.querySelectorAll('input[data-packing-start]'), function (input) {
-        var start = String(input.value || '').trim(), count = Number(input.getAttribute('data-packing-cartons'));
-        return {blockId:input.getAttribute('data-packing-block'),start:start === '' ? null : Number(start),end:start === '' ? null : Number(start) + count - 1};
+        var start = String(input.value || '').trim(), endInput = input.closest('tr').querySelector('input[data-packing-end]');
+        var end = endInput ? String(endInput.value || '').trim() : '';
+        return {blockId:input.getAttribute('data-packing-block'),start:start === '' ? null : Number(start),end:end === '' ? null : Number(end)};
     });
 }
 function _shPackingRows_(lines, editable, shipmentId) {
@@ -1556,9 +1559,10 @@ function _shPackingRows_(lines, editable, shipmentId) {
             var canEdit = editable && _shPackingNumberingReady_();
             var source = JSON.stringify([b.cartons,b.rows.map(function (member) { return [member.lineId,member.quantity]; })]);
             var startCell = canEdit ? '<input type="number" min="1" step="1" data-packing-start data-packing-block="'+_shEsc(b.id)+'" data-packing-source="'+_shEsc(source)+'" data-packing-cartons="'+b.cartons+'" value="'+b.start+'" aria-label="'+_shEsc((b.mixed?'Mixed '+number:r.sku)+' Carton No. Start')+'" oninput="shPackingNumberInput(this)" style="width:78px;text-align:right;padding:2px 4px;border:1px solid #E2E8F0;border-radius:4px;font-size:12px;">' : b.start;
+            var endCell = canEdit ? '<input type="number" min="1" step="1" data-packing-end="end" data-packing-block="'+_shEsc(b.id)+'" data-packing-source="'+_shEsc(source)+'" data-packing-cartons="'+b.cartons+'" value="'+b.end+'" aria-label="'+_shEsc((b.mixed?'Mixed '+number:r.sku)+' Carton No. End')+'" title="Changing End shifts Start and keeps '+b.cartons+' carton(s)." oninput="shPackingNumberInput(this)" style="width:78px;text-align:right;padding:2px 4px;border:1px solid #E2E8F0;border-radius:4px;font-size:12px;">' : b.end;
             return '<tr'+(b.mixed?' class="sp-mixed-row"':'')+'><td>'+(i===0?'<small class="sp-packing-label">'+(b.mixed?'Mixed '+number:'Standard')+'</small>':'')+_shEsc(r.sku)+'</td><td style="text-align:right">'+r.quantity+'</td>'+
                 (i===0?'<td'+span+'>'+b.cartons+'</td><td'+span+'>'+n(cartonOwner.cbm,3)+'</td><td'+span+'>'+n(cartonOwner.grossKg,2)+'</td>':'')+
-                '<td style="text-align:right">'+n(r.netKg,2)+'</td>'+(i===0?'<td'+span+'>'+startCell+'</td><td'+span+'><span data-packing-end>'+b.end+'</span></td>':'')+'</tr>';
+                '<td style="text-align:right">'+n(r.netKg,2)+'</td>'+(i===0?'<td'+span+'>'+startCell+'</td><td'+span+'>'+endCell+'</td>':'')+'</tr>';
         }).join('');
     }).join('');
 }
@@ -1983,7 +1987,7 @@ function toggleShipmentCard(shipmentId, evt) {
 // Clear carton-number error styling / message for a shipment card (called on input).
 function _shClearCartonError(shipmentId) {
     var linesBox = document.getElementById('sh-lines-' + shipmentId);
-    if (linesBox) linesBox.querySelectorAll('input[data-carton], input[data-packing-start]').forEach(function(inp) { inp.style.borderColor = '#E2E8F0'; });
+    if (linesBox) linesBox.querySelectorAll('input[data-carton], input[data-packing-start], input[data-packing-end]').forEach(function(inp) { inp.style.borderColor = '#E2E8F0'; });
     var errBox = document.getElementById('sh-lines-err-' + shipmentId);
     if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
 }
@@ -2003,7 +2007,7 @@ function _shValidateCartons(shipmentId, requireComplete) {
             return {ok:true};
         } catch (packingError) {
             var packingMessage = 'Invalid carton numbers: ' + (packingError.code || packingError.message);
-            linesBox.querySelectorAll('input[data-packing-start]').forEach(function (input) { input.style.borderColor = '#DC2626'; });
+            linesBox.querySelectorAll('input[data-packing-start], input[data-packing-end]').forEach(function (input) { input.style.borderColor = '#DC2626'; });
             var packingErrorBox = document.getElementById('sh-lines-err-' + shipmentId);
             if (packingErrorBox) { packingErrorBox.textContent = packingMessage; packingErrorBox.style.display = 'block'; }
             return {ok:false,error:packingMessage};
@@ -2784,7 +2788,7 @@ function _shRenderedBaseline_(input) {
 function _shExecDirty(shipmentId) {
     var out = [];
     [document.getElementById('sh-exec-' + shipmentId), document.getElementById('sh-lines-' + shipmentId)].forEach(function (b) {
-        if (b) b.querySelectorAll('input[data-field], select[data-field], input[data-carton], input[data-packing-start]').forEach(function (n) {
+        if (b) b.querySelectorAll('input[data-field], select[data-field], input[data-carton], input[data-packing-start], input[data-packing-end]').forEach(function (n) {
             var d = 0;
             if (n.tagName === 'SELECT') Array.prototype.forEach.call(n.options, function (o, i) { if (o.defaultSelected) d = i; });
             var _f = n.getAttribute('data-field') || (n.getAttribute('data-packing-block') ? 'packing_carton_numbers' : 'carton_no_' + n.getAttribute('data-carton'));
@@ -2792,7 +2796,7 @@ function _shExecDirty(shipmentId) {
             if (_raw && n.type === 'date' && _shYmd_(n.value) === _shYmd_(n.defaultValue)) _raw = false;   // R71-FE-8 (SH1): one calendar day either way
             var _sv = n.getAttribute('data-field') ? (SH_SAVED_[shipmentId] || {})[n.getAttribute('data-field')] : undefined;
             if (_raw && _sv !== undefined && String(n.value).trim() === String(_sv).trim()) _raw = false;   // R71-FE-8 (SH1): what the server confirmed saving
-            if (_raw) out.push(_f);
+            if (_raw && out.indexOf(_f) < 0) out.push(_f);
         });
     });
     return out;

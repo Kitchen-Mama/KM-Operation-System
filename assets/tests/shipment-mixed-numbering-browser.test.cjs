@@ -39,12 +39,12 @@ async function setup(t,width=1440){
 }
 for(const width of [1440,1024,390,320])test('mixed No. 16 is editable and saved once at '+width,async t=>{
  const {page,errors,network}=await setup(t,width);
- const input=page.locator('[data-packing-block="MIX-1"]');
+ const input=page.locator('[data-packing-start][data-packing-block="MIX-1"]');
  assert.equal(await input.count(),1,'One input per physical mixed carton, not per SKU');
  assert.equal(await page.locator('input[data-packing-start]').count(),3);
  const before=await page.evaluate(()=>JSON.stringify(uiLines.map(l=>[l.qty,l.cartonQty,l.shipmentCartonCbm,l.grossWeight,l.netWeight])));
  await input.fill('16');
- assert.equal(await input.locator('xpath=ancestor::tr').locator('[data-packing-end]').textContent(),'16');
+ assert.equal(await input.locator('xpath=ancestor::tr').locator('[data-packing-end]').inputValue(),'16');
  assert.equal(await page.evaluate(()=>writes.length),0);
  const verdict=await page.evaluate(()=>_shValidateCartons('S',true));assert.equal(verdict.ok,true,JSON.stringify(verdict));
  assert((await page.evaluate(()=>_shExecDirty('S'))).includes('packing_carton_numbers'));
@@ -61,12 +61,12 @@ for(const width of [1440,1024,390,320])test('mixed No. 16 is editable and saved 
 test('invalid, overlapping, blank and unsafe mixed numbers never write',async t=>{
  const {page}=await setup(t);
  for(const value of ['0','-1','1.5','','2','9007199254740992']){
-  await page.locator('[data-packing-block="MIX-1"]').fill(value);
+  await page.locator('[data-packing-start][data-packing-block="MIX-1"]').fill(value);
   await page.locator('#save').click();
   assert.equal(await page.evaluate(()=>writes.length),0,value);
   assert.equal(await page.evaluate(()=>_shValidateCartons('S',true).ok),false,value);
  }
- await page.locator('[data-packing-block="MIX-1"]').fill('16');
+ await page.locator('[data-packing-start][data-packing-block="MIX-1"]').fill('16');
  assert.equal(await page.evaluate(()=>_shValidateCartons('S',true).ok),true);
 });
 test('overview stays read-only; old or missing production capability cannot unlock numbering',async t=>{
@@ -74,19 +74,58 @@ test('overview stays read-only; old or missing production capability cannot unlo
  await page.evaluate(()=>paint(false));assert.equal(await page.locator('input').count(),0);
  await page.evaluate(()=>{window.KM_PRODUCTION_CONFIG_={};window.KM_PRODUCTION_GUARD_={canEditMixedCartonNumbers:()=>false};paint();});
  assert.equal(await page.locator('input').count(),0);
- await page.evaluate(()=>{window.KM_PRODUCTION_GUARD_.canEditMixedCartonNumbers=()=>true;paint();});assert.equal(await page.locator('input').count(),3);
+ await page.evaluate(()=>{window.KM_PRODUCTION_GUARD_.canEditMixedCartonNumbers=()=>true;paint();});assert.equal(await page.locator('input').count(),6);
  await page.evaluate(()=>{window.KM_PRODUCTION_GUARD_.canEditMixedCartonNumbers=()=>false;});
- await page.locator('[data-packing-block="MIX-1"]').fill('16');await page.locator('#save').click();
+ await page.locator('[data-packing-start][data-packing-block="MIX-1"]').fill('16');await page.locator('#save').click();
  assert.equal(await page.evaluate(()=>writes.length),0);
 });
 test('unchanged numbering sends no numbering payload and the source identity is part of dirty recovery',async t=>{
  const {page}=await setup(t);
  const result=await page.evaluate(()=>{
-  const input=document.querySelector('[data-packing-block="MIX-1"]'),first=_shFieldKey_(input);
+  const input=document.querySelector('[data-packing-start][data-packing-block="MIX-1"]'),first=_shFieldKey_(input);
   input.dataset.packingSource='changed-group';
   return {payload:_shCollectExec('S'),first,changed:_shFieldKey_(input)};
  });
  assert.equal(result.payload.packing_carton_numbers,undefined);assert.notEqual(result.first,result.changed);
+});
+
+for(const width of [1440,390])test('editing End shifts Start and persists the same physical box count at '+width,async t=>{
+ const {page,errors,network}=await setup(t,width);
+ // Resolve the two-carton standard block by its count rather than an implementation-owned id.
+ const standard=page.locator('input[data-packing-end][data-packing-cartons="2"]');
+ await standard.fill('20');
+ const row=standard.locator('xpath=ancestor::tr');
+ assert.equal(await row.locator('[data-packing-start]').inputValue(),'19');
+ const keys=await row.locator('input').evaluateAll(nodes=>nodes.map(n=>_shFieldKey_(n)));
+ assert.equal(new Set(keys).size,2,'Start and End have distinct repaint recovery keys');
+ assert.equal(await page.evaluate(()=>_shValidateCartons('S',true).ok),true);
+ assert.deepEqual(await page.evaluate(()=>_shExecDirty('S')),['packing_carton_numbers']);
+ await page.locator('#save').click();await page.waitForFunction(()=>reads===1);
+ const pairs=await page.evaluate(()=>writes[0].packing_carton_numbers);
+ assert(pairs.some(p=>p.start===19&&p.end===20));
+ assert.equal(await standard.inputValue(),'20');
+ assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
+});
+
+test('mixed End moves the shared box and invalid End cannot write',async t=>{
+ const {page}=await setup(t);
+ const end=page.locator('[data-packing-end][data-packing-block="MIX-1"]');
+ for(const value of ['0','-1','1.5','','2','9007199254740992']){
+  await end.fill(value);await page.locator('#save').click();
+  assert.equal(await page.evaluate(()=>writes.length),0,value);
+ }
+ await end.fill('16');
+ assert.equal(await page.locator('[data-packing-start][data-packing-block="MIX-1"]').inputValue(),'16');
+ await page.locator('#save').click();await page.waitForFunction(()=>reads===1);
+ assert.equal(await end.inputValue(),'16');
+});
+
+test('Save validates both actual input bounds instead of reconstructing End silently',async t=>{
+ const {page}=await setup(t);
+ await page.locator('[data-packing-start][data-packing-block="MIX-1"]').fill('16');
+ await page.locator('[data-packing-end][data-packing-block="MIX-1"]').evaluate(el=>{el.value='17';});
+ await page.locator('#save').click();
+ assert.equal(await page.evaluate(()=>writes.length),0);
 });
 test('ambiguous packing writes remain line writes for the existing unknown-outcome hold',()=>{
  assert.match(shipping,/lines:\s*!!\(payload && \(payload\.lines \|\| payload\.packing_carton_numbers\)\)/);

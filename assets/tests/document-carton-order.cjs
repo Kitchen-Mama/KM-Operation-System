@@ -53,4 +53,17 @@ test('scalar totals and documents without carton numbers keep existing behavior'
  const f=[controller,fields[1],{placeholder:'TOTAL',field_type:'scalar',data_source_table:'shipments',data_source_field:'shipment_total_qty',required:true}];
  const m=c.dtMapPlaceholders_(model,f,true);assert.equal(m.values.TOTAL,5);assert.deepEqual(plain(m.values.LINES).map(r=>r.SKU),['B','A']);
 });
+for(const render of ['SHIPDETAIL','BOOKING'])test(render+' sorts every worksheet by numeric Start and keeps mixed rows together',()=>{
+ c.dgsFieldsFor_=()=>['Main','Carrier Copy'].flatMap(worksheet_name=>fields.map(f=>({...f,worksheet_name})));
+ const model={header:{shipment_id:'S',country:'US'},lines:[line('TEN','10','10',1),line('MIX-B','2','2',3),line('ONE','1','1',1),line('MIX-A','2','2',7)]};
+ const before=JSON.stringify(model);
+ const entry={render,class_key:'TEST',template_id:'T',template_key:'TEST',template:{template_file_type:'google_sheet',file_name_rule:''}};
+ const result=c.dgsResolvePayload_({}, {entry,model,related_entity_type:'shipment',related_entity_id:'S',folder_id:'TEST',fallback_file_name:'Test'});
+ assert.equal(result.ok,true,JSON.stringify(result));assert.equal(result.payload.sheets.length,2);
+ for(const sheet of result.payload.sheets){
+  assert.deepEqual(plain(sheet.collections.LINES).map(r=>Number(r.START)),[1,2,2,10]);
+  assert.deepEqual(plain(sheet.collections.LINES).map(r=>r.SKU),['ONE','MIX-B','MIX-A','TEN']);
+ }
+ assert.equal(JSON.stringify(model),before);
+});
 console.log('DOCUMENT_CARTON_ORDER_PASS '+passed+' live_requests=0');

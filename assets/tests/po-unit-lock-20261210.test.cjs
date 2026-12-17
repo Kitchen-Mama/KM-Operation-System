@@ -33,11 +33,12 @@ test('busy issue lock is a typed not-started refusal with no render or document 
 });
 function browser(response,reject){
  const alerts=[],calls=[],source=fs.readFileSync(path.join(root,'assets/js/pages/purchase-order-overview.js'),'utf8');
- const c=vm.createContext({Promise,document:{getElementById:()=>({getAttribute:()=> 'draft'})},PO_STATUS_LABEL:{},alert:s=>alerts.push(s),confirm:()=>true,
+ const c=vm.createContext({Promise,setTimeout,document:{getElementById:()=>({getAttribute:()=> 'draft'})},PO_STATUS_LABEL:{},alert:s=>alerts.push(s),confirm:()=>true,
  _poBeginCmd:()=>true,_poEndCmd(){},_poUnknown_:()=>false,_poHeaderGate_:()=>false,loadAndRender(){},
  window:{KM:{DB:{updatePurchaseOrderStatus:p=>{calls.push(p);return reject?Promise.reject(response):Promise.resolve(response);}}}}});
- const exposed=source.replace(/^    function (?=(_poSendLockMessage_|sendPo)\b)/gm,'function ');
- vm.runInContext(extract(exposed,n=>['_poSendLockMessage_','sendPo'].includes(n),()=>false).map(f=>f.text).join('\n'),c);return{c,alerts,calls};
+ const names=['_poSendLockMessage_','_poCanWaitForLock_','_poIssueWithLockWait_','sendPo'];
+ const exposed=source.replace(/^    function /gm,'function ');
+ vm.runInContext(extract(exposed,n=>names.includes(n),()=>false).map(f=>f.text).join('\n'),c);return{c,alerts,calls};
 }
 test('resolved and thrown typed lock refusals explain safe retry without replaying the command',async()=>{
  const env={success:false,stage:'lock',code:'PO_LOCK_UNAVAILABLE',zero_write:true};
