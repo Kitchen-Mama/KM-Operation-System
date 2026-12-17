@@ -223,3 +223,86 @@ test('line completion-date edit after Draft generation cannot reuse the old date
   assert.equal(h.issue().success, true); assert.equal(h.files.length, 2);
   assert.equal(h.files[0].matrix[1][3], '2026-12-03'); assert.equal(h.files[1].matrix[1][3], '2026-12-08');
 });
+
+test('factory output groups company/site/tier allocations by exact SKU without mutating sources', () => {
+  const h = world(), base = h.lines()[0];
+  const rows = [80, 40, 40, 40, 240, 320, 40].map((qty, i) => ({ ...base,
+    purchase_order_line_id: 'SYNTHETIC-' + i, sku: [1, 5, 6].includes(i) ? 'SKU-B' : 'SKU-A',
+    company: i % 2 ? 'ResUS' : 'KM', marketplace: i % 2 ? 'Amazon' : 'Shopify',
+    request_bucket: i % 2 ? 'T3' : 'T1', ordered_qty: qty, carton_qty: qty / 40, line_amount: qty * 2 }));
+  const before = JSON.stringify(rows), model = h.c.dgsPoPayloadModel_(h.po(), rows);
+  assert.equal(model.ok, true);
+  assert.deepEqual(plain(model.lines.map(l => [l.line_no, l.sku, l.ordered_qty, l.carton_qty, l.line_amount])),
+    [[1, 'SKU-A', 400, 10, 800], [2, 'SKU-B', 400, 10, 800]]);
+  assert.equal(model.header.total_qty, 800); assert.equal(model.header.total_cartons, 20);
+  assert.equal(model.header.total_amount, 1600); assert.equal(model.header.total_sku, 2);
+  assert.equal(model.source_lines.length, 7); assert.equal(model.lines[0].source_line_ids.length, 4);
+  assert.equal(model.lines[0].purchase_order_line_id, ''); assert.equal(JSON.stringify(rows), before);
+});
+
+test('actual issue renders one SKU row and retains every persisted allocation and receipt right', () => {
+  const h = world(), base = h.lines()[0];
+  h.sheet('purchase_order_lines', h.tables.purchase_order_lines.grid[0], [base,
+    { ...base, purchase_order_line_id: 'SYNTHETIC-SECOND', company: 'ResUS', ordered_qty: 20, carton_qty: 2, line_amount: 40 }]);
+  const before = JSON.stringify(h.lines());
+  assert.equal(h.issue().success, true);
+  assert.equal(h.files[0].matrix.length, 2);
+  assert.deepEqual(h.files[0].matrix[1], ['SKU-A', '2', '120', '2026-12-03']);
+  assert.equal(JSON.stringify(h.lines()), before); assert.equal(h.rows('factory_stock').length, 0);
+});
+
+for (const field of ['unit_cost', 'factory_item_unit', 'factory_item_name', 'units_per_carton', 'condition']) {
+  test('conflicting SKU ' + field + ' blocks before reserving or rendering a document', () => {
+    const h = world(), base = { ...h.lines()[0], factory_item_unit: 'PCS', factory_item_name: 'Fixture', condition: 'new' };
+    const changed = { ...base, purchase_order_line_id: 'SYNTHETIC-CONFLICT', [field]: field === 'unit_cost' ? 3 : field === 'units_per_carton' ? 20 : 'different' };
+    h.sheet('purchase_order_lines', h.tables.purchase_order_lines.grid[0], [base, changed]);
+    for (const name of ['factory_item_unit', 'factory_item_name', 'condition']) {
+      if (!h.tables.purchase_order_lines.grid[0].includes(name)) {
+        h.tables.purchase_order_lines.grid[0].push(name);
+        h.tables.purchase_order_lines.grid[1].push(base[name]); h.tables.purchase_order_lines.grid[2].push(changed[name]);
+      }
+    }
+    const writes = h.writes(), r = h.issue();
+    assert.equal(r.success, false); assert.equal(r.document_generation.reason, 'PO_SKU_SUMMARY_CONFLICT');
+    assert.equal(h.files.length, 0); assert.equal(h.folders.length, 0);
+    assert.equal(h.rows('generated_documents').length, 0); assert.equal(h.writes(), writes);
+    assert.equal(h.po().order_status, 'draft');
+  });
+}
+
+test('unknown values remain unknown in SKU totals, while zero and distinct SKUs stay separate', () => {
+  const h = world(), base = h.lines()[0], model = h.c.dgsPoPayloadModel_(h.po(), [
+    { ...base, ordered_qty: 0, carton_qty: 0, line_amount: 0 },
+    { ...base, purchase_order_line_id: 'SECOND', carton_qty: '', line_amount: '' },
+    { ...base, sku: 'sku-a' }, { ...base, sku: '__proto__' }
+  ]);
+  assert.equal(model.lines.length, 3); assert.equal(model.lines[0].ordered_qty, 40);
+  assert.equal(model.lines[0].carton_qty, ''); assert.equal(model.lines[0].line_amount, '');
+  assert.equal(model.header.total_cartons, ''); assert.equal(model.header.total_amount, '');
+});
+
+test('one SKU with multiple due dates keeps every date rather than inventing a single commitment', () => {
+  const h = world(), base = h.lines()[0], model = h.c.dgsPoPayloadModel_(h.po(), [base,
+    { ...base, expected_completion_date: '2027-01-05' }, { ...base, expected_completion_date: '2027-01-05' }]);
+  const mapped = h.c.dgsPoMap_(model, h.fields);
+  assert.equal(mapped.reason, ''); assert.equal(mapped.values.LINE_ITEMS.length, 1);
+  assert.equal(mapped.values.LINE_ITEMS[0].READY_DATE, '2026-12-03 / 2027-01-05');
+  const monthly = h.c.dgsPoMap_(model, h.fields.map(f => f.placeholder === 'READY_DATE' ? { ...f, format_rule: 'yyyy-MM' } : f));
+  assert.equal(monthly.values.LINE_ITEMS[0].READY_DATE, '2026-12 / 2027-01');
+});
+
+test('source checksum still detects allocation edits that do not change the factory SKU totals', () => {
+  const h = world(), base = h.lines()[0], rows = [base, { ...base, purchase_order_line_id: 'SECOND' }];
+  const a = h.c.dgsPoSourceChecksum_(h.po(), rows);
+  const changed = rows.map((l, i) => ({ ...l, ordered_qty: i ? 30 : 50, line_amount: i ? 60 : 100 }));
+  assert.notEqual(h.c.dgsPoSourceChecksum_(h.po(), changed), a);
+});
+
+test('old draft output checksum cannot be reused after the factory SKU summary format upgrade', () => {
+  const h = world(), p = generatedDraft(h), built = h.c.dgsPoPayloadModel_(h.po(), h.lines());
+  const legacy = h.c.dgsChecksum_({ h: built.header, l: built.source_lines.map(({ condition, ...l }) => l) });
+  assert.notEqual(legacy, p.source_checksum);
+  h.put('generated_documents', 'document_id', p.document_id, 'note', 'checksum ' + legacy + '; doc_date 2026-11-23.');
+  assert.equal(h.issue().success, true); assert.equal(h.files.length, 2);
+  assert.equal(h.rows('generated_documents')[0].status, 'cancelled');
+});

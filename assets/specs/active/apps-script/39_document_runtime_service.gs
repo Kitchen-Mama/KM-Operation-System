@@ -630,6 +630,42 @@ if (typeof v === 'boolean' || dgsStr_(v) === '') return '';
 var n = Number(dgsStr_(v).replace(/,/g, ''));
 return isFinite(n) ? n : '';
 }
+// Factory documents summarize SKUs; allocation/receipt rows remain untouched in storage.
+function dgsPoFactoryLines_(lines) {
+var bySku = Object.create(null), out = [], problems = [];
+var dates = ['expected_ready_date', 'expected_completion_date', 'expected_ship_date'];
+var common = ['factory_item_name', 'factory_item_unit', 'unit_cost', 'unit_price', 'units_per_carton', 'condition', 'series'];
+(lines || []).forEach(function (line, i) {
+var key = line.sku ? 'sku:' + line.sku : 'missing:' + i, group = bySku[key];
+if (!group) { group = bySku[key] = { rows: [] }; out.push(group); }
+group.rows.push(line);
+});
+var result = out.map(function (group, i) {
+var rows = group.rows, line = Object.assign({}, rows[0], { line_no: i + 1 });
+line.source_line_ids = rows.map(function (r) { return r.purchase_order_line_id; });
+if (rows.length > 1) { line.purchase_order_line_id = ''; line.site_sku = ''; }
+['ordered_qty', 'carton_qty', 'line_amount'].forEach(function (field) {
+line[field] = rows.every(function (r) { return typeof r[field] === 'number' && isFinite(r[field]); })
+? rows.reduce(function (n, r) { return n + r[field]; }, 0) : '';
+});
+common.forEach(function (field) {
+var values = rows.map(function (r) { return r[field]; });
+var known = values.filter(function (v) { return dgsStr_(v) !== ''; });
+if (known.some(function (v) { return v !== known[0]; })) problems.push({ sku: line.sku, field: field, reason: 'PO_SKU_SUMMARY_CONFLICT' });
+line[field] = known.length === rows.length ? known[0] : '';
+});
+line.factory_dates = {};
+dates.forEach(function (field) {
+var values = [];
+rows.forEach(function (r) { if (values.indexOf(r[field]) < 0) values.push(r[field]); });
+values.sort();
+line.factory_dates[field] = values;
+line[field] = values.indexOf('') >= 0 ? '' : values.join(' / ');
+});
+return line;
+});
+return { lines: result, problems: problems };
+}
 function dgsPoPayloadModel_(po, poLines, joins) {
 po = po || {}; joins = joins || {};
 var skuLabel = joins.sku_labels || {};
@@ -647,6 +683,7 @@ purchase_order_line_id: dgsStr_(l.purchase_order_line_id),
 sku: sku,
 site_sku: dgsStr_(l.site_sku),
 series: dgsStr_(l.series) || dgsStr_(po.series),
+condition: dgsStr_(l.condition),
 
 
 factory_item_name: dgsStr_(l.factory_item_name) || dgsStr_(label.factory_item_name) || dgsStr_(label.product_name_cn) || dgsStr_(label.product_name_en),
@@ -668,9 +705,9 @@ var totals = { qty: 0, cartons: 0, amount: 0, sku_count: 0 }, u = {};
 var skuSet = {};
 lines.forEach(function (l) {
 totals.qty += dgsNum_(l.ordered_qty); totals.cartons += dgsNum_(l.carton_qty); totals.amount += dgsNum_(l.line_amount);
-if (typeof l.ordered_qty != 'number') u.q = 1;
-if (typeof l.carton_qty != 'number') u.c = 1;
-if (typeof l.line_amount != 'number') u.a = 1;
+if (typeof l.ordered_qty != 'number' || !isFinite(l.ordered_qty)) u.q = 1;
+if (typeof l.carton_qty != 'number' || !isFinite(l.carton_qty)) u.c = 1;
+if (typeof l.line_amount != 'number' || !isFinite(l.line_amount)) u.a = 1;
 if (l.sku) skuSet[l.sku] = 1;
 });
 totals.sku_count = Object.keys(skuSet).length;
@@ -706,11 +743,14 @@ total_cartons: u.c ? '' : totals.cartons,
 total_amount: u.a ? '' : totals.amount,
 total_sku: totals.sku_count
 };
-return { ok: true, document_type: 'PO', template_key: 'PURCHASE_ORDER_STANDARD',
-purchase_order_id: header.purchase_order_id, header: header, lines: lines, totals: totals };
+var factory = dgsPoFactoryLines_(lines);
+return { ok: !factory.problems.length, document_type: 'PO', template_key: 'PURCHASE_ORDER_STANDARD',
+purchase_order_id: header.purchase_order_id, header: header, lines: factory.lines, source_lines: lines,
+problems: factory.problems, totals: totals };
 }
 
 function dgsPoMap_(model, rows) {
+if (model.problems && model.problems.length) return { values: {}, missing: [], problems: model.problems, reason: 'PO_SKU_SUMMARY_CONFLICT' };
 var fs = rows.filter(function (f) { return dgsBool_(f.is_active) || !dgsStr_(f.is_active); })
 .sort(function (a, b) { return dgsNum_(a.sort_order) - dgsNum_(b.sort_order); });
 var values = {}, missing = [], bad = [], keys = {}, X = 'DOCUMENT_FIELD_VALUE_INVALID';
@@ -726,7 +766,16 @@ v = t === 'row_number' ? i + 1 : !m ? dtResolvePath_(l || model, p) : m[1] === '
 if (dgsStr_(v) === '' && m && m[1] === '_lines' && m[2] === 'factory_item_unit' &&
 ph(f) === 'FACTORY_ITEM_UNIT' && dgsLc_(f.field_type) === 'collection_item' && dgsLc_(f.data_scope) === 'line' && r === 'text' && !t) v = dgsStr_(f.default_value);
 if (dgsStr_(v) === '') { if (dgsBool_(f.required)) missing.push({ placeholder: ph(f), data_source_path: p }); return ''; }
-if (r[0] === 'y') return (v = dgsDateOnly_(v)) ? v.slice(0, r.length) : no(f, X);
+if (r[0] === 'y') {
+var dateValues = l && m && m[1] === '_lines' && l.factory_dates && l.factory_dates[m[2]];
+if (dateValues && dateValues.length > 1) {
+var formatted = [], invalid = false;
+dateValues.forEach(function (date) { var ymd = dgsDateOnly_(date); if (!ymd) invalid = true;
+else if (formatted.indexOf(ymd.slice(0, r.length)) < 0) formatted.push(ymd.slice(0, r.length)); });
+return invalid ? no(f, X) : formatted.join(' / ');
+}
+return (v = dgsDateOnly_(v)) ? v.slice(0, r.length) : no(f, X);
+}
 if (r !== '#,##0') return dtApplyFormat_(v, r);
 v = Number(String(v).replace(/,/g, ''));
 return v % 1 === 0 ? (v < 0 ? '-' : '') + String(Math.abs(v)).replace(/\B(?=(\d{3})+$)/g, ',') : no(f, X);
@@ -1785,7 +1834,7 @@ return { ok: true, po: po, lines: lines };
 
 function dgsPoSourceChecksum_(po, lines) {
 var built = dgsPoPayloadModel_(po, lines, {});
-return dgsChecksum_({ h: built.header, l: built.lines });
+return dgsChecksum_({ format: 'FACTORY_SKU_TOTALS_V1', h: built.header, l: built.source_lines });
 }
 function dgsPoRecordedChecksum_(row) {
 var m = /\bchecksum (CS[0-9A-F]{8})(?=[;.\s]|$)/.exec(dgsStr_(row && row.note));
