@@ -329,8 +329,16 @@
 
     // ---- Master SKU list (distinct SKUs that have ≥1 regional record) + filters ----
     function masterList() {
-        var seen = {}, skus = [];
-        _rows().forEach(function (r) { var k = lc(r.sku); if (k && !seen[k]) { seen[k] = 1; skus.push(r.sku); } });
+        var seen = {}, skus = [], productIds = Object.create(null);
+        _rows().forEach(function (r) {
+            var k = lc(r.sku);
+            if (!k) return;
+            if (!seen[k]) { seen[k] = 1; skus.push(r.sku); }
+            // Regional owns the ID; use only its exact marketplace link when it is blank.
+            var ids = lc(r.marketplaceProductId) ? [r.marketplaceProductId] :
+                ((_srdMktIndex && _srdMktIndex[compositeKey(r)]) || []).map(function (m) { return m.marketplaceProductId; });
+            productIds[k] = (productIds[k] || []).concat(ids);
+        });
         var f = srdState.filters, kw = lc(srdState.search);
         var entries = skus.map(function (sku) {
             var m = masterBySku(sku);
@@ -339,7 +347,7 @@
             // Multi-select filters: empty array = All; otherwise an OR-set membership test (§13/§15).
             if (f.category.length && f.category.map(lc).indexOf(lc(e.category)) === -1) return false;
             if (f.series.length && f.series.map(lc).indexOf(lc(e.series)) === -1) return false;
-            if (kw) { if ([e.sku, e.name, e.series, e.category].map(lc).join(' ').indexOf(kw) === -1) return false; }
+            if (kw) { if ([e.sku, e.name, e.series, e.category].concat(productIds[lc(e.sku)] || []).map(lc).join(' ').indexOf(kw) === -1) return false; }
             return true;
         });
         entries.sort(function (a, b) { return String(a.sku).localeCompare(String(b.sku), undefined, { numeric: true, sensitivity: 'base' }); });
