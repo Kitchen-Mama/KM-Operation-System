@@ -708,7 +708,7 @@
             if (!line || s.sourceType === 'manual_sku_add' || s.requestOrderId && s.requestOrderId !== id || !s.company || !s.country || !s.marketplace || s.sku !== line.sku || s.company !== companyOf(line)) return;
             var key = JSON.stringify([s.company, s.country, s.marketplace, s.sku]);
             if (!targets[key]) { targets[key] = {company:s.company,country:s.country,marketplace:s.marketplace,sku:s.sku,months:[]}; order.push(key); }
-            var month = String(s.sourceMonth || line.requestMonth || '').slice(0, 7);
+            var month = _roMonthValue_(s.sourceMonth || line.requestMonth);
             if (/^\d{4}-\d{2}$/.test(month) && targets[key].months.indexOf(month) < 0) targets[key].months.push(month);
         });
         return order.map(function (key) { return targets[key]; });
@@ -1422,6 +1422,14 @@
     // A stored schedule date reaches the page as 'yyyy-MM-dd' (13_ writes it; 51_ now sends Sheets Dates that way) or, from an
     // older backend, as a JSON instant ('2026-12-29T16:00:00.000Z' = 2026-12-30 in Taipei). Returns { value, invalid, raw }:
     // value is what the date input can hold; a non-empty value that is not a real date is reported (invalid), never dropped.
+    function _roMonthValue_(v) {
+        var raw=String(v==null?'':v).trim();
+        if(/^\d{4}-(0[1-9]|1[0-2])$/.test(raw))return raw;
+        // Sheet month cells may arrive as UTC timestamps of Taipei midnight.
+        if(/^\d{4}-\d{2}-\d{2}/.test(raw)&&_roDateInputValue_(raw.slice(0,10)).invalid)return '';
+        var day=_roDateInputValue_(raw);
+        return day.invalid||!day.value?'':day.value.slice(0,7);
+    }
     function _roDateInputValue_(v) {
         var raw = String(v == null ? '' : v).trim();
         if (!raw) return { value: '', invalid: false, raw: '' };
@@ -1885,7 +1893,7 @@
         modal.querySelector('.pc-modal__close').onclick=close;
         modal.addEventListener('close',function(){modal.remove();},{once:true});
         var form=modal.querySelector('form');
-        form.elements.bucket.onchange=function(){var months=roDistinct((roLinesCache[id]||[]).filter(function(l){return l.requestBucket===form.elements.bucket.value && l.lineStatus!=='cancelled';}).map(function(l){return String(l.requestMonth||'').slice(0,7);}));form.elements.month.value=months.length===1?months[0]:'';};
+        form.elements.bucket.onchange=function(){var months=roDistinct((roLinesCache[id]||[]).filter(function(l){return l.requestBucket===form.elements.bucket.value && l.lineStatus!=='cancelled';}).map(function(l){return _roMonthValue_(l.requestMonth);}));form.elements.month.value=months.length===1?months[0]:'';};
         form.elements.bucket.onchange();
         form.onsubmit=function(ev){
             ev.preventDefault();if(_roHold_(id))return;
@@ -1966,14 +1974,14 @@
 
         if (matched.length) {
             return { pending: false, rows: matched.map(function (s) {
-                return { company: s.company || company, sku: s.sku || sku, tier: s.tierType, month: s.sourceMonth,
+                return { company: s.company || company, sku: s.sku || sku, tier: s.tierType, month: _roMonthValue_(s.sourceMonth) || s.sourceMonth,
                     country: s.country, marketplace: s.marketplace, requested: s.requestedQty, approved: s.approvedQty,
                     shortage: s.shortageQty, note: s.note };
             }) };
         }
         // Fallback — request_order_lines grouped by bucket (no site detail available).
         return { pending: true, rows: cardLines.map(function (l) {
-            return { company: l.company || company, sku: l.sku, tier: l.requestBucket, month: l.requestMonth,
+            return { company: l.company || company, sku: l.sku, tier: l.requestBucket, month: _roMonthValue_(l.requestMonth) || l.requestMonth,
                 country: '', marketplace: '', requested: l.requestedQty, approved: l.approvedQty,
                 shortage: (l.shortageQty === '' || l.shortageQty == null) ? '' : l.shortageQty, note: l.note };
         }) };

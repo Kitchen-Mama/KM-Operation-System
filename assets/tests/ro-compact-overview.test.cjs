@@ -1,7 +1,7 @@
 'use strict';
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'../..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
-const source=read('assets/js/pages/request-order-draft.js').replace(/\}\)\(\);\s*$/,'window.__overview={decisionFacts,loadDecisionDetails,recomputeCard,approve,saveTierNote,setLoad(fn){loadAndRender=fn;},set(m){_roReadModel=m;},renderCard};})();');
+const source=read('assets/js/pages/request-order-draft.js').replace(/\}\)\(\);\s*$/,'window.__overview={decisionFacts,decisionTargets,loadDecisionDetails,recomputeCard,approve,saveTierNote,setLoad(fn){loadAndRender=fn;},set(m){_roReadModel=m;},renderCard};})();');
 let browser;
 before(async()=>{const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE,headless:true});});
 after(async()=>{await browser.close();});
@@ -45,6 +45,30 @@ test('period stock preserves the 1 + 320 + 35 sources and shows current-month co
  assert.equal(values.overview.stock,356);assert.equal(values.overview.demand,515);assert.equal(values.overview.currentCovered,103);assert.equal(values.suggested,160);
  const rows=values.overview.months;assert.deepEqual(rows.map(m=>m.covered),[100,118,35]);
  assert.equal(356-103-rows.reduce((s,m)=>s+m.covered,0),0);
+});
+
+test('Taipei month-start timestamps resolve to the correct tier without changing persisted values',async t=>{
+ const page=await setup(t,1440);
+ const r=await page.evaluate(async()=>{
+  const line=f.model.lines.find(l=>l.sku==='SKU-B'),source=f.model.lineSources.find(s=>s.requestOrderLineId===line.requestOrderLineId);
+  line.requestMonth='2026-12-31T16:00:00.000Z';source.sourceMonth=line.requestMonth;
+  const before=JSON.stringify(f.model);await __overview.loadDecisionDetails('R',true);
+  return {target:__overview.decisionTargets('R').find(t=>t.sku==='SKU-B'),unchanged:before===JSON.stringify(f.model)};
+ });
+ assert.deepEqual(r.target.months,['2027-01']);assert.equal(r.unchanged,true);
+ const row=page.locator('.ro-overview-table tbody tr').filter({hasText:'SKU-B'});
+ assert.deepEqual(await row.locator('td').allTextContents(),['SKU-B','5','13','30','30']);
+ await row.locator('button').click();assert.deepEqual(await page.locator('#ro-decision-proof .ro-decision-tile summary strong').allTextContents(),['13','5','30']);
+ assert.deepEqual(await page.evaluate(()=>writes),[]);
+});
+
+test('a genuine month mismatch is still refused instead of shifted to fit a tier',async t=>{
+ const page=await setup(t,1440);
+ await page.evaluate(async()=>{f.model.lineSources.find(s=>s.sku==='SKU-B').sourceMonth='2026-12';await __overview.loadDecisionDetails('R',true);});
+ const row=page.locator('.ro-overview-table tbody tr').filter({hasText:'SKU-B'});
+ assert.match(await row.innerText(),/計算未確認/);assert.equal(await row.locator('td').nth(3).textContent(),'--');
+ await row.locator('button').click();await page.locator('#ro-decision-proof .ro-site-summary button').click();assert.match(await page.locator('#ro-decision-proof').innerText(),/月份不符/);
+ assert.deepEqual(await page.evaluate(()=>writes),[]);
 });
 for(const width of [1440,1024,390,320])test('five-column compact overview and default-open drilldown at '+width,async t=>{
  const page=await setup(t,width),table=page.locator('.ro-overview-table');
