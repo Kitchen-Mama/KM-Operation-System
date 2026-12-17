@@ -4144,8 +4144,8 @@ async function _evtCanonicalCreate_(campaign,lines) {
       var scope={};['company','country','marketplace','marketplace_id','promotion_type','event_flag','start_date','end_date','campaign_name','append_campaign_id'].forEach(function(k){if(campaign[k]!==undefined)scope[k]=campaign[k];});scope.source='fc_summary_builder:'+_evtAssistMethod();
       var bytes=new Uint32Array(4);window.crypto.getRandomValues(bytes);
       pending={request_id:'FC-CB-'+Array.from(bytes).map(function(n){return n.toString(16);}).join('-'),scope:scope,lines:lines.map(function(l){return {marketplace_sku_id:l.marketplaceSkuId,sku:l.sku,regular_price:l.regularPrice,price_units:l.currency,promo_price:l.dealPrice,fc_qty:l.fcQty};})};remember(pending);
-      var answer=await DB.saveCampaignBundle(Object.assign({builder_version:window.KM.campaignBuilderCore.VERSION},pending));
-      if(!answer.success){var error=answer.error||{},details=error.details||{};if(details.zero_write){remember(null);outcome=FC_WRITE_.REFUSAL;}throw Error((details.issues||[]).map(function(i){return i.message||i.code;}).join('; ')||error.message||error.code||'Save not confirmed.');}
+      var answer=await DB.saveCampaignBundle(Object.assign({builder_version:window.KM.campaignBuilderCore.VERSION},pending),{onProgress:function(phase){if(button)button.textContent=phase==='WAITING_LOCK'?'Waiting for write lock...':'Retrying save...';}});
+      if(!answer.success){var error=answer.error||{},details=error.details||{};if(details.zero_write){remember(null);outcome=FC_WRITE_.REFUSAL;}throw Error(error.code==='LOCK_UNAVAILABLE'&&details.zero_write===true?'The server is still busy. Your entries are kept; save again later.':(details.issues||[]).map(function(i){return i.message||i.code;}).join('; ')||error.message||error.code||'Save not confirmed.');}
       result=answer.data;
     }
     if(!result||result.readback_verified!==true)throw Error('Save receipt is not confirmed.');
@@ -4154,7 +4154,7 @@ async function _evtCanonicalCreate_(campaign,lines) {
     if(headers.length!==1||savedLines.length!==result.sku_count||events.length!==result.fc_count||!pending.lines.every(function(l){var line=savedLines.filter(function(s){return s.marketplace_sku_id===l.marketplace_sku_id&&s.sku===l.sku;});return line.length===1&&events.some(function(e){return e.campaign_sku_line_id===line[0].campaign_sku_line_id&&Number(e.fc_qty)===Number(l.fc_qty);});}))throw Error('Saved; the campaign graph is not confirmed.');
     outcome=FC_WRITE_.SUCCESS;remember(null);
     _fcAfterWriteScoped_(FC_SLICE_.EVENTS,function(){closeFcModal();alert('Saved '+events.length+' period forecasts. Campaign '+id+'.');});
-  }catch(e){alert((_evtCanonicalPending_?'Completion unconfirmed. Press Check Save Status; no second save will be sent.\n':'Nothing was written.\n')+e.message);}
+  }catch(e){if(button)button.textContent=_evtCanonicalPending_?'Check Save Status':'Save';alert((_evtCanonicalPending_?'Completion unconfirmed. Press Check Save Status; no second save will be sent.\n':'Nothing was written.\n')+e.message);}
   finally{_fcWriteEnd_('eventBuilder',outcome);if(button){button.disabled=false;button.textContent=_evtCanonicalPending_?'Check Save Status':'Save';}}
 }
 function _evtOpenLegacyModal_() {

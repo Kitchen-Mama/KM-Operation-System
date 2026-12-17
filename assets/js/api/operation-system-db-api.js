@@ -5765,6 +5765,10 @@ async function _kmWeeklyCommand_(command, payload) {
         var _det = (_structured && _structured.details) || ((json.data && typeof json.data === 'object') ? json.data : null) || {};
         if(command === 'campaign.builder.save' && Array.isArray(json.issues)) _det.issues=json.issues;
         if(command === 'campaign.builder.save' && (json.zero_write===true || json.writes_performed===0 || json.code==='IMPORT_FAILED_ROLLED_BACK')) _det.zero_write=true;
+        if(command === 'campaign.builder.save') {
+            if(json.writes_performed != null) _det.writes_performed=json.writes_performed;
+            if(json.retryable != null) _det.retryable=json.retryable;
+        }
         if ((command === 'updateShippingPlanLineQty' || command === 'shippingPlan.mixedCartons.save') && payload && payload.line_edits && Array.isArray(json.issues)) _det.issues = json.issues;
         if (json.stage != null && _det.stage == null) _det.stage = String(json.stage);
         if (_det.zero_write == null && _kmZeroWriteProven_(_emsg)) _det.zero_write = true;
@@ -5819,11 +5823,29 @@ async function _kmCampaignRead_(action,payload) {
 }
 window.KM.DB.getCampaignBuilder = function(scope) { return _kmCampaignRead_('campaign.builder.get', {scope:scope||{}}); };
 window.KM.DB.getCampaignBuilderStatus = function(requestId) { return _kmCampaignRead_('campaign.builder.status', {request_id:requestId}); };
-window.KM.DB.saveCampaignBundle = async function(payload) {
-    var guard=window.KM_PRODUCTION_GUARD_;
-    if(guard){try{await guard.ready();}catch(e){return _kmCmdErr_('campaign.builder.save',String(e.message),'Production identity could not be verified.');}
-        if(!guard.isActionAllowed('campaign.builder.save'))return _kmCmdErr_('campaign.builder.save','PRODUCTION_CAMPAIGN_BACKEND_UPDATE_REQUIRED','Install the matching Campaign Builder Apps Script release. Nothing was sent.',{zero_write:true});}
-    return _kmWeeklyCommand_('campaign.builder.save',payload);
+function _kmCampaignLockRefused_(answer) {
+    var error=answer && answer.error, detail=error && error.details;
+    return !!(answer && answer.success===false && error && error.code==='LOCK_UNAVAILABLE' &&
+        detail && detail.zero_write===true && detail.writes_performed===0 && detail.retryable===true);
+}
+window.KM.DB.saveCampaignBundle = async function(payload, options) {
+    var frozen;
+    try { frozen=JSON.parse(JSON.stringify(payload)); }
+    catch(e) { return _kmCmdErr_('campaign.builder.save','INVALID_PAYLOAD','Nothing was sent.',{zero_write:true}); }
+    function progress(phase) {
+        try { if(options && typeof options.onProgress==='function') options.onProgress(phase); } catch(e) {}
+    }
+    // Only a typed pre-lock, zero-write refusal may be retried, with the identical receipt key.
+    for(var attempt=0;attempt<2;attempt++) {
+        var guard=window.KM_PRODUCTION_GUARD_;
+        if(guard){try{await guard.ready();}catch(e){return _kmCmdErr_('campaign.builder.save',String(e.message),'Production identity could not be verified.');}
+            if(!guard.isActionAllowed('campaign.builder.save'))return _kmCmdErr_('campaign.builder.save','PRODUCTION_CAMPAIGN_BACKEND_UPDATE_REQUIRED','Install the matching Campaign Builder Apps Script release. Nothing was sent.',{zero_write:true});}
+        var answer=await _kmWeeklyCommand_('campaign.builder.save',JSON.parse(JSON.stringify(frozen)));
+        if(attempt || !frozen || !String(frozen.request_id || '').trim() || !_kmCampaignLockRefused_(answer)) return answer;
+        progress('WAITING_LOCK');
+        await new Promise(function(resolve){setTimeout(resolve,1200);});
+        progress('RETRYING');
+    }
 };
 // Append a note to shipping_plans.note (append-only history): { shipping_plan_id, note, actor? }.
 window.KM.DB.appendShippingPlanNote = function(payload) { return _kmWeeklyCommand_('appendShippingPlanNote', payload); };

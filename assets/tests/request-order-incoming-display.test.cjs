@@ -4,7 +4,7 @@ const root=process.env.PO_RELEASE_ROOT||path.resolve(__dirname,'../..'),base=pro
 const read=p=>fs.readFileSync(path.join(fs.existsSync(path.join(root,p))?root:base,p),'utf8');
 const instrumented=read('assets/js/pages/request-order-draft.js').replace(/\}\)\(\);\s*$/,'window.__ui={decisionFacts,decisionTable};})();');
 const tier=i=>({tier:'T'+i,month:'2027-0'+i,demandQty:100,coveredQty:20,destinationGapQty:80,overseasCoveredQty:10,factoryCoveredQty:5,newProductionNeedQty:65,carryInQty:0,productionBatchQty:80,periodUseQty:65,carryOutQty:15,openingSupplyQty:20,incomingAddedQty:0,remainingSupplyQty:0});
-const makeProof=incoming=>({parts:[{calculationDate:'2026-12-16',openingQty:50,openingSource:'platform stock: available + FC transfer + FC processing',incoming,omittedIncomingCount:0,tiers:[1,2,3,4].map(tier)}]});
+const makeProof=incoming=>({parts:[{calculationDate:'2026-12-16',openingQty:50,openingSource:'platform stock: available + FC transfer + FC processing',incoming,omittedIncomingCount:0,currentMonth:{month:'2026-12',requiredByDate:'2026-12-31',demandQty:0,remainingDays:16},tiers:[1,2,3,4].map(tier)}]});
 const target=(country='US')=>({company:'KM',country,marketplace:'AMAZON_US',sku:'SKU-DEMO',months:['2027-01','2027-03']});
 function response(country,proof){return {success:true,data:{gap_readiness:{ready:true},rows:[{company:'KM',country,marketplace:'AMAZON_US',sku:'SKU-DEMO',calculated_at:'2026-12-16',proof}]}};}
 function runtime(){const window={KM:{DB:{}}};vm.runInNewContext(instrumented,{window,document:{addEventListener(){}},console,_roGapEvidence_:r=>r.proof});return window.__ui;}
@@ -45,7 +45,7 @@ test('foreign scope, stale run and unknown constituent prevent a false cross-sit
  const stale=response('US',p);stale.data.gap_readiness={ready:false,state:'STALE_RUN'};
  assert.equal(ui.decisionFacts(target(),stale).reason,'STALE_RUN');
  const html=ui.decisionTable([target(),target('CA')],[response('US',p),response('CA',makeProof([event('UNKNOWN',10)]))],'R');
- assert.match(html.split('<template')[0],/2 站點/);assert.match(html.split('<template')[0],/<small>本期可抵用<\/small><strong>--<\/strong>/);
+ assert.match(html,/<span>總庫存<\/span><strong>--<\/strong>/);assert(!html.includes('本期可抵用'));
 });
 for(const width of [1440,1024,390,320])test('SKU totals and each site match, with no popup horizontal scroll at '+width,async()=>{
  const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
@@ -57,20 +57,19 @@ for(const width of [1440,1024,390,320])test('SKU totals and each site match, wit
   for(const p of ['assets/css/base.css','assets/css/components.css','assets/css/pages/procurement.css'])await page.addStyleTag({content:read(p)});
   await page.evaluate(()=>{window.KM={DB:{}};window._roGapEvidence_=r=>r.proof;});await page.addScriptTag({content:instrumented});
   const ts=[target(),target('CA')],rs=[response('US',makeProof([event('KM',60),event('ONGOING_ORDER',25,'2027-02-01')])),response('CA',makeProof([event('KM',40),event('ONGOING_ORDER',15,'2027-02-01')]))];
-  await page.evaluate(({ts,rs})=>document.getElementById('host').innerHTML=window.__ui.decisionTable(ts,rs,'R'),{ts,rs});
-  const row=page.locator('.ro-details-table > tbody > tr');
-  assert.equal(await row.count(),1);
-  const displayed=await row.locator('td').allTextContents();
-  assert.deepEqual(displayed.slice(0,2),['SKU-DEMO','2 站點']);
-  assert.deepEqual(await row.locator('.ro-decision-tile summary strong').allTextContents(),['400','140','320']);
-  const sources=await row.locator('.ro-decision-tile').nth(1).locator('.ro-tile-breakdown p b').allTextContents();
-  assert.deepEqual(sources,['0','100','100','40','20','40']);
-  assert.equal(await row.getAttribute('data-ro-selected-gap'),'320');
-  assert.match(displayed[2],/申請月份：2027-01、2027-03/,'selected-period totals are not labelled as a full horizon');
-  await row.locator('button').click();
-  const popup=page.locator('#ro-decision-proof');assert.equal(await popup.locator('.ro-site-review').count(),2);
-  const values=await popup.locator('.ro-site-review').evaluateAll(xs=>xs.map(el=>[...el.querySelectorAll('.ro-decision-tile:nth-child(2) .ro-tile-breakdown p b')].map(e=>e.textContent)));
-  assert.deepEqual(values,[['0','50','60','20','10','25'],['0','50','40','20','10','15']]);
+  await page.evaluate(({ts,rs})=>document.getElementById('host').innerHTML='<button id="open" data-proof="ro-details-sites-R-SKU-DEMO" onclick="roOpenDecisionProof(this)">SKU-DEMO</button>'+window.__ui.decisionTable(ts,rs,'R'),{ts,rs});
+  await page.locator('#open').click();
+  const popup=page.locator('#ro-decision-proof');assert.equal(await popup.locator('.ro-site-summary tbody tr').count(),2);
+  assert.deepEqual(await popup.locator('.ro-decision-tile summary strong').allTextContents(),['600','330','320']);
+  assert.deepEqual(await popup.locator('.ro-decision-tile').nth(1).locator('.ro-tile-breakdown p b').allTextContents(),['100','100','60','30','40']);
+  assert((await popup.innerText()).includes('申請月份：2027-01、2027-03'));
+  const siteValues=[];
+  for(let i=0;i<2;i++){
+   if(i){await page.keyboard.press('Escape');await page.locator('#open').click();}
+   await popup.locator('.ro-site-summary .ro-details-gap').nth(i).click();
+   siteValues.push(await popup.locator('.ro-decision-tile').nth(1).locator('.ro-tile-breakdown p b').allTextContents());
+  }
+  assert.deepEqual(siteValues,[['50','60','30','15','25'],['50','40','30','15','15']]);
   const size=await popup.evaluate(el=>{const b=el.querySelector('.pc-modal__body');return {right:el.getBoundingClientRect().right,width:innerWidth,scroll:b.scrollWidth,client:b.clientWidth};});
   assert(size.right<=size.width);assert(size.scroll<=size.client+1);
   if(process.env.RO_DISPLAY_ARTIFACTS){fs.mkdirSync(process.env.RO_DISPLAY_ARTIFACTS,{recursive:true});await page.screenshot({path:path.join(process.env.RO_DISPLAY_ARTIFACTS,'incoming-'+width+'.png')});}

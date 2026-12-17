@@ -76,9 +76,9 @@
       if(!S.requestId)S.requestId='CB-'+(window.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
       remember(S.requestId);
       var refused=false;
-      try {var r=await KM.DB.saveCampaignBundle({builder_version:C.VERSION,request_id:S.requestId,scope:S.preview.scope,lines:S.preview.lines});
+      try {var r=await KM.DB.saveCampaignBundle({builder_version:C.VERSION,request_id:S.requestId,scope:S.preview.scope,lines:S.preview.lines},{onProgress:function(phase){status(phase==='WAITING_LOCK'?'Waiting for write lock; your entries are kept...':'Retrying the same save...');}});
         if(!r.success){var e=r.error||{},detail=e.details||{};refused=detail.zero_write===true;if(!refused){S.unknown=true;q('check').hidden=false;}
-          throw Error((detail.issues||[]).map(function(i){return i.message||i.code;}).join('; ')||error(r));}
+          throw Error(e.code==='LOCK_UNAVAILABLE'&&refused?'The server is still busy. Nothing was written; your entries are kept. Save again later.':(detail.issues||[]).map(function(i){return i.message||i.code;}).join('; ')||error(r));}
         if(!r.data||r.data.readback_verified!==true)throw Error('Save receipt is not confirmed.');S.result=r.data;S.saved=true;await refresh(r.data);
       }catch(e){if(!S.saved&&!refused){S.unknown=true;q('check').hidden=false;}if(refused)remember(null);
         status((S.saved?'Saved; view refresh failed: ':S.unknown?'Outcome unconfirmed; do not submit again. ':'')+e.message,true);if(S.saved)q('check').hidden=false;

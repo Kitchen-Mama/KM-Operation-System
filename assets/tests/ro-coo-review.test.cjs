@@ -111,13 +111,15 @@ for (const width of [1440,1024,390,320]) test('COO review is complete without si
  const {browser,page,requests,errors}=await setup(width);
  try {
   await page.evaluate(()=>window.__ui.loadDecisionDetails('R'));
-  await page.locator('[data-ro-details] .ro-details-gap').first().click();
-  assert.equal(await page.locator('#ro-decision-proof .ro-site-review').count(),2);
-  assert.equal(await page.locator('#ro-decision-proof table').count(),0);
+  await page.locator('.ro-overview-table tbody td:first-child .ro-details-gap').first().click();
+  assert.equal(await page.locator('#ro-decision-proof .ro-site-summary tbody tr').count(),2);
+  assert.equal(await page.locator('#ro-decision-proof .ro-site-review').count(),0);
+  assert.equal(await page.locator('#ro-decision-proof .ro-decision-tile[open]').count(),3);
   const dimensions=await page.locator('#ro-decision-proof').evaluate(el=>({width:el.getBoundingClientRect().width,scroll:el.scrollWidth,client:el.clientWidth,body:el.querySelector('.pc-modal__body').scrollWidth,bodyClient:el.querySelector('.pc-modal__body').clientWidth}));
   assert(dimensions.width<=width);assert(dimensions.scroll<=dimensions.client+1);assert(dimensions.body<=dimensions.bodyClient+1);
   if(process.env.RO_DISPLAY_ARTIFACTS){fs.mkdirSync(process.env.RO_DISPLAY_ARTIFACTS,{recursive:true});await page.screenshot({path:path.join(process.env.RO_DISPLAY_ARTIFACTS,'sites-'+width+'.png')});}
-  await page.locator('#ro-decision-proof .ro-details-gap').first().click();
+  await page.locator('#ro-decision-proof .ro-site-summary .ro-details-gap').first().click();
+  await page.locator('#ro-decision-proof .ro-site-review > .ro-details-gap').click();
   assert.equal(await page.locator('#ro-decision-proof .ro-review-period').count(),3);
   assert.equal(await page.locator('.ro-review-technical').getAttribute('open'),null);
   const visible=await page.locator('#ro-decision-proof').innerText();

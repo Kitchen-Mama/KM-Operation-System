@@ -196,7 +196,7 @@ const mark = (page, bucket, sku = 'SKU-A', id = 'R') => card(page, id).locator(`
 const undo = (page, bucket, sku = 'SKU-A', id = 'R') => card(page, id).locator(`.ro-cancel-undo[data-bucket="${bucket}"][data-sku="${sku}"]`);
 const save = (page, id = 'R') => card(page, id).locator('.ro-save-btn');
 const submit = page => card(page).locator('.ro-submit-btn');
-const details = page => card(page).locator('[data-ro-details] .ro-details-table');
+const details = page => card(page).locator('.ro-overview-table');
 const alpha = page => details(page).locator('tbody > tr').filter({ hasText: 'SKU-A' });
 const qty = (page, id = 'R') => page.locator('#ro-total-qty-' + id).textContent();
 const lineInput = (page, id) => page.locator(`.ro-co-input[data-line-id="${id}"]`);
@@ -306,8 +306,8 @@ for (const bucket of buckets) test('mark and Undo ' + bucket + ' filter only tha
     assert.equal(await qty(page), '400');
     assert.equal(await page.locator('#ro-total-ctn-R').textContent(), '10');
     assert.equal(await alpha(page).getAttribute('data-ro-selected-gap'), '160');
-    assert.equal(await alpha(page).locator('.ro-decision-tile summary strong').first().textContent(),'160');
-    assert.match(await alpha(page).locator('td').last().textContent(), /2027-0[123]、2027-0[123]/, 'selected months stay explicit; this is not a full-horizon total');
+    assert.equal(await alpha(page).locator('.ro-decision-tile').count(),0,'compact overview has no embedded tiles');
+    assert.match(await alpha(page).getAttribute('data-ro-selected-months'), /2027-0[123]、2027-0[123]/, 'selected months remain distinct from the full-period inventory and demand');
     const targets = await page.evaluate(() => __ui.decisionTargets('R').filter(target => target.sku === 'SKU-A'));
     assert.equal(targets.length, 2);
     assert(targets.every(target => target.months.length === 2 && !target.months.includes('2027-0' + bucket.slice(1))));
