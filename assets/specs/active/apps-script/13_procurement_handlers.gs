@@ -1051,6 +1051,20 @@ setCell('submitted_by', actor);
 setCell('submitted_at', now);
 } else if (transition === 'approve') {
 if (curStatus !== 'pending_approval') return jsonResponse_({ success: false, error: 'Only a Pending Approval request can be approved (current: ' + curStatus + ')', zero_write: true });
+if (body.factory_po_numbers !== undefined) {
+var factoryNumbers, factoryMode, factoryGroups;
+try {
+factoryMode=roPoGrouping_(col('note')<0?'':ref.vals[col('note')]);
+factoryGroups=roFactoryPoGroups_(ss,roId,factoryMode);
+factoryNumbers=roFactoryPoValidate_(body.factory_po_numbers,factoryGroups);
+if(col('note')<0)throw new Error('RO_FACTORY_PO_NOTE_COLUMN_REQUIRED');
+roFactoryPoRead_(ref.vals[col('note')]);
+var factoryState=poFindConversionState_(ss,roId,factoryGroups);
+if(factoryState.hasAnyOutput||factoryState.conflict||factoryState.orphanPoIds.length)throw new Error('RO_FACTORY_PO_ALREADY_CONVERTING');
+} catch(factoryError){return jsonResponse_({success:false,code:String(factoryError.message),zero_write:true});}
+var factoryNote=String(ref.vals[col('note')]||'').split('\n').filter(function(line){return line.indexOf(RO_FACTORY_PO_PREFIX_)!==0;}).join('\n');
+setCell('note',(factoryNote?factoryNote+'\n':'')+RO_FACTORY_PO_PREFIX_+JSON.stringify(factoryNumbers));
+}
 setStatus('approved');
 setCell('approved_by', actor);
 setCell('approved_at', now);
@@ -1833,6 +1847,34 @@ return result;
 
 // Persist the versioned option in the existing header note, inside the same locked/snapshotted row.
 // No schema mutation is needed and all unrelated note text is retained.
+var RO_FACTORY_PO_CONTRACT_VERSION_ = 1;
+var RO_FACTORY_PO_PREFIX_ = 'KM_FACTORY_PO_V1:';
+function roFactoryPoValidate_(value,groups) {
+if(!value||typeof value!=='object'||Array.isArray(value)||!groups.length||Object.keys(value).length!==groups.length)throw new Error('RO_FACTORY_PO_INVALID');
+var out={};
+groups.forEach(function(group){
+var text=value[group];
+if(typeof text!=='string'||!text.trim()||text.trim().length>120||/^[=]/.test(text.trim())||/[\x00-\x1f\x7f]/.test(text))throw new Error('RO_FACTORY_PO_INVALID');
+out[group]=text.trim();
+});
+return out;
+}
+function roFactoryPoRead_(note) {
+var records=String(note||'').split('\n').filter(function(line){return line.indexOf(RO_FACTORY_PO_PREFIX_)===0;});
+if(!records.length)return null;
+if(records.length!==1)throw new Error('RO_FACTORY_PO_INVALID');
+var value;
+try{value=JSON.parse(records[0].slice(RO_FACTORY_PO_PREFIX_.length));}catch(e){throw new Error('RO_FACTORY_PO_INVALID');}
+return roFactoryPoValidate_(value,Object.keys(value||{}).filter(function(k){return ['T1','T2_T3','MERGED'].indexOf(k)>=0;}));
+}
+function roFactoryPoGroups_(ss,roId,mode) {
+var sh=ss.getSheetByName('request_order_lines'),data=sh?sh.getDataRange().getValues():[],h=(data[0]||[]).map(function(v){return String(v).trim();}),groups={};
+data.slice(1).forEach(function(row){
+if(String(row[h.indexOf('request_order_id')]).trim()!==roId||String(row[h.indexOf('line_status')]).trim().toLowerCase()==='cancelled'||!(Number(row[h.indexOf('approved_qty')])>0))return;
+var bucket=String(row[h.indexOf('request_bucket')]).trim().toUpperCase();groups[mode==='MERGED'?'MERGED':bucket==='T2'||bucket==='T3'?'T2_T3':'T1']=true;
+});
+return ['T1','T2_T3','MERGED'].filter(function(k){return groups[k];});
+}
 var RO_PO_GROUPING_PREFIX_ = 'KM_PO_GROUPING_V1:';
 function roPoGrouping_(note) {
 var records = String(note || '').split('\n').filter(function (line) { return line.indexOf(RO_PO_GROUPING_PREFIX_) === 0; });
@@ -1936,6 +1978,14 @@ return jsonResponse_({ success: false, error: 'Request order has no active (non-
 
 
 var det = poFindConversionState_(ss, roId, expectedGroups);
+var factoryPoNumbers;
+try {
+factoryPoNumbers=roFactoryPoRead_(roVal('note'));
+if(factoryPoNumbers) {
+factoryPoNumbers=roFactoryPoValidate_(factoryPoNumbers,expectedGroups);
+if(det.presentSummaries.some(function(p){return p.po_no!==factoryPoNumbers[p.request_bucket];}))throw new Error('RO_FACTORY_PO_EXISTING_CONFLICT');
+}
+} catch(factoryPoError){return jsonResponse_({success:false,code:String(factoryPoError.message),zero_write:true});}
 
 
 if (det.orphanPoIds.length) {
@@ -1979,6 +2029,7 @@ now: now, today: today, roId: roId, actor: actor, company: fw.company, supplierI
 requestOrderDate: poRequestSubmissionDate_(roVal('submitted_at')),
 supplierName: supplierName, warehouseId: warehouseId, factoryId: factoryId, currency: currency,
 factoryWh: (fw && fw.isFactory && fw.isActive) ? fw.warehouseId : '' };
+ctx.factoryPoNumbers=factoryPoNumbers;
 if (body && body.purchase_setup !== undefined) {
 if (det.presentSummaries.length) return jsonResponse_({ success: false, error: 'PO_PARTIAL_CONVERSION_SETUP_CONFLICT', zero_write: true });
 var setup = poResolvePurchaseSetup_(ss, body.purchase_setup, data, lc, groups, today);
@@ -2208,7 +2259,7 @@ if (sku) distinctSku[sku.toLowerCase()] = 1;
 var subtotal = (ctx.commercialByRow || totalAmount > 0) ? Math.round(totalAmount * 100) / 100 : '';
 procurementAppendByHeader_(poSheet, {
 purchase_order_id: purchaseOrderId,
-po_no: purchaseOrderNo,
+po_no: ctx.factoryPoNumbers ? ctx.factoryPoNumbers[groupKey] : purchaseOrderNo,
 km_po_no: kmPoNo,
 warehouse_id: ctx.warehouseId,
 supplier_name: ctx.supplierName,
@@ -2246,7 +2297,7 @@ updated_by: actor,
 updated_at: now
 });
 
-return { purchase_order_id: purchaseOrderId, purchase_order_no: purchaseOrderNo, po_no: purchaseOrderNo, km_po_no: kmPoNo,
+return { purchase_order_id: purchaseOrderId, purchase_order_no: purchaseOrderNo, po_no: ctx.factoryPoNumbers ? ctx.factoryPoNumbers[groupKey] : purchaseOrderNo, km_po_no: kmPoNo,
 request_bucket: groupKey, line_count: members.length, total_qty: totalQty };
 }
 

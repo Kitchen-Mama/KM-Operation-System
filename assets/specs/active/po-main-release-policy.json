@@ -215,5 +215,20 @@
     "manual_add_key": "request_order_lines.note / RO_MANUAL_ADD_V1",
     "source_type": "manual_sku_add",
     "live_business_writes": 0
+  },
+  "request_factory_po_release": {
+    "release": "request-factory-po-20261217-v1",
+    "policy_sha256": "c3b35e9610058947d98af9f8de06fca0ca0285c377754028089e047dd5aa277d",
+    "policy_changed": false,
+    "capability": "request_factory_po_enabled",
+    "contract_version": 1,
+    "gated_request_field": "updateRequestOrderStatus.factory_po_numbers",
+    "header_metadata": "request_orders.note / KM_FACTORY_PO_V1 JSON record",
+    "target_column": "purchase_orders.po_no",
+    "manual_apps_script_sync_required": ["01_router.gs", "13_procurement_handlers.gs"],
+    "bundle_rebuild_required": false,
+    "allowed_added": [],
+    "schema_changes": [],
+    "live_business_writes": 0
   }
 }

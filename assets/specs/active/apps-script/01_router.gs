@@ -1990,7 +1990,8 @@ function rtrProductionGateInfo_() {
     order_planning_ai_plan_enabled: ready && RTR_PRODUCTION_PROFILE_.order_planning_ai_plan_enabled === true,
     mixed_carton_numbering_enabled: ready && RTR_PRODUCTION_PROFILE_.mixed_carton_numbering_enabled === true,
     request_po_grouping_enabled: ready && RTR_PRODUCTION_PROFILE_.request_po_grouping_enabled === true,
-    request_manual_sku_add_enabled: ready && typeof PROC_BUILD_VERSION_ !== 'undefined' && /-ADDSKU1$/.test(PROC_BUILD_VERSION_) };
+    request_manual_sku_add_enabled: ready && typeof PROC_BUILD_VERSION_ !== 'undefined' && /-ADDSKU1$/.test(PROC_BUILD_VERSION_),
+    request_factory_po_enabled: ready && typeof RO_FACTORY_PO_CONTRACT_VERSION_ !== 'undefined' && RO_FACTORY_PO_CONTRACT_VERSION_ === 1 && typeof roFactoryPoRead_ === 'function' };
 }
 function rtrWithProductionGate_(out) {
   var j;

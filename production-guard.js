@@ -119,6 +119,9 @@
     G.canAddRequestSku = function () {
         return currentPolicyVerified() && G.identity.request_manual_sku_add_enabled === true;
     };
+    G.canSetRequestFactoryPo = function () {
+        return currentPolicyVerified() && G.identity.request_factory_po_enabled === true;
+    };
     G.isActionAllowed = function (action) {
         if (!C || C.allowed.indexOf(action) < 0) return false;
         if ((verifiedPolicy() === priorNumberingPolicy || verifiedPolicy() === priorShipmentPolicy) && priorNumberingActions.indexOf(action) < 0) return false;
@@ -151,6 +154,7 @@
         } catch (e) { return Promise.reject(e); }
         return identity().then(function () {
             var payload = body.payload || body;
+            if (action === 'updateRequestOrderStatus' && payload.factory_po_numbers !== undefined && !G.canSetRequestFactoryPo()) throw clientRefusal('PRODUCTION_FACTORY_PO_BACKEND_UPDATE_REQUIRED');
             if (action === 'updateRequestOrderLineQty' && Array.isArray(payload.lines) && payload.lines.some(function (l) { return l && l.manual_add_key !== undefined; }) && !G.canAddRequestSku()) throw clientRefusal('PRODUCTION_MANUAL_SKU_BACKEND_UPDATE_REQUIRED');
             if (action === 'updateRequestOrderStatus' && payload.transition === 'set_po_grouping' && !G.canMergeRequestTiers()) throw clientRefusal('PRODUCTION_PO_GROUPING_BACKEND_UPDATE_REQUIRED');
             if (editsCartonNumbers(action, body) && !G.canEditMixedCartonNumbers()) {

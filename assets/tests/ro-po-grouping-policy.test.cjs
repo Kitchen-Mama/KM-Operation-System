@@ -5,10 +5,11 @@ const read=p=>fs.readFileSync(path.join(fs.existsSync(path.join(root,p))?root:ba
 const w={};vm.runInNewContext(read('production-config.js'),{window:w});const config=JSON.parse(JSON.stringify(w.KM_PRODUCTION_CONFIG_));
 const profile=JSON.parse(read('assets/specs/active/apps-script/01_router.gs').match(/var RTR_PRODUCTION_PROFILE_ = (\{[\s\S]*?^\});/m)[1]);
 const previous='11a7964090060282958f1fece63751d69119764e5831bae803c554a714f32b9f',v402='62adde03be1e67348704ca1c2e20c4daf35d51461e5a8eb2662e41877372971a';
-function harness(policy=config.policy_sha256,serverFlag=true,clientFlag=true,manualFlag=false){
+function harness(policy=config.policy_sha256,serverFlag=true,clientFlag=true,manualFlag=false,factoryFlag=false){
  const calls=[],gate={environment:config.environment,profile_id:config.profile_id,policy_sha256:policy,db_fp:config.db_fp,bound_equals_constant:true,module_stamps_ok:true,flat_v2:true,administration_enabled:false,ai_plan_enabled:false,order_planning_ai_plan_enabled:true,mixed_carton_numbering_enabled:true,request_po_grouping_enabled:serverFlag};
  const window={KM_PRODUCTION_CONFIG_:{...config,request_po_grouping_enabled:clientFlag},KM:{passwordAccess:{assertWriteAllowed(){}}},fetch:async(url,init)=>{calls.push(init);return {ok:true,json:async()=>({success:true,production_gate:gate})};}};
  gate.request_manual_sku_add_enabled=manualFlag;
+ gate.request_factory_po_enabled=factoryFlag;
  vm.runInNewContext(read('production-guard.js'),{window,URL,location:{href:'https://example.test/'},navigator:{},document:{readyState:'loading',addEventListener(){},querySelectorAll(){return [];}}});
  return {calls,guard:window.KM_PRODUCTION_GUARD_,post:(action,fields={})=>window.fetch(config.endpoint,{method:'POST',body:JSON.stringify({action,...fields})})};
 }
@@ -23,6 +24,16 @@ test('profile, client config, policy digest and module stamps agree; no permissi
  }
  const meta=JSON.parse(read('assets/specs/active/po-main-release-policy.json')).request_manual_sku_release;
  assert.equal(meta.policy_sha256,hash);assert.equal(meta.parent_policy_sha256,'ca7ddff7b1f4a98ed5e49b77fee73dac4b929c51cc12fe5f891d399b3d29ce49');assert.deepEqual(meta.allowed_added,[]);assert.deepEqual(meta.schema_changes,[]);
+});
+
+test('Factory PO requires current identity and positive capability; ordinary actions remain usable',async()=>{
+ for(const [policy,flag,allowed] of [[config.policy_sha256,true,true],[config.policy_sha256,false,false],[previous,true,false]]){
+  const h=harness(policy,true,true,true,flag);await h.guard.ready();assert.equal(h.guard.canSetRequestFactoryPo(),allowed);
+  await h.post('requestOrder.send.status');const before=h.calls.length;
+  const fields={transition:'approve',factory_po_numbers:{T1:'F-1'}};
+  if(allowed)await h.post('updateRequestOrderStatus',fields);
+  else{await assert.rejects(h.post('updateRequestOrderStatus',fields),/PRODUCTION_FACTORY_PO_BACKEND_UPDATE_REQUIRED/);await assert.rejects(h.post('updateRequestOrderStatus',{payload:fields}),/PRODUCTION_FACTORY_PO_BACKEND_UPDATE_REQUIRED/);assert.equal(h.calls.length,before);}
+ }
 });
 for(const policy of [v402,previous])test('exact prior policy preserves ordinary actions but cannot dispatch new option '+policy.slice(0,8),async()=>{
  const h=harness(policy);await h.guard.ready();assert.equal(h.guard.canMergeRequestTiers(),false);
@@ -64,6 +75,10 @@ test('actual production gate refuses a partial sync with the previous procuremen
   prodExpectedDbId_:()=> 'SYNTHETIC',sysGlobalValue_:symbol=>stamps[symbol],PROC_BUILD_VERSION_:stamps.PROC_BUILD_VERSION_,requestOrderDraftV2FlatCutoverEnabled_:()=>true};
  vm.createContext(c);vm.runInContext(source,c);assert.equal(c.rtrProductionGateInfo_().request_po_grouping_enabled,true);
  assert.equal(c.rtrProductionGateInfo_().request_manual_sku_add_enabled,true);
+ assert.equal(c.rtrProductionGateInfo_().request_factory_po_enabled,false);
+ c.RO_FACTORY_PO_CONTRACT_VERSION_=1;c.roFactoryPoRead_=()=>null;
+ assert.equal(c.rtrProductionGateInfo_().request_factory_po_enabled,true);
+ delete c.roFactoryPoRead_;assert.equal(c.rtrProductionGateInfo_().request_factory_po_enabled,false);
  stamps.PROC_BUILD_VERSION_='PO-MAIN-20261209-13-V1-LISTINGFC2-ONGOINGT21';
  assert.equal(c.rtrProductionTargetCheck_().code,'PRODUCTION_MODULE_MISMATCH');assert.equal(c.rtrProductionGateInfo_().request_po_grouping_enabled,false);
 });

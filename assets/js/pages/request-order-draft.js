@@ -102,7 +102,7 @@
             if (!pendingCancelEntries(id).length) delete roPendingCancels[id];
         });
     }
-    function pendingCancelPreview(id) {
+    function pendingCancelPreview(id, referencesOnly) {
         var card = document.getElementById('ro-card-' + id); if (!card) return;
         var entries = pendingCancelEntries(id), banner = card.querySelector('.ro-pending-cancels');
         if (!banner) { banner = document.createElement('div'); banner.className = 'ro-pending-cancels'; banner.setAttribute('role','status'); card.querySelector('.sp-card-details').prepend(banner); }
@@ -117,7 +117,7 @@
             var responses = targets.map(function (target) { var i = data.targets.findIndex(function (t) { return ['company','country','marketplace','sku'].every(function (k) { return t[k] === target[k]; }); }); return data.results[i] || null; });
             host.innerHTML = (targets.length ? decisionTable(targets,responses,id) : '本次預覽沒有保留的站點申請') + manualDecisionNote(id);
         }
-        recomputeCard(id);
+        recomputeCard(id, referencesOnly);
     }
     function undoSkuCancel(button) {
         var id = button.getAttribute('data-card'); if (pendingPreviewHeld(id)) return;
@@ -489,13 +489,13 @@
             '<div class="ro-details-heading"><h4 class="sp-section-title">SKU Details</h4><button type="button" class="ro-details-refresh" title="重新讀取計算參考" aria-label="重新讀取計算參考" onclick="roRefreshDecisionDetails(this)">&#8635;</button></div>' +
             '<span class="ro-details-status" role="status">計算參考尚未讀取</span>' +
             '<div class="procurement-table-wrap"><table class="sp-sku-table procurement-table ro-overview-table">' +
-                '<thead><tr><th>SKU</th><th title="本張申請的公司分配數量">Company' + companies.map(function (co) { return '<span hidden data-ro-company="' + esc(co) + '"></span>'; }).join('') + '</th>' +
+                '<thead><tr><th>SKU' + companies.map(function (co) { return '<span hidden data-ro-company="' + esc(co) + '"></span>'; }).join('') + '</th>' +
                     '<th class="pc-num" title="計算日起至 T3 月底的合格供給；各站依日期抵用，不代表共用庫存池">總庫存</th><th class="pc-num" title="本月剩餘 FC 加上期間內 T1 至 T3 的銷售與活動需求">總需求</th>' +
                     '<th class="pc-num" title="本次保留的申請月份之同批建議量，不含已取消月份">建議下單量</th><th class="pc-num" title="下方 T1 與 T2/T3 的核准數量合計">核准下單量</th></tr></thead>' +
                 '<tbody id="ro-total-body-' + esc(id) + '"></tbody>' +
                 '<tfoot><tr class="sp-sku-footer" style="font-weight:600;border-top:2px solid #CBD5E1;">' +
                     '<td>SKUs: <span id="ro-total-skus-' + esc(id) + '">0</span></td>' +
-                    '<td colspan="4"></td><td class="pc-num"><span id="ro-total-appr-' + esc(id) + '">0</span></td>' +
+                    '<td colspan="3"></td><td class="pc-num"><span id="ro-total-appr-' + esc(id) + '">0</span></td>' +
                 '</tr></tfoot>' +
             '</table></div>' +
             '<span hidden id="ro-total-ctn2-' + esc(id) + '">0</span><div hidden class="ro-details-content" data-ro-details="' + esc(id) + '"></div>' +
@@ -610,7 +610,8 @@
                 sched('expected_ship_date', 'Expected Ship Date', s0.expectedShipDate) +
                 sched('supplier_expected_ready_date', 'Supplier Expected Ready', s0.supplierExpectedReadyDate) +
             '</div>' +
-            '<div class="ro-note-box" id="ro-note-box-' + esc(id) + '-' + tier + '" style="display:none;">' +
+            renderTierNotes(activeLines.filter(function(l){return tierOf(l.requestBucket)===tier;})) +
+            '<div class="ro-note-box" data-tier="'+tier+'" id="ro-note-box-' + esc(id) + '-' + tier + '" style="display:none;">' +
                 '<textarea class="ro-note-text" placeholder="Add a note for this tier…"></textarea>' +
                 '<button class="sp-btn sp-btn-submit" data-km-entity="ro:' + esc(id) + '" data-km-cmd="note:' + tier + '" onclick="roSaveTierNote(\'' + esc(id) + '\',\'' + tier + '\')">Save Note</button>' +
             '</div>' +
@@ -873,7 +874,7 @@
     }
 
     function decisionTable(targets, responses, cardId, siteOnly) {
-        var states = {STALE_RUN:'待重算',IN_FLIGHT:'計算中',FAILED:'計算失敗',READ_FAILED:'讀取失敗',BLOCKED:'計算受阻',MONTH_MISMATCH:'月份不符',DETAILS_UNAVAILABLE:'明細未提供'};
+        var states = {LOADING:'讀取中',STALE_RUN:'待重算',IN_FLIGHT:'計算中',FAILED:'計算失敗',READ_FAILED:'讀取失敗',BLOCKED:'計算受阻',MONTH_MISMATCH:'月份不符',DETAILS_UNAVAILABLE:'明細未提供'};
         var groups = Object.create(null);
         targets.forEach(function (t, i) { (groups[t.sku] || (groups[t.sku] = [])).push({target:t, facts:decisionFacts(t, responses[i]), index:i}); });
         function siteReview(entry, proofId) {
@@ -952,47 +953,51 @@
         var epoch = db && typeof db.sourceWriteEpoch === 'function' ? db.sourceWriteEpoch() : {};
         var stamp = JSON.stringify([seq,decisionDate(new Date().toISOString()),epoch,targets]);
         if (!force && host.dataset.loaded === stamp) return Promise.resolve();
+        if (!force && host._roReadStamp===stamp && host._roReadPromise) return host._roReadPromise;
         host._roDecisionData = null;
         var token = String(Number(host.dataset.readToken || 0) + 1); host.dataset.readToken = token;
         if (!targets.length) { host.innerHTML = manualDecisionNote(id) || '未提供站點來源'; setDecisionStatus(id,'未提供站點預測'); recomputeCard(id); return Promise.resolve(); }
         host.textContent = '讀取中…';
         setDecisionStatus(id,'讀取中…');recomputeCard(id);
-        var results = [], chain = Promise.resolve(), forced = {};
-        targets.forEach(function (target) {
-            chain = chain.then(function () {
-                if (seq !== _roReadSeq || !host.isConnected || host.dataset.readToken !== token) return;
-                var scope = {company:target.company,country:target.country,marketplace:target.marketplace}, key = JSON.stringify(scope);
-                key = JSON.stringify([seq,epoch,decisionDate(new Date().toISOString()),scope]);
-                if (force && !forced[key]) { delete roDecisionReads[key]; forced[key] = true; }
-                if (!roDecisionReads[key]) roDecisionReads[key] = {
-                    promise:Promise.resolve().then(function () {
-                        return db && typeof db.getOrderPlanningGap === 'function' ? db.getOrderPlanningGap(scope) : null;
-                    }).catch(function () { return null; })
-                };
-                var record = roDecisionReads[key];
-                return record.promise.then(function (r) {
-                    if ((!r || !r.success || !r.data || !r.data.gap_readiness || r.data.gap_readiness.ready !== true) && roDecisionReads[key] === record) delete roDecisionReads[key];
-                    results.push(r);
-                });
-            });
+        var results=targets.map(function(){return {success:false,data:{gap_readiness:{ready:false,state:'LOADING'}}};}),jobs=[],byScope=Object.create(null),cursor=0,done=0;
+        targets.forEach(function(target,i){
+            var scope={company:target.company,country:target.country,marketplace:target.marketplace},key=JSON.stringify([seq,epoch,decisionDate(new Date().toISOString()),scope]);
+            if(!byScope[key]){byScope[key]={scope:scope,key:key,indices:[]};jobs.push(byScope[key]);if(force)delete roDecisionReads[key];}
+            byScope[key].indices.push(i);
         });
-        return chain.then(function () {
-            if (seq !== _roReadSeq || !host.isConnected || host.dataset.readToken !== token) return;
-            if (JSON.stringify(db && typeof db.sourceWriteEpoch === 'function' ? db.sourceWriteEpoch() : {}) !== JSON.stringify(epoch)) {
-                host.textContent = '來源已更新，請重新讀取'; setDecisionStatus(id,'來源已更新，請重新讀取'); delete host.dataset.loaded; return;
-            }
+        function current(){return seq===_roReadSeq&&host.isConnected&&host.dataset.readToken===token;}
+        function fresh(){return JSON.stringify(db&&typeof db.sourceWriteEpoch==='function'?db.sourceWriteEpoch():{})===JSON.stringify(epoch);}
+        function publish(){
+            if(!current()||!fresh())return;
             host.innerHTML = decisionTable(targets, results, id) + manualDecisionNote(id);
             host._roDecisionData = {targets:targets,results:results};
-            setDecisionStatus(id,'');
-            if (pendingCancelEntries(id).length) pendingCancelPreview(id); else recomputeCard(id);
-            results.forEach(function (r,i) {
-                if (!decisionFacts(targets[i],r).reason) return;
-                var t = targets[i], scope = {company:t.company,country:t.country,marketplace:t.marketplace};
-                delete roDecisionReads[JSON.stringify([seq,epoch,decisionDate(new Date().toISOString()),scope])];
+            if (pendingCancelEntries(id).length) pendingCancelPreview(id,true); else recomputeCard(id,true);
+        }
+        function worker(){
+            if(!current()||!fresh()||cursor>=jobs.length)return Promise.resolve();
+            var job=jobs[cursor++];
+            if(!roDecisionReads[job.key])roDecisionReads[job.key]={promise:Promise.resolve().then(function(){return db&&typeof db.getOrderPlanningGap==='function'?db.getOrderPlanningGap(job.scope):null;}).catch(function(){return null;})};
+            var record=roDecisionReads[job.key];
+            return record.promise.then(function(r){
+                if(!current()||!fresh())return;
+                job.indices.forEach(function(i){results[i]=r;});done++;
+                if(job.indices.some(function(i){return !!decisionFacts(targets[i],r).reason;})&&roDecisionReads[job.key]===record)delete roDecisionReads[job.key];
+                setDecisionStatus(id,'讀取中 '+done+'/'+jobs.length);publish();
+                return worker();
             });
-            if (results.length === targets.length && results.every(function (r,i) { return !decisionFacts(targets[i],r).reason; })) host.dataset.loaded = stamp;
-            else delete host.dataset.loaded;
-        });
+        }
+        host.dataset.loading='true';host._roReadStamp=stamp;publish();
+        host._roReadPromise=Promise.all([worker(),worker()]).then(function(){
+            if(!current())return;
+            host.dataset.loading='false';
+            if(!fresh()){host._roDecisionData=null;host.innerHTML='';delete host.dataset.loaded;setDecisionStatus(id,'來源已更新，請重新讀取');recomputeCard(id);return;}
+            var failed=results.filter(function(r,i){return !!decisionFacts(targets[i],r).reason;}).length;
+            setDecisionStatus(id,failed?'部分計算未確認；點 SKU 查看原因或重新讀取':'');publish();
+            if(!failed)host.dataset.loaded=stamp;else delete host.dataset.loaded;
+        }).catch(function(){
+            if(current()){host.dataset.loading='false';delete host.dataset.loaded;setDecisionStatus(id,'讀取失敗，請重新讀取');publish();}
+        }).finally(function(){if(current())host._roReadPromise=null;});
+        return host._roReadPromise;
     }
 
     function setDecisionStatus(id, message) {
@@ -1172,7 +1177,7 @@
     }
 
     // Rebuild the read-only SKU In Total block + header totals from the tier inputs (company sums).
-    function recomputeCard(id) {
+    function recomputeCard(id, referencesOnly) {
         var card = document.getElementById('ro-card-' + id);
         if (!card) return;
         var companies = [];
@@ -1205,25 +1210,19 @@
         var rowsHtml = skus.map(function (sku) {
             var a = bySku[sku]; totAppr += a.approved; totCtn += a.carton;
             a.targetApproved=approvalTotals[sku];
-            var coCells = companies.map(function (c) {
-                var v = a.co[c] || 0;
-                // Clickable only when qty > 0 → opens the read-only Company Allocation popup.
-                if (v > 0) {
-                    return '<button type="button" class="ro-details-gap ro-company-qty" title="' + esc(c) + ' 站點分配" ' +
-                        'onclick="roShowAllocation(\'' + esc(id) + '\',\'' + esc(sku).replace(/'/g, "\\'") + '\',\'' + esc(c).replace(/'/g, "\\'") + '\')">' +
-                        esc(c)+' <b>'+v.toLocaleString() + '</b></button>';
-                }
-                return '<span class="ro-company-qty">' + esc(c)+' <b>'+v.toLocaleString() + '</b></span>';
-            }).join('');
             var entries=decisionGroups[sku]||[],f=aggregateDecisionFacts(entries),p=f.overview||{},known=entries.length&&entries.every(function(e){return !e.facts.reason;});
             var skuLink=entries.length?'<button type="button" class="ro-details-gap" data-proof-title="'+esc(sku)+' · SKU Details" data-proof="'+esc(decisionSkuTemplateId(id,sku))+'" aria-haspopup="dialog" onclick="roOpenDecisionProof(this)">'+esc(sku)+'</button>':dash(sku);
             var reason=entries.some(function(e){return e.facts.reason;})?'計算未確認':entries.length?'':'未提供站點預測';
-            return '<tr data-ro-sku="'+esc(sku)+'" data-ro-company-total="'+esc(a.approved)+'" data-ro-selected-gap="'+esc(f.gap)+'" data-ro-selected-months="'+esc(f.months.join('、'))+'"'+(a.targetApproved!==a.approved?' class="ro-summary-mismatch"':'')+'><td>'+skuLink+'</td><td><div class="ro-company-split">'+coCells+'</div></td>'+
+            if(known&&(p.stock==null||p.demand==null))reason='計算證據不完整';
+            var host=card.querySelector('[data-ro-details]');
+            if(!known&&host&&host.dataset.loading==='true')reason='讀取中';
+            var state=reason?'<span class="ro-details-state">'+esc(reason)+'</span>':'';
+            return '<tr data-ro-sku="'+esc(sku)+'" data-ro-company-total="'+esc(a.approved)+'" data-ro-selected-gap="'+esc(f.gap)+'" data-ro-selected-months="'+esc(f.months.join('、'))+'"'+(a.targetApproved!==a.approved?' class="ro-summary-mismatch"':'')+'><td>'+skuLink+state+'</td>'+
                 '<td class="pc-num" title="'+esc(reason||p.period)+'">'+decisionQty(known?p.stock:null)+'</td><td class="pc-num">'+decisionQty(known?p.demand:null)+'</td>'+
                 '<td class="pc-num">'+decisionQty(known?f.suggested:null)+'</td><td class="pc-num">'+decisionQty(a.targetApproved)+'</td></tr>';
         }).join('');
         var body = document.getElementById('ro-total-body-' + id);
-        if (body) body.innerHTML = rowsHtml || '<tr><td colspan="6" class="ro-total-hint">No active lines.</td></tr>';
+        if (body) body.innerHTML = rowsHtml || '<tr><td colspan="5" class="ro-total-hint">No active lines.</td></tr>';
         var set = function (pfx, v) { var el = document.getElementById(pfx + id); if (el) el.textContent = v; };
         set('ro-total-skus-', skus.length);
         set('ro-total-appr-', totAppr.toLocaleString());
@@ -1231,7 +1230,7 @@
         set('ro-total-qty-', totAppr.toLocaleString());     // header Total Qty / Ctn
         set('ro-total-ctn-', totCtn.toLocaleString());
         // Re-run live validation after every recompute (expand + every Approved / company input change).
-        refreshTierSummaries(card, companies);
+        if(!referencesOnly)refreshTierSummaries(card, companies);
         syncOverviewApprovals(id);
         _roApplyLocks_();
         validateCard(id);
@@ -1905,6 +1904,15 @@
         var box = document.getElementById('ro-note-box-' + id + '-' + tier);
         if (box) box.style.display = (box.style.display === 'none' ? 'block' : 'none');
     }
+    function renderTierNotes(lines) {
+        var notes=Object.create(null);
+        lines.forEach(function(l){
+            var text=String(l.note||'').split('\n').filter(function(s){return !/^\[RO_MANUAL_ADD_V1:[A-Za-z0-9_-]+\]$/.test(s);}).join('\n').trim();
+            if(!text)return;
+            (notes[text]||(notes[text]=[])).push(l.sku);
+        });
+        return Object.keys(notes).map(function(text){return '<div class="ro-saved-note"><strong>'+esc(roDistinct(notes[text]).join(', '))+'</strong><p>'+esc(text)+'</p></div>';}).join('');
+    }
     function saveTierNote(id, tier) {
         if (_roHold_(id)) return;
         var box = document.getElementById('ro-note-box-' + id + '-' + tier);
@@ -1917,7 +1925,11 @@
         var ids = [];
         tierEl.querySelectorAll('.ro-co-input').forEach(function (ci) { var lid = ci.getAttribute('data-line-id'); if (lid && ids.indexOf(lid) === -1) ids.push(lid); });
         if (!ids.length) { alert('No lines to attach the note to.'); return; }
-        var lines = ids.map(function (lid) { return { request_order_line_id: lid, note: note }; });
+        var lines = ids.map(function (lid) {
+            var old=(roLinesCache[id]||[]).filter(function(l){return l.requestOrderLineId===lid;})[0],text=String(old&&old.note||'');
+            var next=text===note||text.slice(-(note.length+1))==='\n'+note?text:(text?text+'\n':'')+note;
+            return { request_order_line_id: lid, note: next };
+        });
         var sentNote = _roDirtySnapshot_(id, 'note|' + id + '|' + tier);   // REV19: only the note is sent; unsaved dates/allocation stay dirty
         return _roCmd_(id, 'note:' + tier, 'Saving…', function () {
             return _roSend_(window.KM.DB.updateRequestOrderLineQty, { lines: lines }).then(function () {
@@ -2028,6 +2040,31 @@
         });
     }
 
+    var roFactoryPoDialogs=Object.create(null);
+    function factoryPoDialog(id) {
+        if(roFactoryPoDialogs[id])return roFactoryPoDialogs[id];
+        if(document.getElementById('ro-factory-po-dialog'))return Promise.resolve(null);
+        var groups=Object.create(null);
+        (roLinesCache[id]||[]).forEach(function(l){if(l.lineStatus==='cancelled'||!(num(l.approvedQty)>0))return;groups[mergedPo(id)?'MERGED':tierOf(l.requestBucket)==='T1'?'T1':'T2_T3']=true;});
+        var keys=['T1','T2_T3','MERGED'].filter(function(k){return groups[k];});
+        if(!keys.length){alert('No active positive quantities to approve.');return Promise.resolve(null);}
+        roFactoryPoDialogs[id]=new Promise(function(resolve){
+            var modal=document.createElement('dialog');modal.className='pc-modal ro-factory-po-modal';modal.id='ro-factory-po-dialog';
+            var labels={T1:'T1',T2_T3:'T2 + T3',MERGED:'T1 + T2 + T3'};
+            modal.innerHTML='<form><div class="pc-modal__head"><h3>Factory PO</h3><button type="button" class="pc-modal__close" title="Close" aria-label="Close">&times;</button></div><div class="pc-modal__body">'+keys.map(function(k){return '<label class="ro-factory-po-field">Factory PO · '+labels[k]+'<input class="pc-input" data-group="'+k+'" required maxlength="120" autocomplete="off"></label>';}).join('')+'<p role="alert" class="ro-factory-po-error"></p></div><div class="pc-modal__foot"><button type="button" class="pc-btn pc-btn--default" data-cancel>Cancel</button><button type="submit" class="pc-btn pc-btn--primary">Approve &amp; Create PO</button></div></form>';
+            function close(value){modal.close();modal.remove();delete roFactoryPoDialogs[id];resolve(value);}
+            modal.querySelector('.pc-modal__close').onclick=modal.querySelector('[data-cancel]').onclick=function(){close(null);};
+            modal.addEventListener('cancel',function(e){e.preventDefault();close(null);});
+            modal.querySelector('form').onsubmit=function(e){
+                e.preventDefault();var values={},invalid=false;
+                modal.querySelectorAll('[data-group]').forEach(function(input){var text=input.value.trim();if(!text||text.length>120||/^[=]/.test(text)||/[\x00-\x1f\x7f]/.test(text))invalid=true;values[input.dataset.group]=text;});
+                if(invalid){modal.querySelector('[role="alert"]').textContent='Enter Factory PO text (1–120 characters; no formula or line breaks).';return;}
+                close(values);
+            };
+            document.body.appendChild(modal);modal.showModal();modal.querySelector('input').focus();
+        });
+        return roFactoryPoDialogs[id];
+    }
     function approve(id) {
         if (groupingBlocked(id)) return;
         if (_roDirty['factory|' + id]) { alert('Save the selected factory before approving.'); return; }
@@ -2035,14 +2072,18 @@
             alert('Save Dates before approving this request.'); return;
         }
         if (_roHold_(id)) return;
-        if (!confirm('Approve this request order?' + NL + NL + (mergedPo(id) ? '本張申請已選擇合併：有效 T1 + T2 + T3 建立一張 PO，各期與公司明細保留。' : 'The Purchase Order(s) are then created with the existing conversion: active T1 → one PO; active T2 + T3 → one combined PO.'))) return;
+        var guard=window.KM_PRODUCTION_GUARD_;
+        if(guard&&!(typeof guard.canSetRequestFactoryPo==='function'&&guard.canSetRequestFactoryPo())){alert('Factory PO requires the matching Apps Script 01 / 13 update. Nothing was sent.');return;}
         // R12: confirmed approval proceeds directly to Create PO under the same card lock and consent. If conversion does not
         // finish, the request stays visible as the recovery item (已核准、轉PO待完成); its retry converts only.
-        return _roCmd_(id, 'approve', 'Approving…', function (ctx) {
-            return transition(id, 'approve').then(function () {
+        return factoryPoDialog(id).then(function(numbers){
+            if(!numbers||_roHold_(id))return;
+            return _roCmd_(id, 'approve', 'Approving…', function (ctx) {
+            return transition(id, 'approve', {factory_po_numbers:numbers}).then(function () {
                 ctx.setLabel('Creating PO…');
                 return _roConvertChain_(id, true);
             }).catch(function (e) { return _roFail_('ro:' + id, 'Approve / Create PO', e); });
+            });
         });
     }
     // The recovery item's Create PO: the existing idempotent conversion only (no approval is sent).
