@@ -31,8 +31,8 @@ async function run(){
   await field('history').selectOption({index:1});await field('growth').fill('25');await field('discount').fill('10');await field('history-apply').click();
   eq(await page.locator('[data-field="newFc"]').first().inputValue(),'125');eq(await page.locator('[data-field="dealPrice"]').first().inputValue(),'90');eq(await page.locator('[data-row]').count(),2);
   await page.locator('[data-field="newFc"]').first().fill('130');await page.locator('[data-field="dealPrice"]').first().fill('85');eq(await page.locator('[data-field="discountPct"]').first().inputValue(),'15');
-  await field('review').click();eq(await field('save').isVisible(),true);await page.locator('[data-field="newFc"]').first().fill('135');eq(await field('save').isVisible(),false);
-  await field('review').click();await fs.promises.mkdir('output/campaign-builder-20261125',{recursive:true});await page.screenshot({path:'output/campaign-builder-20261125/desktop.png',fullPage:true});
+  await field('review').click();await field('save').waitFor({state:'visible'});eq(await field('save').isVisible(),true);await page.locator('[data-field="newFc"]').first().fill('135');eq(await field('save').isVisible(),false);
+  await field('review').click();await field('save').waitFor({state:'visible'});await fs.promises.mkdir('output/campaign-builder-20261125',{recursive:true});await page.screenshot({path:'output/campaign-builder-20261125/desktop.png',fullPage:true});
   await field('save').click();await page.waitForFunction(()=>window.savedView===true);eq(saves,1);eq(h.rows('campaigns').length,2);eq(h.rows('fc_special_events').slice(-2).map(r=>r.fc_qty),[135,125]);
   eq(await field('review').isDisabled(),true);await field('close').click();
   await page.setViewportSize({width:390,height:844});await page.evaluate(()=>KM.campaignBuilder.open({origin:'forecast'}));await field('country').locator('option[value="US"]').waitFor({state:'attached'});await field('country').selectOption('US');await field('site').selectOption('SITE1');await page.waitForFunction(()=>!document.querySelector('[data-cb="type"]').disabled);await field('sku').locator('option[value="MA"]').waitFor({state:'attached'});

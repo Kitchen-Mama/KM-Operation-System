@@ -1,8 +1,9 @@
 'use strict';
 const fs=require('node:fs'),assert=require('node:assert/strict'),{world,scope}=require('./campaign-builder.test.cjs');
-const runtime='C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules';
+const runtime=process.env.KM_NODE_MODULES||'C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules';
 const {chromium}=require(require.resolve('playwright',{paths:[runtime]}));
-(async()=>{const h=world(),browser=await chromium.launch({channel:'chrome',headless:true});let saves=0;try{
+(async()=>{const h=world(),formatDate=h.c.Utilities.formatDate;h.c.Utilities.formatDate=(date,tz,p)=>p==='yyyy-MM-dd'?'2026-11-25':formatDate(date,tz,p);
+ const browser=await chromium.launch({channel:'chrome',headless:true});let saves=0;try{
  const page=await browser.newPage({viewport:{width:1200,height:950}}),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  await page.exposeFunction('saveFixture',b=>{saves++;return h.call(b);});await page.exposeFunction('readFixture',s=>JSON.parse(h.c.handleCampaignBuilderGet_({scope:s}).getContent()));
  await page.setContent('<!doctype html><body>');await page.addScriptTag({content:fs.readFileSync('assets/js/core/campaign-builder.js','utf8')});

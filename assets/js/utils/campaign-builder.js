@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   var KM=window.KM=window.KM||{}, current=null;
-  var VERSION='campaign-builder-20261125-v1';
+  var VERSION='campaign-header-preview-20261219-v1';
   function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function error(r){var e=r&&r.error;return e&&typeof e==='object'?(e.message||e.code):String(e||r&&r.code||'Unable to complete request.');}
   function open(options) {
@@ -14,11 +14,12 @@
     function option(v,label){return '<option value="'+esc(v)+'">'+esc(label==null?v:label)+'</option>';}
     function optionsHTML(values){return values.map(function(v){return option(v);}).join('');}
     function close(){if(S.busy)return;S.token++;d.close();d.remove();if(current===S)current=null;}
-    function dirty(){S.preview=null;S.requestId=null;q('preview').hidden=true;q('save').hidden=true;q('review').hidden=false;}
+    function dirty(){S.preview=null;S.requestId=null;q('preview').hidden=true;q('save').hidden=true;q('save').textContent='Save Campaign';q('review').hidden=false;}
     function pendingKey(){return 'km.campaign.pending.v1:'+JSON.stringify(S.scope&&[S.scope.company,S.scope.country,S.scope.marketplace_id]);}
     function remember(id){try{if(id)sessionStorage.setItem(pendingKey(),id);else sessionStorage.removeItem(pendingKey());}catch(e){}}
     function lock(on){S.busy=on;d.setAttribute('aria-busy',String(on));d.querySelectorAll('input,select,button').forEach(function(el){el.disabled=on||S.unknown||S.saved;});q('close').disabled=on;q('cancel').disabled=on;
       if(S.unknown||S.saved)q('check').disabled=on;
+      if(opts.lockScope){q('country').disabled=true;q('site').disabled=true;}
     }
     function scopePayload(){return Object.assign({},S.scope,{campaign_name:val('name').trim(),promotion_type:val('type'),event_flag:val('flag'),start_date:val('start'),end_date:val('end'),source:opts.origin==='promotion'?'promotion_risk_builder':'fc_summary_builder',source_campaign_id:val('method')==='history'?val('history'):'',growth_pct:val('growth'),discount_pct:val('discount')});}
     function payloadRows(){return S.rows.map(function(r){return {marketplace_sku_id:r.marketplaceSkuId,sku:r.sku,regular_price:r.regularPrice,price_units:r.currency,promo_price:r.dealPrice,fc_qty:r.newFc};});}
@@ -55,7 +56,10 @@
     function applyDiscount(rows,pct){if(String(pct).trim()==='')throw Error('Discount % is required.');var edits=rows.map(function(r){return r.regularPrice==null?null:C.discount(r.regularPrice,pct,r.currency);});rows.forEach(function(r,i){r.discountPct=pct;r.dealPrice=edits[i]==null?'':edits[i];});dirty();render();}
     function mode(){q('batch').hidden=val('mode')!=='batch';q('single').hidden=val('mode')!=='single';}
     function method(){q('past').hidden=val('method')!=='history';history();}
-    async function review(){if(opts.ensureRisk)await opts.ensureRisk();if(current!==S)return;if(!S.data||!S.scope)throw Error('Select a site and load campaign data first.');var s=scopePayload(),v=C.validate(s,payloadRows(),S.data),today=S.data.today;
+    async function review(){if(S.busy||S.unknown||S.saved)return;if(!S.data||!S.scope)throw Error('Select a site and load campaign data first.');dirty();lock(true);
+      try{if(opts.ensureRisk)await opts.ensureRisk();if(current!==S)return;
+      var read=await KM.DB.getCampaignBuilder(S.scope);if(current!==S)return;if(!read.success)throw Error(error(read));S.data=read.data;
+      var requested=scopePayload(),target=C.resolveHeader(S.data,requested),s=target.scope,v=C.validate(s,payloadRows(),S.data),today=S.data.today;
       if(s.end_date<today)throw Error('Campaign end date is in the past.');var warnings=[];
       if(typeof window.calculateSkuRisk==='function'){
         var headers={};S.data.campaigns.forEach(function(c){headers[c.campaign_id]=c;});
@@ -64,7 +68,9 @@
         var proposed=v.rows.map(function(r){return {sku:r.sku,marketplaceSkuId:r.marketplaceSkuId,startDate:s.start_date,endDate:s.end_date,eventFlag:s.event_flag};});
         v.rows.forEach(function(r){var risk=window.calculateSkuRisk(r.marketplaceSkuId,r.sku,promos.concat(proposed),{scope:S.scope,anchorDate:s.start_date});if(risk.riskLevel!=='Safe')warnings.push(r.sku+': '+risk.riskLevel);if(risk.partial)warnings.push(r.sku+': partial sales history');});
       }
-      S.preview={scope:s,lines:payloadRows(),warnings:warnings};q('preview').hidden=false;q('preview').textContent=v.rows.length+' SKUs / '+v.rows.reduce(function(sum,r){return sum+r.fcQty;},0)+' FC / '+v.start+' - '+v.end+(v.skipped?' / '+v.skipped+' skipped':'')+'.'+(warnings.length?' Promotion risk: '+warnings.join('; '):'');q('save').hidden=false;q('review').hidden=true;status('');}
+      var append=target.existing?'Add SKUs to existing campaign "'+target.existing.name+'" ('+target.existing.id+'). Existing campaign name, dates and SKU rows stay unchanged.'+(requested.campaign_name!==s.campaign_name?' The entered name "'+requested.campaign_name+'" will not create a separate campaign.':''):'';
+      S.preview={scope:s,lines:payloadRows(),warnings:warnings,append:append};q('preview').hidden=false;q('preview').textContent=(append?append+' ':'')+v.rows.length+' SKUs / '+v.rows.reduce(function(sum,r){return sum+r.fcQty;},0)+' FC / '+v.start+' - '+v.end+(v.skipped?' / '+v.skipped+' skipped':'')+'.'+(warnings.length?' Promotion risk: '+warnings.join('; '):'');q('save').textContent=append?'Add SKUs to Existing Campaign':'Save Campaign';q('save').hidden=false;q('review').hidden=true;status('');
+      }finally{if(current===S)lock(false);}}
     async function refresh(result){
       var r=await KM.DB.getCampaignBuilder(S.scope);if(!r.success)throw Error(error(r));var data=r.data,id=result.campaign_id;
       var h=data.campaigns.filter(function(c){return c.campaign_id===id;}),lines=data.campaignSkuLines.filter(function(l){return l.campaign_id===id;}),events=data.fcSpecialEvents.filter(function(e){return e.campaign_id===id;});
@@ -72,13 +78,15 @@
       S.saved=true;S.unknown=false;S.result=result;remember(null);status('Saved: '+id+' / '+events.length+' period forecasts.');q('check').hidden=true;
       if(opts.onSaved)await opts.onSaved(data);
     }
-    async function save(){if(S.busy||S.saved||S.unknown||!S.preview)return;if(S.preview.warnings.length&&!window.confirm(S.preview.warnings.join('\n')+'\nContinue saving this campaign?'))return;lock(true);status('Saving campaign and forecasts...');
+    async function save(){if(S.busy||S.saved||S.unknown||!S.preview)return;var confirmation=[S.preview.append].concat(S.preview.warnings).filter(Boolean);if(confirmation.length&&!window.confirm(confirmation.join('\n')+'\nContinue saving this campaign?'))return;lock(true);status('Saving campaign and forecasts...');
       if(!S.requestId)S.requestId='CB-'+(window.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
       remember(S.requestId);
       var refused=false;
       try {var r=await KM.DB.saveCampaignBundle({builder_version:C.VERSION,request_id:S.requestId,scope:S.preview.scope,lines:S.preview.lines},{onProgress:function(phase){status(phase==='WAITING_LOCK'?'Waiting for write lock; your entries are kept...':'Retrying the same save...');}});
         if(!r.success){var e=r.error||{},detail=e.details||{};refused=detail.zero_write===true;if(!refused){S.unknown=true;q('check').hidden=false;}
-          throw Error(e.code==='LOCK_UNAVAILABLE'&&refused?'The server is still busy. Nothing was written; your entries are kept. Save again later.':(detail.issues||[]).map(function(i){return i.message||i.code;}).join('; ')||error(r));}
+          var message=(detail.issues||[]).map(function(i){return i.message||i.code;}).join('; ')||error(r);
+          if(refused&&/CAMPAIGN_(HEADER_CONFLICT|APPEND_TARGET_MISMATCH|IDENTITY_AMBIGUOUS|NOT_ACTIVE)/.test(message)){dirty();message='The existing campaign changed or cannot accept these SKUs. Nothing was written. Your entries are kept; Preview & Validate again.';}
+          throw Error(e.code==='LOCK_UNAVAILABLE'&&refused?'The server is still busy. Nothing was written; your entries are kept. Save again later.':message);}
         if(!r.data||r.data.readback_verified!==true)throw Error('Save receipt is not confirmed.');S.result=r.data;S.saved=true;await refresh(r.data);
       }catch(e){if(!S.saved&&!refused){S.unknown=true;q('check').hidden=false;}if(refused)remember(null);
         status((S.saved?'Saved; view refresh failed: ':S.unknown?'Outcome unconfirmed; do not submit again. ':'')+e.message,true);if(S.saved)q('check').hidden=false;

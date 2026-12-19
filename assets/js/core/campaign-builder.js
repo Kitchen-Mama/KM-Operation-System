@@ -8,6 +8,24 @@
   function type(v){return s(v)==='PED'?'Prime Exclusive Discount':s(v);}
   function fail(code,detail){var e=new Error(code+(detail?': '+detail:''));e.code=code;throw e;}
   function same(r,scope){return ['company','country','marketplace'].every(function(k){return up(get(r,k,k))===up(scope[k]);});}
+  // Match the GS header identity, not the editable campaign label or product series.
+  function resolveHeader(data,scope){
+    var fields=['company','country','marketplace','promotion_type','event_flag','start_date','end_date'];
+    var camel={promotion_type:'promotionType',event_flag:'eventFlag',start_date:'startDate',end_date:'endDate'};
+    var matches=(data.campaigns||[]).filter(function(c){return fields.every(function(k){
+      var a=get(c,k,camel[k]||k),b=scope[k];
+      return /_date$/.test(k)?day(a)!==null&&day(a)===day(b):up(a)===up(b);
+    });});
+    if(matches.length>1)fail('CAMPAIGN_IDENTITY_AMBIGUOUS');
+    var result=Object.assign({},scope),existing=matches[0];
+    if(!existing)return {scope:result,existing:null};
+    var id=s(get(existing,'campaign_id','campaignId')),name=s(get(existing,'campaign_name','campaignName'));
+    var mid=get(existing,'marketplace_id','marketplaceId');
+    if(!id||!name||mid&&String(mid)!==String(scope.marketplace_id))fail('CAMPAIGN_HEADER_CONFLICT');
+    if(/^(cancelled|canceled|deleted|inactive|draft|rejected)$/i.test(s(get(existing,'status','status'))))fail('CAMPAIGN_NOT_ACTIVE');
+    result.campaign_name=name;result.append_campaign_id=id;
+    return {scope:result,existing:{id:id,name:name}};
+  }
   function day(v){
     var t=s(v).slice(0,10),m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(t);if(!m)return null;
     var d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));return d.getUTCFullYear()===+m[1]&&d.getUTCMonth()+1===+m[2]&&d.getUTCDate()===+m[3]?t:null;
@@ -91,5 +109,5 @@
     return {rows:result,skipped:skipped,start:start,end:end};
   }
   return {VERSION:'CAMPAIGN_BUILDER_V1',TYPES:TYPES,FLAGS:FLAGS,get:get,day:day,type:type,same:same,catalog:catalog,history:history,applyHistory:applyHistory,
-    conflicts:conflicts,missingForecasts:missingForecasts,validate:validate,discount:discount,growth:growth,money:money};
+    conflicts:conflicts,missingForecasts:missingForecasts,validate:validate,resolveHeader:resolveHeader,discount:discount,growth:growth,money:money};
 });
