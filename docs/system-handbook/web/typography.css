@@ -1,0 +1,40 @@
+:root {
+  --km-font-family: Inter, "Segoe UI", "Microsoft JhengHei", sans-serif;
+  --km-h1: 32px;
+  --km-h2: 24px;
+  --km-h3: 20px;
+  --km-h4: 18px;
+  --km-h5: 16px;
+  --km-h6: 14px;
+  --km-subtitle: 16px;
+  --km-body: 14px;
+  --km-tag: 12px;
+  --km-heading-leading: 1.35;
+  --km-body-leading: 1.65;
+  --km-tag-leading: 1.4;
+}
+
+.km-h1, .km-h2, .km-h3, .km-h4, .km-h5, .km-h6, .km-subtitle, .km-body, .km-tag {
+  font-family: var(--km-font-family);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.km-h1, .km-h2, .km-h3, .km-h4, .km-h5, .km-h6 {
+  font-weight: 650;
+  line-height: var(--km-heading-leading);
+}
+.km-h1, #domain-name { font-size: var(--km-h1); }
+.km-h2, #inspector h2, #universe-details h2, .inspector-title { font-size: var(--km-h2); }
+.km-h3 { font-size: var(--km-h3); }
+.km-h4 { font-size: var(--km-h4); }
+.km-h5 { font-size: var(--km-h5); }
+.km-h6 { font-size: var(--km-h6); }
+.km-subtitle, #domain-description { font-size: var(--km-subtitle); line-height: var(--km-body-leading); }
+.km-body, #universe-details p:not(.universe-status), #universe-details li, #inspector p, #inspector li, .detail-description, .fact-list {
+  font-size: var(--km-body);
+  line-height: var(--km-body-leading);
+}
+.km-tag, #universe-details .universe-status, .status, .status-badge {
+  font-size: var(--km-tag);
+  line-height: var(--km-tag-leading);
+}

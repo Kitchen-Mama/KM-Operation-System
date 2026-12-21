@@ -1,0 +1,28 @@
+{
+  "version": "natural-earth-5.1.2-world-atlas-2.0.2",
+  "license": "Natural Earth public domain; world-atlas ISC redistribution",
+  "sources": [
+    "https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json",
+    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_admin_1_states_provinces.geojson",
+    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_1_states_provinces.geojson"
+  ],
+  "inputs": [
+    {
+      "file": "countries-110m.json",
+      "sha256": "2516c915867c7baf18ddec727aec46c315541a07cfb3d79a6559b05d5e94eee8"
+    },
+    {
+      "file": "admin1-50m.geojson",
+      "sha256": "69a0e06e640b2d505858ae1cb63034e4677f3000b35a98e16312932b98c426b9"
+    },
+    {
+      "file": "admin1-10m.geojson",
+      "sha256": "22d0e3ad85eb3e27f17cabf8ba2d50e554fbc27a87796ff891d958185da62fb5"
+    }
+  ],
+  "output": "../data/geography.json",
+  "sha256": "a9432d7fc04b6d34da019f88639fb8641e7833532a5040da63ed347f2a074f46",
+  "countries": 177,
+  "regions": 192,
+  "processing": "Select eight operating countries; 4 decimal coordinate precision; UK constituent regions assembled from Natural Earth geonunit field. Country/state browsing only, not legal borders or facility coordinates."
+}

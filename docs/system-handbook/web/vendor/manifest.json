@@ -1,0 +1,16 @@
+[
+  {
+    "name": "cytoscape",
+    "version": "3.33.1",
+    "file": "cytoscape.min.js",
+    "sha256": "f55947f3daa3bae53209d4b885c195c157f595c225e508a6b382598d9452d6e2",
+    "license": "MIT"
+  },
+  {
+    "name": "lucide",
+    "version": "0.468.0",
+    "file": "lucide.min.js",
+    "sha256": "3411692820cb8d47543f69496aa25fd603a358f4498046f41c508a5a3342210e",
+    "license": "ISC"
+  }
+]

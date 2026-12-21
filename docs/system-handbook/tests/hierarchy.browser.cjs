@@ -1,0 +1,52 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs'),{pathToFileURL}=require('node:url');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright'),{PNG}=require(process.env.PNGJS_MODULE||'pngjs');
+const M=require('../web/task-model.js'),C=require('../web/data/tasks.js'),base=path.resolve(__dirname,'../web'),out=process.env.HIERARCHY_ARTIFACTS;
+if(!out)throw Error('HIERARCHY_ARTIFACTS required');fs.mkdirSync(out,{recursive:true});
+const url=(file,query='')=>pathToFileURL(path.join(base,file)).href+query;
+async function launch(width,file,setup,query=''){
+ const browser=await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE,headless:true}),context=await browser.newContext({viewport:{width,height:1000}}),page=await context.newPage(),errors=[],external=[];
+ page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/^https?:/.test(r.url()))external.push(r.url());});if(setup)await setup(page);await page.goto(url(file,query));return{browser,page,errors,external};
+}
+async function checkPixels(page){const raw=await page.locator('#atlas-stage canvas').evaluate(c=>c.toDataURL('image/png').split(',')[1]),im=PNG.sync.read(Buffer.from(raw,'base64'));let colored=0;for(let i=0;i<im.data.length;i+=4){const [r,g,b]=im.data.subarray(i,i+3);if(Math.max(r,g,b)-Math.min(r,g,b)>24&&Math.min(r,g,b)<200)colored++;}assert(colored>100,'real map has colored country geometry');return colored;}
+for(const width of [1440,390,320])test('offline 2.5D map shows real markets and warehouse state scopes at '+width,async()=>{
+ const{browser,page,errors,external}=await launch(width,'network.html');try{
+  await page.waitForSelector('#atlas-map-status[data-ready=true]',{timeout:60000});await page.waitForFunction(()=>Number(document.getElementById('atlas-stage').dataset.frame)>0);assert.equal(await page.locator('.entity-row').count(),30);assert.match(await page.locator('#atlas-total').innerText(),/16.*12.*2/);await checkPixels(page);
+  const labels=await page.locator('.atlas-marker').evaluateAll(nodes=>nodes.filter(n=>getComputedStyle(n).visibility!=='hidden'&&!n.hidden).map(n=>{const r=n.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height};}));assert.equal(labels.length,9);for(let i=0;i<labels.length;i++)for(let j=i+1;j<labels.length;j++){const a=labels[i],b=labels[j];assert(!(a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y),'Map labels do not overlap');}
+  await page.screenshot({path:path.join(out,'network-world-'+width+'.png'),fullPage:true});
+  await page.locator('#atlas-country').selectOption('US');await page.locator('#atlas-state').selectOption('US-CA');await page.locator('#atlas-company').selectOption('KM');assert.equal(await page.locator('.entity-row').count(),10);assert.equal(await page.locator('.entity-row[data-kind=warehouse]').count(),3);assert.match(await page.locator('#atlas-scope-note').innerText(),/全國市場/);
+  await page.locator('[data-entity=site-8]').click();assert.match(await page.locator('#atlas-entity-focus').innerText(),/Hybrid/);assert.equal(await page.locator('#atlas-state').inputValue(),'');
+  await page.locator('#atlas-state').selectOption('US-CA');await page.getByRole('tab',{name:/海外倉/}).click();assert.equal(await page.locator('.entity-row').count(),3);assert.match(await page.locator('#atlas-entities').innerText(),/KM WINIT USWC/);assert.doesNotMatch(await page.locator('#atlas-entities').innerText(),/Amazon FBA/);
+  const before=await page.locator('#atlas-stage canvas').evaluate(c=>c.toDataURL());await page.locator('#atlas-plus').click();await page.waitForTimeout(100);assert.notEqual(await page.locator('#atlas-stage canvas').evaluate(c=>c.toDataURL()),before);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:path.join(out,'network-california-'+width+'.png'),fullPage:true});assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+ }finally{await browser.close();}
+});
+test('country and guide catalogues show the requested immediate branches',async()=>{
+ const{browser,page,errors}=await launch(1440,'explore.html',null,'?node=sites&mode=directory');try{
+  assert.equal(await page.locator('#catalogue>.item').count(),2);await page.locator('#catalogue [data-node=operation-user-guide]').click();assert.equal(await page.locator('#catalogue>.item').count(),4);await page.locator('#catalogue [data-node=guide-basics]').click();assert(await page.locator('#catalogue [data-node=inventory]').count());
+  await page.goto(url('explore.html','?node=supply-chain&mode=directory'));assert.equal(await page.locator('#catalogue>.item').count(),3);await page.locator('#catalogue [data-node=suppliers]').click();assert.equal(await page.locator('#catalogue>.item').count(),2);assert.match(await page.locator('#catalogue').innerText(),/CN侑鑫.*TW勝一/s);
+  await page.goto(url('explore.html','?node=product-management&mode=directory'));assert.equal(await page.locator('#catalogue>.item').count(),2);await page.locator('#catalogue [data-node=product-lines]').click();assert.equal(await page.locator('#catalogue>.item').count(),13);assert.match(await page.locator('#catalogue').innerText(),/Electric Can Opener/);
+  await page.screenshot({path:path.join(out,'product-hierarchy-1440.png'),fullPage:true});assert.deepEqual(errors,[]);
+  await page.goto(url('explore.html','?node=sites&mode=directory'));await page.locator('#catalogue [data-node=global-marketplace-warehouse]').click();await page.waitForURL('**/network.html');assert.equal(await page.locator('.entity-row').count(),30);
+ }finally{await browser.close();}
+});
+test('reading pane can be dragged and keyboard resized without changing business notes',async()=>{
+ const{browser,page,errors}=await launch(1440,'explore.html');try{
+  await page.waitForSelector('#universe-ready[data-ready=true]');assert.equal(await page.locator('#universe-stage').getAttribute('data-visible-nodes'),'8');await page.locator('#universe-node').selectOption('sites');assert.equal(await page.locator('#universe-stage').getAttribute('data-visible-nodes'),'10');const handle=page.getByRole('separator',{name:'調整右側閱讀區寬度'}),before=Number(await handle.getAttribute('aria-valuenow'));assert(before>=450);
+  const rect=await handle.boundingBox();await page.mouse.move(rect.x+5,rect.y+100);await page.mouse.down();await page.mouse.move(rect.x-150,rect.y+100);await page.mouse.up();const after=Number(await handle.getAttribute('aria-valuenow'));assert(after>before+100);await handle.focus();await page.keyboard.press('ArrowRight');assert.equal(Number(await handle.getAttribute('aria-valuenow')),after-32);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));const keys=await page.evaluate(()=>Object.keys(localStorage));assert(keys.every(k=>k==='km.one.handbook.pane.universe-view'));
+  await page.screenshot({path:path.join(out,'reading-pane-1440.png'),fullPage:true});assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+for(const version of ['one-tasks-20261217','one-tasks-v1'])test('actual early version '+version+' upgrades despite old failed backup',async()=>{
+ const old=M.initial(C);old.catalogVersion=version;old.tasks=old.tasks.slice(0,23);old.tasks.forEach(t=>t.dependsOn=t.dependsOn.filter(id=>old.tasks.some(x=>x.id===id)));
+ const{browser,page,errors}=await launch(390,'tasks.html',async p=>p.addInitScript(s=>{localStorage.setItem('km.one.tasks.workspace.v1',JSON.stringify(s));localStorage.setItem('km.one.tasks.before-catalog-refresh.20261221',JSON.stringify({raw:JSON.stringify(s),applied:false}));},old));try{await page.locator('.task-row').first().waitFor();const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),M.KEY);assert.equal(saved.tasks.length,61);assert.equal(saved.catalogVersion,C.version);assert.match(await page.locator('#catalog-installed').innerText(),/目前 61 項.*最新 61 項/);await page.screenshot({path:path.join(out,'legacy-'+version+'.png'),fullPage:true});assert.deepEqual(errors,[]);}finally{await browser.close();}
+});
+test('unknown legacy version can explicitly sync with backup and protected edits',async()=>{
+ let old=M.initial(C);old.catalogVersion='legacy-owner-import';old=M.update(old,'ONE-O-03',{title:'我的標題保留'},{revision:'manual',at:'2026-12-21',actor:'Owner',action:'編輯任務'});old.tasks=old.tasks.filter(t=>t.id!=='ONE-C-14');
+ const{browser,page}=await launch(390,'tasks.html',async p=>p.addInitScript(s=>localStorage.setItem('km.one.tasks.workspace.v1',JSON.stringify(s)),old));try{await page.locator('#catalog-sync').click();const s=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),M.KEY);assert.equal(s.tasks.length,61);assert.equal(s.tasks.find(t=>t.id==='ONE-O-03').title,'我的標題保留');assert(await page.locator('#catalog-notice').isVisible());assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).raw,'km.one.tasks.before-catalog-refresh.'+C.version),JSON.stringify(old));}finally{await browser.close();}
+});
+test('actual state geometry can be clicked and WebGL loss has a usable read-only fallback',async()=>{
+ const{browser,page,errors}=await launch(1440,'network.html');try{await page.waitForSelector('#atlas-map-status[data-ready=true]');await page.locator('#atlas-country').selectOption('US');const marker=page.locator('.atlas-marker.is-state').filter({hasText:'California'});await marker.waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelector('.atlas-marker.is-state[data-anchor-x]'));const pos=await marker.evaluate(b=>({x:Number(b.dataset.anchorX),y:Number(b.dataset.anchorY)})),bounds=await page.locator('#atlas-stage canvas').boundingBox();await page.mouse.click(bounds.x+pos.x,bounds.y+pos.y+5);assert.equal(await page.locator('#atlas-state').inputValue(),'US-CA');assert.deepEqual(errors,[]);}finally{await browser.close();}
+ const fallback=await launch(390,'network.html',async p=>p.addInitScript(()=>{const get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return /^webgl/.test(type)?null:get.call(this,type,...args);};}));try{await fallback.page.locator('#atlas-error:not([hidden])').waitFor();await fallback.page.locator('#atlas-country').selectOption('US');await fallback.page.locator('#atlas-state').selectOption('US-CA');assert.equal(await fallback.page.locator('.entity-row[data-kind=warehouse]').count(),6);assert.deepEqual(fallback.errors,[]);}finally{await fallback.browser.close();}
+});

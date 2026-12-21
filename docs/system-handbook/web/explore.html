@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-Hant" data-handbook-release="20261221-r25" data-handbook-label="R25 · 工程候選交接">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="release-check.css?v=25"><script defer src="release-check.js?v=25"></script><script defer src="data/delivery-config.js?v=25"></script>
+  <title>Kitchen Mama ONE · 3D 架構全貌</title>
+  <link rel="stylesheet" href="explore.css"><link rel="stylesheet" href="universe.css"><link rel="stylesheet" href="typography.css"><link rel="stylesheet" href="node-details.css?v=25"><link rel="stylesheet" href="workspace-layout.css?v=25">
+  <script defer src="vendor/lucide.min.js"></script><script defer src="data/network.js?v=25"></script><script defer src="data/brand.js?v=25"></script><script defer src="data/organization.js?v=25"></script><script defer src="data/architecture.js?v=25"></script><script defer src="presentation-sections.js"></script><script defer src="node-details.js?v=25"></script><script defer src="universe-model.js"></script><script defer src="vendor/universe.bundle.js?v=25"></script><script defer src="explore.js?v=25"></script><script defer src="workspace-layout.js?v=25"></script>
+</head>
+<body>
+  <header><a class="brand" href="explore.html"><img src="../../../assets/img/logo_only_red.png" alt="Kitchen Mama"><span>Kitchen Mama ONE<small>暫用名稱 · 企業架構與作業指南</small></span></a><nav aria-label="Kitchen Mama ONE"><div class="view-modes" role="group" aria-label="架構視圖"><button type="button" id="mode-directory" aria-pressed="false"><i data-lucide="list-tree"></i><span>分類探索</span></button><button type="button" id="mode-universe" aria-pressed="true"><i data-lucide="orbit"></i><span>3D 全貌</span></button></div><a class="canvas-link" href="index.html" title="畫布與筆記" aria-label="畫布與筆記"><i data-lucide="network"></i><span>畫布與筆記</span></a><a class="tasks-link" href="tasks.html" title="任務工作區" aria-label="任務工作區"><i data-lucide="flag"></i><span>任務</span></a><a class="standards-link" href="standards.html"><i data-lucide="type"></i>版式標準</a><button id="print" type="button" title="列印架構摘要" aria-label="列印架構摘要"><i data-lucide="printer"></i></button></nav></header>
+  <section id="universe-view" aria-label="3D 全貌" data-split-root>
+    <div id="universe-stage">
+      <div class="universe-toolbar"><span id="universe-ready">準備 3D</span><label><span class="sr-only">3D 分類範圍</span><select id="universe-domain" aria-label="3D 分類範圍"><option value="">全部架構</option><option value="organization">品牌文化與公司組織架構</option><option value="rules">商業規則與供應鏈計算</option><option value="governance">系統、資料與統一視覺準則</option><option value="workflows">營運工作流、審批與任務</option><option value="sites">全球站點、海外倉與市場營運</option><option value="supply-chain">產品與供應管理</option><option value="intelligence">營運洞察、風險預警與 AI 協作</option></select></label><button type="button" id="universe-image" title="下載 3D 場景圖（不含文字標籤）" aria-label="下載 3D 場景圖"><i data-lucide="camera"></i></button></div>
+      <div id="universe-labels"></div><p id="universe-error" hidden></p>
+      <div class="universe-controls" aria-label="3D 視角"><button id="universe-reset" type="button" title="回到全貌" aria-label="回到全貌"><i data-lucide="scan"></i></button><button id="universe-minus" type="button" title="縮小" aria-label="縮小"><i data-lucide="minus"></i></button><button id="universe-plus" type="button" title="放大" aria-label="放大"><i data-lucide="plus"></i></button><button id="universe-rotate" type="button" aria-pressed="false" title="自動旋轉" aria-label="自動旋轉"><i data-lucide="rotate-3d"></i></button></div>
+      <div class="universe-legend"><span>架構示意 · 非地理位置／即時庫存</span><span id="universe-selection" role="status"></span></div>
+    </div>
+    <div class="pane-divider" data-split-handle role="separator" tabindex="0" aria-label="調整右側閱讀區寬度" aria-orientation="vertical" aria-valuemin="320" aria-valuemax="920" aria-valuenow="560"></div>
+    <aside class="universe-inspector" aria-label="3D 節點資料"><div class="universe-node-picker"><label for="universe-node">選取項目</label><select id="universe-node"></select><button class="reading-toggle" data-reading-toggle title="切換寬幅閱讀" aria-label="切換寬幅閱讀"><i data-lucide="panel-right-open"></i></button></div><article id="universe-details"></article></aside>
+  </section>
+  <main id="directory-view" hidden>
+    <nav id="domains" aria-label="七大核心原則"></nav>
+    <section class="domain-heading"><div><p id="domain-index"></p><h1 id="domain-name"></h1><p id="domain-description"></p></div><a id="domain-canvas" class="command" href="index.html">進入畫布<i data-lucide="arrow-up-right"></i></a></section>
+    <div class="explorer"><section class="catalogue"><div class="section-heading"><h2>架構目錄</h2><label><i data-lucide="search"></i><input id="search" type="search" placeholder="搜尋本分類" aria-label="搜尋本分類"></label></div><nav id="catalogue-path" class="catalogue-path" aria-label="分類層級"></nav><nav id="catalogue" aria-label="分類分支"></nav></section><article id="inspector" aria-live="polite"></article></div>
+    <section class="connections"><div><p class="eyebrow">跨域關聯</p><h2>從需求到可用庫存</h2></div><nav id="flow" aria-label="供應鏈閉環"></nav></section>
+    <footer><span>本機討論草稿 · 未核對項目不當成已實作</span><span id="principles-note">七大項是閱讀分類，不是系統模組上限</span><a href="../README.md">系統大全與來源<i data-lucide="arrow-up-right"></i></a></footer>
+  </main>
+</body>
+</html>

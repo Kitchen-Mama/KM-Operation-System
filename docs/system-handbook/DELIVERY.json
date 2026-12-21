@@ -1,0 +1,15 @@
+{
+  "format": "KM_ENGINEER_CANDIDATE_V1",
+  "buildId": "20261221-l-5a4d1a5926fb",
+  "scope": "HANDBOOK_AND_DB_REVIEW_CANDIDATE",
+  "sourceRun": "20261221-043745-234169",
+  "sourceManifest": "5a4d1a5926fbb8ea62d52e9bb159935c80e8a191fd40bdf969e3a118e4e6d864",
+  "remoteMain": "098404fb81786ffe1ce60230101f124aaf08b4bf",
+  "sourceLsHead": "4f6b2bf17f8520aa99ff848c3f8e82d223bbee9e",
+  "taskCatalog": "one-tasks-20261221-v25",
+  "taskCount": 61,
+  "syncStatus": "BLOCKED",
+  "ownerApproval": false,
+  "manualAcceptance": "UNRUN",
+  "database": "REVIEW_CANDIDATE_NOT_LIVE_MIGRATION"
+}

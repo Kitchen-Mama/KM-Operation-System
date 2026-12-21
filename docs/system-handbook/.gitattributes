@@ -1,0 +1,9 @@
+# The portable candidate and its DB inputs are byte-pinned by manifests.
+# Preserve exact bytes across Windows/Linux clones; do not change other paths.
+* -text
+
+# These pinned originals/generated bundles contain inherited trailing blanks.
+# Keep their exact hashes rather than reformatting copied third-party inputs.
+BRAND-PLAYBOOK-SOURCE-20261221.txt whitespace=-blank-at-eol
+web/vendor/network.bundle.js whitespace=-blank-at-eol
+web/vendor/universe.bundle.js whitespace=-blank-at-eol

@@ -1,0 +1,547 @@
+{
+  "tool": "km-dbpkg",
+  "tool_version": "1.0.0-candidate",
+  "label": "僅候選、未外傳",
+  "status": "CANDIDATE_NOT_SHARED",
+  "not": [
+    "an export",
+    "an install approval",
+    "a release",
+    "M1-M4 sign-off",
+    "a GS parity result"
+  ],
+  "profile": "db-structure",
+  "profile_source": "BUILTIN",
+  "purpose": "SQL structure: every migration up / down / re-up on a disposable synthetic DB, C fixtures + t01-t07, catalog vs static coverage, 0032 / 0033 planning gates. No GS pin needed.",
+  "built_at": "2026-12-21T04:38:09.277Z",
+  "run_id": "round-l-final",
+  "input_manifest": {
+    "file_name": "REPRO-MANIFEST.csv",
+    "sha256": "5a4d1a5926fbb8ea62d52e9bb159935c80e8a191fd40bdf969e3a118e4e6d864",
+    "rows": 387,
+    "rows_excluded_by_name": {
+      "TYPESCRIPT_INSTALL": 2
+    }
+  },
+  "files": 114,
+  "files_by_reason": {
+    "TYPE_IMPORT_BY": 25,
+    "IMPORT_BY": 42,
+    "MODULE_TYPE_OF": 16,
+    "ASSET": 23,
+    "DIR_READ": 289,
+    "ENTRY": 5,
+    "PACK_TOOL": 3
+  },
+  "pack_manifest_sha256": "5748a1bd4ed2ad58d0fe6b18293755dc23a9c4bc050900ac50f40c448b5ab824",
+  "readme_sha256": "cda74e3d6833fe37e79acfce6ca33cd6f127dfdecfb1e2467a26d1beda3097af",
+  "migrations": [
+    {
+      "id": "0001_schemas",
+      "up": "phase2-local/db/migrations/0001_schemas.up.sql",
+      "up_sha256": "14d13f3dab57e62e1652b11c2cdfe9110b0d775efc2f5b896775e014c21f78be",
+      "down": "phase2-local/db/migrations/0001_schemas.down.sql",
+      "down_sha256": "682aa7dc1e71ce010096450f4ce5d551e9124bfbf3b2efe7e9c95e54dcb70f7a"
+    },
+    {
+      "id": "0002_raw_landing",
+      "up": "phase2-local/db/migrations/0002_raw_landing.up.sql",
+      "up_sha256": "771663d6f6350cc57e9858f399739277a4aac4e66f63f5fd630d0f38d9a4fa08",
+      "down": "phase2-local/db/migrations/0002_raw_landing.down.sql",
+      "down_sha256": "eaebeb022d67a720821014c6d3eba61e485e85231fac044d7c506c108519722d"
+    },
+    {
+      "id": "0003_header_registry",
+      "up": "phase2-local/db/migrations/0003_header_registry.up.sql",
+      "up_sha256": "4ed1e1aa887b3950afa0c2368d0fcf116c455753e86e587d68f4dc5ef73f83fc",
+      "down": "phase2-local/db/migrations/0003_header_registry.down.sql",
+      "down_sha256": "8ffb4be9774adb32b934de016fcf3a9a6de2e8ff2b72995bc64fbae486eec78a"
+    },
+    {
+      "id": "0004_staging_views",
+      "up": "phase2-local/db/migrations/0004_staging_views.up.sql",
+      "up_sha256": "358a0c5c9ee441a01856360f2be56553862d3506c75dc1c8353f4bfd31fb7dd4",
+      "down": "phase2-local/db/migrations/0004_staging_views.down.sql",
+      "down_sha256": "ab452bd4aea891e5e2f43334cd677d1dfd0c87d4d30b7ce7d79d35cfda3f6442"
+    },
+    {
+      "id": "0005_core_mainline",
+      "up": "phase2-local/db/migrations/0005_core_mainline.up.sql",
+      "up_sha256": "8047c89e7c442554757e13515bb457876f9d5481ffbaa9ba0f88b3097d81762d",
+      "down": "phase2-local/db/migrations/0005_core_mainline.down.sql",
+      "down_sha256": "3b9069fb68a7f22d3ac520dd1cc59b4b372fd5d2ed22abd8be8f7a42d82c6563"
+    },
+    {
+      "id": "0006_dedupe_promotion",
+      "up": "phase2-local/db/migrations/0006_dedupe_promotion.up.sql",
+      "up_sha256": "a87a887a75ddf414eaf166186aea66c96b122e9b0b3292f5f2c271301e7e742e",
+      "down": "phase2-local/db/migrations/0006_dedupe_promotion.down.sql",
+      "down_sha256": "2f9bd2e8995cb1363d91f036b5466394e129353ea848226378f4d2c4c458dacd"
+    },
+    {
+      "id": "0007_six_column_candidates",
+      "up": "phase2-local/db/migrations/0007_six_column_candidates.up.sql",
+      "up_sha256": "5526591d9b8fb020b9dccfb63b6ba083d6cfd23802e267a2814595a987bc7ef0",
+      "down": "phase2-local/db/migrations/0007_six_column_candidates.down.sql",
+      "down_sha256": "ef22f62bd63cc973ab1293430d0a3e57ad1648a3c8c7fdf66bebc85914cf63db"
+    },
+    {
+      "id": "0008_jobs_outbox_audit",
+      "up": "phase2-local/db/migrations/0008_jobs_outbox_audit.up.sql",
+      "up_sha256": "c9900200901f07b02a7cba41131de9468cb5b8077c7ad5ae489082e63c8a8682",
+      "down": "phase2-local/db/migrations/0008_jobs_outbox_audit.down.sql",
+      "down_sha256": "b807c004f7d83ecb9022f7d35746b7ecbf7383e9547f107b905f2a094aa1fac2"
+    },
+    {
+      "id": "0009_persist_e",
+      "up": "phase2-local/persist/migrations/0009_persist_e.up.sql",
+      "up_sha256": "9e3d5fe20f424f17201c8b9092ebd08df4f3c75a5cfa17789a08a6ed47e22779",
+      "down": "phase2-local/persist/migrations/0009_persist_e.down.sql",
+      "down_sha256": "56b78ce1bdef5848c92f0b06b81941156539fdfc668667e63162d2a87a4f1bbc"
+    },
+    {
+      "id": "0010_contract_v2",
+      "up": "phase2-local/persist/migrations/0010_contract_v2.up.sql",
+      "up_sha256": "d89f8e1018b79872ee691df78f0864efea6944f49b357f7102aa9d6eb1d581a9",
+      "down": "phase2-local/persist/migrations/0010_contract_v2.down.sql",
+      "down_sha256": "c96f0bb073ab65267701fc33a1c30976e981ef51026cf5e3c53ca74bba5b8bb8"
+    },
+    {
+      "id": "0011_source_masters",
+      "up": "phase2-local/persist/migrations/0011_source_masters.up.sql",
+      "up_sha256": "e579cc7224de5074a0177b774ef754e7137e46cb497a68dafa01d17228cd46d0",
+      "down": "phase2-local/persist/migrations/0011_source_masters.down.sql",
+      "down_sha256": "c73d95c0c5715eb4f0f51133edb0917729f4201ff328d5fe5664711ea8d2d7b5"
+    },
+    {
+      "id": "0012_outbox_delivery",
+      "up": "phase2-local/persist/migrations/0012_outbox_delivery.up.sql",
+      "up_sha256": "804467902e5e51982d9054f1932a29524636cc411caf518f76aab598a831d6cc",
+      "down": "phase2-local/persist/migrations/0012_outbox_delivery.down.sql",
+      "down_sha256": "c21a1af61815cfe9119447256e8d79b0069008f961cfc4fd06b0b9c183c48421"
+    },
+    {
+      "id": "0013_import_classification",
+      "up": "phase2-local/persist/migrations/0013_import_classification.up.sql",
+      "up_sha256": "e7217efa858cf404658441560e93a15b5c2a62d7f79fbe2833f96322dedeace6",
+      "down": "phase2-local/persist/migrations/0013_import_classification.down.sql",
+      "down_sha256": "60c427cdc3691c2cb33e0bcd2a154b73be1e406f0c4cc66dd65c6ae21c8ecb12"
+    },
+    {
+      "id": "0014_ship_draft_slice",
+      "up": "phase2-local/persist/migrations/0014_ship_draft_slice.up.sql",
+      "up_sha256": "ff0959a1bcf2470239e54d2b81626c76a7878f175b68c2bb2e2b9f59e4e3ab5a",
+      "down": "phase2-local/persist/migrations/0014_ship_draft_slice.down.sql",
+      "down_sha256": "3e2c6ad917c11c7d493dbe1f9dfdd3904230f9fd8610b131adac9bec1d24ac65"
+    },
+    {
+      "id": "0015_outbox_ops",
+      "up": "phase2-local/persist/migrations/0015_outbox_ops.up.sql",
+      "up_sha256": "9f6af50968a1ab06f925bf166f0dc9367231c3448c5d134ad4f0378a32a57de7",
+      "down": "phase2-local/persist/migrations/0015_outbox_ops.down.sql",
+      "down_sha256": "eac995574ef7c82d108aefabb7632f68c08d13601bff5f1d20b8e8ef3bb773c9"
+    },
+    {
+      "id": "0016_request_binding",
+      "up": "phase2-local/persist/migrations/0016_request_binding.up.sql",
+      "up_sha256": "659be69d6eb3735f4aa0668338b23ce19ab97052d52704991790328360bc46cf",
+      "down": "phase2-local/persist/migrations/0016_request_binding.down.sql",
+      "down_sha256": "83bf163d03f783b407dc30691c179765a0c72d713977decb362ae4671fab3fab"
+    },
+    {
+      "id": "0017_stock_source_bridge",
+      "up": "phase2-local/persist/migrations/0017_stock_source_bridge.up.sql",
+      "up_sha256": "d5b1565330da12de43e7e29cc8a72882b138859c0029ad4fb569677731e1c40c",
+      "down": "phase2-local/persist/migrations/0017_stock_source_bridge.down.sql",
+      "down_sha256": "e7a1a8a7af08d796313238777db27138d295a565f5adc9861f19ce99407556c0"
+    },
+    {
+      "id": "0018_service_call_effect",
+      "up": "phase2-local/persist/migrations/0018_service_call_effect.up.sql",
+      "up_sha256": "2e91a80825073ef05e770427b844f8837bee98faca7d5e9b49cbe78d55693baf",
+      "down": "phase2-local/persist/migrations/0018_service_call_effect.down.sql",
+      "down_sha256": "a70e6b567ae5d3ac9164b8c2c149a0a9d87ac7f9d359dcfee2722c95760aade4"
+    },
+    {
+      "id": "0020_cancel_release_candidate",
+      "up": "phase2-local/persist/migrations/0020_cancel_release_candidate.up.sql",
+      "up_sha256": "08e4aa16284d9ba7c2a70a489ff8ee341f28362956542ebb0f39edd52d8799a1",
+      "down": "phase2-local/persist/migrations/0020_cancel_release_candidate.down.sql",
+      "down_sha256": "8d1f7fe3cb61d20fc524c912a05880f7005a50848a2741e6ba59fae3de97aab8"
+    },
+    {
+      "id": "0021_ship_draft_cancel_recreate",
+      "up": "phase2-local/persist/migrations/0021_ship_draft_cancel_recreate.up.sql",
+      "up_sha256": "006249cba1d19ce03f2673c375a4927619871a67e7eb44704ae2c635984ec8ea",
+      "down": "phase2-local/persist/migrations/0021_ship_draft_cancel_recreate.down.sql",
+      "down_sha256": "ea9fe173b2a976fe9754ba29d57fa7e403a1b1e31c3b2704ee7811c41e2b2a74"
+    },
+    {
+      "id": "0022_ship_plan_approval_epoch",
+      "up": "phase2-local/persist/migrations/0022_ship_plan_approval_epoch.up.sql",
+      "up_sha256": "1be7b539658ba28d4dcf6cb6e1323befce7f2c8ad3c651887320e68e13962a60",
+      "down": "phase2-local/persist/migrations/0022_ship_plan_approval_epoch.down.sql",
+      "down_sha256": "d712e4e015df2c337c3f5a4745ec3199462977129a6071783417af3d873ccdea"
+    },
+    {
+      "id": "0023_ship_warehouse_flags",
+      "up": "phase2-local/persist/migrations/0023_ship_warehouse_flags.up.sql",
+      "up_sha256": "68d7653e3eed5e9be545ac3b2aedb6546206537af72c53bd83c874eb9f73d9fe",
+      "down": "phase2-local/persist/migrations/0023_ship_warehouse_flags.down.sql",
+      "down_sha256": "76724b0b4e0090930aa992fad2dd5dbf2c2d64fcd2d1a20ecdcb81078b623728"
+    },
+    {
+      "id": "0024_pool_writer_registry",
+      "up": "phase2-local/persist/migrations/0024_pool_writer_registry.up.sql",
+      "up_sha256": "96c5b50bfcf96b403c5dae336cc53a351259586e39c1ea647568788177632e37",
+      "down": "phase2-local/persist/migrations/0024_pool_writer_registry.down.sql",
+      "down_sha256": "f7f7719bba72d02e17fbd21374f7b79535ffd7fc59240e683e5c818860cd4b4d"
+    },
+    {
+      "id": "0025_ship_plan_approve_command",
+      "up": "phase2-local/persist/migrations/0025_ship_plan_approve_command.up.sql",
+      "up_sha256": "e3b75bfab1b29511faf6fb8a4d973a0a4ec73af20bd4e53cfa3c7c06e244ee85",
+      "down": "phase2-local/persist/migrations/0025_ship_plan_approve_command.down.sql",
+      "down_sha256": "75dec0cdc7cb211a056aeda598848dc1abe93d05e1aabb3929a91987116ceaed"
+    },
+    {
+      "id": "0026_ship_confirm_dispatch",
+      "up": "phase2-local/persist/migrations/0026_ship_confirm_dispatch.up.sql",
+      "up_sha256": "c89b253fbcdd3c413e40b90879fc0b70ebd196e66dabe1300701f342bc31a5f2",
+      "down": "phase2-local/persist/migrations/0026_ship_confirm_dispatch.down.sql",
+      "down_sha256": "3edccd35fbf9817938069aaefac942a344ed2bc9db6ff3ac66540ac73779985c"
+    },
+    {
+      "id": "0027_server_stock_authority",
+      "up": "phase2-local/persist/migrations/0027_server_stock_authority.up.sql",
+      "up_sha256": "454d59ddf68e88d8c849b48d6538fd01520a1f00158ce40395e90e62cf5a449a",
+      "down": "phase2-local/persist/migrations/0027_server_stock_authority.down.sql",
+      "down_sha256": "0fd8bf650b8298429fc2796c142698935a02b49efa5d6d50c274aa64e1d078b6"
+    },
+    {
+      "id": "0028_writer_handover_gate",
+      "up": "phase2-local/persist/migrations/0028_writer_handover_gate.up.sql",
+      "up_sha256": "93cbe6b27e7db020dd0a3ad1ac5e833c7465d7fe4764aef6e411e5fa8a2bf37c",
+      "down": "phase2-local/persist/migrations/0028_writer_handover_gate.down.sql",
+      "down_sha256": "ee753a0ab402498b41fc6e4ee386a020a9d388d3ef4e9ad4bd315fcedee3c284"
+    },
+    {
+      "id": "0029_ship_ready_cancel",
+      "up": "phase2-local/persist/migrations/0029_ship_ready_cancel.up.sql",
+      "up_sha256": "e6cfd6c79b76e26ef899da9cf2be6b58fdedd79efddef7e0ce7fefb3e0499ae6",
+      "down": "phase2-local/persist/migrations/0029_ship_ready_cancel.down.sql",
+      "down_sha256": "3cf3abdd0592c8b30aa787b03bf610fdf268f15eba7e85265591ef3b82eba427"
+    },
+    {
+      "id": "0030_opening_bootstrap",
+      "up": "phase2-local/persist/migrations/0030_opening_bootstrap.up.sql",
+      "up_sha256": "4995477cd1ee215776c435b75b8196e380be6c999ceae7dfa1627dba2ec084fb",
+      "down": "phase2-local/persist/migrations/0030_opening_bootstrap.down.sql",
+      "down_sha256": "57272af08f31a221dc7d939381c816bdbf213428d6b1b4a829ce9c3af56ddec6"
+    },
+    {
+      "id": "0031_stock_adjustment",
+      "up": "phase2-local/persist/migrations/0031_stock_adjustment.up.sql",
+      "up_sha256": "9e2f1431bea027fad05b67593cc42b2f60f18329143fafb4e14ee98dae2d6ad0",
+      "down": "phase2-local/persist/migrations/0031_stock_adjustment.down.sql",
+      "down_sha256": "a2326e3b5a20d2e0bdb7e30f0358f494e9c3df6197f4f740c673dde057de3544"
+    },
+    {
+      "id": "0032_six_d4_4b_option",
+      "up": "phase2-local/persist/migrations/0032_six_d4_4b_option.up.sql",
+      "up_sha256": "2f00438df39d902ed5fd515bb8cf67bfcf1bbaea53ff1c3538b373c92f5eef20",
+      "down": "phase2-local/persist/migrations/0032_six_d4_4b_option.down.sql",
+      "down_sha256": "47808ccf72992d379af9542054b1870a953b6770592f59fadaa960501be61205"
+    },
+    {
+      "id": "0033_six_d4_4b_gate",
+      "up": "phase2-local/persist/migrations/0033_six_d4_4b_gate.up.sql",
+      "up_sha256": "6f12451948aad19211f13173f524d28c50b5fb1e6b8ad7a52d3f4a18804889f4",
+      "down": "phase2-local/persist/migrations/0033_six_d4_4b_gate.down.sql",
+      "down_sha256": "66ed2a2d48fdc523763c5bd0d9ac5526e4d7a890c17379f4b975fb0f3630dbb8"
+    },
+    {
+      "id": "0034_planning_source_gate",
+      "up": "phase2-local/persist/migrations/0034_planning_source_gate.up.sql",
+      "up_sha256": "7a949514489fc2264da4d102c7cacf32db36fb85b2db1652715e87ccf3401ba3",
+      "down": "phase2-local/persist/migrations/0034_planning_source_gate.down.sql",
+      "down_sha256": "9283a7adfb3b0b9be435185b27bda60e7aaf8ba4afac95ea978628bf8d363e72"
+    }
+  ],
+  "migration_count": 33,
+  "migration_digest": "ec1afb584da98d7964367a9d35bcd20fc6833efa3ca21e48cc06431ebf211154",
+  "suites": [
+    {
+      "id": "PK1",
+      "file": "phase2-local/tools/dbpkg/mig_cycle.cjs",
+      "kind": "pg-e",
+      "slot": [
+        56060,
+        56079
+      ],
+      "default_port": 56060,
+      "note": "dbpkg (round l): all migrations up in plan order -> catalog counts + fingerprint -> full down -> C t90 empty -> re-up -> same fingerprint; PG 17.12 required; own port guard + exact data-dir PREFLIGHT."
+    },
+    {
+      "id": "P1",
+      "file": "phase2-local/db/tools/run_db_tests.cjs",
+      "kind": "pg-c",
+      "slot": null,
+      "default_port": 56061,
+      "note": "C: db/migrations 0001-0008 up / fixtures / t01-t07 / down / t90 empty / rebuild (launcher cluster started by the pack runner)."
+    },
+    {
+      "id": "P25",
+      "file": "phase2-local/persist/tests/catalog_real.test.cjs",
+      "kind": "pg-e",
+      "slot": [
+        55820,
+        55829
+      ],
+      "default_port": 55820,
+      "note": "F: real catalog vs static coverage, 2,306 source columns re-derived from the migrations, negative controls."
+    },
+    {
+      "id": "P35",
+      "file": "phase2-local/persist/tests/r_d2_gate.test.cjs",
+      "kind": "pg-e",
+      "slot": [
+        55980,
+        55999
+      ],
+      "default_port": 55980,
+      "note": "KD: 0033 4B / RC-5 engineering gate; six selections stay OPEN."
+    },
+    {
+      "id": "P32",
+      "file": "phase2-local/persist/tests/r_d2_4b.test.cjs",
+      "kind": "pg-e",
+      "slot": [
+        55880,
+        55889
+      ],
+      "default_port": 55880,
+      "note": "JB: 0032 A-D4 4B option mirror of fc/src/condition.ts; up / down / re-up."
+    }
+  ],
+  "not_run": [
+    {
+      "id": "C1",
+      "reason": "GS_PIN_SOURCE_NOT_IN_PACK",
+      "note": "portable checksum vs GS pin dc5d7afd: needs the pinned GS text + allow-list, not part of any dbpkg profile"
+    },
+    {
+      "id": "C2",
+      "reason": "GS_PIN_SOURCE_NOT_IN_PACK",
+      "note": "preview port vs GS pin"
+    },
+    {
+      "id": "C3",
+      "reason": "GS_PIN_SOURCE_NOT_IN_PACK",
+      "note": "identity / join / template port vs GS pin"
+    },
+    {
+      "id": "D5",
+      "reason": "GS_PIN_SOURCE_NOT_IN_PACK",
+      "note": "TS ext_pin_parity vs GS pin unit text"
+    },
+    {
+      "id": "P9",
+      "reason": "GS_PIN_SOURCE_NOT_IN_PACK",
+      "note": "ship_replay small GS parity (gs_source.cjs at the pin)"
+    },
+    {
+      "id": "P9Z",
+      "reason": "GS_PIN_SOURCE_NOT_IN_PACK",
+      "note": "P9 on the Chinese root"
+    },
+    {
+      "id": "T1-T7",
+      "reason": "TOOL_NOT_IN_PACK",
+      "note": "tsc typecheck: the TypeScript compiler is never copied; install it only from the approved lock (see README), else UNRUN"
+    },
+    {
+      "id": "M1-M4",
+      "reason": "ENGINEER_OWNED",
+      "note": "manual engineer items; this pack never fills them in"
+    }
+  ],
+  "tools_required": {
+    "node": "v24.14.0 (type stripping; no npm install for this profile)",
+    "postgresql": "17.12 (x86_64-windows), from a source the engineer already has under an approval; this pack never downloads it",
+    "psql": "<pg-bin>/psql.exe"
+  },
+  "closure_audit": {
+    "unresolved_file_literals": 42,
+    "items": [
+      {
+        "from": "phase2-local/tools/dbpkg/lib.cjs",
+        "literal": "VERSION.json"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/lib.cjs",
+        "literal": "persist/tests/ship_core.test.cjs"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/lib.cjs",
+        "literal": "persist/tests/ship_core_scenarios.ts"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/lib.cjs",
+        "literal": "persist/tests/stock_bridge_fixtures.ts"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/lib.cjs",
+        "literal": "persist/tests/ship_cancel.test.cjs"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/lib.cjs",
+        "literal": "persist/tests/ship_cancel_scenarios.ts"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/lib.cjs",
+        "literal": "persist/tests/ship_approve.test.cjs"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/lib.cjs",
+        "literal": "persist/tests/ship_approve_scenarios.ts"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/lib.cjs",
+        "literal": "persist/tests/ship_confirm_world.ts"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/lib.cjs",
+        "literal": "persist/tests/ship_confirm.test.cjs"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/lib.cjs",
+        "literal": "persist/tests/ship_confirm_scenarios.ts"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/lib.cjs",
+        "literal": "persist/tests/ship_ready_cancel.test.cjs"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/lib.cjs",
+        "literal": "persist/tests/ship_ready_cancel_scenarios.ts"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/lib.cjs",
+        "literal": "persist/tests/ship_ready_cancel_world.ts"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/lib.cjs",
+        "literal": ".down.sql"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/verify.cjs",
+        "literal": "VERSION.json"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/pack_runner.cjs",
+        "literal": "VERSION.json"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/mig_cycle.cjs",
+        "literal": "KM_PHASE2_DISPOSABLE_PG_RUN.json"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/mig_cycle.cjs",
+        "literal": "VERSION.json"
+      },
+      {
+        "from": "phase2-local/tools/dbpkg/mig_cycle.cjs",
+        "literal": ".summary.json"
+      },
+      {
+        "from": "phase2-local/tools/pg/pg-disposable.cjs",
+        "literal": "KM_PHASE2_DISPOSABLE_PG_RUN.json"
+      },
+      {
+        "from": "phase2-local/persist/tests/world.ts",
+        "literal": ".down.sql"
+      },
+      {
+        "from": "phase2-local/db/tools/run_db_tests.cjs",
+        "literal": ".up.sql"
+      },
+      {
+        "from": "phase2-local/db/tools/run_db_tests.cjs",
+        "literal": ".down.sql"
+      },
+      {
+        "from": "phase2-local/db/tools/run_db_tests.cjs",
+        "literal": ".summary.json"
+      },
+      {
+        "from": "phase2-local/persist/tests/catalog_real.test.cjs",
+        "literal": "KM_PHASE2_DISPOSABLE_PG_RUN.json"
+      },
+      {
+        "from": "phase2-local/persist/tests/catalog_real.test.cjs",
+        "literal": ".down.sql"
+      },
+      {
+        "from": "phase2-local/persist/tests/catalog_real.test.cjs",
+        "literal": "catalog.json"
+      },
+      {
+        "from": "phase2-local/persist/tests/catalog_real.test.cjs",
+        "literal": "catalog-indexes.json"
+      },
+      {
+        "from": "phase2-local/persist/tests/catalog_real.test.cjs",
+        "literal": "catalog-objects.json"
+      },
+      {
+        "from": "phase2-local/persist/tests/catalog_real.test.cjs",
+        "literal": "compare.json"
+      },
+      {
+        "from": "phase2-local/persist/tests/catalog_real.test.cjs",
+        "literal": ".summary.json"
+      },
+      {
+        "from": "phase2-local/tools/schema/schema_coverage.cjs",
+        "literal": "COVERAGE-SUMMARY.json"
+      },
+      {
+        "from": "phase2-local/persist/tests/r_d2_gate.test.cjs",
+        "literal": "KM_PHASE2_DISPOSABLE_PG_RUN.json"
+      },
+      {
+        "from": "phase2-local/persist/tests/r_d2_gate.test.cjs",
+        "literal": ".up.sql"
+      },
+      {
+        "from": "phase2-local/persist/tests/r_d2_gate.test.cjs",
+        "literal": ".down.sql"
+      },
+      {
+        "from": "phase2-local/persist/tests/r_d2_gate.test.cjs",
+        "literal": ".summary.json"
+      },
+      {
+        "from": "phase2-local/persist/tests/r_d2_4b.test.cjs",
+        "literal": "KM_PHASE2_DISPOSABLE_PG_RUN.json"
+      },
+      {
+        "from": "phase2-local/persist/tests/r_d2_4b.test.cjs",
+        "literal": ".up.sql"
+      },
+      {
+        "from": "phase2-local/persist/tests/r_d2_4b.test.cjs",
+        "literal": ".down.sql"
+      },
+      {
+        "from": "phase2-local/persist/tests/r_d2_4b.test.cjs",
+        "literal": ".summary.json"
+      },
+      {
+        "from": "phase2-local/tools/schema/catalog_compare.cjs",
+        "literal": "COVERAGE-SUMMARY.json"
+      }
+    ]
+  }
+}

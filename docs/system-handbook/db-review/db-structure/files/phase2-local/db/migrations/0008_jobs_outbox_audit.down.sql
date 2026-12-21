@@ -1,0 +1,22 @@
+-- 0008_jobs_outbox_audit.down.sql : schema rollback of 0008 objects only (disposable DB).
+DROP TABLE IF EXISTS audit.audit_log;
+DROP TRIGGER IF EXISTS tg_outbox_events_no_delete ON outbox.outbox_events;
+DROP TRIGGER IF EXISTS tg_command_receipts_no_delete ON outbox.command_receipts;
+DROP TABLE IF EXISTS outbox.outbox_events;
+DROP TABLE IF EXISTS outbox.command_receipts;
+DROP FUNCTION IF EXISTS outbox.versioned_guard();
+DROP TABLE IF EXISTS jobs.local_artifact;
+DROP TABLE IF EXISTS jobs.po_document_content_claim;
+DROP TABLE IF EXISTS jobs.po_document_attempt;
+DROP FUNCTION IF EXISTS jobs.po_document_attempt_guard();
+DROP TABLE IF EXISTS jobs.po_document_job_history;
+DROP TABLE IF EXISTS jobs.po_document_job;
+DROP FUNCTION IF EXISTS jobs.po_document_job_history_write();
+DROP FUNCTION IF EXISTS jobs.po_document_job_guard();
+DROP FUNCTION IF EXISTS jobs.assert_current_lease(text, bigint);
+DROP FUNCTION IF EXISTS jobs.lease_release(text, bigint);
+DROP FUNCTION IF EXISTS jobs.lease_acquire(text, text, integer);
+DROP TABLE IF EXISTS jobs.lease;
+DROP SEQUENCE IF EXISTS jobs.fence_token_seq;
+DROP TABLE IF EXISTS jobs.po_job_transition_rule;
+DROP TABLE IF EXISTS jobs.po_job_state;

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-Hant" data-handbook-release="20261221-r25" data-handbook-label="R25 · 工程候選交接">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="release-check.css?v=25"><script defer src="release-check.js?v=25"></script><script defer src="data/delivery-config.js?v=25"></script>
+  <title>Kitchen Mama ONE · Global Marketplace &amp; Warehouse</title>
+  <link rel="icon" href="../../../assets/img/logo_only_red.png">
+  <link rel="stylesheet" href="network.css?v=25"><link rel="stylesheet" href="workspace-layout.css?v=25">
+  <script defer src="vendor/lucide.min.js"></script><script defer src="data/network.js?v=25"></script><script defer src="network-model.js?v=25"></script><script defer src="vendor/network.bundle.js?v=25"></script><script defer src="workspace-layout.js?v=25"></script>
+</head>
+<body>
+  <header class="atlas-header"><a class="brand" href="explore.html?node=sites&amp;mode=directory"><img src="../../../assets/img/logo_only_red.png" width="35" height="30" alt="Kitchen Mama"><span>Kitchen Mama ONE<small>GLOBAL OPERATIONS</small></span></a><nav aria-label="營運地圖導覽"><a href="explore.html?node=sites&amp;mode=directory"><i data-lucide="arrow-left"></i>架構</a><a href="explore.html?node=operation-user-guide&amp;mode=directory"><i data-lucide="book-open"></i>Operation User Guide</a><a href="tasks.html"><i data-lucide="flag"></i>任務</a></nav></header>
+  <section class="atlas-heading"><div><p class="eyebrow">NETWORK / 01</p><h1>Global Marketplace &amp; Warehouse</h1></div><p id="atlas-total" class="atlas-total"></p></section>
+  <section class="atlas-toolbar" aria-label="地圖範圍"><label>國家／區域<select id="atlas-country"><option value="">Global</option></select></label><label>州省／行政區<select id="atlas-state" disabled><option value="">全部州省</option></select></label><label>公司<select id="atlas-company"><option value="">全部公司</option><option>KM</option><option>ResUS</option><option>ResTW</option></select></label><div id="atlas-breadcrumb" class="atlas-breadcrumb" role="status">Global</div></section>
+  <main id="atlas-layout" data-split-root>
+    <section id="atlas-stage" aria-label="2.5D世界營運地圖"><div id="atlas-labels"></div><div id="atlas-map-status" role="status">準備地圖</div><p id="atlas-error" hidden></p><div class="atlas-map-controls"><button id="atlas-reset" title="回到全球" aria-label="回到全球"><i data-lucide="globe"></i></button><button id="atlas-minus" title="縮小" aria-label="縮小"><i data-lucide="minus"></i></button><button id="atlas-plus" title="放大" aria-label="放大"><i data-lucide="plus"></i></button></div><p class="atlas-precision">國家／州省範圍 · 非實際倉址 · 非即時庫存</p><a class="atlas-attribution" href="vendor/geography-NOTICE.md">Natural Earth · 地圖來源</a></section>
+    <div class="pane-divider" data-split-handle role="separator" tabindex="0" aria-label="調整地圖清單寬度" aria-orientation="vertical" aria-valuemin="320" aria-valuemax="920" aria-valuenow="460"></div>
+    <aside id="atlas-inspector" aria-label="站點與倉庫清單"><div class="atlas-list-heading"><div><p class="eyebrow">NETWORK DETAILS</p><h2 id="atlas-scope-title">Global</h2></div><button data-reading-toggle class="icon-button" title="切換寬幅閱讀" aria-label="切換寬幅閱讀"><i data-lucide="panel-right-open"></i></button></div><div class="atlas-tabs" role="tablist" aria-label="實體類型"><button role="tab" aria-selected="true" data-kind="all">全部</button><button role="tab" aria-selected="false" data-kind="site">站點 <span id="atlas-site-count"></span></button><button role="tab" aria-selected="false" data-kind="warehouse">海外倉 <span id="atlas-warehouse-count"></span></button><button role="tab" aria-selected="false" data-kind="factory">工廠 <span id="atlas-factory-count"></span></button></div><p id="atlas-scope-note" class="atlas-scope-note"></p><section id="atlas-entity-focus" hidden aria-label="實體說明"></section><div id="atlas-entities" role="tabpanel" aria-label="主檔清單"></div></aside>
+  </main>
+</body>
+</html>

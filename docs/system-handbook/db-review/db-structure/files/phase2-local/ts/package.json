@@ -1,0 +1,16 @@
+{
+  "name": "km-phase2-local-ts",
+  "version": "0.0.0-candidate",
+  "private": true,
+  "description": "CANDIDATE (offline, local only) TypeScript port of public GS pure cores + PO document job. NOT the production server, NOT deployed.",
+  "type": "module",
+  "engines": {
+    "node": ">=24.14.0 <25"
+  },
+  "scripts": {
+    "typecheck": "node ../tools/typescript/node_modules/typescript/bin/tsc -p tsconfig.json --noEmit",
+    "test:one": "node --test"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

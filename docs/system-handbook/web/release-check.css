@@ -1,0 +1,10 @@
+.handbook-release { display:flex; align-items:center; flex-wrap:wrap; gap:6px 16px; padding:6px 4%; min-height:30px; box-sizing:border-box; border-bottom:1px solid #e0e7e9; background:#f7faf9; color:#5b6e75; font:11px/1.6 Arial,sans-serif; letter-spacing:0; }
+.handbook-release-label { white-space:nowrap; }
+.handbook-release a { color:#1b7165; text-decoration:underline; }
+.handbook-release-notice { color:#976217; overflow-wrap:anywhere; }
+.handbook-release button { display:inline-flex; align-items:center; width:auto; min-height:28px; padding:3px 10px; border:1px solid #b9cbd0; border-radius:4px; background:#fff; color:#285e59; font:12px/1.6 Arial,sans-serif; cursor:pointer; }
+.handbook-release button[hidden] { display:none!important; }
+.handbook-release button:focus-visible { outline:2px solid #167d72; outline-offset:2px; }
+.handbook-release[data-update="true"] { border-left:3px solid #b47a19; }
+@media(min-width:701px) { .handbook-release + #universe-view { height:calc(100dvh - 120px); } }
+@media print { .handbook-release { display:none; } }

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-Hant" data-handbook-release="20261221-r25" data-handbook-label="R25 · 工程候選交接">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="release-check.css?v=25"><script defer src="release-check.js?v=25"></script><script defer src="data/delivery-config.js?v=25"></script>
+  <title>Kitchen Mama ONE · 架構工作區</title>
+  <link rel="icon" href="../../../assets/img/logo_only_red.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="typography.css">
+  <link rel="stylesheet" href="node-details.css?v=25">
+  <link rel="stylesheet" href="workspace-layout.css?v=25">
+  <script defer src="vendor/cytoscape.min.js"></script>
+  <script defer src="vendor/lucide.min.js"></script>
+  <script defer src="data/network.js?v=25"></script>
+  <script defer src="data/brand.js?v=25"></script><script defer src="data/organization.js?v=25"></script><script defer src="data/architecture.js?v=25"></script>
+  <script defer src="presentation-sections.js"></script>
+  <script defer src="node-details.js?v=25"></script>
+  <script defer src="model.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <button class="icon-button mobile-nav" id="toggle-nav" title="系統目錄" aria-label="系統目錄" aria-expanded="false"><i data-lucide="panel-left"></i></button>
+    <a class="brand" href="index.html" aria-label="Kitchen Mama ONE 首頁"><img src="../../../assets/img/logo_only_red.png" alt="Kitchen Mama" width="38" height="32"><span><h1>Kitchen Mama ONE</h1><span class="brand-subtitle">架構工作區 <span class="draft-label">草稿</span></span></span></a>
+    <nav class="view-tabs" aria-label="工作區視圖" role="tablist">
+      <button role="tab" id="tab-tree" aria-selected="true" data-view="tree"><i data-lucide="network"></i><span>架構圖</span></button>
+      <button role="tab" id="tab-flow" aria-selected="false" data-view="flow"><i data-lucide="workflow"></i><span>業務閉環</span></button>
+      <button role="tab" id="tab-report" aria-selected="false" data-view="report"><i data-lucide="presentation"></i><span>會議摘要</span></button>
+    </nav>
+    <div class="header-actions">
+      <span class="local-state" id="save-state" role="status"><span class="state-dot"></span><span id="save-label">本機工作區</span></span>
+      <button class="icon-button" id="import-button" title="匯入筆記與版面" aria-label="匯入筆記與版面"><i data-lucide="upload"></i></button>
+      <button class="icon-button" id="export-button" title="匯出筆記與版面" aria-label="匯出筆記與版面"><i data-lucide="download"></i></button>
+      <button class="icon-button" id="print-button" title="列印會議摘要" aria-label="列印會議摘要"><i data-lucide="printer"></i></button>
+      <button class="icon-button mobile-inspector" id="toggle-inspector" title="節點資料與筆記" aria-label="節點資料與筆記" aria-expanded="false"><i data-lucide="panel-right"></i></button>
+    </div>
+  </header>
+  <div class="workspace">
+    <aside class="sidebar" id="sidebar" aria-label="系統目錄">
+      <div class="sidebar-title"><span>系統目錄</span><span id="node-count" class="count"></span></div>
+      <label class="search-field"><i data-lucide="search"></i><input id="node-search" type="search" placeholder="搜尋架構" aria-label="搜尋架構" autocomplete="off"></label>
+      <div class="status-field"><label for="status-filter">狀態</label><select id="status-filter"><option value="">全部</option><option value="confirmed">已定規則</option><option value="current">現況</option><option value="pending">待核對</option><option value="future">未來擴充</option></select></div>
+      <nav id="node-tree" class="node-tree" aria-label="架構節點"></nav>
+      <section class="questions-section"><div class="section-label">待 Owner 確認 <span class="count">2</span></div><button class="question-button" data-select="eu"><span class="question-index">01</span><span>EU 規劃粒度</span><i data-lucide="chevron-right"></i></button><button class="question-button" data-select="kt"><span class="question-index">02</span><span>KT 銷售站點</span><i data-lucide="chevron-right"></i></button></section>
+      <a class="question-button" href="../02-business-rules-and-workflows.md#wf-surplus-resolution-20261216" target="_blank" rel="noopener" title="跨公司過剩定調 V1：設計已定，尚未實作"><i data-lucide="git-branch"></i><span>過剩配給定調 V1</span><i data-lucide="arrow-up-right"></i></a>
+      <footer class="sidebar-footer"><span><i data-lucide="shield-check"></i>離線工作區</span><a href="tasks.html">任務工作區<i data-lucide="flag"></i></a><a href="../README.md" target="_blank" rel="noopener">文件入口<i data-lucide="arrow-up-right"></i></a><a href="standards.html">版式標準<i data-lucide="type"></i></a><span class="version" id="architecture-version"></span></footer>
+    </aside>
+    <main class="main-area" id="main-area">
+      <section class="canvas-view" id="canvas-view" aria-label="架構圖">
+        <div class="canvas-toolbar"><div class="breadcrumbs" id="breadcrumbs"></div><div class="canvas-meta"><span id="visible-count"></span><button class="icon-button" id="open-selected" title="展開所選分支" aria-label="展開所選分支"><i data-lucide="corner-down-right"></i></button></div></div>
+        <div class="graph-stage"><div id="graph" tabindex="0" role="region" aria-label="Kitchen Mama ONE 架構畫布"></div><div id="graph-empty" class="graph-empty" hidden><i data-lucide="search-x"></i><h2>沒有符合的節點</h2><button class="text-button" id="clear-filter">清除篩選</button></div><div class="graph-controls" aria-label="畫布控制"><button class="icon-button" id="zoom-out" title="縮小" aria-label="縮小"><i data-lucide="minus"></i></button><output id="zoom-value" aria-label="縮放比例">100%</output><button class="icon-button" id="zoom-in" title="放大" aria-label="放大"><i data-lucide="plus"></i></button><span class="toolbar-divider"></span><button class="icon-button" id="fit-graph" title="顯示完整範圍" aria-label="顯示完整範圍"><i data-lucide="scan"></i></button><button class="icon-button" id="reset-layout" title="重設此視圖版面" aria-label="重設此視圖版面"><i data-lucide="rotate-ccw"></i></button><button class="icon-button" id="lock-layout" title="鎖定節點位置" aria-label="鎖定節點位置" aria-pressed="false"><i data-lucide="lock-keyhole-open"></i></button></div></div>
+        <div class="canvas-footer"><div class="legend"><span><b class="legend-dot confirmed"></b>已定規則</span><span><b class="legend-dot current"></b>現況</span><span><b class="legend-dot pending"></b>待核對</span><span><b class="legend-dot future"></b>未來擴充</span></div><span class="canvas-version">KM / <span id="view-name">全貌</span></span></div>
+      </section>
+      <section class="report-view" id="report-view" aria-label="會議摘要" hidden>
+        <div class="report-toolbar"><h2>會議摘要</h2><label><input type="checkbox" id="report-notes" checked>包含討論筆記</label><button class="text-button" id="report-print"><i data-lucide="printer"></i>列印</button></div>
+        <article id="report-content"></article>
+      </section>
+      <div class="fatal-message" id="fatal-message" role="alert" hidden></div>
+    </main>
+    <aside class="inspector" id="inspector" aria-label="節點資料與筆記">
+      <div class="inspector-top"><div class="inspector-tabs" role="tablist" aria-label="節點面板"><button role="tab" aria-selected="true" data-panel="details">節點資料</button><button role="tab" aria-selected="false" data-panel="notes">筆記 <span id="notes-count" class="count">0</span></button></div><button class="icon-button close-inspector" id="close-inspector" aria-label="關閉節點面板" title="關閉節點面板"><i data-lucide="x"></i></button></div>
+      <div class="inspector-body" id="inspector-body"></div>
+      <div class="inspector-bottom"><button class="primary-button" id="add-note"><i data-lucide="plus"></i>新增筆記</button><span id="selected-id" class="small-meta"></span></div>
+    </aside>
+  </div>
+  <div class="nav-scrim" id="nav-scrim" hidden></div>
+  <input type="file" id="import-file" accept=".json,application/json" hidden>
+  <dialog id="note-dialog" aria-labelledby="note-dialog-title"><form id="note-form" novalidate>
+    <header class="dialog-header"><div><span class="eyebrow" id="note-node-name"></span><h2 id="note-dialog-title">新增筆記</h2></div><button type="button" class="icon-button" id="note-close" title="關閉" aria-label="關閉"><i data-lucide="x"></i></button></header>
+    <div class="dialog-body"><div class="form-row"><label>類型<select id="note-type"><option value="question">問題</option><option value="suggestion">建議</option><option value="record">討論紀錄</option></select></label><label>狀態<select id="note-status"><option value="open">未處理</option><option value="discussing">討論中</option><option value="closed">已結案</option><option value="adopted">已採用</option></select></label></div><label>內容<textarea id="note-content" rows="6" maxlength="4000" required></textarea></label><label>提出者<input id="note-author" type="text" maxlength="100" required autocomplete="off"></label><label>決策來源<span id="decision-required" class="required-label" hidden>必填</span><input id="note-source" type="text" maxlength="1000" placeholder="章節、會議紀錄或 Owner 答覆" autocomplete="off"></label><p class="form-error" id="note-error" role="alert" hidden></p></div>
+    <footer class="dialog-footer"><button type="button" class="text-button" id="note-cancel">取消</button><button type="submit" class="primary-button"><i data-lucide="check"></i>儲存筆記</button></footer>
+  </form></dialog>
+  <dialog id="import-dialog" aria-labelledby="import-title"><header class="dialog-header"><div><span class="eyebrow">工作區 JSON</span><h2 id="import-title">匯入核對</h2></div><button class="icon-button" id="import-close" aria-label="關閉匯入" title="關閉"><i data-lucide="x"></i></button></header><div class="dialog-body" id="import-preview"></div><footer class="dialog-footer"><button class="text-button" id="import-cancel">取消</button><button class="primary-button" id="import-confirm"><i data-lucide="git-merge"></i>合併筆記</button></footer></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

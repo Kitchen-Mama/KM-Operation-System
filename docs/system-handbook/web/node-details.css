@@ -1,0 +1,38 @@
+.node-overview { color: #50636a; margin: 0 0 14px; }
+.node-section { border-top: 1px solid #e2e9e6; margin: 14px 0; padding-top: 12px; }
+.node-section h3 { margin: 0 0 7px; color: #37554d; }
+.node-section[data-section="blueprint"] { border-left: 2px solid #398676; padding-left: 10px; }
+.node-section[data-section="blueprint"] h3 { color: #23675a; }
+.node-section ul, #universe-details .node-section ul { margin: 0; padding-left: 16px; }
+.node-section li + li { margin-top: 7px; }
+.node-evidence {
+  display: table;
+  margin-bottom: 3px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #eef3f3;
+  color: #425a64;
+}
+.node-evidence[data-kind="blueprint"] { background: #fcf5e8; color: #795822; }
+.node-evidence[data-kind="observed"] { background: #edf5f1; color: #2e6555; }
+.node-evidence-link { color: #246d62; text-decoration: underline; white-space: nowrap; }
+.node-section .node-question-action { display: flex; margin-top: 5px; }
+.node-section-more summary { margin: 6px 0; width: fit-content; color: #246d62; cursor: pointer; }
+.brand-document { line-height: 1.85; overflow-wrap: anywhere; }
+.brand-document [hidden] { display: none !important; }
+#universe-details .brand-copy-section p { font-size: 14px; }
+.brand-languages { display: inline-flex; margin: 6px 0 12px; border: 1px solid #ccd8dc; border-radius: 4px; overflow: hidden; }
+.brand-languages button { border: 0; background: #fff; color: #354f5b; padding: 7px 16px; font: inherit; cursor: pointer; }
+.brand-languages button[aria-pressed="true"] { background: #263f48; color: #fff; }
+.brand-copy-section { border-top: 1px solid #e2e9e6; padding: 18px 0; }
+.brand-copy-section h3 { margin: 0 0 12px; font-size: 17px; color: #263f48; }
+.brand-copy-section p { margin: 0 0 14px; font-size: 14px; }
+.brand-copy-section summary, .department summary { cursor: pointer; font-weight: 600; }
+.brand-copy-section[open] summary { margin-bottom: 12px; }
+.brand-source-label { color: #62747a; font-size: 12px !important; line-height: 1.65; }
+.editorial-notes { border-left: 3px solid #b47a19; padding: 1px 12px; margin: 16px 0; background: #fcf7eb; color: #695423; font-size: 13px; line-height: 1.8; }
+.company-organization { margin: 20px 0; }
+.department { border-top: 1px solid #e0e7e9; padding: 14px 0; font-size: 14px; line-height: 1.8; }
+.department ul { padding-left: 20px; margin: 10px 0; }
+.department li { margin: 6px 0; overflow-wrap: anywhere; }
+.brand-languages button:focus-visible, .department summary:focus-visible, .brand-copy-section summary:focus-visible { outline: 2px solid #167d72; outline-offset: 3px; }

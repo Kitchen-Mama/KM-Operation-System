@@ -1,0 +1,9 @@
+{
+  "name": "km-phase2-local-contract",
+  "version": "0.0.0-candidate",
+  "private": true,
+  "description": "CANDIDATE (offline, local only) authoritative PO document job contract (PO_JOB_CONTRACT_V2). Types + constants only. NOT deployed. No dependencies.",
+  "type": "module",
+  "dependencies": {},
+  "devDependencies": {}
+}

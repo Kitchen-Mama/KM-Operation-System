@@ -1,0 +1,20 @@
+-- 0007_six_column_candidates.down.sql : schema rollback of 0007 objects only.
+DROP TABLE IF EXISTS core.marketplace_sku_listing_history_unapproved;
+DROP VIEW IF EXISTS staging.v_six_invariant_review_required;
+DROP VIEW IF EXISTS staging.v_fc_planning_review_set;
+DROP VIEW IF EXISTS staging.v_fc_planning_new_active;
+DROP VIEW IF EXISTS staging.v_fc_planning_new_cand_d1retain_d4derive_d5derive;
+DROP VIEW IF EXISTS staging.v_fc_planning_new_cand_d1retain_d4derive_d5normalize;
+DROP VIEW IF EXISTS staging.v_fc_planning_new_cand_d1retain_d4derive_d5retain;
+DROP FUNCTION IF EXISTS staging.fc_planning_new_candidate(text, text, text);
+DROP VIEW IF EXISTS staging.v_six_d6_options;
+DROP VIEW IF EXISTS staging.v_six_d5_options;
+DROP VIEW IF EXISTS staging.v_six_d3_d4_derive_join;
+DROP VIEW IF EXISTS staging.v_six_d2_retain;
+DROP VIEW IF EXISTS staging.v_six_d1_normalize;
+DROP VIEW IF EXISTS staging.v_six_d1_retain;
+DROP VIEW IF EXISTS staging.v_six_source;
+DROP VIEW IF EXISTS staging.v_six_decision_status;
+DROP TABLE IF EXISTS staging.six_option_selection;
+DROP FUNCTION IF EXISTS staging.six_selection_guard();
+DROP TABLE IF EXISTS staging.six_option_catalog;

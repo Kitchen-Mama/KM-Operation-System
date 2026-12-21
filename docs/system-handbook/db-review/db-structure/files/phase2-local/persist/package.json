@@ -1,0 +1,10 @@
+{
+  "name": "km-phase2-local-persist",
+  "version": "0.0.0-candidate",
+  "private": true,
+  "description": "CANDIDATE (offline, local only) PostgreSQL persistence adapters for the PO document job. Disposable loopback DB, synthetic data only. NOT deployed. No dependencies.",
+  "type": "module",
+  "engines": { "node": ">=24.14.0 <25" },
+  "dependencies": {},
+  "devDependencies": {}
+}

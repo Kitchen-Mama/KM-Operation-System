@@ -1,0 +1,20 @@
+{
+  "name": "universal-km-handbook",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Offline architecture discussion canvas; no production integration",
+  "scripts": {
+    "vendor": "node tools/vendor.cjs",
+    "build:3d": "node tools/build-3d.cjs",
+    "test": "node --test tests/model.test.cjs tests/universe.test.cjs",
+    "test:browser": "node --test tests/universe.browser.cjs"
+  },
+  "devDependencies": {
+    "cytoscape": "3.33.1",
+    "d3-geo": "3.1.1",
+    "esbuild": "0.25.11",
+    "lucide": "0.468.0",
+    "three": "0.180.0",
+    "topojson-client": "3.1.0"
+  }
+}

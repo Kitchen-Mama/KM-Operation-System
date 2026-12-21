@@ -1,0 +1,13 @@
+id,goal,current_evidence,limitation,conclusion,reviewer,reviewed_at,evidence_reference,required_followup
+DBK-01,migration與結構一致,catalog 14/14 PASS;32組migration,僅本機合成DB,,,,,
+DBK-02,2306來源欄完整處置,463 core;1843 staging;0未分類,不是每欄完成業務語意映射,,,,,
+DBK-03,raw與staging可追溯,header與batch及lineage保留,未讀真資料列,,,,,
+DBK-04,0033相容gate與歷史保留,gate 20/20 PASS,PLACEHOLDER與D1使用時點待修;六欄OPEN,,,,,
+DBK-05,出貨交易與冪等機制,既有交易與唯讀14/14 PASS,合成身分;PO分配HELD,,,,,
+DBK-06,收據查詢權限邊界,五個新狀態查詢已綁actor,草稿建立及取消路由仍未綁actor,,,,,
+DBK-07,去重設計與歷史保存,分類與promotion測試通過,真實重複數與業務鍵未驗;不刪合併,,,,,
+DBK-08,型別與數量精度候選,profile與promotion工具有防護,核准型別0;真資料0,,,,,
+DBK-09,業務約束與RLS規劃,現行工程約束可查,業務約束未驗;RLS與policy均0,,,,,
+DBK-10,Supabase相容檢查計畫,普通PostgreSQL17.12已測,真正Supabase未驗;不得公開API,,,,,
+DBK-11,資料驗收授權範圍,X1-X6具名100表頭申請已備,未授權;只覆蓋18個core欄,,,,,
+DBK-12,是否允許繼續本機工程,限定結構及交易工程證據,不等於上線或完整DB驗收,,,,,

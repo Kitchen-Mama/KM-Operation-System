@@ -1,0 +1,14 @@
+'use strict';
+const path=require('node:path'),fs=require('node:fs'),crypto=require('node:crypto');
+const root=path.resolve(__dirname,'..'),esbuild=require('esbuild');
+esbuild.buildSync({absWorkingDir:root,tsconfigRaw:{},entryPoints:['web/universe-entry.js'],outfile:'web/vendor/universe.bundle.js',bundle:true,format:'iife',target:['es2020'],minify:true,legalComments:'eof',sourcemap:false});
+esbuild.buildSync({absWorkingDir:root,tsconfigRaw:{},entryPoints:['web/network-entry.js'],outfile:'web/vendor/network.bundle.js',bundle:true,format:'iife',target:['es2020'],minify:true,legalComments:'eof',sourcemap:false});
+const three=JSON.parse(fs.readFileSync(path.join(root,'node_modules/three/package.json'),'utf8'));
+fs.copyFileSync(path.join(root,'node_modules/three/LICENSE'),path.join(root,'web/vendor/three-LICENSE'));
+const bytes=fs.readFileSync(path.join(root,'web/vendor/universe.bundle.js'));
+fs.writeFileSync(path.join(root,'web/vendor/universe-manifest.json'),JSON.stringify({library:'three',version:three.version,builder:require('esbuild/package.json').version,file:'universe.bundle.js',sha256:crypto.createHash('sha256').update(bytes).digest('hex'),license:three.license},null,2)+'\n');
+console.log('Offline Three.js bundle: '+bytes.length+' bytes');
+const network=fs.readFileSync(path.join(root,'web/vendor/network.bundle.js'));
+fs.writeFileSync(path.join(root,'web/vendor/network-manifest.json'),JSON.stringify({three:three.version,d3Geo:JSON.parse(fs.readFileSync(path.join(root,'node_modules/d3-geo/package.json'),'utf8')).version,file:'network.bundle.js',sha256:crypto.createHash('sha256').update(network).digest('hex')},null,2)+'\n');
+for(const name of ['d3-geo','d3-array','internmap','topojson-client'])fs.copyFileSync(path.join(root,'node_modules',name,'LICENSE'),path.join(root,'web/vendor',name+'-LICENSE'));
+console.log('Offline 2.5D map bundle: '+network.length+' bytes');

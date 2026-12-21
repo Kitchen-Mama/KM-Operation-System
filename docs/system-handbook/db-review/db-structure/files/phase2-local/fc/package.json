@@ -1,0 +1,10 @@
+{
+  "name": "km-phase2-local-fc",
+  "version": "0.0.0-candidate",
+  "private": true,
+  "description": "CANDIDATE (offline, local only) FC effective condition (Owner 4B LEGACY_NEW) + old-Live vs new-Server parity. Synthetic data only. NOT deployed. No dependencies.",
+  "type": "module",
+  "engines": { "node": ">=24.14.0 <25" },
+  "dependencies": {},
+  "devDependencies": {}
+}

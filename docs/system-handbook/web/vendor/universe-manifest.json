@@ -1,0 +1,8 @@
+{
+  "library": "three",
+  "version": "0.180.0",
+  "builder": "0.25.11",
+  "file": "universe.bundle.js",
+  "sha256": "d197c38d002830a9ef65c45ca72993861e3f5507b0c531c4a0b149b1ff2c7a0a",
+  "license": "MIT"
+}

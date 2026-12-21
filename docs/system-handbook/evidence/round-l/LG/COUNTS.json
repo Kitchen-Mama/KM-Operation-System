@@ -1,0 +1,97 @@
+{
+ "generated_by": "LG/tools/build_events.cjs",
+ "inputs": {
+  "C/CONTROLS.csv": "7e6a26a5d407924d057d69130e50230c30f154e2ca5c9831db7b54c6accc13a6",
+  "C/ACTIONS-HANDOFF.csv": "0cd16a07068c26ac952f04a3a03b44dd24153cc5fb619a916be1804554bfb809",
+  "C/API.csv": "f08bfea51066e796a65b903f50c9cfed7aba80bb2bf156a259fe5d78c0377221",
+  "C/SERVER-COMMANDS.csv": "62850e6ac27b4b6019abd22673d7e21c8e42171256c0afafd9531edd70748c5b",
+  "C/PAGES.csv": "207f7e239b14f5d66fad7c87ff577603a7d51a4b8ea07335894649da83fda8b6",
+  "C/PAGE-COUNTS.csv": "15c1ba7ce3f7cbfcddb3815f3184fcd89464a7f8dac76477ad76323846913b8c",
+  "JD/UNKNOWN-295-TRIAGE.csv": "121ec5631402af4ab743110658da543e0ae9e423cc81614d143e04c51040ef08",
+  "G/OWNER-WORKSHEET-SHIPMENT-FIRST-k.csv": "56e0359e05cab106e0561ee801ed2c9f25bc73bf6d24ba39f4bb7b9e72667572",
+  "KC/CONTROL-MAP.csv": "e3ff30b4010dcd5e3b6c5b5bb5a00a99644d3cff58401c75be2b0cb705d0eaa2",
+  "JA/CAMPAIGN-CONTROLS-DELTA.csv": "2470518ad1e8d74b934bedfdaa20bb08d3bdbe5baf47d936ab2fbc1d5ff62596"
+ },
+ "asserted": {
+  "page_entries": 33,
+  "shared_components": 17,
+  "sections": 50,
+  "controls": 1551,
+  "actions": 150,
+  "unknown_wiring": 295,
+  "worksheet_k_rows": 159,
+  "worksheet_k_action_rows": 150,
+  "worksheet_k_campaign_delta_rows": 9
+ },
+ "events": {
+  "rows": 372,
+  "action_rows": 150,
+  "group_rows": 222,
+  "controls_linked_to_actions": 200,
+  "controls_in_groups": 1351,
+  "by_row_type_and_level": {
+   "ACTION:HARNESS_SYNTHETIC": 12,
+   "ACTION:STATIC": 99,
+   "ACTION:REAL_DOM_FORMAL_PILOT": 1,
+   "ACTION:UNKNOWN": 38,
+   "UNLINKED_CONTROL_GROUP:STATIC": 180,
+   "UNLINKED_CONTROL_GROUP:UNKNOWN": 42
+  },
+  "action_rows_by_kind": {
+   "Refresh": 4,
+   "Approve": 6,
+   "Cancel": 19,
+   "Retry": 15,
+   "pure UI": 9,
+   "Save": 79,
+   "Submit": 9,
+   "UNKNOWN": 25,
+   "Load": 22,
+   "Confirm": 19,
+   "Ready": 1,
+   "Export": 3,
+   "Create": 2,
+   "Import": 9
+  },
+  "actions_page_not_in_PAGES": [
+   "ACT-PO-303@SHARED:po-factory-import"
+  ],
+  "owner_cells_filled": 0
+ },
+ "unknown_295": {
+  "by_bucket": {
+   "A_SHIPMENT_WRITE": 22,
+   "B_LOOKS_READ_HAS_SIDE_EFFECT": 41,
+   "C_PURE_UI_NOT_PROVEN": 177,
+   "D_NONE_WRITE_OR_REFRESH_LOOKING_UNBOUND": 36,
+   "D_NONE_UNRESOLVED_HANDLER": 19
+  },
+  "by_wiring": {
+   "STATIC_VALUE_OR_DOM_REF_ONLY": 67,
+   "WRITE_ONLY_DEEP_VERIFY": 43,
+   "NO_BINDING_FOUND": 166,
+   "HANDLER_EXPR_UNRESOLVED": 6,
+   "DYNAMIC_DISPATCH": 3,
+   "HANDLER_NOT_FOUND_AT_PIN": 10
+  },
+  "buckets_seen": [
+   "A_SHIPMENT_WRITE",
+   "D_NONE_WRITE_OR_REFRESH_LOOKING_UNBOUND",
+   "D_NONE_UNRESOLVED_HANDLER",
+   "C_PURE_UI_NOT_PROVEN",
+   "B_LOOKS_READ_HAS_SIDE_EFFECT"
+  ]
+ },
+ "crosswalk": {
+  "rows": 242,
+  "campaign_delta": 9,
+  "derived_group_keys": 222,
+  "renamed_ids": 0
+ },
+ "outputs_sha256": {
+  "EVENTS-BY-PAGE.csv": "8ef4a90f43c275da6509e71dde96e659d4d12cf56654bbe4245f0d9a559b1c51",
+  "EVENTS-BY-PAGE.md": "dae4394cb7a4cd85a0e2b5df02ed07908701f97e2ca4bb7452ddfdf5176cde42",
+  "UNKNOWN-295-ENGINEERING.csv": "74cc812f7a6df29f9f0ebe28771aba9a4b46da50fdbce3016e3f08f74f58efdb",
+  "ID-CROSSWALK.csv": "e753c1194d03b6e63393685eb3f1f3ab34cdfe872f7ea9eacc080c230a67701c"
+ }
+}
