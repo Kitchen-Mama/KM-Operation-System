@@ -1,5 +1,7 @@
 # Ace 工程師逐步交接入口
 
+**任務 v28 已改為 SKU 模組主軸：[完整 Roadmap 與本輪回報](SKU-MVP-ROADMAP.md)。新規劃用 SKU-PLAN-ACE，新模組驗收不使用 r3 digest；原 ONE-J-01 保留作歷史入口。**
+
 **會後優先順序已更新：先看 [現況 Summary／SKU MVP 與本輪回覆入口](https://github.com/Kitchen-Mama/KM-Operation-System/blob/codex/local-server/ENGINEER-DELIVERY-VALIDATION.md#meeting-summary)。離線版請開 repository 根目錄的 ENGINEER-DELIVERY-VALIDATION.md。先回覆五題，範圍標 SKU-MVP-PLAN，不需先審完整份 r3 或 61 個 P1。**
 
 以下保留原 **DB r3 候選技術審查**步驟作證據參考，依 SKU 模組需要選讀；不是本輪全部必做。GS 只看盤點與下一切片。不是 Live 真資料移植或正式上線驗收。本次不連 Live、雲端 Sandbox、UAT、Supabase，不匯入真資料、不部署；後續隔離 MVP 環境另確認與授權。Owner 業務核對與最後技術驗收分開記錄。

@@ -16,7 +16,7 @@ test('every one of the 61 stable IDs has exactly one primary Item and no ID was 
   const added=C.tasks.map(t=>t.id).filter(id=>!original61.includes(id));assert.deepEqual(added.sort(),H.added.map(a=>a.id).sort());
   for(const a of H.added){assert(a.reason.length>20);assert.equal(H.subitems[a.id].item,a.item);}
   for(const n of H.notAdded){assert(!C.tasks.some(t=>t.id===n.id),n.id);const t=C.tasks.find(t=>t.id===n.coveredBy);for(const step of n.steps)assert(t.steps.some(s=>s.id===step),step);}
-  for(const id of ['I-SYNC','I-PERMISSION','I-REVIEW-PACK','I-TASKS'])assert(H.items.find(i=>i.id===id&&!i.queue),id);
+  for(const id of ['I-SKU-SCOPE','I-SKU-CONTRACT','I-SKU-BUILD','I-SKU-ACCEPT'])assert(H.items.find(i=>i.id===id&&!i.queue),id);
   assert(H.items.filter(i=>i.queue).length>=2);assert.equal(H.subitems['ONE-C-14'].item,'Q-GS-PORT');assert.equal(H.subitems['P2-SHIP-CLIENT-CONTRACT'].item,'Q-P2-WIRING');
 });
 test('one executing Owner per Subitem, four display names, no joint owner, separate reviewer and next handler',()=>{
@@ -30,7 +30,7 @@ test('one executing Owner per Subitem, four display names, no joint owner, separ
   assert(!C.tasks.some(t=>/週一/.test(t.title)));assert.match(s.tasks.find(t=>t.id==='ONE-J-01').description,/不是正式交付/);
 });
 test('Owner pending counts only real Owner actions and keeps permission back-fill apart from DB business check',()=>{
-  const s=M.initial(C);assert.deepEqual(M.ownerPending(s,C,'today').map(t=>t.id).sort(),['ONE-C-06','ONE-C-20']);
+  const s=M.initial(C);assert.deepEqual(M.ownerPending(s,C,'today').map(t=>t.id).sort(),['ONE-C-20','SKU-PERMISSION']);
   for(const id of ['P2-LOCAL-DB','P2-LOCAL-TS','ONE-C-09'])assert.equal(H.subitems[id].ownerAction,false,id);
   assert.equal(H.subitems['ONE-C-20'].item,'I-PERMISSION');assert.equal(H.subitems['ONE-C-06'].item,'I-REVIEW-PACK');
   assert.match(H.subitems['ONE-C-06'].scope,/不要求執行SQL或簽技術正確性/);assert.match(H.subitems['ONE-C-20'].scope,/與DB業務核對分開/);
@@ -52,7 +52,7 @@ test('round-m candidate diffs are integrated by stable ID without rolling back o
   const expected={'ONE-C-14':{'calc-timing-ts-authority':true,'calc-coverage-regressions':true,'calc-coverage-table-review':false,'calc-timing-gs-candidate':false},'P2-SHIP-CLIENT-CONTRACT':{'plan-card-read-route':true,'actor-race-two-connections':true,'neutral-existence-contract':true,'timing-side-channel':false,'unwired-formal-buttons-visible':false},'ONE-C-16':{'source-gate-defaults-evidence':true,'portable-combined-pack':true},'ONE-C-17':{'l-sync-t3-klm':true,'fe-376-list-missing':false},'ONE-C-04':{'link-status-offline-alias':false}};
   let n=0;for(const[id,steps]of Object.entries(expected))for(const[s,done]of Object.entries(steps)){assert.equal(step(id,s).done,done,id+'/'+s);n++;}assert.equal(n,14);
   for(const id of Object.keys(expected))assert.notEqual(get(id).status,'done',id);
-  assert.notEqual(C.version,'one-tasks-20261221-v25');assert.match(C.version,/v27/);
+  assert.notEqual(C.version,'one-tasks-20261221-v25');assert.match(C.version,/v28/);
   for(const id of ['ONE-C-06','ONE-C-20'])assert.equal(step(id,'owner-confirm').done,false);assert.equal(step('ONE-C-15','owner-confirm').done,false);assert.equal(step('P2-AUTH-DATA-PROFILE','owner-data-authorization').done,false);
   for(const id of ['timing-engine-parity','calc-coverage-table-review'])assert.equal(step('ONE-C-14',id).done,false);
 });
@@ -65,7 +65,7 @@ test('v26 personal workspace migrates to v27 by stable ID, re-runs without dupli
   assert.equal(s.tasks.find(t=>t.id==='ONE-C-19').archived,true);assert.equal(s.tasks.find(t=>t.id==='ONE-C-06').handoff.acknowledged,true);assert(s.tasks.some(t=>t.id==='TASK-v26-custom'));
   const c14=s.tasks.find(t=>t.id==='ONE-C-14');assert.equal(c14.steps.find(x=>x.id==='timing-engine-parity').done,true);assert(c14.steps.some(x=>x.id==='calc-timing-ts-authority'));
   const ship=s.tasks.find(t=>t.id==='P2-SHIP-CLIENT-CONTRACT');assert.equal(ship.steps.find(x=>x.id==='plan-card-read-route').done,false,'kept personal step is not overwritten');assert(ship.steps.some(x=>x.id==='timing-side-channel'));
-  assert.deepEqual(a.stepsAdded.map(x=>x.id).sort(),['ONE-C-14','P2-SHIP-CLIENT-CONTRACT']);assert.deepEqual(a.added.sort(),['N-GS-REVIEW-PACK','N-PUBLISH-CANDIDATE','N-SYNC-APPLY','N-TASKS-HIERARCHY']);
+  assert.deepEqual(a.stepsAdded.map(x=>x.id).sort(),['ONE-C-14','P2-SHIP-CLIENT-CONTRACT']);assert.deepEqual(a.added.sort(),H.added.map(x=>x.id).sort());
   assert.equal(s.tasks.find(t=>t.id==='ONE-J-01').title,C.tasks.find(t=>t.id==='ONE-J-01').title);
   const b=M.migrate(s,C,'mig-2');assert.equal(JSON.stringify(b.state.tasks),JSON.stringify(s.tasks));assert.equal(b.added.length+b.updated.length+b.stepsAdded.length,0);assert.deepEqual(b.state.notes,s.notes);
 });

@@ -4,7 +4,7 @@
   "componentPins": {
     "db": "ce741bf2853baa4682fd4ddff931a6306fcaa95d61bbe0d2301e75818a8b56b5",
     "gs": "db3b480c7124c6633a4dcc9cda3773685cdf0f04c7cc6f3e27c4294f629d04ff",
-    "tasks": "136a878abb13f32626763901208ca8861840bf02c7cda34491955204e1cbef57"
+    "tasks": "4145384e9e17c197e3f31d040c5cdef68dc41201b67b552367841dba2ae7a26a"
   },
   "oldManifest": "df0a1d1c1a345aa1c4894fb1491326fafecb5c89636227c2b9fa45ea9585bf02",
   "missing": [
@@ -1343,5 +1343,13 @@
     "rawSourceRegistry": "EXCLUDED_NOT_OPENED",
     "approval": false
   },
-  "fullTestRun": "NOT_RUN_MAIN_AGENT_OWNED"
+  "fullTestRun": "NOT_RUN_MAIN_AGENT_OWNED",
+  "roadmapRevision": {
+    "version": "v28",
+    "files": 342,
+    "links": 987,
+    "privacyIssues": 0,
+    "linkIssues": 0,
+    "publication": "LOCAL_CANDIDATE_NOT_PUSHED"
+  }
 }

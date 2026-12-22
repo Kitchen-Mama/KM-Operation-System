@@ -1,5 +1,7 @@
 # Kitchen Mama ONE：Ace 工程師交接入口
 
+**本輪主軸：[SKU MVP Roadmap 與任務分工](SKU-MVP-ROADMAP.md)／[Claude 第 p 輪覆核及新指令](CLAUDE-P-REVIEW-AND-NEXT.md)。先做 SKU，不先審完全部 P1。**
+
 **先開 [Ace 逐步交接與回報](ACE-HANDOFF.md#one-j-01)。指定任務 ONE-J-01，不用找整份清單。**
 
 GitHub 網頁先閱讀 MD，並使用逐步交接頁中的 DB／GS 專用 Issue 草稿。GitHub 不會直接執行 HTML。下載或 clone codex/local-server 後，才開下面的互動任務頁。

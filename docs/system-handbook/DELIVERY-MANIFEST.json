@@ -1,6 +1,6 @@
 {
   "format": "KM_PORTABLE_HANDBOOK_SIDECAR_V1",
-  "buildId": "20261222-n-r3-gs-v27-permissions",
+  "buildId": "sku-mvp-roadmap-v28",
   "status": "CANDIDATE_NOT_ACCEPTED",
   "sourceManifest": "ce741bf2853baa4682fd4ddff931a6306fcaa95d61bbe0d2301e75818a8b56b5",
   "files": {
@@ -8,7 +8,7 @@
     "01-blueprint-and-responsibility.md": "5b48f1dc7bf949c926cfd0a6bc7eb14a6ab0456223320a8040d2d0d2018194da",
     "02-business-rules-and-workflows.md": "4189216ebc633d38514f4c552ae3b141e4f17824fea7f3637195e5a07a8c6b6f",
     "03-data-contracts-and-integrations.md": "4d323e0dcdaee313f558c4b6baa2ede806a88830e37c9ca86b6d8f8e87081bc3",
-    "ACE-HANDOFF.md": "f202e84f0e12504c4d8f5c07905c89ec605ee4e3d652deee268fa766f29a3c8f",
+    "ACE-HANDOFF.md": "b34d88d1900fbc59cce0f4ed929615e56fb1e1bb644d45f8c04d37bea46857b2",
     "assets/img/logo_only_red.png": "187c6394e4089fd1150f630e1bcf8e50b0e7778392ad92a80634b3233e50cf13",
     "attachments/permissions-expanded.xlsx": "1057d625b8bce2570160d390346ae8ad1bd63efdfcc997e2d586457362561961",
     "attachments/permissions-initial.xlsx": "c441cfa395cabe36fb540e04e94e4b1afbc1e87d975b9f00001566955f2165cc",
@@ -17,6 +17,7 @@
     "BRAND-AND-ORGANIZATION-20261221.md": "5e4945b9101c0b57dbe00275b34b1a228dc067297430ad27544234857a9f9018",
     "BRAND-PLAYBOOK-SOURCE-20261221.txt": "08c7508e88a4767f22dde456f326d8000065fae88361f21dd5acbc77eb9af18d",
     "CALCULATION-RULES-20261221.md": "d1b4ad7a752daf78eb5eac5c61dbabfe5e88f218b678857c2177e416470af658",
+    "CLAUDE-P-REVIEW-AND-NEXT.md": "c8675678fd27cba2b29c590b926cb899fed0e2a2f9a17d1bcbc97493a42a5067",
     "db-review/ACE-REPLY-FORM.md": "8276a437c8015be40a7fbc45250373774d68a96e0ff231baabf78ff121a093ba",
     "db-review/ACE-REPLY.csv": "780aa78602df6884a276a3b7edbc1ee286516b3be5f738d937b4a3515e77f9f4",
     "db-review/BC-ENGINEERING-STATUS.md": "ec33742eb0c719bbcffba467e67fa69f3af7b7336160df786ada6e62a4daad86",
@@ -194,9 +195,9 @@
     "DB-TAB-REVIEW.md": "cfdde64607f1d8f815aa03be16137e4ab6001ff08e71534f631dc329c6e325bd",
     "DB-TABS.csv": "3ba3f5085fe957df6dfe48a6dfcc78a89d0b06c11d970d08d726a7e8e2abec54",
     "DELEGATED-REVIEW-EVIDENCE.json": "03762b2d4b8c934cca03a5f1e586bc3627d395bf232c2c903176afae9e4bf0fa",
-    "DELIVERY.json": "203efd3beb05d7dedbd353ce06804c8fce11bc8bcd21be94342feee2f0a077a6",
+    "DELIVERY.json": "d0e7cc46be0e39cf91329bfa75b2859066feadd1df13172aefd61e4606b93ae2",
     "ENGINEER-DB-START.md": "c43b96e47aacceb82d991fb73e92fe59f0850a33a242622c52ae4abca90caf01",
-    "ENGINEER-START-HERE.md": "cc880efd9650d53fe64a8506633c9bb39e87a0d7a5a5fc6bbac0d26ca42d30cc",
+    "ENGINEER-START-HERE.md": "097f9f7d9d08a7a2b4eb8f48a8137770de4731e5524d32912bc7614c6796aa87",
     "evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md": "9b11d96e343225626ac9515246fe459905be1420dd4587f139985c3c1a910809",
     "evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md": "307555cb4dfc1d11bb20f07751a1dd9f3c276c1a4290952b22da91ab14e1473d",
     "evidence/HISTORICAL-UNBUNDLED-REFERENCES.md": "5061b95809d90e5b17803b83ff937cf01a0b7878c89407216c9c34a3bf994ae9",
@@ -253,9 +254,10 @@
     "package.json": "6a974e1c7ce99c65e797bf73bf15469d8035f4d23ea4f3340a6daefb30dc6081",
     "PERMISSION-SCOPE-DECISIONS-20261222.md": "d6395add41439068be1fc4212b07b037a972565eb38684cb038113b8422f1d70",
     "PERMISSIONS-REVIEW.md": "6c1ba2e659315c698cc0b6a8b1688f466a275186382cae723439d34e1fb1ba06",
-    "PORTABILITY-REPORT.json": "e2efd5e9f7bb764dd5e7bc1c01fb39b14916287a453df97621085cd6e28685dc",
-    "README.md": "9ac0897a5e3db7e5a9d303baf33bae49c05fa8a6239e347653fca31abf0b9a71",
+    "PORTABILITY-REPORT.json": "ac972ee051870925eb53eead0f65d5d3f11cbc5b37d3d5ee073734f5dfbf575c",
+    "README.md": "37e708eb3c79454c4e6d6275088f11f56da2b478386712f0a9baca351be63031",
     "REVIEW-BASELINE-A94EAB41.md": "2af157a550543c43e73bc76655ebdf92fb657f5da142a1c9e87e71407f9a8d59",
+    "SKU-MVP-ROADMAP.md": "34ab1e6d16c7c2c25b15bcc6e284d7974b66ef488acb54ed6f55ba602727518b",
     "TASK-WORKSPACE-RECOVERY-20261221.md": "860130ae53fe455ff3fdcb34d42c57bf3545570d3ddfe2ff69cfd3efd3868598",
     "tests/brand.browser.cjs": "b8e1dc137b664c5807a6932025a173497853e5b4968319a5e6be31ec59fd00de",
     "tests/brand.test.cjs": "b84961eef6f936382febfccb4549c478bb3ec441e2a933e240cc721f7c5dc42b",
@@ -268,16 +270,18 @@
     "tests/model.test.cjs": "7f0f7de4fdcbbc253fedf678ecea108c22bbc359e2dc794b7fc083c3c0da2b62",
     "tests/network-calculations.test.cjs": "c02ced2b036960a1985dbd62c01a33ccbef9802b2e62dbabcc234fae474af61e",
     "tests/presentation-sections.test.cjs": "cf3677a18632e217b59293155018d07f863a56ea0379816f32551926c2dd66b4",
+    "tests/sku-roadmap.browser.cjs": "b243777ca93356900159e1ab26987ed3ceeff3a35f94242a8475f1538364246a",
+    "tests/sku-roadmap.test.cjs": "8a8c94933bf9e1260d75ddd2c6b878753cdd25714c7c4e17afec578598c6de15",
     "tests/task-deeplink.browser.cjs": "fad0d4e50cce1e931a34d81dd21cbbf1f4f5f5f29421e5be48dbb6a0173bf026",
     "tests/task-fixtures.cjs": "9adad57e835208623626cb7ef17f4ef2bf5c18ed0e6aedd1a78f0f699cac2406",
     "tests/task-hash-legacy.browser.cjs": "13927cc3fa74b525fbcd0a37118c03b57beba8c1986a327bcf4bf91e591bd30a",
     "tests/task-items.browser.cjs": "afa924d245ebe7ba6bd0d930602c0a3a3be181fc1faad0b4168adde32615e835",
-    "tests/task-items.test.cjs": "959fbbca5cbf11ace4a45be2bee85c22bd6c3ff6a84ae74fca4c115bb91a6443",
+    "tests/task-items.test.cjs": "8c43ce15b178c36f8ff71311af4cff98da0bcdc7ee7ebe04b31d16f6fb3ba290",
     "tests/task-release-gate.cjs": "f0518d0d89d8f4d8d263e0b506564e25739f241e7f4ee947ac3a1b7207886595",
     "tests/task-v26-sample.json": "8b5bee27f1f958d0964161444235ac9ffabcc9569814595a6150f0704f287598",
     "tests/tasks-refresh.browser.cjs": "ee7bb6694e611404f8ef5e93c1bac8f249d3b94440942804a4621115280dbd54",
     "tests/tasks.browser.cjs": "9c482624898944890333c7f2231236e51c783c294b298dbd7950eb435a3b42f1",
-    "tests/tasks.test.cjs": "24f4cb1604427e46aad43e10e29f753e22b16edbc7ff169839374b7a2e97ac6f",
+    "tests/tasks.test.cjs": "a7229b19fe5d434b503f968fd480ed78dea1f790b09a0a07c0174571b4f24c54",
     "tests/universe.browser.cjs": "7050a60757b1da71bf41e6e5fd498c2c0111eb21efe66bc4551e080ab1470e9f",
     "tests/universe.test.cjs": "c6541f767a0f4cd2d81c66cebeacc1edfb99acef63eb6bbc031324cecc0814fc",
     "tools/build-3d.cjs": "af30c3693460d44c1c2ef96a5dbe84c0cac19eaf49cc5eaf177a5cfee13d47db",
@@ -287,11 +291,12 @@
     "web/app.js": "0b03c1bf57bcd9360daf41f256d8be2fbb13f0dda5775acd1088498e7fcf7cad",
     "web/data/architecture.js": "981b4992d9f0f6f02192d513caae7cf576273e9fb2dea1bae94d40348112f188",
     "web/data/brand.js": "2ab2375badfd70626b49c132de06bbcae5730dab7e47eb3f9d302e7fed6ac3b6",
-    "web/data/delivery-config.js": "6de4eb9d7d54f276d2bb20da415dd829d1686e3e1d4e18e96eb0f7554f26edd3",
+    "web/data/delivery-config.js": "3bad47ff54415bf97ba61fca1a7886932525f30e31eb66b97e000f290f1247a9",
     "web/data/geography.json": "a9432d7fc04b6d34da019f88639fb8641e7833532a5040da63ed347f2a074f46",
     "web/data/network.js": "1f5c754e5eeb106b2814eb7c5aeadce14fcfb9dd1403343abfdedad8e55c11de",
     "web/data/organization.js": "7750482ee1ef89ac9c3b4c8cbe6cbc896a5fe508222aca6635cd04eca57fe19a",
-    "web/data/tasks.js": "c9af127cae26920d1e6373b0afe7afe14efda81715d0e29f8f2604cf2b3351ad",
+    "web/data/sku-roadmap.js": "336cf248a957f7a12c2fa829e6618b710bd1b2547191a38d8d04240221513c53",
+    "web/data/tasks.js": "4145384e9e17c197e3f31d040c5cdef68dc41201b67b552367841dba2ae7a26a",
     "web/engineering-review-model.js": "4813dd01c784aa289b656eae585fd6e229043aa74d6135dada2da4584bc2a79f",
     "web/engineering-review.css": "9e8635b0fda50c8c7d9ea21f5d30c8a29caee9af2c00db26ccf2648625684eb2",
     "web/engineering-review.js": "4cf82d2d2ba7b94ac514daa012df3b9b7bf136d597ad9fdcbfd6987062c73854",
@@ -313,10 +318,10 @@
     "web/standards.css": "de2f33ff5db6cc0629c4501d2cfb3a8f47ef9b6c48575824e229790b1d5ec329",
     "web/standards.html": "c012b5977be3c2063831077e1df2724ba14fa6c803a4630a122609480dd7ef6d",
     "web/styles.css": "adfe8180f39a62796abac3b07783a3ec366e90b692d9a7e99673f757b40d47e1",
-    "web/task-model.js": "9ab4cf3ddfecc68082ce313bc4247988d610cdff7df2a085c0d8190e213081f9",
-    "web/tasks.css": "f32bd5b72b0bfe84890100a84838853fb470f0fb48296a481b51d517900b7ac3",
-    "web/tasks.html": "65e54512dcd96aa913571c847c6dd1887e5cc895a6f55e1f3d95a78ffe4d9503",
-    "web/tasks.js": "fdab618b63dfd08e825930622faed185d471f22096447f061bc546e82c646bba",
+    "web/task-model.js": "55d163bdaefb5760bb920c43f468fe36c3a75b97eaaf7cccb38fa065183b240a",
+    "web/tasks.css": "50d056b11008b0b5425ce53b622d7bec53ecef54f0bebf14b0fb6ddec40e5e86",
+    "web/tasks.html": "60a3abb0053d19e33a208e1931634ba549b1ad63a9ba449ff212020623689229",
+    "web/tasks.js": "784257c2d8341580b1c56ac1aef65f681b0d7f04dda40657078ba3a5f119a035",
     "web/typography.css": "37a88589ba825ecfa6e928046488655c1047703563dc1e127fe8e4387e5bdc24",
     "web/universe-entry.js": "ee67b9a57804c3d369511861af1e5b8ade508f65389c84c7a177a53ff62cd9ca",
     "web/universe-galaxy.js": "f5a57188e86cd7e7ca29813e46bcc2051982b3510d0d7e1067cbe553b70d7e1b",
@@ -673,19 +678,19 @@
     },
     "docs/system-handbook/web/task-model.js": {
       "target": "web/task-model.js",
-      "sha256": "9ab4cf3ddfecc68082ce313bc4247988d610cdff7df2a085c0d8190e213081f9"
+      "sha256": "55d163bdaefb5760bb920c43f468fe36c3a75b97eaaf7cccb38fa065183b240a"
     },
     "docs/system-handbook/web/tasks.css": {
       "target": "web/tasks.css",
-      "sha256": "f32bd5b72b0bfe84890100a84838853fb470f0fb48296a481b51d517900b7ac3"
+      "sha256": "50d056b11008b0b5425ce53b622d7bec53ecef54f0bebf14b0fb6ddec40e5e86"
     },
     "docs/system-handbook/web/tasks.html": {
       "target": "web/tasks.html",
-      "sha256": "14240f840ac1585b68b8d80a7480025a3eb6d509146e3f724b37c47c03bfd44b"
+      "sha256": "d96c94b8902bdb1ff75a65ab3ed7b818a54a538f762494600048c568c0f54cf1"
     },
     "docs/system-handbook/web/tasks.js": {
       "target": "web/tasks.js",
-      "sha256": "9395af0d88e715b5b642cc1bfc19d196427bf3de5e9f9661aee1337e2cda3866"
+      "sha256": "513866efe0577f9efee49efe805eb1d62109475ac8b9d836c477df770a1ca4df"
     },
     "docs/system-handbook/web/typography.css": {
       "target": "web/typography.css",
@@ -741,7 +746,7 @@
     },
     "docs/system-handbook/web/data/tasks.js": {
       "target": "web/data/tasks.js",
-      "sha256": "c9af127cae26920d1e6373b0afe7afe14efda81715d0e29f8f2604cf2b3351ad"
+      "sha256": "4145384e9e17c197e3f31d040c5cdef68dc41201b67b552367841dba2ae7a26a"
     },
     "docs/system-handbook/web/vendor/cytoscape-LICENSE": {
       "target": "web/vendor/cytoscape-LICENSE",
@@ -869,7 +874,7 @@
     },
     "docs/system-handbook/tests/task-items.test.cjs": {
       "target": "tests/task-items.test.cjs",
-      "sha256": "959fbbca5cbf11ace4a45be2bee85c22bd6c3ff6a84ae74fca4c115bb91a6443"
+      "sha256": "8c43ce15b178c36f8ff71311af4cff98da0bcdc7ee7ebe04b31d16f6fb3ba290"
     },
     "docs/system-handbook/tests/task-release-gate.cjs": {
       "target": "tests/task-release-gate.cjs",
@@ -889,7 +894,7 @@
     },
     "docs/system-handbook/tests/tasks.test.cjs": {
       "target": "tests/tasks.test.cjs",
-      "sha256": "24f4cb1604427e46aad43e10e29f753e22b16edbc7ff169839374b7a2e97ac6f"
+      "sha256": "a7229b19fe5d434b503f968fd480ed78dea1f790b09a0a07c0174571b4f24c54"
     },
     "docs/system-handbook/tests/universe.browser.cjs": {
       "target": "tests/universe.browser.cjs",
@@ -942,6 +947,26 @@
     "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/MIGRATION.md": {
       "target": "MIGRATION.md",
       "sha256": "0dbf810b2d97d9cbabc25e2a6f9d610549dd0c24d6dc43567772c9e6f97dedd2"
+    },
+    "docs/system-handbook/web/data/sku-roadmap.js": {
+      "target": "web/data/sku-roadmap.js",
+      "sha256": "336cf248a957f7a12c2fa829e6618b710bd1b2547191a38d8d04240221513c53"
+    },
+    "docs/system-handbook/tests/sku-roadmap.test.cjs": {
+      "target": "tests/sku-roadmap.test.cjs",
+      "sha256": "8a8c94933bf9e1260d75ddd2c6b878753cdd25714c7c4e17afec578598c6de15"
+    },
+    "docs/system-handbook/tests/sku-roadmap.browser.cjs": {
+      "target": "tests/sku-roadmap.browser.cjs",
+      "sha256": "b243777ca93356900159e1ab26987ed3ceeff3a35f94242a8475f1538364246a"
+    },
+    "docs/system-handbook/SKU-MVP-ROADMAP.md": {
+      "target": "SKU-MVP-ROADMAP.md",
+      "sha256": "34ab1e6d16c7c2c25b15bcc6e284d7974b66ef488acb54ed6f55ba602727518b"
+    },
+    "docs/system-handbook/CLAUDE-P-REVIEW-AND-NEXT.md": {
+      "target": "CLAUDE-P-REVIEW-AND-NEXT.md",
+      "sha256": "c8675678fd27cba2b29c590b926cb899fed0e2a2f9a17d1bcbc97493a42a5067"
     }
   },
   "privacyIssues": []

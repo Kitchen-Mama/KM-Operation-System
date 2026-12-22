@@ -607,6 +607,8 @@
   permissionItem.base='372列逐頁清冊；57列171格來源初填草稿全部待Owner確認；原空白版保留';
   permissionItem.scope+='；372穩定ID及2232格逐格來源保留，222工程組只整理父動作繼承且標藍交Ace，不視為獨立授權；原空白及初填版作備援';
   permissionItem.report='回傳完整整理待驗收xlsx，於逐格來源與驗收O/P欄記錄採用或修訂；整理不是已核准，工程待查與Owner政策答覆分開，不自動配置權限';
+  const applySkuRoadmap=typeof module!=='undefined'&&module.exports?require('./sku-roadmap.js'):root.KMSkuRoadmap;
+  applySkuRoadmap(data);
   delegatedActions.technicalReview.evidence='docs/system-handbook/DELEGATED-REVIEW-EVIDENCE.json';
   const delivery=typeof module!=='undefined'&&module.exports?require('./delivery-config.js'):root.KMDelivery;
   if(delivery?.references){const replace=value=>Object.entries(delivery.references).sort((a,b)=>b[0].length-a[0].length).reduce((text,[from,to])=>text.split(from).join(to),value);for(const t of tasks){t.source=replace(t.source);if(t.handoff)t.handoff.evidence=replace(t.handoff.evidence);if(t.technicalReview)t.technicalReview.evidence=replace(t.technicalReview.evidence);}}

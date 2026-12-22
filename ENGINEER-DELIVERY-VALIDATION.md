@@ -1,5 +1,13 @@
 # Ace 會後 Summary：改採 SKU 模組 MVP
 
+**後續任務介面已整理為 v28 本機候選：** [八階段 Roadmap](docs/system-handbook/SKU-MVP-ROADMAP.md)／[Claude 第 p 輪覆核與新指令](docs/system-handbook/CLAUDE-P-REVIEW-AND-NEXT.md)。保留原65項，新增12個SKU單向任務及2個獨立追蹤。新規劃用SKU-PLAN-ACE；下方ONE-J-01與r3證據按原歷史範圍閱讀。
+
+本輪補明Dev→Staging/UAT→Live逐模組切換，不以三環境全面全等當前置；舊GS Sandbox須先驗證配對才能作新模組UAT。Live穩定維護，沒有部署、真資料或writer切換授權。任務來源副本與Local Server文件已更新；本輪未Push。
+
+可攜候選驗證：117／117手冊單元測試、19／19 Roadmap／deep-link／舊版刷新瀏覽器測試通過（1440／390／320）；342個payload、987個本機連結、分享掃描0問題；r3驗證與LF_BASELINE MATCH不變。新版手冊manifest：`58dd9559a1689a2abb7ff1f77ad15db843308b7376f0d31467382cef5a99af42`。未跑全手冊瀏覽器回歸、PG、Supabase或Live驗收。
+
+修正了備份／工作區寫入失敗時舊任務被新主線篩選隱藏的問題；原資料保持不變並仍可查看。測試初次亦有兩處locator未限定button的錯誤，修正後重跑。第p輪獨立子集重跑與首次缺少P1_ADAPTER的設定失敗見覆核文件，不隱藏未跑或失敗前測。
+
 ## meeting-summary
 
 **目前可供 Ace 討論範圍與技術設計，尚不是 Supabase 移植完成或上線驗收。** 本次只更新交接文件；保留既有前置成果，不重做 r3、不改 Live DB、不建立 Supabase 專案、不部署。

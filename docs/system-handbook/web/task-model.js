@@ -177,6 +177,21 @@
     return s;
   }
   function rollbackRaw(record){need(record&&typeof record.raw==='string','NO_BACKUP');parse(record.raw);return record.raw;}
+  function validateRoadmap(catalog){
+    const r=catalog.roadmap;need(r&&r.version===1&&Array.isArray(r.stages)&&r.stages.length>0,'INVALID_ROADMAP');
+    const ids=new Set(),known=new Set(catalog.tasks.map(t=>t.id));
+    for(const s of r.stages){id(s.id);need(!ids.has(s.id),'DUPLICATE_STAGE');ids.add(s.id);text(s.title,120,false);text(s.goal,600,false);text(s.gate,600,false);need(ROLE_IDS.includes(s.owner),'INVALID_STAGE_OWNER');need(['reference','current','future'].includes(s.kind),'INVALID_STAGE_KIND');need(s.tasks.length>0&&new Set(s.tasks).size===s.tasks.length&&s.tasks.every(t=>known.has(t)),'INVALID_STAGE_TASKS');}
+    need(ids.has(r.current),'UNKNOWN_CURRENT_STAGE');return true;
+  }
+  function roadmapProgress(state,catalog,stageId){
+    const stage=catalog.roadmap.stages.find(s=>s.id===stageId);need(stage,'UNKNOWN_STAGE');
+    const tasks=stage.tasks.map(id=>state.tasks.find(t=>t.id===id)),active=tasks.filter(t=>t&&!t.archived),done=active.filter(t=>finished(state,t));
+    const available=active.filter(t=>!finished(state,t)&&!t.blocker.trim()&&blockers(state,t).length===0);
+    const complete=tasks.length===active.length&&active.length>0&&done.length===active.length;
+    const status=stage.kind==='reference'?'reference':stage.kind==='future'?'future':complete?'done':available.some(t=>['doing','review'].includes(t.status))?'doing':available.length?'ready':'blocked';
+    return{stage:stageId,total:tasks.length,done:done.length,status,complete:stage.kind==='current'&&complete};
+  }
   const api={FORMAT,KEY,statuses,owners,participants,phases,copy,validate,initial,blockers,canFinish,update,check,note,add,appendSteps,handoff,acknowledge,notifications,decisions,decide,parse,preview,merge,refreshUntouched,ROLE_IDS,ACTION_TYPES,CUSTOM_ITEM,PRIOR_VERSION,validateHierarchy,executorOf,itemOf,roleName,displayTitle,itemProgress,overview,ownerPending,migrate,packFrozen,ACE_RESULTS,ACE_KEY,aceRecord,aceIssue,aceIssueLink,aceReports,rollbackRaw};
+  Object.assign(api,{validateRoadmap,roadmapProgress});
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.KMTaskModel=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

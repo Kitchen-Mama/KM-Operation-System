@@ -1,5 +1,7 @@
 # Kitchen Mama ONE：Ace 工程師交接入口
 
+**任務 v28：[完整 Roadmap 與 SKU MVP 分工](docs/system-handbook/SKU-MVP-ROADMAP.md)／[直接開任務介面（下載後）](docs/system-handbook/web/tasks.html)／[Claude 第 p 輪覆核與新指令](docs/system-handbook/CLAUDE-P-REVIEW-AND-NEXT.md)。新規劃任務為 SKU-PLAN-ACE；舊 ONE-J-01／r3 保留作前置證據，不以其 digest 驗收新模組。**
+
 **會後先看 [現況 Summary 與 SKU 模組 MVP 下一步](ENGINEER-DELIVERY-VALIDATION.md#meeting-summary)。保留前置成果，先討論 SKU Details／SKU Regional Details，不先做全系統移植。**
 
 本輪 Ace 只需回覆摘要中的五題技術問題，使用摘要的 `SKU-MVP-PLAN` Issue 草稿；不是先驗收全部 P1／全部 r3。原 [Ace 逐步交接與回報](docs/system-handbook/ACE-HANDOFF.md#one-j-01)與 `ONE-J-01` 保留作候選證據入口。`ONE-C-20` 仍由 Owner 確認權限草稿，不代簽完成。

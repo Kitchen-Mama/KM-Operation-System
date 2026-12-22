@@ -1,7 +1,7 @@
-(function(root){const data={
+(function(root){'use strict';const data={
   "mode": "portable",
-  "edition": "R26 / v27",
-  "buildId": "20261222-n-r3-gs-v27-permissions",
+  "edition": "R26 / v28 SKU MVP",
+  "buildId": "sku-mvp-roadmap-v28",
   "repository": "Kitchen-Mama/KM-Operation-System",
   "branch": "codex/local-server",
   "serverRoot": "../evidence/canonical/",
@@ -392,10 +392,12 @@
     "outputs/phase2-calc-timing-20261221/G/TASKS-next-candidate.md": "evidence/UNBUNDLED-REFERENCES.md#ref-9ce80a15065b414d",
     "outputs/phase2-calc-timing-20261221/MA/RESULT.md": "evidence/UNBUNDLED-REFERENCES.md#ref-cc2ef67c47f164d2",
     "outputs/phase2-calc-timing-20261221/MA/COVERAGE.md": "evidence/UNBUNDLED-REFERENCES.md#ref-1d11bb159410522f",
-    "outputs/phase2-today-n-20261222/N2/km-db-candidate-r3": "db-review/START-HERE.md"
+    "outputs/phase2-today-n-20261222/N2/km-db-candidate-r3": "db-review/START-HERE.md",
+    "docs/system-handbook/SKU-MVP-ROADMAP.md": "SKU-MVP-ROADMAP.md",
+    "docs/system-handbook/CLAUDE-P-REVIEW-AND-NEXT.md": "CLAUDE-P-REVIEW-AND-NEXT.md"
   },
   "sourceManifest": "ce741bf2853baa4682fd4ddff931a6306fcaa95d61bbe0d2301e75818a8b56b5",
   "syncStatus": "BLOCKED",
-  "deliveryScope": "FULL_HANDBOOK_R3_GS_REVIEW_CANDIDATE",
+  "deliveryScope": "SKU_MVP_PLAN_WITH_RETAINED_PREPARATION",
   "permissionsStatus": "SOURCE_PREFILL_NOT_OWNER_APPROVED"
 };if(typeof module!=='undefined'&&module.exports)module.exports=data;else root.KMDelivery=data;})(typeof globalThis!=='undefined'?globalThis:this);

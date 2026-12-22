@@ -1,3 +1,7 @@
+# 目前主軸：SKU 優先模組化移植
+
+[任務與完整Roadmap](web/tasks.html)／[SKU藍圖](SKU-MVP-ROADMAP.md)／[Claude下一輪](CLAUDE-P-REVIEW-AND-NEXT.md)。本機候選，尚未Push；舊前置保留，新MVP未實作或驗收。以下為歷史交接資料。
+
 # 當前完整可攜候選：r3／GS審查／v27
 
 [當前工程入口](ENGINEER-START-HERE.md)／[Owner](OWNER-REVIEW-START.md)／[權限來源初填](attachments/permissions-initial.xlsx)。READY NO；未驗收、不部署。當前DB只有r3；以下原手冊的時間線與舊測試數字皆按日期閱讀，不當作本輪實跑。
