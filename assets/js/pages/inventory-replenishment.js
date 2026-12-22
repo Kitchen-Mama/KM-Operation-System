@@ -598,17 +598,13 @@ window.IRMap = (function () {
     return res.targetPct;
   }
 
-  // F1-4B-FM5-R4UI-R7 §0/§F — canonical "90 days FC" USER REFERENCE field (independent of Planning Model):
-  //   SUM of the next 3 forecast months' Base FC  +  SUM of Special Event fc_qty whose applicable month falls
-  //   inside those same 3 forecast months (each event counted ONCE). This is a display reference ONLY — NOT
-  //   D90 demandQty, NOT Avg Sales/day × 90, NO inventory subtraction, NO gap logic, NO Target% (it is Base FC).
-  //   It reuses the SAME already-loaded fc_regular_forecast + fc_special_events facts that power the Forecast
-  //   Breakdown + Upcoming Event cards. Sales-Driven and Forecast-Driven SKUs display the SAME reference.
-  //   (`rules` retained in the signature for call-site compatibility; Target% is intentionally NOT applied.)
+  // FC reference = remaining regular FC after the site's current day + the next three full months.
+  // Each month applies its own Target%. Special events stay separate. This is display context, not
+  // Sales-Driven demand or the D90 shortage calculation; the planning-only months[] remain unchanged.
   function forecastWindow(fcRows, rules, scope, epochMs) {
     var A = trAuthority(), cal = window.KM && window.KM.siteCalendar, months = [], day;
     try { day = cal.localDate(epochMs == null ? Date.now() : epochMs, scope.country); }
-    catch (e) { return { months: [], baseTotal: null, adjustedTotal: null }; }
+    catch (e) { return { months: [], currentMonth: null, baseTotal: null, adjustedTotal: null, referenceTotal: null }; }
     var year = Number(day.slice(0, 4)), month = Number(day.slice(5, 7)) - 1;
     var raw = (fcRows || []).map(function (r) { return r.raw || r; });
     var labels = ['Jan.', 'Feb.', 'Mar.', 'Apr.', 'May', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
@@ -627,8 +623,25 @@ window.IRMap = (function () {
       return months.some(function (m) { return m[key] === null; }) ? null
         : months.reduce(function (n, m) { return n + m[key]; }, 0);
     }
-    return { months: months, baseTotal: total('base'), adjustedTotal: total('adjusted') };
+    var currentYm = year + '-' + ('0' + (month + 1)).slice(-2);
+    var currentMeta = raw.find(function (r) { return Number(r.year) === year && eq(r.sku, scope.sku)
+      && eq(r.company, scope.company) && eq(r.country, scope.country) && eq(r.marketplace, scope.marketplace); }) || {};
+    var remaining = A && A.currentMonthRemainingDemand ? A.currentMonthRemainingDemand({
+      calculationDate: day, scope: scope, sku: scope.sku,
+      skuMeta: Object.assign({}, currentMeta, scope, {
+        category: scope.category || currentMeta.category, series: scope.series || currentMeta.series
+      }), fcRegularRows: raw, fcTargetRuleRows: trRawRows(rules), fcSpecialEventRows: []
+    }) : null;
+    var remainingDays = new Date(Date.UTC(year, month + 1, 0)).getUTCDate() - Number(day.slice(8, 10));
+    // At month end the remaining period is empty, even if this month's forecast is unavailable.
+    var currentQty = remainingDays === 0 ? 0 : remaining && remaining.ready ? Math.round(remaining.regularRemaining) : null;
+    var currentMonth = { ym: currentYm, label: labels[month] + ' ' + year + ' (remaining)',
+      adjusted: currentQty, remainingDays: remainingDays, calculationDate: day };
+    var adjustedTotal = total('adjusted');
+    return { months: months, currentMonth: currentMonth, baseTotal: total('base'), adjustedTotal: adjustedTotal,
+      referenceTotal: currentQty === null || adjustedTotal === null ? null : currentQty + adjustedTotal };
   }
+  // Legacy exported reference kept for old consumers; the inventory UI now uses forecastWindow.referenceTotal.
   function forecast60d(fcRows, rules, scope, events, epochMs, windowFacts) {
     var facts = windowFacts || forecastWindow(fcRows, rules, scope, epochMs);
     if (facts.baseTotal === null) return null;
@@ -1082,13 +1095,13 @@ function _irForecastQtyText_(value) {
     return value == null || !Number.isFinite(Number(value)) ? '\u2014' : String(Number(value));
 }
 function _irForecastBreakdownHtml_(data) {
-    var d = data || {}, values = [d.fcNextMonth, d.fcNext2Month, d.fcNext3Month];
-    var labels = [d.nextMonth, d.next2Month, d.next3Month];
+    var d = data || {}, values = [d.fcRemainingMonth, d.fcNextMonth, d.fcNext2Month, d.fcNext3Month];
+    var labels = [d.remainingMonth || 'Current month (remaining)', d.nextMonth, d.next2Month, d.next3Month];
     var total = values.some(function (v) { return v == null; }) ? null
         : values.reduce(function (n, v) { return n + v; }, 0);
     return values.concat([total]).map(function (v, i) {
-        return '<div class="replen-card__row"' + (i === 3 ? ' style="font-weight:600"' : '') + '>'
-            + '<span class="replen-card__label">' + escapeReplenHtml(i === 3 ? 'Total' : labels[i] || '-') + '</span>'
+        return '<div class="replen-card__row"' + (i === 4 ? ' style="font-weight:600"' : '') + '>'
+            + '<span class="replen-card__label">' + escapeReplenHtml(i === 4 ? 'Total' : labels[i] || '-') + '</span>'
             + '<span class="replen-card__value">' + _irForecastQtyText_(v) + '</span></div>';
     }).join('');
 }
@@ -3637,7 +3650,6 @@ function toggleReplenRow(sku) {
                 <div class="ir-panel-column ir-panel-column--context">
                     <article class="ir-panel replen-card replen-card--forecast">
                         <h4 class="replen-card__title">Forecast Breakdown</h4>
-                        <div class="replen-card__row" style="font-weight: 600; margin-top: 4px;"><span class="replen-card__label">The Following</span><span class="replen-card__value"></span></div>
                         ${_irForecastBreakdownHtml_(skuData)}
                     </article>
                     <article class="ir-panel replen-card replen-card--upcoming">
@@ -15409,7 +15421,7 @@ function _getCloudReplenishmentData() {
         var trend = IR.salesTrend7d(_irNoBlankMk16_(dailyRows), scope);
         var avg = IR.avgSalesPerDay(_irNoBlankMk16_(weeklyRows), scope);
         var forecast = IR.forecastWindow(fcRows, targetRules, scope, upcomingInstant);
-        var fc60 = IR.forecast60d(fcRows, targetRules, scope, events, upcomingInstant, forecast);
+        var fc60 = forecast.referenceTotal;
         var eventQty = IR.upcomingEventQty(events, scope, upcomingInstant);
         // 3rd Party Stock = Site Planning Available (18-day virtual planning allocation of the shared
         // 3PL pool; §20/§23/§24). Display-only — no movement, no reserve, no snapshot write.
@@ -15592,6 +15604,8 @@ function _getCloudReplenishmentData() {
             // 3rd Party detail (only aggregate available in Phase 1)
             winitStock: 0, onusStock: 0,
             // Forecast breakdown (next 3 months)
+            remainingMonth: forecast.currentMonth ? forecast.currentMonth.label : 'Current month (remaining)',
+            fcRemainingMonth: forecast.currentMonth ? forecast.currentMonth.adjusted : null,
             nextMonth: forecast.months[0] ? forecast.months[0].label : '-',
             next2Month: forecast.months[1] ? forecast.months[1].label : '-',
             next3Month: forecast.months[2] ? forecast.months[2].label : '-',
@@ -18130,9 +18144,25 @@ function _irRecoHorizonTableHtml(line) {
 function _irRecoHorizonNote_(h) {
   if (h && h.note != null && String(h.note) !== '') return String(h.note);   // explicit truthful note (e.g. a BLOCKED reason) wins
   if (!h || typeof h.gapQty !== 'number' || !isFinite(h.gapQty)) return '—';
+  if (h.gapQty === 0 && h.cumulativeGapQty > 0) return 'Covered by earlier tier';
   return h.gapQty <= 0 ? 'No shortage' : 'Replenishment required';
 }
-// F1-4B-FM6 · FROZEN PRIMARY surface — the compact decision table: Window | Gap | Suggested Qty | Note ONLY.
+// Presentation only: canonical horizons are cumulative. Show their increments without re-rounding cartons
+// or modifying the source facts. An unknown or decreasing endpoint cannot define an interval quantity.
+function _irRecoTierRows_(line) {
+  var byWin = {}, previousGap = 0, previousSuggested = 0;
+  (line.horizons || []).forEach(function (h) { if (h && h.windowCode) byWin[h.windowCode] = h; });
+  function quantity(v) { return typeof v === 'number' && isFinite(v) && v >= 0 ? v : null; }
+  return _IR_HORIZON_WINDOWS.map(function (w) {
+    var h = byWin[w.code] || {}, gap = quantity(h.gapQty), suggested = quantity(h.suggestedOrderQty);
+    var result = Object.assign({}, h, { windowCode: w.code, cumulativeGapQty: gap,
+      gapQty: gap === null || previousGap === null || gap < previousGap ? null : gap - previousGap,
+      suggestedOrderQty: suggested === null || previousSuggested === null || suggested < previousSuggested ? null : suggested - previousSuggested });
+    previousGap = gap; previousSuggested = suggested;
+    return result;
+  });
+}
+// Compact decision table: non-overlapping tier intervals and additional quantities only.
 // Required By is a subtle sub-line under Window (not a column). Demand/Covered and all technical fields live under
 // Diagnostics. Valid 0 → "0"; missing → "—". The table is wrapped in an overflow-x container so a very large
 // number or a narrow viewport scrolls INTERNALLY and never overflows the SKU card.
@@ -18140,14 +18170,15 @@ function _irRecoHorizonOutlookTableHtml(line) {
   function esc(v) { return escapeReplenHtml(v == null ? '' : v); }
   function num(v) { return (v === null || v === undefined) ? '—' : esc(String(v)); }
   var byWin = {};
-  (line.horizons || []).forEach(function (h) { if (h && h.windowCode) byWin[h.windowCode] = h; });
+  _irRecoTierRows_(line).forEach(function (h) { byWin[h.windowCode] = h; });
   // F1-4B-FM5-R4UI-R4 §3 — TRUE fixed schema: the four windows ALWAYS render, each cell carries a stable identity
   // (data-ir-gap-window / data-ir-suggested-window / data-ir-note-window) so async data PATCHES cell content in place
   // (see _irRecoPatchSummaryCells) instead of regenerating the table. Missing/absent data → "—"/"…", never dropped.
-  var rows = _IR_HORIZON_WINDOWS.map(function (w) {
+  var labels = ['0–18 Days', '19–30 Days', '31–45 Days', '46–90 Days'];
+  var rows = _IR_HORIZON_WINDOWS.map(function (w, i) {
     var h = byWin[w.code];
     var by = (h && h.requiredByDate) ? ('<span class="replen-horizon-by">by ' + esc(h.requiredByDate) + '</span>') : '';
-    var winCell = '<td class="replen-horizon-table__win"><span class="replen-horizon-win">' + w.label + '</span>' + by + '</td>';
+    var winCell = '<td class="replen-horizon-table__win"><span class="replen-horizon-win">' + labels[i] + '</span>' + by + '</td>';
     var gap = h ? num(h.gapQty) : '—', sug = h ? num(h.suggestedOrderQty) : '—', note = h ? esc(_irRecoHorizonNote_(h)) : '—';
     return '<tr' + (h ? '' : ' class="is-missing"') + '>' + winCell
       + '<td class="replen-recsum-table__num" data-ir-gap-window="' + w.code + '">' + gap + '</td>'
@@ -18156,8 +18187,8 @@ function _irRecoHorizonOutlookTableHtml(line) {
       + '</tr>';
   }).join('');
   return '<div class="replen-horizon-tablewrap"><table class="replen-horizon-table replen-horizon-table--outlook" data-ir-summary="1"><thead><tr>'
-    + '<th class="replen-horizon-table__win">Window</th><th class="replen-recsum-table__num">Gap</th>'
-    + '<th class="replen-recsum-table__num">Suggested Qty</th><th class="replen-horizon-table__note">Note</th>'
+    + '<th class="replen-horizon-table__win">Window</th><th class="replen-recsum-table__num">Additional Gap</th>'
+    + '<th class="replen-recsum-table__num">Additional Qty</th><th class="replen-horizon-table__note">Note</th>'
     + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
 }
 // D5-V3-R5E FE-WARNINGS - THE PLANNING WARNINGS A NORMAL USER MUST SEE (docs/WARNING_CONTRACT.md, items 1-15).
@@ -18994,7 +19025,7 @@ function _irRecoPatchSummaryCells(card, skuData) {
   // so the summary DOM/height stays stable after any data load.
   var line = row ? _irMatToLine(row)
     : { horizons: _IR_HORIZON_WINDOWS.map(function (w) { return { windowCode: w.code, gapQty: null, suggestedOrderQty: null, note: 'Not calculated' }; }) };
-  var byWin = {}; line.horizons.forEach(function (h) { if (h && h.windowCode) byWin[h.windowCode] = h; });
+  var byWin = {}; _irRecoTierRows_(line).forEach(function (h) { byWin[h.windowCode] = h; });
   function setCell(attr, code, val) { var c = table.querySelector('[data-ir-' + attr + '-window="' + code + '"]'); if (c) c.textContent = val; }
   _IR_HORIZON_WINDOWS.forEach(function (w) {
     var h = byWin[w.code];
@@ -19518,7 +19549,7 @@ function _ensureInventoryReplenishmentMarkup() {
     }
     if (window.KM && window.KM.partialLoader && window.KM.partialLoader.loadPartial) {
         return window.KM.partialLoader
-            .loadPartial('inventory-replenishment', 'assets/html/pages/inventory-replenishment.html?v=live-v10-20261211', '#inventory-replenishment-mount')
+            .loadPartial('inventory-replenishment', 'assets/html/pages/inventory-replenishment.html?v=site-gap-fc-align-20261222-v1', '#inventory-replenishment-mount')
             .then(function() {
                 if (!document.getElementById('ops-section')) {
                     console.warn('[Replenishment] partial loaded but #ops-section not found');

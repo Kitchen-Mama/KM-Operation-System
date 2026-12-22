@@ -61,7 +61,7 @@ if (require.main === module) {
   eq(IR.forecastWindow(rows(), [], { ...scope, country: 'UNKNOWN' }).baseTotal, null);
   eq(c._irForecastQtyText_(null), '\u2014'); eq(c._irForecastQtyText_(0), '0');
   const html = c._irForecastBreakdownHtml_({ nextMonth: 'Dec. 2026', next2Month: 'Jan. 2027', next3Month: 'Feb. 2027', fcNextMonth: 112, fcNext2Month: null, fcNext3Month: null });
-  eq((html.match(/\u2014/g) || []).length, 3); eq(html.includes('Jan. 2027'), true);
-  eq(source.includes('nextMonth: forecast.months[0]'), true); eq(source.includes('IR.forecast60d(fcRows, targetRules, scope, events, upcomingInstant, forecast)'), true);
+  eq((html.match(/\u2014/g) || []).length, 4); eq(html.includes('Jan. 2027'), true);
+  eq(source.includes('nextMonth: forecast.months[0]'), true); eq(source.includes('var fc60 = forecast.referenceTotal'), true);
   console.log('INVENTORY_FORECAST_YEAR_PASS ' + checks + ' live_writes=0');
 }
