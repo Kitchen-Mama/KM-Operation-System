@@ -1,3 +1,24 @@
+# Permissions And Review Scope Revision
+
+- Entry: [latest permissions review](docs/system-handbook/PERMISSIONS-REVIEW.md), task ONE-C-20.
+- Owner policy: seven direct answers recorded; 150 business actions and 222 engineering groups, 372 stable IDs.
+- Workbook: 2232 documented cells; zero Owner acceptance cells auto-filled. Engineering inheritance is not an independent grant.
+- Original workbooks, r3 and GS package bytes unchanged. No Live roles, database data or deployment changed.
+- Ace DB scope: P1 61 in-depth; P2 23 scope/use review; P3 19 defer/retention check only, not deletion permission.
+- Package: 337 payload files, 920 local links, privacy/link issues 0.
+- Manifest: `77513c536e49dd624b8b447a5d229698342ef76bf0d4633e124f276b509560f2`.
+- Local Server keeps its equivalent, locally reserialized DB-TABS.csv; 103 rows and field values were verified identical, and the file is not overwritten.
+- Full Live/PG/browser acceptance is not inferred; see the scoped test evidence below.
+
+## Scoped Verification
+
+- Installed handbook unit tests: 113/113 PASS.
+- Task/report/permission entry browser tests: 9/9 PASS at desktop and mobile widths; no inferred Owner acceptance.
+- Saved XLSX formula/style/worksheet order and source-preservation checks PASS; 56 source positions checked.
+- Native Excel interaction, full browser regression, PG regression and Live RBAC acceptance were NOT_RUN.
+
+## Prior Revision Evidence (Historical)
+
 # DB Tab Handoff Revision
 
 Local candidate only; NOT PUSHED. Prior published branch baseline: 87f3918a.

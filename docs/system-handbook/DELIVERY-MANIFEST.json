@@ -8,8 +8,9 @@
     "01-blueprint-and-responsibility.md": "5b48f1dc7bf949c926cfd0a6bc7eb14a6ab0456223320a8040d2d0d2018194da",
     "02-business-rules-and-workflows.md": "4189216ebc633d38514f4c552ae3b141e4f17824fea7f3637195e5a07a8c6b6f",
     "03-data-contracts-and-integrations.md": "4d323e0dcdaee313f558c4b6baa2ede806a88830e37c9ca86b6d8f8e87081bc3",
-    "ACE-HANDOFF.md": "2335cd91e144811b7b1cba729b3c6371e442cf1470a20fec3ef977e49623902e",
+    "ACE-HANDOFF.md": "3a7d11e472bc57a0f20395e6353c9edd4b52515d766c3a068d973259549889f7",
     "assets/img/logo_only_red.png": "187c6394e4089fd1150f630e1bcf8e50b0e7778392ad92a80634b3233e50cf13",
+    "attachments/permissions-expanded.xlsx": "1057d625b8bce2570160d390346ae8ad1bd63efdfcc997e2d586457362561961",
     "attachments/permissions-initial.xlsx": "c441cfa395cabe36fb540e04e94e4b1afbc1e87d975b9f00001566955f2165cc",
     "attachments/permissions-summary.md": "0d5437850fee5c66815e448bd24c388154fab080dd0997f57180765121ac1a06",
     "attachments/permissions-template.xlsx": "6b084231c6fe53bcbf6dc7d05dfc7d438d99e7ec77fd5fb4b4f71143c342baec",
@@ -190,12 +191,12 @@
     "db-review/START-HERE.md": "017a22b9955ce5da19d66fdfc0c4bc8a3a5a5feafc06432a47866388819a4bbf",
     "db-review/verify-combined.cjs": "e60c7d0b8c5678198a00112940d32cd5e6be2271cc8c7db1b6fd9b8dcf2251b9",
     "DB-TAB-EVIDENCE.csv": "fce231f5e75a6073d7e167e23eec0d4419ae50775ebd274b9ad4344c0721a5e5",
-    "DB-TAB-REVIEW.md": "110b0d46136dcd8c68f42a1215f05e322831ad953f88fb39d7dd01fa60b846fc",
+    "DB-TAB-REVIEW.md": "cfdde64607f1d8f815aa03be16137e4ab6001ff08e71534f631dc329c6e325bd",
     "DB-TABS.csv": "3ba3f5085fe957df6dfe48a6dfcc78a89d0b06c11d970d08d726a7e8e2abec54",
     "DELEGATED-REVIEW-EVIDENCE.json": "03762b2d4b8c934cca03a5f1e586bc3627d395bf232c2c903176afae9e4bf0fa",
     "DELIVERY.json": "203efd3beb05d7dedbd353ce06804c8fce11bc8bcd21be94342feee2f0a077a6",
     "ENGINEER-DB-START.md": "c43b96e47aacceb82d991fb73e92fe59f0850a33a242622c52ae4abca90caf01",
-    "ENGINEER-START-HERE.md": "59bcbed91dca5355d28d6ecc2417709472c2ed4f79f870783b5bbcab051cee25",
+    "ENGINEER-START-HERE.md": "cc880efd9650d53fe64a8506633c9bb39e87a0d7a5a5fc6bbac0d26ca42d30cc",
     "evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md": "9b11d96e343225626ac9515246fe459905be1420dd4587f139985c3c1a910809",
     "evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md": "307555cb4dfc1d11bb20f07751a1dd9f3c276c1a4290952b22da91ab14e1473d",
     "evidence/HISTORICAL-UNBUNDLED-REFERENCES.md": "5061b95809d90e5b17803b83ff937cf01a0b7878c89407216c9c34a3bf994ae9",
@@ -250,7 +251,9 @@
     "OWNER-REVIEW-START.md": "bd2458eeb3e5e16c84fff71aaf6d2b9bf3e701f979f53c2795eea563522781a0",
     "package-lock.json": "87b90d0107148cafa591c69b94b9f549962333998864d653630469eaeec5f43d",
     "package.json": "6a974e1c7ce99c65e797bf73bf15469d8035f4d23ea4f3340a6daefb30dc6081",
-    "PORTABILITY-REPORT.json": "37e6abebb3ee338a9a5fdd312ca35683ce333fc7a2e3e2518fb04d7d4b6831a1",
+    "PERMISSION-SCOPE-DECISIONS-20261222.md": "d6395add41439068be1fc4212b07b037a972565eb38684cb038113b8422f1d70",
+    "PERMISSIONS-REVIEW.md": "6c1ba2e659315c698cc0b6a8b1688f466a275186382cae723439d34e1fb1ba06",
+    "PORTABILITY-REPORT.json": "e2efd5e9f7bb764dd5e7bc1c01fb39b14916287a453df97621085cd6e28685dc",
     "README.md": "9ac0897a5e3db7e5a9d303baf33bae49c05fa8a6239e347653fca31abf0b9a71",
     "REVIEW-BASELINE-A94EAB41.md": "2af157a550543c43e73bc76655ebdf92fb657f5da142a1c9e87e71407f9a8d59",
     "TASK-WORKSPACE-RECOVERY-20261221.md": "860130ae53fe455ff3fdcb34d42c57bf3545570d3ddfe2ff69cfd3efd3868598",
@@ -284,11 +287,11 @@
     "web/app.js": "0b03c1bf57bcd9360daf41f256d8be2fbb13f0dda5775acd1088498e7fcf7cad",
     "web/data/architecture.js": "981b4992d9f0f6f02192d513caae7cf576273e9fb2dea1bae94d40348112f188",
     "web/data/brand.js": "2ab2375badfd70626b49c132de06bbcae5730dab7e47eb3f9d302e7fed6ac3b6",
-    "web/data/delivery-config.js": "f913fde7f57374816db6727aa40eb1aebc755f6391dd191c11dd68d50a8d25e9",
+    "web/data/delivery-config.js": "6de4eb9d7d54f276d2bb20da415dd829d1686e3e1d4e18e96eb0f7554f26edd3",
     "web/data/geography.json": "a9432d7fc04b6d34da019f88639fb8641e7833532a5040da63ed347f2a074f46",
     "web/data/network.js": "1f5c754e5eeb106b2814eb7c5aeadce14fcfb9dd1403343abfdedad8e55c11de",
     "web/data/organization.js": "7750482ee1ef89ac9c3b4c8cbe6cbc896a5fe508222aca6635cd04eca57fe19a",
-    "web/data/tasks.js": "5e011f507394de3de36967e74f7206aa9b6656ab082ab7b18e4b224b0fa674f1",
+    "web/data/tasks.js": "c9af127cae26920d1e6373b0afe7afe14efda81715d0e29f8f2604cf2b3351ad",
     "web/engineering-review-model.js": "4813dd01c784aa289b656eae585fd6e229043aa74d6135dada2da4584bc2a79f",
     "web/engineering-review.css": "9e8635b0fda50c8c7d9ea21f5d30c8a29caee9af2c00db26ccf2648625684eb2",
     "web/engineering-review.js": "4cf82d2d2ba7b94ac514daa012df3b9b7bf136d597ad9fdcbfd6987062c73854",
@@ -312,7 +315,7 @@
     "web/styles.css": "adfe8180f39a62796abac3b07783a3ec366e90b692d9a7e99673f757b40d47e1",
     "web/task-model.js": "9ab4cf3ddfecc68082ce313bc4247988d610cdff7df2a085c0d8190e213081f9",
     "web/tasks.css": "f32bd5b72b0bfe84890100a84838853fb470f0fb48296a481b51d517900b7ac3",
-    "web/tasks.html": "e0304a01cf92ead3fe0b1d6aa03269aba99adda8cda113dac592d346341de1a0",
+    "web/tasks.html": "65e54512dcd96aa913571c847c6dd1887e5cc895a6f55e1f3d95a78ffe4d9503",
     "web/tasks.js": "fdab618b63dfd08e825930622faed185d471f22096447f061bc546e82c646bba",
     "web/typography.css": "37a88589ba825ecfa6e928046488655c1047703563dc1e127fe8e4387e5bdc24",
     "web/universe-entry.js": "ee67b9a57804c3d369511861af1e5b8ade508f65389c84c7a177a53ff62cd9ca",
@@ -510,7 +513,7 @@
     },
     "docs/system-handbook/ACE-HANDOFF.md": {
       "target": "ACE-HANDOFF.md",
-      "sha256": "76596d9630c056fb2900d59409424024a030a8445f0729eb2141187a84389859"
+      "sha256": "a3265394bb8ca78d1a5884a7503b6f3e3ef5fbf1aec06583dec40bd8b95a88fe"
     },
     "docs/system-handbook/BRAND-AND-ORGANIZATION-20261221.md": {
       "target": "BRAND-AND-ORGANIZATION-20261221.md",
@@ -530,7 +533,7 @@
     },
     "docs/system-handbook/DB-TAB-REVIEW.md": {
       "target": "DB-TAB-REVIEW.md",
-      "sha256": "5467e3eb22f43644d3bcb58ce19cfcf8b748c284010b1901ff9a975a8645f7da"
+      "sha256": "be3efd95055ba2dcdf011dbad2dc8a34cefe4ddc580688cbe43a10dd1aa9a53e"
     },
     "docs/system-handbook/DB-TABS.csv": {
       "target": "DB-TABS.csv",
@@ -559,6 +562,10 @@
     "docs/system-handbook/package.json": {
       "target": "package.json",
       "sha256": "6a974e1c7ce99c65e797bf73bf15469d8035f4d23ea4f3340a6daefb30dc6081"
+    },
+    "docs/system-handbook/PERMISSIONS-REVIEW.md": {
+      "target": "PERMISSIONS-REVIEW.md",
+      "sha256": "c1e10becfb20693371bcb07ecd90ae8a44a3312b2b29d5a0a1bccac87e5330fa"
     },
     "docs/system-handbook/README.md": {
       "target": "README.md",
@@ -674,7 +681,7 @@
     },
     "docs/system-handbook/web/tasks.html": {
       "target": "web/tasks.html",
-      "sha256": "1f2d1b93b1bac10683c38fa03ef1e0c9866bdbe6851121cbd6be9a04b6f9bd91"
+      "sha256": "14240f840ac1585b68b8d80a7480025a3eb6d509146e3f724b37c47c03bfd44b"
     },
     "docs/system-handbook/web/tasks.js": {
       "target": "web/tasks.js",
@@ -734,7 +741,7 @@
     },
     "docs/system-handbook/web/data/tasks.js": {
       "target": "web/data/tasks.js",
-      "sha256": "5e011f507394de3de36967e74f7206aa9b6656ab082ab7b18e4b224b0fa674f1"
+      "sha256": "c9af127cae26920d1e6373b0afe7afe14efda81715d0e29f8f2604cf2b3351ad"
     },
     "docs/system-handbook/web/vendor/cytoscape-LICENSE": {
       "target": "web/vendor/cytoscape-LICENSE",
@@ -923,6 +930,14 @@
     "outputs/phase2-normal-event-20261222/permissions/初填摘要.md": {
       "target": "attachments/permissions-summary.md",
       "sha256": "0d5437850fee5c66815e448bd24c388154fab080dd0997f57180765121ac1a06"
+    },
+    "outputs/phase2-permissions-expanded-20261222/互動事件_角色權限_完整整理待驗收.xlsx": {
+      "target": "attachments/permissions-expanded.xlsx",
+      "sha256": "1057d625b8bce2570160d390346ae8ad1bd63efdfcc997e2d586457362561961"
+    },
+    "docs/planning/PERMISSION_SCOPE_DECISIONS_20261222.md": {
+      "target": "PERMISSION-SCOPE-DECISIONS-20261222.md",
+      "sha256": "d6395add41439068be1fc4212b07b037a972565eb38684cb038113b8422f1d70"
     },
     "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/MIGRATION.md": {
       "target": "MIGRATION.md",

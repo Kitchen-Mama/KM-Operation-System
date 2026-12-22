@@ -7,6 +7,7 @@ GitHub 網頁先閱讀 MD，並使用逐步交接頁中的 DB／GS 專用 Issue 
 - [直接開指定任務 ONE-J-01（下載後）](web/tasks.html?task=ONE-J-01)
 - [直接開 Ace 回報表單（下載後）](web/tasks.html?task=ONE-J-01&report=ace)
 - [DB tab 核對清單與啟用狀態回填](DB-TAB-REVIEW.md)／[103-tab CSV](DB-TABS.csv)：舊分類與程式引用不是目前 Live 啟用證明
+- [最新完整權限整理與分工](PERMISSIONS-REVIEW.md)／[新版工作簿](attachments/permissions-expanded.xlsx)：七題已答，150業務動作供Owner核對，222工程組由Ace查證
 - [DB r3 總說明](db-review/START-HERE.md)／[Owner 四表](db-review/OWNER-START.md)／[Ace 空白回覆](db-review/ACE-REPLY-FORM.md)
 - [GS 審查子包](gs-review/GS-REVIEW-START.md)：只審盤點與下一切片，不是 GS 全量移植
 - [權限初填草稿](attachments/permissions-initial.xlsx)／[摘要](attachments/permissions-summary.md)／[原空白備援](attachments/permissions-template.xlsx)

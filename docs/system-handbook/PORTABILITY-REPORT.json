@@ -439,14 +439,20 @@
     {
       "path": "ACE-HANDOFF.md",
       "kind": "markdown-links",
-      "before": "76596d9630c056fb2900d59409424024a030a8445f0729eb2141187a84389859",
-      "after": "2335cd91e144811b7b1cba729b3c6371e442cf1470a20fec3ef977e49623902e"
+      "before": "a3265394bb8ca78d1a5884a7503b6f3e3ef5fbf1aec06583dec40bd8b95a88fe",
+      "after": "3a7d11e472bc57a0f20395e6353c9edd4b52515d766c3a068d973259549889f7"
     },
     {
       "path": "DB-TAB-REVIEW.md",
       "kind": "markdown-links",
-      "before": "5467e3eb22f43644d3bcb58ce19cfcf8b748c284010b1901ff9a975a8645f7da",
-      "after": "110b0d46136dcd8c68f42a1215f05e322831ad953f88fb39d7dd01fa60b846fc"
+      "before": "be3efd95055ba2dcdf011dbad2dc8a34cefe4ddc580688cbe43a10dd1aa9a53e",
+      "after": "cfdde64607f1d8f815aa03be16137e4ab6001ff08e71534f631dc329c6e325bd"
+    },
+    {
+      "path": "PERMISSIONS-REVIEW.md",
+      "kind": "markdown-links",
+      "before": "c1e10becfb20693371bcb07ecd90ae8a44a3312b2b29d5a0a1bccac87e5330fa",
+      "after": "6c1ba2e659315c698cc0b6a8b1688f466a275186382cae723439d34e1fb1ba06"
     },
     {
       "path": "README.md",
@@ -493,8 +499,8 @@
     {
       "path": "web/tasks.html",
       "kind": "portable-runtime-paths",
-      "before": "1f2d1b93b1bac10683c38fa03ef1e0c9866bdbe6851121cbd6be9a04b6f9bd91",
-      "after": "e0304a01cf92ead3fe0b1d6aa03269aba99adda8cda113dac592d346341de1a0"
+      "before": "14240f840ac1585b68b8d80a7480025a3eb6d509146e3f724b37c47c03bfd44b",
+      "after": "65e54512dcd96aa913571c847c6dd1887e5cc895a6f55e1f3d95a78ffe4d9503"
     },
     {
       "path": "web/tasks.js",
@@ -504,7 +510,7 @@
     }
   ],
   "scans": {
-    "textFiles": 330,
+    "textFiles": 332,
     "workbooks": [
       {
         "path": "attachments/permissions-template.xlsx",
@@ -519,6 +525,14 @@
         "sha256": "c441cfa395cabe36fb540e04e94e4b1afbc1e87d975b9f00001566955f2165cc",
         "xmlEntries": 17,
         "uncompressedBytes": 3845329,
+        "cellSourceReviewSheet": true,
+        "ownerApproval": false
+      },
+      {
+        "path": "attachments/permissions-expanded.xlsx",
+        "sha256": "1057d625b8bce2570160d390346ae8ad1bd63efdfcc997e2d586457362561961",
+        "xmlEntries": 17,
+        "uncompressedBytes": 5357320,
         "cellSourceReviewSheet": true,
         "ownerApproval": false
       }
@@ -617,12 +631,17 @@
         "path": "attachments/permissions-initial.xlsx",
         "kind": "allowlisted-xlsx-container-not-executable",
         "reason": "user-authorized permissions workbook; XML scanned; no macros or external relationships"
+      },
+      {
+        "path": "attachments/permissions-expanded.xlsx",
+        "kind": "allowlisted-xlsx-container-not-executable",
+        "reason": "user-authorized permissions workbook; XML scanned; no macros or external relationships"
       }
     ]
   },
   "links": {
-    "checked": 906,
-    "fragments": 278,
+    "checked": 920,
+    "fragments": 279,
     "issues": [],
     "remoteLinks": [
       {
@@ -881,7 +900,7 @@
     },
     "docs/system-handbook/ACE-HANDOFF.md": {
       "target": "ACE-HANDOFF.md",
-      "sha256": "76596d9630c056fb2900d59409424024a030a8445f0729eb2141187a84389859"
+      "sha256": "a3265394bb8ca78d1a5884a7503b6f3e3ef5fbf1aec06583dec40bd8b95a88fe"
     },
     "docs/system-handbook/BRAND-AND-ORGANIZATION-20261221.md": {
       "target": "BRAND-AND-ORGANIZATION-20261221.md",
@@ -901,7 +920,7 @@
     },
     "docs/system-handbook/DB-TAB-REVIEW.md": {
       "target": "DB-TAB-REVIEW.md",
-      "sha256": "5467e3eb22f43644d3bcb58ce19cfcf8b748c284010b1901ff9a975a8645f7da"
+      "sha256": "be3efd95055ba2dcdf011dbad2dc8a34cefe4ddc580688cbe43a10dd1aa9a53e"
     },
     "docs/system-handbook/DB-TABS.csv": {
       "target": "DB-TABS.csv",
@@ -930,6 +949,10 @@
     "docs/system-handbook/package.json": {
       "target": "package.json",
       "sha256": "6a974e1c7ce99c65e797bf73bf15469d8035f4d23ea4f3340a6daefb30dc6081"
+    },
+    "docs/system-handbook/PERMISSIONS-REVIEW.md": {
+      "target": "PERMISSIONS-REVIEW.md",
+      "sha256": "c1e10becfb20693371bcb07ecd90ae8a44a3312b2b29d5a0a1bccac87e5330fa"
     },
     "docs/system-handbook/README.md": {
       "target": "README.md",
@@ -1045,7 +1068,7 @@
     },
     "docs/system-handbook/web/tasks.html": {
       "target": "web/tasks.html",
-      "sha256": "1f2d1b93b1bac10683c38fa03ef1e0c9866bdbe6851121cbd6be9a04b6f9bd91"
+      "sha256": "14240f840ac1585b68b8d80a7480025a3eb6d509146e3f724b37c47c03bfd44b"
     },
     "docs/system-handbook/web/tasks.js": {
       "target": "web/tasks.js",
@@ -1105,7 +1128,7 @@
     },
     "docs/system-handbook/web/data/tasks.js": {
       "target": "web/data/tasks.js",
-      "sha256": "5e011f507394de3de36967e74f7206aa9b6656ab082ab7b18e4b224b0fa674f1"
+      "sha256": "c9af127cae26920d1e6373b0afe7afe14efda81715d0e29f8f2604cf2b3351ad"
     },
     "docs/system-handbook/web/vendor/cytoscape-LICENSE": {
       "target": "web/vendor/cytoscape-LICENSE",
@@ -1294,6 +1317,14 @@
     "outputs/phase2-normal-event-20261222/permissions/初填摘要.md": {
       "target": "attachments/permissions-summary.md",
       "sha256": "0d5437850fee5c66815e448bd24c388154fab080dd0997f57180765121ac1a06"
+    },
+    "outputs/phase2-permissions-expanded-20261222/互動事件_角色權限_完整整理待驗收.xlsx": {
+      "target": "attachments/permissions-expanded.xlsx",
+      "sha256": "1057d625b8bce2570160d390346ae8ad1bd63efdfcc997e2d586457362561961"
+    },
+    "docs/planning/PERMISSION_SCOPE_DECISIONS_20261222.md": {
+      "target": "PERMISSION-SCOPE-DECISIONS-20261222.md",
+      "sha256": "d6395add41439068be1fc4212b07b037a972565eb38684cb038113b8422f1d70"
     },
     "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/MIGRATION.md": {
       "target": "MIGRATION.md",

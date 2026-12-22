@@ -600,13 +600,13 @@
   tasks.find(t=>t.id==='N-TASKS-HIERARCHY').source+='；'+roundMSource;
   const data={version:'one-tasks-20261222-v27-items',managedRefresh:'owner-approved-20261221',pin:'dc5d7afdf1b96180936d798138df97d494b55373',publishedMain:'bafa38b13f3dd000ecbe209389709b1bb6e1b951',previousPublishedMain:'098404fb81786ffe1ce60230101f124aaf08b4bf',freeze:'12-22第n輪：DB候選r3與手冊v27經Codex覆核後才限定推codex/local-server；上分支不是Owner核准，也不是驗收完成。Owner於12-21授權先發布限定手冊＋DB待驗收候選至codex/local-server；三環境與Codex代理初驗通過前不發布正式系統。不是main，不部署Live，不解除資料／權限／writer gate。第m輪完成並覆核後再推下一版；DB先Owner核對，再交工程師。',tasks,hierarchy,reviewPack:INTEGRATOR_FILL_REVIEW_PACK};
   // Source-prefilled permissions remain a draft; no Owner confirmation is inferred.
-  const permissionDraftLinks=[L('目前權限來源初填（57列171格，全部待Owner核對）','outputs/phase2-normal-event-20261222/permissions/互動事件_角色權限_來源初填待驗收.xlsx',{noStat:true}),L('權限初填摘要（不配置系統權限）','outputs/phase2-normal-event-20261222/permissions/初填摘要.md')];
+  const permissionDraftLinks=[L('最新權限完整整理（150業務動作；222工程組由Ace核對）','outputs/phase2-permissions-expanded-20261222/互動事件_角色權限_完整整理待驗收.xlsx',{noStat:true}),L('權限整理與七題已答分工','docs/system-handbook/PERMISSIONS-REVIEW.md'),L('原來源初填版備查（57列171格）','outputs/phase2-normal-event-20261222/permissions/互動事件_角色權限_來源初填待驗收.xlsx',{noStat:true}),L('原初填摘要備查','outputs/phase2-normal-event-20261222/permissions/初填摘要.md')];
   const permissionItem=hierarchy.subitems['ONE-C-20'];
   permissionItem.links=[...permissionDraftLinks,...permissionItem.links];
-  permissionItem.action='核對來源初填草稿57列171格，逐格採用、修訂或退回；未確認不開權限';
+  permissionItem.action='核對150個業務動作的完整整理；七題角色缺口已答，藍色工程欄由Ace查證；未驗收不開權限';
   permissionItem.base='372列逐頁清冊；57列171格來源初填草稿全部待Owner確認；原空白版保留';
-  permissionItem.scope+='；目前372穩定ID保留、222工程組六欄留白，逐格來源與驗收頁全部待Owner確認；原空白xlsx作備援';
-  permissionItem.report='回傳初填待驗收xlsx；所有初填不是已核准，工程師不可據此配置權限';
+  permissionItem.scope+='；372穩定ID及2232格逐格來源保留，222工程組只整理父動作繼承且標藍交Ace，不視為獨立授權；原空白及初填版作備援';
+  permissionItem.report='回傳完整整理待驗收xlsx，於逐格來源與驗收O/P欄記錄採用或修訂；整理不是已核准，工程待查與Owner政策答覆分開，不自動配置權限';
   delegatedActions.technicalReview.evidence='docs/system-handbook/DELEGATED-REVIEW-EVIDENCE.json';
   const delivery=typeof module!=='undefined'&&module.exports?require('./delivery-config.js'):root.KMDelivery;
   if(delivery?.references){const replace=value=>Object.entries(delivery.references).sort((a,b)=>b[0].length-a[0].length).reduce((text,[from,to])=>text.split(from).join(to),value);for(const t of tasks){t.source=replace(t.source);if(t.handoff)t.handoff.evidence=replace(t.handoff.evidence);if(t.technicalReview)t.technicalReview.evidence=replace(t.technicalReview.evidence);}}
