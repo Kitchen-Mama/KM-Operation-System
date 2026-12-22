@@ -728,7 +728,8 @@ window.IRMap = (function () {
         var remaining = demand.eventSellingWindow(ev.eventStartDate, ev.eventEndDate, q.qty, day);
         if (!remaining.remainingDays || remaining.startDate >= windowEnd) return;
         out.push(Object.assign({}, ev, { fcQty: remaining.remainingQty, originalFcQty: q.qty,
-          remainingDays: remaining.remainingDays, calculationDate: day }));
+          remainingDays: remaining.remainingDays, totalDays: remaining.totalDays, dailyQty: remaining.dailyQty,
+          sellingStartDate: remaining.startDate, sellingEndDate: remaining.endDate, calculationDate: day }));
       } catch (e) { out.push(Object.assign({}, ev, { fcQty: null, remainingDays: null, calculationDate: day })); }
     });
     out.sort(function (a, b) {
@@ -1143,10 +1144,16 @@ function _irRenderUpcoming(list) {
     // Display "M.D~M.D" (year-less); keep the full range in title= for accessibility / hover.
     var fullR = (ev.eventStartDate && ev.eventEndDate) ? (ev.eventStartDate + ' ~ ' + ev.eventEndDate) : (ev.eventPeriod || '');
     var dates = _irFmtEventRange(ev.eventStartDate, ev.eventEndDate) || fullR;
+    var state = ev.sellingStartDate && ev.calculationDate
+      ? (ev.sellingStartDate <= ev.calculationDate ? 'In progress' : 'Upcoming') : '';
     var titleAttr = fullR ? (' title="' + esc(fullR) + '"') : '';
+    var remainingTitle = ev.remainingDays != null && ev.totalDays > 0
+      ? 'Remaining FC after ' + ev.calculationDate + ': ' + ev.originalFcQty + ' / ' + ev.totalDays + ' days x ' + ev.remainingDays + ' remaining days'
+      : 'Remaining FC unavailable';
     return '<div class="replen-card__row"><span class="replen-card__label">' + esc(ev.event || ev.scopeId || 'Event') +
       (dates ? (' <span class="replen-evt-dates"' + titleAttr + '>(' + esc(dates) + ')</span>') : '') +
-      '</span><span class="replen-card__value">' + (ev.fcQty == null ? '--' : Math.ceil(qty(ev.fcQty)).toLocaleString()) + '</span></div>';
+      (state ? ' <span class="replen-evt-dates">' + state + '</span>' : '') +
+      '</span><span class="replen-card__value" title="' + esc(remainingTitle) + '">' + (ev.fcQty == null ? '--' : Math.ceil(qty(ev.fcQty)).toLocaleString()) + '</span></div>';
   }
   var html = line(list[0]);
   if (list.length > 1) {
@@ -3653,7 +3660,7 @@ function toggleReplenRow(sku) {
                         ${_irForecastBreakdownHtml_(skuData)}
                     </article>
                     <article class="ir-panel replen-card replen-card--upcoming">
-                        <h4 class="replen-card__title">Upcoming Event</h4>
+                        <h4 class="replen-card__title">Current &amp; Upcoming Events</h4>
                         ${skuData?.upcomingEventsText || '<div class="replen-card__row"><span class="replen-card__label">No upcoming event</span><span class="replen-card__value">-</span></div>'}
                     </article>
                 </div>
