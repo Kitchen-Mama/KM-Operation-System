@@ -1,3 +1,19 @@
+# Ace Handoff Navigation Revision
+
+Current portable manifest: `7432320ccb2959820c0e20cfd6db9f1110ed12896f28133ab8c86350cdb3dd70`.
+
+- Start at [Ace step-by-step handoff](docs/system-handbook/ACE-HANDOFF.md#one-j-01). It identifies ONE-J-01, six DB checks, an optional GS check, exact evidence files and separate DB/GS Issue draft links.
+- GitHub renders the MD guide, not the interactive HTML. Downloaded task links select ONE-J-01 and can open its blank Ace report dialog; they never submit an Issue or preselect acceptance.
+- The old generated entry wrongly redirected actual task/DB/GS links to gap notices. Its source-path rewrite is fixed and now checked semantically, not merely for reachable destinations. Query parameters are preserved.
+- This revision: 113/113 installed handbook unit tests; 31/31 installed browser checks for direct task/report links, tasks, report/version guards, legacy migration and refresh; 3/3 focused entry/Issue-link checks. Zero FAIL/SKIP. Desktop/mobile 1440/390/320; no external requests or original workspace mutations in direct-link tests.
+- 331 payload files, 892 checked local links, zero link/share-scan problems. All installed payload hashes match the candidate. No new full 90-test 3D/brand browser run is claimed for this navigation-only revision; the prior complete run is archived below.
+- DB and GS files are byte-identical to a94eab41. DB r3 digest remains `ce741bf2853baa4682fd4ddff931a6306fcaa95d61bbe0d2301e75818a8b56b5`; 55+116 file checks, 25 claims, share scan 0 and LF_BASELINE MATCH pass. No new PG full regression, Live read, deployment, Issue submission or permission grant.
+- READY NO; M1-M4 UNRUN. Candidate review does not mean Owner approval or final migration acceptance. GitHub access remains unverified; manual Issue submission and JSON fallback remain required.
+
+## Archived a94eab41 Validation
+
+The following describes the previously published baseline, not the newer navigation revision.
+
 # Engineer Candidate Validation: r3 / GS Review / Task v27
 
 Limited candidate on codex/local-server. Owner business review precedes Ace technical acceptance. READY NO; M1-M4 UNRUN.

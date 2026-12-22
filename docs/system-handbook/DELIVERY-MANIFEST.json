@@ -8,11 +8,12 @@
     "01-blueprint-and-responsibility.md": "5b48f1dc7bf949c926cfd0a6bc7eb14a6ab0456223320a8040d2d0d2018194da",
     "02-business-rules-and-workflows.md": "4189216ebc633d38514f4c552ae3b141e4f17824fea7f3637195e5a07a8c6b6f",
     "03-data-contracts-and-integrations.md": "4d323e0dcdaee313f558c4b6baa2ede806a88830e37c9ca86b6d8f8e87081bc3",
+    "ACE-HANDOFF.md": "214e5c3adcd4db30374ffe4b4d34ff43307af8bb174d841f2e1b910ca4d8a51a",
     "assets/img/logo_only_red.png": "187c6394e4089fd1150f630e1bcf8e50b0e7778392ad92a80634b3233e50cf13",
     "attachments/permissions-initial.xlsx": "c441cfa395cabe36fb540e04e94e4b1afbc1e87d975b9f00001566955f2165cc",
     "attachments/permissions-summary.md": "0d5437850fee5c66815e448bd24c388154fab080dd0997f57180765121ac1a06",
     "attachments/permissions-template.xlsx": "6b084231c6fe53bcbf6dc7d05dfc7d438d99e7ec77fd5fb4b4f71143c342baec",
-    "BRAND-AND-ORGANIZATION-20261221.md": "a813f6c13215f236070fe606b45153b33cc6f8915b51fb93d2830ff6ba52094b",
+    "BRAND-AND-ORGANIZATION-20261221.md": "5e4945b9101c0b57dbe00275b34b1a228dc067297430ad27544234857a9f9018",
     "BRAND-PLAYBOOK-SOURCE-20261221.txt": "08c7508e88a4767f22dde456f326d8000065fae88361f21dd5acbc77eb9af18d",
     "CALCULATION-RULES-20261221.md": "d1b4ad7a752daf78eb5eac5c61dbabfe5e88f218b678857c2177e416470af658",
     "db-review/ACE-REPLY-FORM.md": "8276a437c8015be40a7fbc45250373774d68a96e0ff231baabf78ff121a093ba",
@@ -191,7 +192,7 @@
     "DELEGATED-REVIEW-EVIDENCE.json": "03762b2d4b8c934cca03a5f1e586bc3627d395bf232c2c903176afae9e4bf0fa",
     "DELIVERY.json": "203efd3beb05d7dedbd353ce06804c8fce11bc8bcd21be94342feee2f0a077a6",
     "ENGINEER-DB-START.md": "c43b96e47aacceb82d991fb73e92fe59f0850a33a242622c52ae4abca90caf01",
-    "ENGINEER-START-HERE.md": "ce5710892345ef2f7e9304acf312b832ee80eb3d682da0812a2fff6315f485bf",
+    "ENGINEER-START-HERE.md": "d5f972e22be40860cf35fa3ba41b63778768f1098997af9f11aa38d8b865ff59",
     "evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md": "9b11d96e343225626ac9515246fe459905be1420dd4587f139985c3c1a910809",
     "evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md": "307555cb4dfc1d11bb20f07751a1dd9f3c276c1a4290952b22da91ab14e1473d",
     "evidence/HISTORICAL-UNBUNDLED-REFERENCES.md": "5061b95809d90e5b17803b83ff937cf01a0b7878c89407216c9c34a3bf994ae9",
@@ -230,7 +231,7 @@
     "evidence/round-l/LG/EVENTS-BY-PAGE.md": "dae4394cb7a4cd85a0e2b5df02ed07908701f97e2ca4bb7452ddfdf5176cde42",
     "evidence/round-l/LG/ID-CROSSWALK.csv": "e753c1194d03b6e63393685eb3f1f3ab34cdfe872f7ea9eacc080c230a67701c",
     "evidence/round-l/LG/UNKNOWN-295-ENGINEERING.csv": "74cc812f7a6df29f9f0ebe28771aba9a4b46da50fdbce3016e3f08f74f58efdb",
-    "evidence/UNBUNDLED-REFERENCES.md": "88522b8335f73031240ade950c57cb473ba81d6f1672790207455e903aa02b97",
+    "evidence/UNBUNDLED-REFERENCES.md": "4b53d8c9b7d36cfd8f80a9ca0b2ade2a5f8da552bbd363d712c375d0696b1c74",
     "gs-review/CALC-COVERAGE-20.csv": "bad0004188ee193e8ede1a5a5a285a992ba52d34419826a280ffaad4411af578",
     "gs-review/DU24-CONSUMERS.csv": "08dfe40bfa6e2ee8bfcf47a41012172a2cd27f7c315d874ea6dc934c25ea32bc",
     "gs-review/GS-GAP-TRACKING.csv": "73d565307311715aa2f3af92c096c4d9d206d15673452b92657ad0064fd48940",
@@ -246,8 +247,9 @@
     "OWNER-REVIEW-START.md": "bd2458eeb3e5e16c84fff71aaf6d2b9bf3e701f979f53c2795eea563522781a0",
     "package-lock.json": "87b90d0107148cafa591c69b94b9f549962333998864d653630469eaeec5f43d",
     "package.json": "6a974e1c7ce99c65e797bf73bf15469d8035f4d23ea4f3340a6daefb30dc6081",
-    "PORTABILITY-REPORT.json": "1c7eb49fe29d0b2a11fe7107e550857174d00cae5198f292dcd534136bde79a7",
-    "README.md": "81bce558661fd5fd36f9ff916fcb231efe914801bf1189f7a1882a477daf9a89",
+    "PORTABILITY-REPORT.json": "08f62047976aeb6f69b74272291b5ad9fb541bea838c7745edc5a9d5db382ee3",
+    "README.md": "9ac0897a5e3db7e5a9d303baf33bae49c05fa8a6239e347653fca31abf0b9a71",
+    "REVIEW-BASELINE-A94EAB41.md": "2af157a550543c43e73bc76655ebdf92fb657f5da142a1c9e87e71407f9a8d59",
     "TASK-WORKSPACE-RECOVERY-20261221.md": "860130ae53fe455ff3fdcb34d42c57bf3545570d3ddfe2ff69cfd3efd3868598",
     "tests/brand.browser.cjs": "b8e1dc137b664c5807a6932025a173497853e5b4968319a5e6be31ec59fd00de",
     "tests/brand.test.cjs": "b84961eef6f936382febfccb4549c478bb3ec441e2a933e240cc721f7c5dc42b",
@@ -260,6 +262,7 @@
     "tests/model.test.cjs": "7f0f7de4fdcbbc253fedf678ecea108c22bbc359e2dc794b7fc083c3c0da2b62",
     "tests/network-calculations.test.cjs": "c02ced2b036960a1985dbd62c01a33ccbef9802b2e62dbabcc234fae474af61e",
     "tests/presentation-sections.test.cjs": "cf3677a18632e217b59293155018d07f863a56ea0379816f32551926c2dd66b4",
+    "tests/task-deeplink.browser.cjs": "fad0d4e50cce1e931a34d81dd21cbbf1f4f5f5f29421e5be48dbb6a0173bf026",
     "tests/task-fixtures.cjs": "9adad57e835208623626cb7ef17f4ef2bf5c18ed0e6aedd1a78f0f699cac2406",
     "tests/task-hash-legacy.browser.cjs": "13927cc3fa74b525fbcd0a37118c03b57beba8c1986a327bcf4bf91e591bd30a",
     "tests/task-items.browser.cjs": "afa924d245ebe7ba6bd0d930602c0a3a3be181fc1faad0b4168adde32615e835",
@@ -278,7 +281,7 @@
     "web/app.js": "0b03c1bf57bcd9360daf41f256d8be2fbb13f0dda5775acd1088498e7fcf7cad",
     "web/data/architecture.js": "981b4992d9f0f6f02192d513caae7cf576273e9fb2dea1bae94d40348112f188",
     "web/data/brand.js": "2ab2375badfd70626b49c132de06bbcae5730dab7e47eb3f9d302e7fed6ac3b6",
-    "web/data/delivery-config.js": "256168b60f48652eb521c73b20e76cfcd0c1088ae306ac1435fef74c7b5cce1a",
+    "web/data/delivery-config.js": "1d0782b8ea7a0ca4bace238ad7b0d54c65387e8773e20e71b8f3a3da4c87a069",
     "web/data/geography.json": "a9432d7fc04b6d34da019f88639fb8641e7833532a5040da63ed347f2a074f46",
     "web/data/network.js": "1f5c754e5eeb106b2814eb7c5aeadce14fcfb9dd1403343abfdedad8e55c11de",
     "web/data/organization.js": "7750482ee1ef89ac9c3b4c8cbe6cbc896a5fe508222aca6635cd04eca57fe19a",
@@ -306,8 +309,8 @@
     "web/styles.css": "adfe8180f39a62796abac3b07783a3ec366e90b692d9a7e99673f757b40d47e1",
     "web/task-model.js": "9ab4cf3ddfecc68082ce313bc4247988d610cdff7df2a085c0d8190e213081f9",
     "web/tasks.css": "f32bd5b72b0bfe84890100a84838853fb470f0fb48296a481b51d517900b7ac3",
-    "web/tasks.html": "1e2655f93a18e5ab3095fc91fd6384fdc4b91d15e4524c9c15e71139cfe5759c",
-    "web/tasks.js": "dd06deb3c0a74448c230105eeaa542d05fbd2c39cd688507d5f866a1793fd474",
+    "web/tasks.html": "e0304a01cf92ead3fe0b1d6aa03269aba99adda8cda113dac592d346341de1a0",
+    "web/tasks.js": "fdab618b63dfd08e825930622faed185d471f22096447f061bc546e82c646bba",
     "web/typography.css": "37a88589ba825ecfa6e928046488655c1047703563dc1e127fe8e4387e5bdc24",
     "web/universe-entry.js": "ee67b9a57804c3d369511861af1e5b8ade508f65389c84c7a177a53ff62cd9ca",
     "web/universe-galaxy.js": "f5a57188e86cd7e7ca29813e46bcc2051982b3510d0d7e1067cbe553b70d7e1b",
@@ -502,6 +505,10 @@
       "target": "03-data-contracts-and-integrations.md",
       "sha256": "fb705a0ec3570715ec899952df6ce4d9d8a77dc6622f76307d917669b9165d68"
     },
+    "docs/system-handbook/ACE-HANDOFF.md": {
+      "target": "ACE-HANDOFF.md",
+      "sha256": "6af7367cda8b66a00049af86454388f961f69ffcf6cd71446542b8041ac46a39"
+    },
     "docs/system-handbook/BRAND-AND-ORGANIZATION-20261221.md": {
       "target": "BRAND-AND-ORGANIZATION-20261221.md",
       "sha256": "5e4945b9101c0b57dbe00275b34b1a228dc067297430ad27544234857a9f9018"
@@ -541,6 +548,10 @@
     "docs/system-handbook/README.md": {
       "target": "README.md",
       "sha256": "33393cbed8f937ec02731a4b9858389d0d0bd17564133b50eab7f19f8807e856"
+    },
+    "docs/system-handbook/REVIEW-BASELINE-A94EAB41.md": {
+      "target": "REVIEW-BASELINE-A94EAB41.md",
+      "sha256": "2af157a550543c43e73bc76655ebdf92fb657f5da142a1c9e87e71407f9a8d59"
     },
     "docs/system-handbook/TASK-WORKSPACE-RECOVERY-20261221.md": {
       "target": "TASK-WORKSPACE-RECOVERY-20261221.md",
@@ -648,11 +659,11 @@
     },
     "docs/system-handbook/web/tasks.html": {
       "target": "web/tasks.html",
-      "sha256": "bbc648d20271a8b854995eabd8d5b15fabd6bf3f2e1a68ada04ed88ccec7cfcb"
+      "sha256": "1f2d1b93b1bac10683c38fa03ef1e0c9866bdbe6851121cbd6be9a04b6f9bd91"
     },
     "docs/system-handbook/web/tasks.js": {
       "target": "web/tasks.js",
-      "sha256": "7b8d506c91c7106bcd82fbf7b480a896ae85645e0f6746135a64ba522a2a6f84"
+      "sha256": "9395af0d88e715b5b642cc1bfc19d196427bf3de5e9f9661aee1337e2cda3866"
     },
     "docs/system-handbook/web/typography.css": {
       "target": "web/typography.css",
@@ -817,6 +828,10 @@
     "docs/system-handbook/tests/presentation-sections.test.cjs": {
       "target": "tests/presentation-sections.test.cjs",
       "sha256": "cf3677a18632e217b59293155018d07f863a56ea0379816f32551926c2dd66b4"
+    },
+    "docs/system-handbook/tests/task-deeplink.browser.cjs": {
+      "target": "tests/task-deeplink.browser.cjs",
+      "sha256": "fad0d4e50cce1e931a34d81dd21cbbf1f4f5f5f29421e5be48dbb6a0173bf026"
     },
     "docs/system-handbook/tests/task-fixtures.cjs": {
       "target": "tests/task-fixtures.cjs",

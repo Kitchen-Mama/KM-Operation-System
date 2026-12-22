@@ -2,7 +2,7 @@
 
 ## 閱讀入口
 
-手冊版本R23。開啟[分類探索](web/explore.html)，第一層只保留「品牌理念」與「公司組織架構」。3D、分類頁與畫布引用同一份內容，不另做一份不同步的簡報。
+手冊版本R23。開啟[分類探索](web/explore.html?node=organization&mode=directory)，第一層只保留「品牌理念」與「公司組織架構」。3D、分類頁與畫布引用同一份內容，不另做一份不同步的簡報。
 
 品牌理念：Brand Statement（宣言、價值主張、Mission、Vision）、Brand Story、Kitchen Mama Brand Playbook（核心價值、產品設計、內容原則、Voice & Tone、Copy Bank、對齊快問）。中英文可切換，原英文Story不自行翻譯成已核准中文。
 

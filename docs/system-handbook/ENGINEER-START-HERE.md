@@ -1,17 +1,17 @@
-# Kitchen Mama ONE 工程候選
+# Kitchen Mama ONE：Ace 工程師交接入口
 
-候選、待驗收；READY NO。唯一當前 DB 是 r3，先由 Owner 業務核對，再由 Ace 技術驗收。
+**先開 [Ace 逐步交接與回報](ACE-HANDOFF.md#one-j-01)。指定任務 ONE-J-01，不用找整份清單。**
 
-- [完整架構與 3D 閱讀](evidence/UNBUNDLED-REFERENCES.md#ref-c0d69bb6a8d7221b)
-- [任務 Item／Subitem 與 Ace 回報](evidence/UNBUNDLED-REFERENCES.md#ref-ca78be9cca14dcf5)
-- [全球站點與倉庫](evidence/UNBUNDLED-REFERENCES.md#ref-373e2bd6439dad45)
-- [畫布與筆記](evidence/UNBUNDLED-REFERENCES.md#ref-2ce1f1c6f1e91e20)
-- [版式準則](evidence/UNBUNDLED-REFERENCES.md#ref-ccea58dcc46163d8)
-- [目前 DB r3](evidence/UNBUNDLED-REFERENCES.md#ref-7ddeec3a41632a4b)／[Owner 四表入口](evidence/UNBUNDLED-REFERENCES.md#ref-4fb6097230518e27)／[Ace 回覆](evidence/UNBUNDLED-REFERENCES.md#ref-fd70b50bb922fd80)
-- [GS 審查子包](evidence/UNBUNDLED-REFERENCES.md#ref-c89be9c5f420b6f4)：不是完整 GS
-- [權限來源初填 xlsx](evidence/UNBUNDLED-REFERENCES.md#ref-bfcd85e4a2cac8ac)／[初填摘要](evidence/UNBUNDLED-REFERENCES.md#ref-0c55b92e8e0e5c38)／[原空白版備援](evidence/UNBUNDLED-REFERENCES.md#ref-622ed16cc50c8760)
-- [未附證據與定位缺口](evidence/UNBUNDLED-REFERENCES.md#ref-b12ca3c8ff387f11)／[歷史附件索引](evidence/UNBUNDLED-REFERENCES.md#ref-587f0002d1c24f23)
+GitHub 網頁先閱讀 MD，並使用逐步交接頁中的 DB／GS 專用 Issue 草稿。GitHub 不會直接執行 HTML。下載或 clone codex/local-server 後，才開下面的互動任務頁。
 
-權限初填57列171格均待Owner逐格核對，372穩定ID保留、222工程組留白。逐格來源與驗收頁保留；初填不是採用或核准，不配置權限。未附原始來源對照JSON。
+- [直接開指定任務 ONE-J-01（下載後）](web/tasks.html?task=ONE-J-01)
+- [直接開 Ace 回報表單（下載後）](web/tasks.html?task=ONE-J-01&report=ace)
+- [DB r3 總說明](db-review/START-HERE.md)／[Owner 四表](db-review/OWNER-START.md)／[Ace 空白回覆](db-review/ACE-REPLY-FORM.md)
+- [GS 審查子包](gs-review/GS-REVIEW-START.md)：只審盤點與下一切片，不是 GS 全量移植
+- [權限初填草稿](attachments/permissions-initial.xlsx)／[摘要](attachments/permissions-summary.md)／[原空白備援](attachments/permissions-template.xlsx)
+- [架構與 3D](web/explore.html)／[全球站點與倉庫](web/network.html)／[畫布](web/index.html)／[版式](web/standards.html)
+- [已發布基準檢查](REVIEW-BASELINE-A94EAB41.md)／[未附證據](evidence/UNBUNDLED-REFERENCES.md)
 
-可直接開HTML，不需伺服器。GitHub僅產生Issue草稿，存取權未驗；不自動送出、不存Token。無雲端、真資料、部署或writer切換授權。包內測試與PG腳本不會自動執行。
+本機任務備註／勾選不會跨電腦自動同步。正式結果請提交 GitHub Issue，無權限則匯出 JSON。未驗證 Ace 實際 GitHub 存取，不保存 Token、不自動送出 Issue。
+
+候選、待驗收；READY NO，M1–M4 UNRUN。Owner 業務核對與 Ace 技術審查分開，權限初填不是核准。不得連 Live／雲端 Sandbox／UAT／Supabase、讀真資料、部署或切換 writer。

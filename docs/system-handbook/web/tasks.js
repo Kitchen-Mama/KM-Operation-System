@@ -224,4 +224,10 @@
   $('confirm-import').addEventListener('click',()=>{const choices={};document.querySelectorAll('[data-merge]').forEach(n=>choices[n.dataset.merge]=n.value);if(change(()=>{const next=M.merge(state,incoming,choices,crypto.randomUUID());if(incomingCatalog)next.catalogVersion=C.version;return next;})){if(incomingCatalog&&refreshRecord&&refreshRecord.kept){refreshRecord={...refreshRecord,reviewed:true};saveRecord();render();}$('import-dialog').close();toast('任務已合併');}});
   window.addEventListener('beforeunload',e=>{if(hasDraft()||($('task-dialog').open&&formValues()!==formStart)||($('handoff-dialog').open&&handoffValues()!==handoffStart)||($('ace-dialog').open&&aceValues()!==aceStart)){e.preventDefault();e.returnValue='';}});
   render();
+  const entryParams=new URLSearchParams(window.location.search),entryTasks=entryParams.getAll('task');
+  if(entryTasks.length===1&&/^[-A-Za-z0-9_]{1,90}$/.test(entryTasks[0])){
+    const target=state.tasks.find(t=>t.id===entryTasks[0]&&!t.archived);
+    if(target){openTask(target.id);if(entryParams.get('report')==='ace'&&sub(target.id)?.issue)openAce(target.id);}
+    else toast('找不到指定任務；原工作區未變更。');
+  }
 })();

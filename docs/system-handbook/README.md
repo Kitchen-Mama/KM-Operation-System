@@ -14,7 +14,7 @@
 
 最新任務／發布關卡（2026-12-21）：[三環境 Gate](evidence/UNBUNDLED-REFERENCES.md#ref-d70bf8dff68a8acb)／[Codex 代理初驗案例](evidence/UNBUNDLED-REFERENCES.md#ref-a43b889fe46d9fb4)。任務種子 v23（61項）；先對齊、再初驗、後發布。現況 BLOCKED，不宣稱三環境同步或初驗已通過。
 
-最新手冊R23：[品牌理念與公司組織架構](web/explore.html)／[品牌來源與組織讀取邊界](BRAND-AND-ORGANIZATION-20261221.md)。品牌區分Statement、Story、雙語Playbook；公司區列四家公司及部門。五個HTML入口都顯示R23版本，回到分頁時唯讀檢查本機版本，有新版才提示載入，不自動清除或打斷個人工作。index.html是畫布，explore.html是架構，tasks.html是任務，並非互相替代的新舊檔。首次使用新增提醒前的舊分頁仍需重新載入一次。
+最新手冊R23：[品牌理念與公司組織架構](web/explore.html?node=organization&mode=directory)／[品牌來源與組織讀取邊界](BRAND-AND-ORGANIZATION-20261221.md)。品牌區分Statement、Story、雙語Playbook；公司區列四家公司及部門。五個HTML入口都顯示R23版本，回到分頁時唯讀檢查本機版本，有新版才提示載入，不自動清除或打斷個人工作。index.html是畫布，explore.html是架構，tasks.html是任務，並非互相替代的新舊檔。首次使用新增提醒前的舊分頁仍需重新載入一次。
 
 最新介面：[Global Marketplace & Warehouse · 離線2.5D地圖](web/network.html)／[新層級與讀取邊界](HANDBOOK-STRUCTURE-20261221.md#hierarchy-20261221)。站點分類只列「地圖／Operation User Guide」兩入口；第六項改為「產品與供應管理」，下分Factory、Outsourcing Supplier、Product Management。原69個內容ID保留，本輪品牌／公司六節點加入後共102個內容節點；3D全貌只先顯示根及七大項，不平鋪所有內容。右側資料、任務詳情與地圖清單可拖寬，手機改上下排列；來源與歷史收合，規則重點優先。
 
