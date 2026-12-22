@@ -1,6 +1,8 @@
 # Ace 工程師逐步交接入口
 
-只需從本頁開始，不必找完整任務清單。本次是 **DB r3 候選技術審查**；GS 只看盤點與下一切片。不是 Live 真資料移植或正式上線驗收。不連 Live、雲端 Sandbox、UAT、Supabase，不匯入真資料、不部署。Owner 業務核對與最後技術驗收分開記錄。
+**會後優先順序已更新：先看 [現況 Summary／SKU MVP 與本輪回覆入口](https://github.com/Kitchen-Mama/KM-Operation-System/blob/codex/local-server/ENGINEER-DELIVERY-VALIDATION.md#meeting-summary)。離線版請開 repository 根目錄的 ENGINEER-DELIVERY-VALIDATION.md。先回覆五題，範圍標 SKU-MVP-PLAN，不需先審完整份 r3 或 61 個 P1。**
+
+以下保留原 **DB r3 候選技術審查**步驟作證據參考，依 SKU 模組需要選讀；不是本輪全部必做。GS 只看盤點與下一切片。不是 Live 真資料移植或正式上線驗收。本次不連 Live、雲端 Sandbox、UAT、Supabase，不匯入真資料、不部署；後續隔離 MVP 環境另確認與授權。Owner 業務核對與最後技術驗收分開記錄。
 
 ## 快速連結
 
@@ -39,7 +41,7 @@ r3 內部保留建包當時文字。Codex 已做的檔案／說法／手冊檢�
 | Item | I-REVIEW-PACK：DB 候選及 GS 盤點供工程師審查 |
 | 唯一執行 Owner | Ace |
 | 協作 | Ace 提技術結果；Codex 分類覆核；Claude 修程式／文件；Owner 決定業務規則 |
-| Action Item | 依 DB-01～DB-06 檢查，回報可繼續／修正後繼續／暫停，未跑項列 NOT_RUN |
+| Action Item | 本輪先回覆會後 Summary 的五題、範圍 SKU-MVP-PLAN；DB-01～DB-06 依 SKU 相依選讀，未跑項列 NOT_RUN，不當全量通過 |
 | 本輪交付條件 | Issue 有實際 commit、固定 digest、每項結論或 NOT_RUN、具體缺口與證據；不因送出 Issue 自動標任務完成 |
 | 不需要你做 | 猜 Owner 權限、替來源政策六欄代選、搬 Live 資料、接手全部未移植功能、部署 |
 
@@ -56,7 +58,7 @@ r3 內部保留建包當時文字。Codex 已做的檔案／說法／手冊檢�
 
 ### 逐項確認 DB
 
-**DB-02 先從 [DB tab 核對清單](DB-TAB-REVIEW.md)開始。** 103 是舊來源盤點、92 是 r3 有欄位對照的表數，都不是已啟用表數。先核對 61 個優先候選，再處理規劃／歷史／待確認；Owner 填是否啟用與用途，Ace 填依賴、映射與證據。回報用原任務 `ONE-J-01 / DB-02` 加固定 `BST-xxx`，不要另造任務或把空白預設成核准。
+**DB-02 先從 [DB tab 核對清單](DB-TAB-REVIEW.md)定位 BST-096 sku_details、BST-097 sku_regional_details 及直接依賴。** 103 是舊來源盤點、92 是 r3 有欄位對照的表數，都不是已啟用表數。61 個 P1 是舊全系統優先候選，不是本輪必須逐欄審完；Owner 填是否啟用與用途，Ace 填依賴、映射與證據。回報用原任務 `ONE-J-01 / DB-02` 加固定 `BST-xxx`，不要另造任務或把空白預設成核准。模組規劃回報改用 Summary 的 SKU-MVP-PLAN 草稿，不把下方 r3 專用草稿當新 MVP 已完成。
 
 每項寫「可繼續／修正後繼續／暫停／NOT_RUN」。第一輪不用補完所有功能，請指出阻擋與優先順序。
 

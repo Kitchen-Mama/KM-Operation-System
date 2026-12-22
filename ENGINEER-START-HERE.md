@@ -1,8 +1,10 @@
 # Kitchen Mama ONE：Ace 工程師交接入口
 
-**先開 [Ace 逐步交接與回報](docs/system-handbook/ACE-HANDOFF.md#one-j-01)。指定任務 ONE-J-01，不用找整份清單。**
+**會後先看 [現況 Summary 與 SKU 模組 MVP 下一步](ENGINEER-DELIVERY-VALIDATION.md#meeting-summary)。保留前置成果，先討論 SKU Details／SKU Regional Details，不先做全系統移植。**
 
-GitHub 網頁先閱讀 MD，並使用逐步交接頁中的 DB／GS 專用 Issue 草稿。GitHub 不會直接執行 HTML。下載或 clone codex/local-server 後，才開下面的互動任務頁。
+本輪 Ace 只需回覆摘要中的五題技術問題，使用摘要的 `SKU-MVP-PLAN` Issue 草稿；不是先驗收全部 P1／全部 r3。原 [Ace 逐步交接與回報](docs/system-handbook/ACE-HANDOFF.md#one-j-01)與 `ONE-J-01` 保留作候選證據入口。`ONE-C-20` 仍由 Owner 確認權限草稿，不代簽完成。
+
+GitHub 網頁先閱讀 MD，本輪使用 Summary 中的 SKU-MVP-PLAN Issue 草稿；原逐步交接頁中的 DB／GS 草稿保留供對應舊範圍審查。GitHub 不會直接執行 HTML。下載或 clone codex/local-server 後，才開下面的互動任務頁。
 
 - [直接開指定任務 ONE-J-01（下載後）](docs/system-handbook/web/tasks.html?task=ONE-J-01)
 - [直接開 Ace 回報表單（下載後）](docs/system-handbook/web/tasks.html?task=ONE-J-01&report=ace)
@@ -16,4 +18,4 @@ GitHub 網頁先閱讀 MD，並使用逐步交接頁中的 DB／GS 專用 Issue 
 
 本機任務備註／勾選不會跨電腦自動同步。正式結果請提交 GitHub Issue，無權限則匯出 JSON。未驗證 Ace 實際 GitHub 存取，不保存 Token、不自動送出 Issue。
 
-候選、待驗收；READY NO，M1–M4 UNRUN。Owner 業務核對與 Ace 技術審查分開，權限初填不是核准。不得連 Live／雲端 Sandbox／UAT／Supabase、讀真資料、部署或切換 writer。
+原全系統候選仍待驗收；READY NO，M1–M4 UNRUN。Owner 業務核對與 Ace 技術審查分開，權限初填不是核准。本次只發布文件，不連 Live／雲端 Sandbox／UAT／Supabase、不讀真資料、不部署或切換 writer。後續隔離 Supabase MVP 的環境與操作範圍待 Ace 確認並另行授權，不把本次文件 push 當環境操作授權。
