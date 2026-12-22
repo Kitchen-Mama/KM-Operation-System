@@ -439,8 +439,14 @@
     {
       "path": "ACE-HANDOFF.md",
       "kind": "markdown-links",
-      "before": "6af7367cda8b66a00049af86454388f961f69ffcf6cd71446542b8041ac46a39",
-      "after": "214e5c3adcd4db30374ffe4b4d34ff43307af8bb174d841f2e1b910ca4d8a51a"
+      "before": "76596d9630c056fb2900d59409424024a030a8445f0729eb2141187a84389859",
+      "after": "2335cd91e144811b7b1cba729b3c6371e442cf1470a20fec3ef977e49623902e"
+    },
+    {
+      "path": "DB-TAB-REVIEW.md",
+      "kind": "markdown-links",
+      "before": "5467e3eb22f43644d3bcb58ce19cfcf8b748c284010b1901ff9a975a8645f7da",
+      "after": "110b0d46136dcd8c68f42a1215f05e322831ad953f88fb39d7dd01fa60b846fc"
     },
     {
       "path": "README.md",
@@ -498,7 +504,7 @@
     }
   ],
   "scans": {
-    "textFiles": 327,
+    "textFiles": 330,
     "workbooks": [
       {
         "path": "attachments/permissions-template.xlsx",
@@ -615,8 +621,8 @@
     ]
   },
   "links": {
-    "checked": 892,
-    "fragments": 277,
+    "checked": 906,
+    "fragments": 278,
     "issues": [],
     "remoteLinks": [
       {
@@ -875,7 +881,7 @@
     },
     "docs/system-handbook/ACE-HANDOFF.md": {
       "target": "ACE-HANDOFF.md",
-      "sha256": "6af7367cda8b66a00049af86454388f961f69ffcf6cd71446542b8041ac46a39"
+      "sha256": "76596d9630c056fb2900d59409424024a030a8445f0729eb2141187a84389859"
     },
     "docs/system-handbook/BRAND-AND-ORGANIZATION-20261221.md": {
       "target": "BRAND-AND-ORGANIZATION-20261221.md",
@@ -888,6 +894,18 @@
     "docs/system-handbook/CALCULATION-RULES-20261221.md": {
       "target": "CALCULATION-RULES-20261221.md",
       "sha256": "d1b4ad7a752daf78eb5eac5c61dbabfe5e88f218b678857c2177e416470af658"
+    },
+    "docs/system-handbook/DB-TAB-EVIDENCE.csv": {
+      "target": "DB-TAB-EVIDENCE.csv",
+      "sha256": "fce231f5e75a6073d7e167e23eec0d4419ae50775ebd274b9ad4344c0721a5e5"
+    },
+    "docs/system-handbook/DB-TAB-REVIEW.md": {
+      "target": "DB-TAB-REVIEW.md",
+      "sha256": "5467e3eb22f43644d3bcb58ce19cfcf8b748c284010b1901ff9a975a8645f7da"
+    },
+    "docs/system-handbook/DB-TABS.csv": {
+      "target": "DB-TABS.csv",
+      "sha256": "3ba3f5085fe957df6dfe48a6dfcc78a89d0b06c11d970d08d726a7e8e2abec54"
     },
     "docs/system-handbook/DELEGATED-REVIEW-EVIDENCE.json": {
       "target": "DELEGATED-REVIEW-EVIDENCE.json",

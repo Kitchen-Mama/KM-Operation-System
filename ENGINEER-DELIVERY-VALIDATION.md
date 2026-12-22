@@ -1,3 +1,17 @@
+# DB Tab Handoff Revision
+
+Local candidate only; NOT PUSHED. Prior published branch baseline: 87f3918a.
+
+- Entry: [DB tab review](docs/system-handbook/DB-TAB-REVIEW.md), task ONE-J-01 / DB-02.
+- 103 historical source tabs: 59 A, 11 B, 8 C, 25 D; none is automatically confirmed active.
+- 49 static-reference tabs; 92 r3 crosswalk tabs / 2306 columns; 61 review-priority candidates.
+- Owner activation and Ace result fields remain blank. No Live metadata or business rows were read.
+- 906 local links checked; share scan 0 findings. DB/GS package bytes and frozen 386 Phase 2 files unchanged.
+- Current navigation/CSV revision did not rerun the full browser suite or PG regression.
+- Manifest: `9fcb1756d38c8a417eb78669bf0d04525f25ba9314975e8b147a0d55bb709e1d`.
+
+## Prior Published Validation (Historical)
+
 # Ace Handoff Navigation Revision
 
 Current portable manifest: `7432320ccb2959820c0e20cfd6db9f1110ed12896f28133ab8c86350cdb3dd70`.
