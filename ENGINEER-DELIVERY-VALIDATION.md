@@ -1,5 +1,17 @@
 # Ace 會後 Summary：改採 SKU 模組 MVP
 
+## v29 本輪本機修訂
+
+- Roadmap所選階段同步限制Item／Subitem進度、角色數量、提醒與Item導覽。R1為3個Subitem／1個Item，R2為6個／3個；切回全工作區才顯示總數80。範圍內完成不等於整個跨階段Item驗收。
+- 舊全面同步／整包套用／v27改造／r3舊審查轉前置參考；保留ID、個人筆記、原勾選與歷史阻擋，不把轉參考當完成，也不再以三環境全等阻擋SKU。新增SKU-FRONTEND-BASELINE核對共用HTML／CSS／JS基準及Dev例外，不實際套用應用程式。
+- [Owner最新決定](docs/system-handbook/SKU-OWNER-DECISIONS-20261222.md)：PM維護SKU Details；Regional識別欄沿用四角色、合規由PM／管理員；第二組尺寸保留欄位與顯示，不新增未核准用途／權限。舊xlsx未覆寫、未代簽或配置Live RBAC，下一版工作簿由Claude交修訂候選。
+- [q輪覆核與新指令](docs/system-handbook/CLAUDE-Q-REVIEW-AND-NEXT.md)：Q1結構及9種自測、Q2 896項一致性檢查重跑通過，但品牌基準價四欄的schema排除與既有規格相反，需退修；第二組尺寸、PM政策與Q1／Q2逐列對帳同步修訂。不把結構通過當業務／API驗收。
+- 可攜候選120／120單元測試、20／20重點瀏覽器測試通過（1440／390／320）；344個payload、1037個本機連結、分享／連結掃描0問題；r3驗證PASS、LF_BASELINE MATCH。包含範圍統計、參考任務防誤完成、deep-link、備份失敗與v27/v28遷移保留測試；未跑全手冊瀏覽器、PG、Supabase或Live驗收。
+- 前測曾因硬寫v28／79項與舊同步文案的斷言失敗，已改為驗證新範圍與參考語意；可攜初檢也攔下來源版政策文件的相對連結，已改為包內落點。原始q候選、工作簿與個人紀錄均未因此覆寫。
+- 本輪不改Live／Sandbox／應用程式GS、不建立Server／DB，不讀真資料、不部署、不Push。原基準與凍結386檔未改；新Server擬在Local Server工作樹的獨立SKU模組打造，不改凍結phase2-local。
+
+以下v28及更早內容為歷史版本；最新指令以前述v29入口為準。
+
 **後續任務介面已整理為 v28 本機候選：** [八階段 Roadmap](docs/system-handbook/SKU-MVP-ROADMAP.md)／[Claude 第 p 輪覆核與新指令](docs/system-handbook/CLAUDE-P-REVIEW-AND-NEXT.md)。保留原65項，新增12個SKU單向任務及2個獨立追蹤。新規劃用SKU-PLAN-ACE；下方ONE-J-01與r3證據按原歷史範圍閱讀。
 
 本輪補明Dev→Staging/UAT→Live逐模組切換，不以三環境全面全等當前置；舊GS Sandbox須先驗證配對才能作新模組UAT。Live穩定維護，沒有部署、真資料或writer切換授權。任務來源副本與Local Server文件已更新；本輪未Push。

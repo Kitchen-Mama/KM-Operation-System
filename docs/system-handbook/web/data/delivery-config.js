@@ -1,7 +1,7 @@
 (function(root){'use strict';const data={
   "mode": "portable",
-  "edition": "R26 / v28 SKU MVP",
-  "buildId": "sku-mvp-roadmap-v28",
+  "edition": "R26 / v29 SKU scope",
+  "buildId": "sku-roadmap-scope-v29",
   "repository": "Kitchen-Mama/KM-Operation-System",
   "branch": "codex/local-server",
   "serverRoot": "../evidence/canonical/",
@@ -394,7 +394,9 @@
     "outputs/phase2-calc-timing-20261221/MA/COVERAGE.md": "evidence/UNBUNDLED-REFERENCES.md#ref-1d11bb159410522f",
     "outputs/phase2-today-n-20261222/N2/km-db-candidate-r3": "db-review/START-HERE.md",
     "docs/system-handbook/SKU-MVP-ROADMAP.md": "SKU-MVP-ROADMAP.md",
-    "docs/system-handbook/CLAUDE-P-REVIEW-AND-NEXT.md": "CLAUDE-P-REVIEW-AND-NEXT.md"
+    "docs/system-handbook/CLAUDE-P-REVIEW-AND-NEXT.md": "CLAUDE-P-REVIEW-AND-NEXT.md",
+    "docs/system-handbook/CLAUDE-Q-REVIEW-AND-NEXT.md": "CLAUDE-Q-REVIEW-AND-NEXT.md",
+    "docs/system-handbook/SKU-OWNER-DECISIONS-20261222.md": "SKU-OWNER-DECISIONS-20261222.md"
   },
   "sourceManifest": "ce741bf2853baa4682fd4ddff931a6306fcaa95d61bbe0d2301e75818a8b56b5",
   "syncStatus": "BLOCKED",

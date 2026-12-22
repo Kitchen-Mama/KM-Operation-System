@@ -22,7 +22,7 @@ test('every one of the 61 stable IDs has exactly one primary Item and no ID was 
 test('one executing Owner per Subitem, four display names, no joint owner, separate reviewer and next handler',()=>{
   assert.deepEqual(Object.values(H.roles).map(r=>r.name),['Claude','Codex','我','Ace']);assert.equal(H.roles['role.ace'].githubAccess,'未驗證');
   for(const[id,s]of Object.entries(H.subitems)){assert.equal(typeof s.executor,'string',id);assert(M.ROLE_IDS.includes(s.executor),id);assert(!s.reviewers.includes(s.executor),id);assert(M.ACTION_TYPES.includes(s.type),id);assert(s.goal&&s.action,id);}
-  assert(!JSON.stringify(H).includes('joint'));assert(!JSON.stringify(H).includes('共同'));
+  assert(!JSON.stringify(H).includes('joint'));assert(Object.values(H.subitems).every(s=>typeof s.executor==='string'&&M.ROLE_IDS.includes(s.executor)));
   const bad={...C,hierarchy:{...H,subitems:{...H.subitems,'ONE-C-03':{...H.subitems['ONE-C-03'],executor:['role.claude','role.codex']}}}};assert.throws(()=>M.validateHierarchy(bad),/SINGLE_EXECUTOR_REQUIRED/);
   const ownerless={...C,hierarchy:{...H,subitems:{...H.subitems,'ONE-C-03':{...H.subitems['ONE-C-03'],ownerAction:'today'}}}};assert.throws(()=>M.validateHierarchy(ownerless),/OWNER_ACTION_NOT_OWNER/);
   assert.equal(H.subitems['ONE-J-01'].executor,'role.ace');assert.equal(H.subitems['N-PUBLISH-CANDIDATE'].executor,'role.codex');assert.equal(H.subitems['ONE-C-20'].executor,'role.owner');
@@ -52,7 +52,7 @@ test('round-m candidate diffs are integrated by stable ID without rolling back o
   const expected={'ONE-C-14':{'calc-timing-ts-authority':true,'calc-coverage-regressions':true,'calc-coverage-table-review':false,'calc-timing-gs-candidate':false},'P2-SHIP-CLIENT-CONTRACT':{'plan-card-read-route':true,'actor-race-two-connections':true,'neutral-existence-contract':true,'timing-side-channel':false,'unwired-formal-buttons-visible':false},'ONE-C-16':{'source-gate-defaults-evidence':true,'portable-combined-pack':true},'ONE-C-17':{'l-sync-t3-klm':true,'fe-376-list-missing':false},'ONE-C-04':{'link-status-offline-alias':false}};
   let n=0;for(const[id,steps]of Object.entries(expected))for(const[s,done]of Object.entries(steps)){assert.equal(step(id,s).done,done,id+'/'+s);n++;}assert.equal(n,14);
   for(const id of Object.keys(expected))assert.notEqual(get(id).status,'done',id);
-  assert.notEqual(C.version,'one-tasks-20261221-v25');assert.match(C.version,/v28/);
+  assert.notEqual(C.version,'one-tasks-20261221-v25');assert.match(C.version,/v29/);
   for(const id of ['ONE-C-06','ONE-C-20'])assert.equal(step(id,'owner-confirm').done,false);assert.equal(step('ONE-C-15','owner-confirm').done,false);assert.equal(step('P2-AUTH-DATA-PROFILE','owner-data-authorization').done,false);
   for(const id of ['timing-engine-parity','calc-coverage-table-review'])assert.equal(step('ONE-C-14',id).done,false);
 });

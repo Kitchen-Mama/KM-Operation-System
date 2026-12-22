@@ -1,5 +1,7 @@
 # Kitchen Mama ONE：Ace 工程師交接入口
 
+**v29目前入口：[依階段統計的Roadmap與過期任務處置](SKU-MVP-ROADMAP.md)／[q輪覆核與新指令](CLAUDE-Q-REVIEW-AND-NEXT.md)／[Owner最新PM分工](SKU-OWNER-DECISIONS-20261222.md)。先修候選與核對共用前端基準，不做三環境全面同步。**
+
 **本輪主軸：[SKU MVP Roadmap 與任務分工](SKU-MVP-ROADMAP.md)／[Claude 第 p 輪覆核及新指令](CLAUDE-P-REVIEW-AND-NEXT.md)。先做 SKU，不先審完全部 P1。**
 
 **先開 [Ace 逐步交接與回報](ACE-HANDOFF.md#one-j-01)。指定任務 ONE-J-01，不用找整份清單。**

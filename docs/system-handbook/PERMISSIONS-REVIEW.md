@@ -1,5 +1,7 @@
 # 權限整理與驗收入口
 
+**最新補充：[Owner 本輪 PM／Regional／雙尺寸決定](SKU-OWNER-DECISIONS-20261222.md)。PM維護SKU Details；Regional識別欄沿用營運專員／採購／船務／管理員；合規由PM／管理員。舊工作簿保留，待Claude提交逐格修訂候選，不把舊的「PM未啟用」或「主檔僅管理員」當本輪唯一政策；仍未配置Live權限或代簽驗收。**
+
 目前最新版：[完整整理待驗收工作簿](attachments/permissions-expanded.xlsx)。[上次來源初填版](attachments/permissions-initial.xlsx)保留備查，不覆蓋原檔。
 
 ## 本輪整理範圍

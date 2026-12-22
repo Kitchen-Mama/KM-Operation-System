@@ -129,9 +129,10 @@
   function roleName(catalog,role){return catalog.hierarchy.roles[role]?.name||role;}
   function displayTitle(catalog,task){const stale=catalog.hierarchy&&catalog.hierarchy.staleTitles&&catalog.hierarchy.staleTitles[task.id];const current=catalog.tasks.find(t=>t.id===task.id);return stale&&current&&stale.includes(task.title)?current.title:task.title;}
   function finished(state,t){return t.status==='done'&&canFinish(state,t);}
-  function itemProgress(state,catalog,itemId){
-    const item=catalog.hierarchy.items.find(i=>i.id===itemId),kids=state.tasks.filter(t=>itemOf(catalog,t)===itemId),active=kids.filter(t=>!t.archived),done=active.filter(t=>finished(state,t));
-    const pendingAcceptance=(item&&item.acceptance||[]).filter(a=>{const t=state.tasks.find(x=>x.id===a.subitem);return !t||t.archived||!finished(state,t);});
+  function itemProgress(state,catalog,itemId,scopeIds=null){
+    const ids=scopeIds?new Set(scopeIds):null;
+    const item=catalog.hierarchy.items.find(i=>i.id===itemId),kids=state.tasks.filter(t=>itemOf(catalog,t)===itemId&&(!ids||ids.has(t.id))),active=kids.filter(t=>!t.archived),done=active.filter(t=>finished(state,t));
+    const pendingAcceptance=(item&&item.acceptance||[]).filter(a=>(!ids||ids.has(a.subitem))).filter(a=>{const t=state.tasks.find(x=>x.id===a.subitem);return !t||t.archived||!finished(state,t);});
     return{item:itemId,total:active.length,done:done.length,archived:kids.length-active.length,pendingAcceptance,complete:active.length>0&&done.length===active.length&&pendingAcceptance.length===0};
   }
   function overview(state,catalog){
@@ -139,6 +140,13 @@
     return{items:{total:items.length,complete:items.filter(p=>p.complete).length},subitems:{total:active.length,done:active.filter(t=>finished(state,t)).length}};
   }
   function ownerPending(state,catalog,scope='today'){return state.tasks.filter(t=>{const s=sub(catalog,t.id);return s&&!t.archived&&t.status!=='done'&&(scope==='any'?Boolean(s.ownerAction):s.ownerAction===scope);});}
+  function scopeSummary(state,catalog,stageId=''){
+    const stage=stageId?catalog.roadmap.stages.find(s=>s.id===stageId):null;need(!stageId||stage,'UNKNOWN_STAGE');
+    const ids=stage?new Set(stage.tasks):null,tasks=state.tasks.filter(t=>!t.archived&&(!ids||ids.has(t.id)));
+    const itemIds=[...new Set(tasks.map(t=>itemOf(catalog,t)))],items=itemIds.filter(id=>id!==CUSTOM_ITEM).map(id=>itemProgress(state,catalog,id,stage?stage.tasks:null));
+    const counts=Object.fromEntries(ROLE_IDS.map(role=>[role,tasks.filter(t=>executorOf(catalog,t)===role).length]));
+    return{tasks,ids:tasks.map(t=>t.id),counts,overview:stage?{items:{total:itemIds.length,complete:items.filter(i=>i.complete).length},subitems:{total:tasks.length,done:tasks.filter(t=>finished(state,t)).length}}:overview(state,catalog)};
+  }
   function migrate(local,catalog,revision,options={}){
     const base=refreshUntouched(local,catalog,revision,options),next=copy(base.state),stepsAdded=[],stepsSkipped=[];
     for(const keptId of base.kept){
@@ -192,6 +200,6 @@
     return{stage:stageId,total:tasks.length,done:done.length,status,complete:stage.kind==='current'&&complete};
   }
   const api={FORMAT,KEY,statuses,owners,participants,phases,copy,validate,initial,blockers,canFinish,update,check,note,add,appendSteps,handoff,acknowledge,notifications,decisions,decide,parse,preview,merge,refreshUntouched,ROLE_IDS,ACTION_TYPES,CUSTOM_ITEM,PRIOR_VERSION,validateHierarchy,executorOf,itemOf,roleName,displayTitle,itemProgress,overview,ownerPending,migrate,packFrozen,ACE_RESULTS,ACE_KEY,aceRecord,aceIssue,aceIssueLink,aceReports,rollbackRaw};
-  Object.assign(api,{validateRoadmap,roadmapProgress});
+  Object.assign(api,{validateRoadmap,roadmapProgress,scopeSummary});
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.KMTaskModel=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

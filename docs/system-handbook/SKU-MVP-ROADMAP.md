@@ -1,13 +1,13 @@
 # SKU 優先：模組化移植 Roadmap
 
-**目標：先把 SKU Details／SKU Regional Details 的 DB、事件與 API 做成可驗收的小模組，再擴展出貨、下單。** 既有前置成果保留，不重做 r3；本頁與任務 Roadmap 不代表環境、資料搬遷或發布授權。
+**目標：先把 SKU Details／SKU Regional Details 的 DB、事件與 API 做成可驗收的小模組，再擴展出貨、下單。** 既有前置成果保留，不重做 r3；本頁與任務 Roadmap 不代表環境、資料搬遷或發布授權。最新：[q輪覆核／新指令](CLAUDE-Q-REVIEW-AND-NEXT.md)、[Owner PM與雙尺寸決定](SKU-OWNER-DECISIONS-20261222.md)。
 
 ## 現在從哪裡開始
 
-- [整體任務與 Roadmap](web/tasks.html)：v28，保留原 65 個任務，新增 12 個 SKU 單向子任務及 2 個獨立追蹤。
+- [整體任務與 Roadmap](web/tasks.html)：v29，保留原 65 個任務，新增 13 個 SKU 單向子任務及 2 個獨立追蹤；舊全面同步轉參考，不以轉參考冒稱完成。
 - [欄位精簡 R1](web/tasks.html?stage=R1)：Claude 先離線整理 SKU 兩表與直接依賴，不用等全系統審完。
 - [範圍、API 與權限 R2](web/tasks.html?stage=R2)：Ace 確認環境與範圍；Owner 可先核對現有權限草稿。
-- [Claude 第 p 輪覆核與下一輪指令](CLAUDE-P-REVIEW-AND-NEXT.md)：以此取代上一輪廣泛推進 C1／C2／C3 的指令。
+- [Claude 第 q 輪覆核與下一輪指令](CLAUDE-Q-REVIEW-AND-NEXT.md)：修正品牌基準價／雙尺寸、更新PM分工、做Q1-Q2逐列對帳；p輪文件保留作歷史。
 
 原勾選、備註、決策、封存與自訂任務沿用同一儲存格式；更新前自動留備份，可回復。新關卡用新 ID，不用歷史完成狀態替新 MVP 簽核。Roadmap 進度是本機紀錄，不是部署或跨電腦同步。
 
@@ -30,6 +30,7 @@
 
 | 任務 | 唯一執行 Owner | 下一步／完成條件 |
 |---|---|---|
+| [SKU-FRONTEND-BASELINE](web/tasks.html?task=SKU-FRONTEND-BASELINE) | Codex | 核對共用前端HTML／CSS／JS基準、環境設定及Dev新API差異，不做三環境整包同步 |
 | [SKU-PLAN-ACE](web/tasks.html?task=SKU-PLAN-ACE) | Ace | 回覆下列五題，交 Claude 起草契約 |
 | [SKU-COLUMNS](web/tasks.html?task=SKU-COLUMNS) | Claude | 欄位字典、去留理由、直接依賴、來源與未知；交 Codex |
 | [SKU-COLUMNS-REVIEW](web/tasks.html?task=SKU-COLUMNS-REVIEW) | Codex | 獨立抽查用途與讀寫路徑、同步／副作用；交 Owner |
@@ -61,10 +62,13 @@
 - 三家公司共用同一套規則，依站點／文件／倉庫歸屬及人員授權判斷；共用 SKU 主檔與 Regional 範圍權限分開。
 - 稅務／定價不塞進 SKU 主檔；Marketplace identity 與庫存相關副作用有明確 adapter 或禁用，不靜默漏寫。
 - [完整權限草稿](PERMISSIONS-REVIEW.md) 不是已核准權限；API 在伺服器端驗證動作、資料範圍與欄位，不能只藏按鈕。
+- 本輪Owner已答：PM維護SKU Details，Regional識別欄沿用四角色、合規由PM／管理員；第二組尺寸保留顯示。見[最新決定](SKU-OWNER-DECISIONS-20261222.md)，不重問已答政策，也不直接改Live權限。
 
 ## 環境分工：固定基準，不先全面同步
 
 **不把 Live／舊 GS Sandbox／Local Server 全部強制同步，當成新後端的啟動條件。** 要對齊的是具名版本、資料契約、授權政策與可重現環境，而不是讓所有程式與設定逐檔相同。
+
+共用功能的HTML／CSS／JS以同一可追溯前端基準為目標，差異逐檔分類為「共同功能／環境設定／Dev新API」。新後端先在Local Server工作樹的獨立SKU模組打造，凍結phase2-local不改；Dev的API adapter與測試入口允許具名差異，不能為了字面全等覆蓋回Live。資料夾名稱不是已啟動Server的證明，環境仍待Ace確認。
 
 | 環境 | 角色 | 現在做什麼／不做什麼 |
 |---|---|---|

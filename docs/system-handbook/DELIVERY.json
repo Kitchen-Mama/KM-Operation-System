@@ -1,6 +1,6 @@
 {
   "format": "KM_PORTABLE_HANDBOOK_SIDECAR_V1",
-  "buildId": "sku-mvp-roadmap-v28",
+  "buildId": "sku-roadmap-scope-v29",
   "currentDb": "km-db-candidate-r3",
   "sourceManifest": "ce741bf2853baa4682fd4ddff931a6306fcaa95d61bbe0d2301e75818a8b56b5",
   "componentPins": {
@@ -8,8 +8,8 @@
     "gs": "db3b480c7124c6633a4dcc9cda3773685cdf0f04c7cc6f3e27c4294f629d04ff",
     "tasks": "136a878abb13f32626763901208ca8861840bf02c7cda34491955204e1cbef57"
   },
-  "taskCatalog": "one-tasks-20261222-v28-items",
-  "taskCount": 79,
+  "taskCatalog": "one-tasks-20261222-v29-items",
+  "taskCount": 80,
   "activityUi": {
     "commit": "1ac3f6d3234fa4d1e5290160faf7bbdc23a24654",
     "status": "USER_REPORTED_PUBLISHED_4_OF_4_READBACK_NOT_RECHECKED_BY_SIDECAR"

@@ -1,3 +1,7 @@
+# 最新本機候選：v29 SKU Roadmap範圍統計
+
+[任務介面](web/tasks.html)／[q輪覆核](CLAUDE-Q-REVIEW-AND-NEXT.md)／[Owner新答覆](SKU-OWNER-DECISIONS-20261222.md)。本輪未Push；以下舊版本說明按歷史閱讀。
+
 # 目前主軸：SKU 優先模組化移植
 
 [任務與完整Roadmap](web/tasks.html)／[SKU藍圖](SKU-MVP-ROADMAP.md)／[Claude下一輪](CLAUDE-P-REVIEW-AND-NEXT.md)。本機候選，尚未Push；舊前置保留，新MVP未實作或驗收。以下為歷史交接資料。
