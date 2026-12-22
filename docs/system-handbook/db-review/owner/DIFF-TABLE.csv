@@ -1,0 +1,53 @@
+﻿id,category,description,evidence,engineering_owner,next_step
+DT-E01,預期新舊差異,"Ongoing 最早期別：D-U24 max(M+2, C+2) 對 GS pin max(M+2, C+1)。完工月份 ≥ 下月時晚一期；原公司與跨公司都一樣",../MA/CONSUMERS.md；../integrator/final/D33_ongoing_timing_pin.test.ts.log #2；BC-16～BC-18,Codex,技術覆核 ongoing_timing.ts，再提出 GS G1–G6 變更候選，走發布 gate（不在本輪執行）
+DT-E02,預期新舊差異,4B 有效值多帶 LEGACY_BLANK_FC_DEFAULT 標記，原始空白保留,doc 22（LS/docs/phase2/preparation/22-owner-decision-pack.md） D-U17；../integrator/final/D8_condition.test.mjs.log；BC-09,Codex,技術覆核標記欄名與保存位置（D-U17 說欄名屬工程方案）
+DT-E03,預期新舊差異,未知不當 0：缺欄、來源失敗、不可信格子 → UNKNOWN／HELD（移植版刻意比「讀到空白」嚴）,../integrator/pack/km-db-candidate/lf-pack/KNOWN-GAPS.md G-09；../integrator/final/P42_source_gate_defaults.log,Codex,技術覆核 LB §7 六項工程預設（G-09）
+DT-E04,預期新舊差異,MB 本輪改過的測試預期：ship_actor_status L08/L12/L13；source_gate FC-29/FC-71/FC-09＋SG03；ship_formal F01/F07/F09/F11-F13；r_d2_gate G05（整合者套用）,../integrator/FINAL-FACTS.md「Technical review items」MB,Codex,逐項技術覆核改預期的理由與證據
+DT-B01,真正 Bug,61_ shipIndex() 與 88_ 把缺少的 link_status 讀成空白並當有效；UAT 欄名是 line_status，所以已取消的 link 仍被算有效（合成反例 K01／K02 證實；Live 資料 UNRUN）,../MC1/LINK-STATUS-ALIAS-PLAN.md §2；../MC1/LINK-STATUS-CONSUMERS.csv L08、L09,Codex,依 MC1 §4：只在讀取層、只限 shipment_plan_links 加 alias，先 61_ 再 88_；技術覆核後才接 runtime
+DT-B02,真正 Bug,（測試程式，已修）MA 新測試的 helper 預設參數 trusted=true 把明確傳入的 undefined 變成 true；預期值沒改,../MA/RESULT.md「待技術覆核」1；../MA/logs/01-RED-ongoing_timing-offset1.log,Codex,技術覆核修正是否正確
+DT-N01,未移植,GS 舊月份規則的 consumer G1–G6（90_／42_／43_／46_）未改,../MA/CONSUMERS.md,Codex,同 DT-E01；改後重跑 D33 pin 對等
+DT-N02,未移植,C06 出貨公式 Platform × Sales：Owner 公式沒有 Ongoing，pin 有；海外項差異待覆核,../MA/COVERAGE.csv C06,Claude,Codex 先確認海外項後，寫 TS 與反例測試
+DT-N03,未移植,C07 出貨公式 Platform × Forecast：同 C06；只移植了 Target % 部分,../MA/COVERAGE.csv C07,Claude,同 DT-N02
+DT-N04,未移植,C17 PO 改量後的分配：Owner＝先公司配額、再依 FC（乘 Target %）比例；pin A2 用原始 FC、Order Planning 依淨需求,../MA/COVERAGE.csv C17；BC-12,Claude,寫 TS 與合成反例（含 Target % 與改量）；GS 是否跟改由 Codex 定
+DT-N05,未移植,G-19：Ongoing 完工日來源規則（行日優先、驗證後的表頭日、逾期＝月底、可信檢查）在 DB 與 TS 都沒有；DB 只有兩個 text 欄,BC-21；../MC2/RESULT.md §4；logs/gs-range-42-1425-1462.txt,Claude,開新卡：完工日來源 gate（0036 以後的新 migration 或 TS 讀取層），不改 0001–0035；Codex 整合任務
+DT-N06,未移植,PO allocation 出貨草稿的 Confirm／取消：刻意 HELD（*_SCOPE_UNMODELLED）,BC-32；../integrator/final/P23_ship_confirm.log C10,Codex,取得規則與一致性證據後另開卡
+DT-N07,未移植,C14 在途顯示 46–60（D-U03），pin 是 46–90,../MA/COVERAGE.csv C14,Codex,GS／前端變更候選（前端本輪未檢查）
+DT-N08,未移植,C20 缺貨時自動提出 Order Planning Request（Owner 文字列為未來方向）,../MA/COVERAGE.csv C20,Codex,在 tasks.js 保留為未來卡，不在本輪實作
+DT-N09,未移植,C04 下單公式 Platform Fulfilled（含 BC-05 的規劃接收者對應）：只在 GS；本月短缺不結轉（OP-24）、本月 FC 缺時略過（OP-10）待覆核,../MA/COVERAGE.csv C04,Claude,移植為 TS 並對 pin 做對等測試
+DT-N10,未移植,C08 出貨公式 Self × Sales：只在 GS,../MA/COVERAGE.csv C08,Claude,移植為 TS 並做 pin 對等
+DT-N11,未移植,C09 出貨公式 Self × Forecast：只在 GS,../MA/COVERAGE.csv C09,Claude,同 DT-N10
+DT-N12,未移植,C10 平均日銷（近 30 天非活動日）：只在 GS,../MA/COVERAGE.csv C10,Claude,移植前先等 DT-S10 的結論
+DT-N13,未移植,C12 Special Event：只在 GS,../MA/COVERAGE.csv C12,Claude,移植前先等 DT-S13 的結論
+DT-N14,未移植,C13 缺口視窗 18／30／45／90 天：只在 GS,../MA/COVERAGE.csv C13,Claude,移植為 TS 並做 pin 對等
+DT-N15,未移植,C15 18 天海外分配：只在 GS,../MA/COVERAGE.csv C15,Claude,移植前先等 DT-S14 的結論
+DT-N16,未移植,C16 PO 未改量的分配（A1）：只在 GS,../MA/COVERAGE.csv C16；BC-11,Claude,移植為 TS 並做 pin 對等
+DT-N17,未移植,C18 安全剩餘給其他站點：只在 GS；其時點輸入仍是舊規則,../MA/COVERAGE.csv C18,Claude,移植時改用 ongoing_timing.ts
+DT-N18,未移植,C19 已預留的供給不重算：只在 GS,../MA/COVERAGE.csv C19,Claude,移植為 TS 並做 pin 對等
+DT-N19,未移植,G-05：72 欄有正式表欄位但沒有升級程式（core.sku_details 42＋ref.document_templates 30）,../integrator/pack/km-db-candidate/lf-pack/KNOWN-GAPS.md G-05；SHEET-TO-TABLE.csv s1_layer_zh,Claude,寫升級函式與測試（新 migration）
+DT-N20,未移植,G-06：RLS／policy 0、角色 0、9 個 staging 函式 EXECUTE 給 PUBLIC,KNOWN-GAPS.md G-06,Codex,設計 REVOKE 與角色骨架（角色範圍由 Owner 的權限工作表決定）
+DT-N21,未移植,G-10：outbox 只送到本機合成 sink，沒有 Drive／Gmail,KNOWN-GAPS.md G-10,Codex,外部服務另案
+DT-S01,來源不明,C05 下單公式 Self Fulfilled：pin dc5d7afd 是否套用工廠覆蓋未驗證,../MA/COVERAGE.csv C05（ENG-C05）,Claude,用 gs_source.cjs＋allowlist 追溯 42_ 2391-2454
+DT-S02,來源不明,「可信完工日」從哪個來源來：輸入契約未定義；pin 沒有可信旗標,../MA/RESULT.md ENG-C02；BC-20,Codex,定義輸入契約（與 DT-N05 一起）
+DT-S03,來源不明,FC-A 那一對在 Live GS 怎麼加總（BC-06～08）本輪未追溯,BC-06,Claude,追溯 GS FC 讀取與加總（04_ 等，經 gs_source.cjs）
+DT-S04,來源不明,GS 遇到 FC 缺欄時是否當空白（BC-10）本輪未追溯,BC-10,Claude,同 DT-S03
+DT-S05,來源不明,公司／倉庫對應、New／Like New、草稿取消／重建／Confirm、並發的 Live GS 行為（BC-01、04、23～31）本輪未追溯,BUSINESS-CASES.csv,Claude,用 gs_source.cjs＋allowlist 追溯 12_／21_ 等，補 live_known 欄
+DT-S06,來源不明,link_status 字彙：GS 空白／active／unlinked／cancelled 對 DB ACTIVE／ENDED 的對映未決定,../MC1/LINK-STATUS-ALIAS-PLAN.md §3,Codex,決定對映並寫反例（不是 Owner 問題）
+DT-S07,來源不明,376 檔清單不足，保留 219 檔 UNKNOWN,../integrator/FINAL-FACTS.md「C1」,Codex,提供 376 檔清單並逐檔核對
+DT-S08,來源不明,瀏覽器／core 副本 supply-planning-ongoing-order-projection.js 的版本 UNKNOWN,../MA/RESULT.md A1c（拒絕 R1）,Codex,指出該檔位置與 blob
+DT-S09,來源不明,ENG-G7：Site Inventory 每日路徑把 Ongoing 按完工日原樣算入；Owner 12-21 出貨公式沒有 Ongoing 項,../MA/CONSUMERS.md G7,Codex,技術覆核；若需業務定調再整理成白話題
+DT-S10,來源不明,ENG-C10：30 天平均日銷中「缺一天＝0」與「來源失敗」未分開,../MA/RESULT.md,Codex,技術覆核
+DT-S11,來源不明,ENG-C11a：只有空白字元的 *_pct 格子在 pin 變成 0%,../MA/COVERAGE.md「Explicit 0% check」,Codex,技術覆核是否屬 Bug
+DT-S12,來源不明,ENG-C11b：13_ procurementForecastNext3Map_ 丟掉三個月合計 0 的列，並用程序時鐘,../MA/COVERAGE.md,Codex,技術覆核對 consumer 的影響
+DT-S13,來源不明,ENG-C12：Special Event 與 Regular 是否重疊,../MA/COVERAGE.csv C12,Codex,對資料契約核對
+DT-S14,來源不明,ENG-C15：18 天分配的同分與「天數覆蓋」是否等價,../MA/COVERAGE.csv C15,Codex,技術覆核
+DT-S15,來源不明,G-14：migration 產生器 gen_migrations.py 不在包內,KNOWN-GAPS.md G-14,Codex,提供產生器或標記為手寫
+DT-S16,來源不明,"G-17：歷史 vNext「142 表／3,197 欄」原檔找不到",KNOWN-GAPS.md G-17,Codex,提供原檔路徑
+DT-S17,來源不明,SHEET-TO-TABLE 欄位用途：660 欄 UNKNOWN、468 欄只知類別（何種待確認）,SHEET-TO-TABLE.md；logs/sheet-to-table-counts.json,Codex,依手冊補用途並標證據；不交給 Owner 猜
+DT-R01,尚未執行,Live 真資料：每個業務案例的 Live 資料都是 UNRUN；表頭快照 2026-12-17 未重讀（G-04、G-11）,KNOWN-GAPS.md G-04、G-11；OWNER-REPLY OR-01、OR-02,Codex,Owner 核准 X1–X6／下一切片後，只做統計匯出並回填
+DT-R02,尚未執行,M1–M4 人工重現,../G/M1-M4-INSTRUCTIONS.md,工程師,依指令在自己的電腦重現並回覆
+DT-R03,尚未執行,U10 SKIP：T31 symlink（Windows 不允許）,../integrator/FINAL-FACTS.md,工程師,在允許 symlink 的機器重跑 U10
+DT-R04,尚未執行,包內 NOT_RUN：P9／P9Z（包內沒有 GS pin 來源）、T1–T7（包內沒有 tsc）；P25／P32／P35 沒從包內跑,../integrator/FINAL-FACTS.md「DB pack」,工程師,用 run-combined.cjs 在自己的電腦跑
+DT-R05,尚未執行,MB 技術項：時間側通道、LIST 上限 50、其他正式按鈕 ADAPTER_NOT_WIRED、M02 改名後未重跑、三個 B2 變異只被靜態抓到,../integrator/FINAL-FACTS.md「Technical review items」MB,Codex,技術覆核並決定是否重跑
+DT-R06,尚未執行,LF 文字包仍是第 l 輪（LF_BASELINE STALE）：G-08／G-16 過時，G-19 未加,../integrator/FINAL-FACTS.md；lane S3,Claude,lane S3 重產到 ROUND/S3；整合者再改連結
+DT-R07,尚未執行,G-12 實際去重 0；G-02／G-03 型別、業務鍵、業務 FK／CHECK 都需真資料證明,KNOWN-GAPS.md G-02、G-03、G-12,工程師,資料授權後提出型別與業務鍵設計
+DT-R08,尚未執行,G-07 Supabase 未實測（只在 PostgreSQL 17.12）,KNOWN-GAPS.md G-07,工程師,在拋棄式 Supabase 專案實測前，不開放任何 API

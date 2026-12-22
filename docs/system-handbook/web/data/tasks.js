@@ -436,7 +436,178 @@
   jSync.description+=' 分工仍為Claude主責本機實作、Codex覆核與雲端同步；舊k完整回歸不代表目前新程式。';
   iEvents.description='最新第l輪逐頁交接：33頁面入口＋17共用元件，1551控制ID、150動作；目前清冊372列（150動作＋222控制分組）。295項接線UNKNOWN由Claude／Codex／工程師追查，不代工程驗接線，也不交給Owner猜。正式控制實點只有隔離複本中的Retry Shipment Draft一個，其餘不當成正式頁已接Server。Owner只需分批填角色、動作權限、範圍、可改欄位、核准、SoD六欄；目前全空，未讀未核准。歷史k工作表159列保留為沿革，不是目前交接清冊。';
   kDbPack.handoff={...kDbPack.handoff,summary:'Owner已授權限定候選交接，無需重複核准分享。Codex完成可攜驗證後發布；請轉工程師讀DB檢查入口，以固定commit回報可繼續／修正後繼續／暫停。這是工程技術驗收，Owner不需替工程師簽認SQL；不是完整資料、Supabase或正式上線驗收。',evidence:kDbPack.source,acknowledged:false};
-  const data={version:'one-tasks-20261221-v25',managedRefresh:'owner-approved-20261221',pin:'dc5d7afdf1b96180936d798138df97d494b55373',publishedMain:'098404fb81786ffe1ce60230101f124aaf08b4bf',freeze:'Owner於12-21授權先發布限定手冊＋DB待驗收候選至codex/local-server；三環境與Codex代理初驗通過前不發布正式系統。不是main，不部署Live，不解除資料／權限／writer gate。',tasks};
+  const delegatedActions=tasks.find(t=>t.id==='ONE-C-07');
+  Object.assign(delegatedActions,{owner:'claude',participants:'claude',status:'done',source:iEvents.source,description:'Claude已交付主線與逐頁靜態動作清冊，Codex獨立核對372列、150動作、1551控制ID與原始hash後受託技術結案。只代表靜態清冊已交付，不代表295項UNKNOWN已接線或角色已核准。您要填六欄權限請接續ONE-C-20；第一批業務範圍仍在ONE-O-04定調。'});
+  delegatedActions.steps.find(s=>s.id==='owner-confirm').text='Codex受託完成靜態清冊技術覆核；不是Owner權限或業務驗收';
+  delegatedActions.steps.find(s=>s.id==='owner-confirm').done=true;
+  delegatedActions.handoff={...delegatedActions.handoff,summary:'靜態清冊已交付並由Codex受託核對結案；Owner權限回填另列ONE-C-20，295項UNKNOWN由工程處理。',evidence:iEvents.source,acknowledged:false};
+  delegatedActions.technicalReview={reviewer:'Codex',verdict:'passed',at:'2026-12-21',scope:'限定靜態清冊交付：372列、150動作、1551唯一控制ID、原始hash一致；295項UNKNOWN保留，Owner六欄0格已填。不是正式接線或業務驗收。',evidence:'outputs/phase2-delegated-tasks-20261221/EVENTS-AUDIT.json',authority:'Owner本輪同意由Codex確認有完整技術證據的任務；不代定角色、資料範圍、業務政策或人工驗收。'};
+  delegatedActions.nextAction={actor:'無；本卡已技術結案',type:'靜態交付完成',text:'實作者Claude，技術覆核Codex。您的權限回填在ONE-C-20；工程接線不在此卡冒稱完成。'};
+  for(const id of ['s1','s2','s3'])deckTask.steps.find(s=>s.id===id).done=true;
+  deckTask.steps.find(s=>s.id==='s1').text='保留原34 ID、44格索引與目前102節點，通過離線測試';
+  deckTask.nextAction={actor:'Claude → Codex',type:'待第m輪凍結覆核',text:'七大架構整理的三項檢核已由Codex補核；月份引擎仍待第m輪完整回歸與獨立覆核，不請Owner重答T2／T3。'};
+  const currentMeeting=tasks.find(t=>t.id==='ONE-C-15');currentMeeting.owner='claude';currentMeeting.participants='claude';currentMeeting.status='doing';
+  currentMeeting.description='舊v3會議包保留為歷史；新版需由Claude整合第m輪最終結果，再由Codex核對同一基準、缺口與Owner先看順序。目前不要求Owner替文件一致性作技術簽認。';
+  currentMeeting.steps.find(s=>s.id==='owner-confirm').text='Codex核對新版會議包、固定基準與待Owner項目；待第m輪收尾';
+  currentMeeting.nextAction={actor:'Claude → Codex',type:'工程文件待整合',text:'等待完整回歸、最終DB包與一致的最新入口；Owner此刻不需確認這張技術整理卡。'};
+  kDbPack.nextAction={actor:'Claude → Codex → 您',type:'待新版DB核對包',text:'先完成第m輪並凍結，Codex覆核後再推限定候選；先交您Live／移植欄位、案例及差異表，您確認可轉交後才給工程師。不要求您讀SQL代做技術驗收。'};
+  kDbPack.description+=' 最新交接順序已改為Owner先核對，再交工程師；目前第m輪仍在跑，既有包只代表第l輪候選，尚無Live業務列實際對帳。';
+  kDbPack.handoff.summary='請先看Owner核對指南。新版第m輪待Claude完成與Codex覆核後，先由您檢閱業務對照及差異，再轉工程師；既有包不是Live資料驗收。';
+  iEvents.nextAction={actor:'您',type:'角色／權限回填',text:'已交付372列逐頁清冊。只填角色、可做動作、公司／站點／倉庫範圍、可改欄位、核准、SoD六欄；295項接線UNKNOWN交工程，不需要您判斷程式。'};
+  tasks.find(t=>t.id==='ONE-C-08').nextAction={actor:'您',type:'業務權限定調',text:'只決定誰能看／改／核准哪些範圍，以及不可兼任規則；未答維持拒絕，不由Codex代選。可從ONE-C-20逐頁分批填。'};
+  // ===================== v27（第n輪 2026-12-22）：第m輪14處候選差異，依穩定ID整合（非整檔覆蓋、不回退v25、不代勾Owner／Ace確認） =====================
+  const roundMSource='第m輪候選 outputs/phase2-calc-timing-20261221/G/TASKS-next-candidate.json（sha256 5b4ffdc5…；14處依穩定ID整合）';
+  const addStep=(taskId,step)=>{const t=tasks.find(t=>t.id===taskId);if(!t.steps.some(s=>s.id===step.id))t.steps.push(step);};
+  addStep('ONE-C-14',{id:'calc-timing-ts-authority',text:'CALC-TIMING-01：本機TS單一權威earliestOngoingPeriod依D-U24（max(M+2,C+2)，原公司＝跨公司）；未知／不可信完工月UNKNOWN不猜；舊D-U07 consumer清單（G1–G7）已列；GS未改',done:true});
+  addStep('ONE-C-14',{id:'calc-coverage-regressions',text:'CALC-COVERAGE-01回歸：逐月Target%明確0%不當未設定（KMPD移植，1206對等案例）；部分收貨＋D-U24分期、出貨剩餘、tier分組回歸',done:true});
+  addStep('ONE-C-14',{id:'calc-coverage-table-review',text:'CALC-COVERAGE-01覆蓋表20列待技術覆核：已實作(TS)4／Live相容(GS pin only)10／Owner已定但未實作5／未知1；列出公式不等於引擎完成；工程缺口ENG-G7、C02、C05、C10、C11a、C11b、C12、C14、C15、C17',done:false});
+  addStep('ONE-C-14',{id:'calc-timing-gs-candidate',text:'GS 90_／42_／43_／46_的D-U24候選改動G1–G6（+2月與版本／註記token）未執行；需技術覆核後由發布Owner決定，不自動寫回GS',done:false});
+  tasks.find(t=>t.id==='P2-SHIP-CLIENT-CONTRACT').steps.find(s=>s.id==='plan-card-read-route').done=true;
+  addStep('P2-SHIP-CLIENT-CONTRACT',{id:'actor-race-two-connections',text:'兩條真連線、不同actor同時搶同request_id（同body／異body／交易未提交／提交後重送），七條命令都不回他人收據或識別碼、不替peer寫入；0035收據鍵改為(command_type, actor_id, idempotency_key)',done:true});
+  addStep('P2-SHIP-CLIENT-CONTRACT',{id:'neutral-existence-contract',text:'他人重用request_id得到與從未用過的id相同的回應（公開中性契約）；原actor的status查詢與冪等重送照常恢復；L08／L12／L13期望變更待技術覆核',done:true});
+  addStep('P2-SHIP-CLIENT-CONTRACT',{id:'timing-side-channel',text:'時間側通道未消除：每request的advisory lock仍以裸request_id為鍵，peer可量到owner進行中的交易；只記錄，不宣稱已關閉',done:false});
+  addStep('P2-SHIP-CLIENT-CONTRACT',{id:'unwired-formal-buttons-visible',text:'讀回真狀態後，複本中草稿／待核准卡片的其他正式按鈕可見但回ADAPTER_NOT_WIRED；只接CTL-851cf630d2，其他控制仍未接線',done:false});
+  addStep('ONE-C-16',{id:'source-gate-defaults-evidence',text:'0034六項工程預設逐項正反例；0035：表頭存在但無cell列→FC_CELL_MISSING／LISTING_CELL_MISSING持有為UNKNOWN，只有完整紀錄中明確BLANK格才是可信空白，不擴大4B；原值與來源保留、六欄OPEN',done:true});
+  addStep('ONE-C-16',{id:'portable-combined-pack',text:'DB候選包可攜化：LF文字包22檔與114檔DB包分列，單一入口verify-combined／run-combined，只用相對路徑；證據指標46個＝IN_PACK 9＋GAP 37；仍是候選，最終包由整合者依最終manifest重建',done:true});
+  addStep('ONE-C-17',{id:'l-sync-t3-klm',text:'T3引用檢查納入k／l／m輪manifest與本輪實際改檔：409檔、12個候選字面0命中、0缺檔；115個worktree全保護、搬移0（T3-2..T3-6、T4、T5、T7未做）',done:true});
+  addStep('ONE-C-17',{id:'fe-376-list-missing',text:'376檔逐檔共同碼核對未執行：Codex的路徑清單不存在（只有計數149 EXACT＋227 CRLF_ONLY）；157檔子集與112引用已核對，不代表376完整',done:false});
+  addStep('ONE-C-04',{id:'link-status-offline-alias',text:'line_status／link_status consumer清單17列（欄名或位置讀、舊字彙、衝突反例）與離線alias方案；未接runtime，DB ACTIVE/ENDED字彙對映UNKNOWN，不新增空欄、不rename、不回填UAT',done:false});
+  tasks.find(t=>t.id==='P2-SHIP-CLIENT-CONTRACT').description+=' 第m輪更正：方案列表讀取已去stub（P39），雙真連線同ID競態（P41）與中性存在性回應已有證據；時間側通道與其他正式按鈕未接線仍開放。';
+  tasks.find(t=>t.id==='ONE-C-03').description+=' 第m輪：manifest 404檔、run-all 126套（125 PASS／1 SKIP）；第n輪改以已發布main bafa38b1為公開共用來源（見N1），不以本機分支名稱猜版本。';
+  // 過時「週一」名稱改為實際目標；歷史日期留在說明。
+  const ace=tasks.find(t=>t.id==='ONE-J-01');ace.title='Ace技術驗收：DB候選固定版本審查與回報';ace.description+=' 12-22更名：原「安排週一工程師協助驗收檢查點」（12/21）只是歷史日期；現在的目標是Ace以固定版本r3回報可繼續／修正後繼續／暫停，日期不代替驗收。';
+  const dbCheck=tasks.find(t=>t.id==='ONE-C-06');dbCheck.title='核對DB業務案例與四表，同意轉交Ace或填意見';
+  const replayTitle=tasks.find(t=>t.id==='P2-LOCAL-REPLAY');replayTitle.title='準備可重現的本機工程檢查（DB候選審查用）';
+  // 新增Subitem（只在既有61項沒有對應目標時新增；對照與原因見hierarchy.added）。
+  tasks.push(
+    task('N-SYNC-APPLY','claude','prepare','套用核准的公開共用差異並逐目標重測','ready',[],{priority:'P0',dependsOn:['ONE-C-03'],source:'Owner 2026-12-22 N1；outputs/phase2-today-handoff-20261222/CLAUDE-NEXT.md',description:'只套能證明安全的公開共用差異；衝突保留原檔並列缺口。不覆蓋版本、DB、Drive ID、端點、GS manifest，不回退Codex快取token、FC／Tier函式與phase2-local。',steps:[{id:'apply-plan-reviewed',text:'Codex覆核N1核准套用清單與回復命令',done:false},{id:'backup-before-apply',text:'套用前備份目標檔並記錄hash',done:false},{id:'apply-approved-only',text:'只套核准且可證明安全的差異；衝突保留原檔與缺口',done:false},{id:'target-tests',text:'逐目標驗證載入、資料邊界與無外部請求',done:false},{id:'result-and-rollback',text:'回報每項結果、保留例外與回復方式',done:false}]}),
+    task('N-GS-REVIEW-PACK','claude','contract','準備GS審查子包與下一個可執行切片','ready',[],{priority:'P1',source:'Owner 2026-12-22 N2-6；outputs/phase2-today-handoff-20261222/CLAUDE-NEXT.md',description:'GS另交審查子包：377清冊及7／1／361／8現況、Server-only 2另列、20項規則覆蓋、D-U24差異、下一切片與驗收案例。不宣稱GS已完成移植；不阻擋DB候選先交。',steps:[{id:'gs-inventory',text:'377清冊與7可執行／1 stub／361未移植／8受限，Server-only 2另列',done:false},{id:'rule-coverage-20',text:'20項規則覆蓋與D-U24差異',done:false},{id:'next-slice',text:'下一切片：consumer、來源、反例、未移植與候選改法',done:false},{id:'acceptance-cases',text:'驗收案例，並寫明不是GS全部完成',done:false},{id:'codex-review',text:'Codex技術覆核（不代Ace驗收）',done:false}]}),
+    task('N-PUBLISH-CANDIDATE','claude','contract','限定發布候選到codex/local-server（Codex執行）','ready',[],{priority:'P0',dependsOn:['ONE-C-15'],source:'Owner 2026-12-22 N4；outputs/phase2-today-handoff-20261222/CLAUDE-NEXT.md',description:'Codex核對同一固定版本、分享內容、連結、可攜手冊、DB包與回報入口後限定push到codex/local-server。不動main、不部署雲端；候選上分支不是Owner核准，也不是驗收完成。',steps:[{id:'same-pin-check',text:'核對同一固定版本、分享白名單、連結與回報入口',done:false},{id:'scope-boundary',text:'不含真資料、帳號、密鑰、環境綁定、受限GS、node_modules',done:false},{id:'readback',text:'推送後讀回內容與digest一致',done:false},{id:'task-status',text:'任務顯示「已發布候選」，不寫成已驗收',done:false}]}),
+    task('N-TASKS-HIERARCHY','claude','prepare','任務Item／Subitem、單一責任與Ace回報入口（v27）','doing',[],{priority:'P0',source:'Owner 2026-12-22 N3；outputs/phase2-today-handoff-20261222/TASK-HIERARCHY-SPEC.md；outputs/phase2-today-n-20261222/N3/RESULT.md',description:'61個穩定ID逐一歸入唯一主要Item，另立後續佇列；每個Subitem一位執行Owner、覆核／接手另欄；Ace以GitHub Issue草稿回報（不存Token、不自動建立）；v26工作區可重入、可回復遷移。',steps:[{id:'hier-map',text:'61個穩定ID逐一歸入唯一主要Item；新增Subitem附對照與原因',done:true},{id:'round-m-diffs',text:'整合第m輪14處候選差異（依穩定ID；不回退v25；不代勾確認）',done:true},{id:'roles',text:'Claude／Codex／我／Ace四個顯示名與單一執行Owner；移除「共同」執行責任',done:true},{id:'migration',text:'v26→v27可重入、可回復遷移，個人欄位保留並有測試',done:true},{id:'ace-issue',text:'Ace Issue草稿帶任務ID與驗收包digest；GitHub存取未驗證；JSON備援',done:true},{id:'layout-tests',text:'桌面1440／390／320排版與完整手冊回歸',done:true},{id:'codex-integration',text:'Codex覆核並整合可攜手冊（不覆蓋LS受控manifest）',done:false}]})
+  );
+  // ===================== INTEGRATOR FILL（N3 → 整合者）=====================
+  // 唯一待填常數：N2凍結r3後，把digest換成COMBINED-MANIFEST的sha256（64碼小寫hex），四表產出後把pending改false。
+  // `node docs/system-handbook/tests/task-release-gate.cjs --release` 在未填前一律失敗，不能帶著佔位值發布。
+  const INTEGRATOR_FILL_REVIEW_PACK={version:'km-db-candidate-r3',path:'outputs/phase2-today-n-20261222/N2/km-db-candidate-r3',startHere:'outputs/phase2-today-n-20261222/N2/km-db-candidate-r3/START-HERE.md',digest:'ce741bf2853baa4682fd4ddff931a6306fcaa95d61bbe0d2301e75818a8b56b5',ownerTables:'outputs/phase2-today-n-20261222/N2/km-db-candidate-r3/owner/',ownerStart:'outputs/phase2-today-n-20261222/N2/km-db-candidate-r3/OWNER-START.md',pending:false};
+  // ===================== Item / Subitem 階層（只放在catalog，不寫入使用者工作區） =====================
+  const R={C:'role.claude',X:'role.codex',O:'role.owner',A:'role.ace'};
+  const BASE={main:'已發布main bafa38b13f3dd000ecbe209389709b1bb6e1b951（公開共用來源）',ls:'LS phase2-local凍結386檔：outputs/phase2-today-n-20261222/N0/phase2-local-sha256.txt',r2:'第m輪r2 COMBINED-MANIFEST 1b7d21c1ebbed9238264e6857922ba3f69b645d283550d09930fa67d82a0f4e6（歷史，不改）',r3:'第n輪r3 COMBINED-MANIFEST ce741bf2853baa4682fd4ddff931a6306fcaa95d61bbe0d2301e75818a8b56b5（包內5套PG PASS）',pin:'GS固定pin dc5d7afd',run:'第m輪回歸run 20261221-095630-35e253：126套／125 PASS／1 SKIP',tasks:'任務catalog one-tasks-20261222-v27-items'};
+  const L=(label,path,extra={})=>({label,path,...extra});
+  const LINK={
+    spec:L('任務階層規格','outputs/phase2-today-handoff-20261222/TASK-HIERARCHY-SPEC.md'),next:L('本輪指示 N0–N4','outputs/phase2-today-handoff-20261222/CLAUDE-NEXT.md'),codex:L('Codex覆核紀錄','outputs/phase2-today-handoff-20261222/CODEX-REVIEW.md'),
+    n0:L('N0三基準','outputs/phase2-today-n-20261222/N0/BASELINE.md'),n1:L('N1三方差異資料夾','outputs/phase2-today-n-20261222/N1/'),n2:L('N2 DB候選資料夾','outputs/phase2-today-n-20261222/N2/'),n2b:L('N2B BC工程補充資料夾','outputs/phase2-today-n-20261222/N2B/'),gsPack:L('GS審查子包入口 GS-REVIEW-START','outputs/phase2-today-n-20261222/N2/km-gs-review-pack/GS-REVIEW-START.md'),n3:L('N3結果','outputs/phase2-today-n-20261222/N3/RESULT.md'),
+    workbook:L('中文權限回填工作簿（372列、六欄空白）','outputs/phase2-owner-events-workbook-20261222/互動事件_角色權限回填_中文修正版.xlsx',{noStat:true}),
+    events:L('逐頁互動事件','outputs/phase2-ship-actor-source-gate-20261221/LG/EVENTS-BY-PAGE.md'),unknown:L('295項工程接線待查','outputs/phase2-ship-actor-source-gate-20261221/LG/UNKNOWN-295-ENGINEERING.csv'),
+    ownerStartR3:L('Owner白話入口 OWNER-START（r3包內）',INTEGRATOR_FILL_REVIEW_PACK.ownerStart,{pending:INTEGRATOR_FILL_REVIEW_PACK.pending}),ownerTables:L('Owner DB四表（BOM CSV，r3包內owner/）',INTEGRATOR_FILL_REVIEW_PACK.ownerTables,{pending:INTEGRATOR_FILL_REVIEW_PACK.pending}),r3:L('DB候選r3入口 START-HERE',INTEGRATOR_FILL_REVIEW_PACK.startHere,{pending:INTEGRATOR_FILL_REVIEW_PACK.pending}),
+    ownerStart:L('Owner核對入口','docs/system-handbook/OWNER-REVIEW-START.md'),r2:L('r2入口（歷史）','outputs/phase2-calc-timing-20261221/S3/km-db-candidate-r2/START-HERE.md'),facts:L('第m輪最終事實','outputs/phase2-calc-timing-20261221/integrator/FINAL-FACTS.md'),
+    fe376:L('376檔核對缺口','outputs/phase2-calc-timing-20261221/MC1/FE-376-COMPARE.md'),alias:L('link_status離線alias方案','outputs/phase2-calc-timing-20261221/MC1/LINK-STATUS-ALIAS-PLAN.md'),t3:L('T3引用檢查','outputs/phase2-calc-timing-20261221/MC1/T3-REFCHECK.md'),
+    ma:L('D-U24／覆蓋表結果','outputs/phase2-calc-timing-20261221/MA/RESULT.md'),coverage:L('CALC-COVERAGE-01覆蓋表','outputs/phase2-calc-timing-20261221/MA/COVERAGE.md'),consumers:L('D-U24 consumer與G1–G6','outputs/phase2-calc-timing-20261221/MA/CONSUMERS.md'),
+    mb:L('第m輪出貨契約結果','outputs/phase2-calc-timing-20261221/MB/RESULT.md'),mc2:L('可攜DB包結果','outputs/phase2-calc-timing-20261221/MC2/RESULT.md'),gate:L('三環境Gate','outputs/phase2-owner-proxy-gate-20261221/GATE-REPORT.md'),candidate:L('第m輪任務候選','outputs/phase2-calc-timing-20261221/G/TASKS-next-candidate.md')
+  };
+  const S=(item,executor,type,goal,action,extra={})=>({item,executor,type,goal,action,scope:'',doneWhen:'',reviewers:[],businessChecker:'',nextHandler:'',blocker:'',related:[],links:[],base:'',report:'',ownerAction:false,issue:false,...extra});
+  const DONE={doneWhen:'已完成；保留為歷史紀錄，新的工作另立Subitem',report:'歷史紀錄；無須再回報'};
+  const DEC=(goal)=>S('Q-P2-WIRING',R.O,'業務定調',goal,'無；已定調，不重問',{...DONE,scope:'已定政策；程式套用另列工程Subitem',base:'Owner已定1A 2A 3A 4B、WH-1/2、RW-C、FC-A、ready-cancel C、盤點修正A'});
+  const hierarchy={
+    format:'KM_TASK_HIERARCHY_V1',
+    roles:{'role.claude':{name:'Claude',kind:'agent'},'role.codex':{name:'Codex',kind:'agent'},'role.owner':{name:'我',kind:'owner'},'role.ace':{name:'Ace',kind:'engineer',githubAccess:'未驗證'}},
+    sync:{crossComputer:false,text:'沒有跨電腦自動同步：勾選與備註只存在這台電腦的瀏覽器。Issue是可追蹤的回報；送出後手冊狀態維持「待覆核」，由Codex分流後才更新任務。'},
+    items:[
+      {id:'I-SYNC',queue:false,owner:R.C,title:'三專案公開共用基準對齊',goal:'以已發布main bafa38b1為公開共用來源，逐檔分類Main／Local Server／Sandbox差異並套用已核准項目。',doneWhen:'來源commit明確、逐檔分類、核准差異已套用與測試、環境例外保留；不是把DB／Drive ID複製成一樣。',acceptance:[{subitem:'ONE-O-08',role:R.X,label:'Codex：環境對齊與隔離證據核對'}]},
+      {id:'I-PERMISSION',queue:false,owner:R.O,title:'逐頁權限回填與交接',goal:'在既有中文工作簿回填可判定的角色權限；未知工程項目具名交回工程。',doneWhen:'已能判定的業務操作有回覆；空白不當同意；Claude檢查結構、Codex檢查不越權。',acceptance:[{subitem:'ONE-C-20',role:R.O,label:'我：六欄權限回填'}]},
+      {id:'I-REVIEW-PACK',queue:false,owner:R.C,title:'DB候選及GS盤點供工程師審查',goal:'唯一可攜入口、版本與證據可重現、缺口及回報方式齊備；Codex覆核後限定發布。',doneWhen:'r3固定digest、Owner四表、Ace入口與回報格式齊備；Owner先核對業務，Ace最後技術驗收。',acceptance:[{subitem:'ONE-C-06',role:R.O,label:'我：DB業務案例核對'},{subitem:'ONE-J-01',role:R.A,label:'Ace：固定版本技術驗收'}]},
+      {id:'I-TASKS',queue:false,owner:R.C,title:'任務責任與驗收回報清楚化',goal:'Item／Subitem、單一Owner、下一步、檔案及回報可用，既有使用者資料不遺失。',doneWhen:'v27可攜候選經Codex覆核整合；遷移與回復測試通過；不代勾任何確認。',acceptance:[]},
+      {id:'Q-GS-PORT',queue:true,owner:R.C,title:'後續佇列：尚未移植的GS與計算引擎',goal:'GS 377項中361未移植；D-U24的GS候選G1–G6未執行。今日交接不自動完成這些工作。',doneWhen:'逐切片移植並由Ace技術驗收；不以文件交接代替。',acceptance:[]},
+      {id:'Q-P2-WIRING',queue:true,owner:R.C,title:'後續佇列：階段2正式頁接線與Server工程',goal:'一條流程、一組角色／範圍、一組讀寫契約、一組正反案例；未填權限仍拒絕。',doneWhen:'技術驗收通過後才進下一個正式頁接線切片，不整包開放。',acceptance:[]},
+      {id:'Q-BUSINESS',queue:true,owner:R.O,title:'後續佇列：非今日的業務定調',goal:'首版範圍、外部服務、運維、真資料匯出等後續決策；今日不列入您的待辦數。',doneWhen:'各卡由您明確記錄；未答維持拒絕或不執行。',acceptance:[]}
+    ],
+    staleTitles:{'ONE-J-01':['安排週一工程師協助驗收檢查點'],'ONE-C-06':['DB優先：準備工程師逐項檢查與回覆包','準備 DB vNext 工程師逐項驗收'],'P2-LOCAL-REPLAY':['準備週一可重現的本機工程檢查']},
+    added:[
+      {id:'N-SYNC-APPLY',item:'I-SYNC',reason:'ONE-C-03是三方差異與分類；套用核准差異與逐目標重測是另一個可驗收交付物（規格責任鏈第2列），原61項沒有對應卡。'},
+      {id:'N-GS-REVIEW-PACK',item:'I-REVIEW-PACK',reason:'GS審查子包（377清冊、20規則、D-U24差異、下一切片）在原61項沒有目標卡；P2-LOCAL-TS是TS切片，不是審查包。'},
+      {id:'N-PUBLISH-CANDIDATE',item:'I-REVIEW-PACK',reason:'Codex限定發布到codex/local-server需要唯一執行Owner；原卡把發布寫在ONE-C-06說明內，與Owner業務核對混在一起。'},
+      {id:'N-TASKS-HIERARCHY',item:'I-TASKS',reason:'本輪任務工作區改造本身的交付物；原61項沒有I-TASKS的卡。'}
+    ],
+    notAdded:[
+      {id:'CALC-TIMING-01',coveredBy:'ONE-C-14',steps:['calc-timing-ts-authority','calc-timing-gs-candidate','timing-engine-parity'],reason:'已由ONE-C-14子步驟涵蓋，不另建卡。'},
+      {id:'CALC-COVERAGE-01',coveredBy:'ONE-C-14',steps:['calc-coverage-regressions','calc-coverage-table-review'],reason:'已由ONE-C-14子步驟涵蓋，不另建卡。'}
+    ],
+    subitems:{
+      // I-SYNC
+      'ONE-C-03':S('I-SYNC',R.C,'工程實作','產生Main／LS／Sandbox公開共用三方差異與逐檔分類','提交來源清單、三方hash、環境例外與套用候選（N1）',{scope:'公開共用層；GS受限模組、環境綁定、DB／Drive ID／端點不複製',doneWhen:'完整差異CSV逐檔分類；原219項UNKNOWN逐項有結論或具名工程阻擋；Codex覆核',reviewers:[R.X],nextHandler:R.X,related:['N-SYNC-APPLY','ONE-C-17'],links:[LINK.n0,LINK.n1,LINK.fe376],base:BASE.main,report:'RESULT.md＋差異CSV交Codex覆核',issue:true}),
+      'N-SYNC-APPLY':S('I-SYNC',R.C,'工程實作','套用已核准且可證明安全的公開共用差異，逐目標重測','依核准清單套用並回報每項結果與回復命令',{scope:'只套核准的公開共用差異；不回退FC／Tier、快取token、手冊或phase2-local',doneWhen:'每個目標的載入、資料邊界與無外部請求有證據；衝突保留原檔並列缺口',reviewers:[R.X],nextHandler:R.X,blocker:'待N1差異表與Codex核准清單；套用在覆核後執行',related:['ONE-C-03'],links:[LINK.n1,LINK.next],base:BASE.main,report:'套用結果表＋回復命令交Codex驗證',issue:true}),
+      'ONE-C-04':S('I-SYNC',R.X,'工程實作','Sandbox相容性對齊（雲端查證由Codex）','依N1離線差異與link_status alias候選，在授權範圍查證UAT必要欄與相容策略',{scope:'只在已授權Sandbox範圍；不改Live；不新增空欄、不rename、不回填UAT',doneWhen:'UAT必要12欄與line_status／link_status相容策略有證據與回復方式',reviewers:[R.C],nextHandler:R.A,related:['ONE-O-01','ONE-C-03'],links:[LINK.alias,LINK.gate],base:BASE.main,report:'Codex核對紀錄；Claude只交離線差異'}),
+      'ONE-O-01':S('I-SYNC',R.X,'技術覆核','查證Sandbox前端配對與隔離（剩餘s2）','以IDE工作區配對與隔離證據核對雲端Sandbox v77；不覆蓋環境設定',{scope:'Sandbox已指定，不重問Owner路徑；配對未證明前不宣稱對齊',doneWhen:'前端資料夾與雲端Sandbox的配對有證據，或具名工程阻擋',reviewers:[R.C],nextHandler:R.A,related:['ONE-C-04'],links:[LINK.n0,LINK.n1],base:BASE.main,report:'Codex核對紀錄'}),
+      'ONE-O-08':S('I-SYNC',R.X,'技術覆核','核對三環境對齊與隔離證據（技術）','以同一固定版本核對前後端來源與Sandbox／正式環境分離',{scope:'技術證據；您不需簽技術正確性',doneWhen:'版本、隔離與缺口有可重現證據；Ace最後技術驗收',reviewers:[R.C],nextHandler:R.A,blocker:'等待N1差異與環境隔離證據；不可只看資料夾名稱',related:['ONE-C-03','ONE-C-04'],links:[LINK.gate,LINK.n0],base:BASE.main,report:'Codex核對紀錄'}),
+      'ONE-O-09':S('I-SYNC',R.O,'業務定調','共用範本與獨立輸出界線','無；已定調',{...DONE}),
+      'ONE-C-10':S('I-SYNC',R.C,'工程實作','三目錄導覽與保留清單','無；已交付',{...DONE}),
+      'P2-ROOTS-EXECUTION-PACK':S('I-SYNC',R.C,'工程實作','三目錄清冊收斂成可執行核准包','補齊12候選引用檢查與回復方式，再交您逐項核准搬移',{scope:'核准0、搬移0；技術檢查不等於搬移授權',doneWhen:'每項有引用證據、回復方式與核准欄；未知8項保留',reviewers:[R.X],nextHandler:R.O,related:['ONE-C-17'],links:[LINK.t3],base:BASE.main,report:'核准包交Codex覆核後再請您逐項核准'}),
+      'ONE-O-03':S('I-SYNC',R.O,'業務定調','決定是否核准Python工具具名修復範圍','閱讀被拒事件與最小修復提案後記錄核准或維持阻擋',{ownerAction:'later',scope:'勾選不會解除guard；未答維持阻擋',doneWhen:'您明確記錄核准範圍或維持阻擋',nextHandler:R.C,report:'在本卡記錄決定'}),
+      'ONE-C-05':S('I-SYNC',R.C,'工程實作','乾跑工具不直接啟動程序','無；已交付',{...DONE}),
+      // I-PERMISSION
+      'ONE-C-20':S('I-PERMISSION',R.O,'業務定調','在既有中文工作簿回填逐頁角色權限六欄','回傳中文修正版xlsx的六欄回填（角色、可做動作、範圍、可改欄位、核准、SoD）',{ownerAction:'today',scope:'372列、穩定ID；295項接線UNKNOWN屬工程，不需您判斷程式；與DB業務核對分開',doneWhen:'已能判定的列有回覆；不確定列留空並註明；空白不視為同意',reviewers:[R.C,R.X],nextHandler:R.C,related:['ONE-C-08','ONE-O-05','ONE-C-07'],links:[LINK.workbook,LINK.events,LINK.unknown],base:'372列逐頁清冊（第l輪）；工作簿六欄全空',report:'回傳同一份中文xlsx；Claude檢查結構，Codex檢查不越權；回填內容只由您提供'}),
+      'ONE-C-08':S('I-PERMISSION',R.O,'業務定調','動作層級RBAC定調（經由ONE-C-20工作簿一併回覆）','在ONE-C-20工作簿回填後，記錄不可兼任與核准規則的確認',{ownerAction:'later',scope:'不另算待辦；未答維持拒絕，不由Codex代選',doneWhen:'ONE-C-20回填後確認或退回',nextHandler:R.C,related:['ONE-C-20'],links:[LINK.workbook],report:'與ONE-C-20同一份工作簿'}),
+      'ONE-O-05':S('I-PERMISSION',R.O,'業務定調','角色責任與資料範圍（經由ONE-C-20工作簿一併回覆）','回填後確認申請、核准、執行與稽核責任',{ownerAction:'later',scope:'不另算待辦；與ONE-C-20同一份回填',doneWhen:'ONE-C-20回填後確認或列出待補',nextHandler:R.C,related:['ONE-C-20','ONE-C-08'],links:[LINK.workbook],report:'與ONE-C-20同一份工作簿'}),
+      'ONE-C-07':S('I-PERMISSION',R.C,'工程實作','主線與逐頁靜態動作清冊','無；已技術結案',{...DONE,links:[LINK.events]}),
+      // I-REVIEW-PACK
+      'ONE-C-15':S('I-REVIEW-PACK',R.C,'工程實作','建立DB候選r3：修正入口過時說法並產生新固定digest','修正產生工具固定說法、重建r3、只讀驗證後交Codex',{scope:'不改r2歷史；START-HERE §5／§8、BASELINE-FIXED與命令範例以當前版為主；本輪DB包未讀真資料',doneWhen:'r3有新COMBINED-MANIFEST digest、分享白名單重掃0、說法一致',reviewers:[R.X],nextHandler:R.X,related:['ONE-C-06','ONE-J-01','N-PUBLISH-CANDIDATE'],links:[LINK.r3,LINK.n2,LINK.r2,LINK.codex],base:BASE.r2+' → '+BASE.r3,report:'N2 RESULT.md＋固定digest交Codex覆核',issue:true}),
+      'ONE-C-06':S('I-REVIEW-PACK',R.O,'文件檢閱','核對DB業務案例與四表（白話），同意轉交Ace或填意見','開啟Owner四表與業務案例，逐表記錄「同意轉交」或具體意見',{ownerAction:'today',scope:'只核對業務對照與差異；不要求執行SQL或簽技術正確性；與權限回填分開',doneWhen:'每表有同意轉交或意見；未讀不代答；本卡的確認步驟只由您勾選',nextHandler:R.A,related:['ONE-C-15','ONE-J-01'],links:[LINK.ownerStartR3,LINK.ownerTables,LINK.ownerStart,LINK.r3],base:BASE.r3,report:'在本卡記錄意見並勾選您的確認步驟'}),
+      'ONE-J-01':S('I-REVIEW-PACK',R.A,'技術驗收','以固定版本審查DB候選r3並回報可繼續／修正後繼續／暫停','下載固定版本r3，依START-HERE審查並以GitHub Issue草稿回報',{scope:'DB結構、migration、交易機制與合成測試；不含真資料、Live、Supabase、RLS；GS另批',doneWhen:'Issue附範圍、版本digest、檔案／表欄、重現與證據；Codex分流、Claude修正；回報不是自動通過',reviewers:[R.X],nextHandler:R.X,blocker:'GitHub實際存取權未驗證；r3 digest填入前不可回報；先等您完成ONE-C-06業務核對',related:['ONE-C-06','ONE-C-15'],links:[LINK.r3,LINK.n2],base:BASE.r3,report:'GitHub Issue（手冊產生預填草稿，由Ace自行送出）；JSON匯出備援',issue:true}),
+      'N-PUBLISH-CANDIDATE':S('I-REVIEW-PACK',R.X,'技術覆核','限定發布候選到codex/local-server','核對同一固定版本與白名單後限定push，並讀回驗證',{scope:'不動main、不部署雲端；真資料／受限內容不在授權內',doneWhen:'讀回內容與digest一致；任務顯示「已發布候選」而非已驗收',reviewers:[R.C],nextHandler:R.O,related:['ONE-C-15','N-TASKS-HIERARCHY','ONE-C-06'],links:[LINK.next,LINK.codex],base:BASE.r3,report:'Codex發布紀錄（commit、白名單、讀回）'}),
+      'N-GS-REVIEW-PACK':S('I-REVIEW-PACK',R.C,'工程實作','準備GS審查子包與下一個可執行切片','列consumer、來源、反例、未移植與候選改法，交Codex覆核',{scope:'377清冊及7／1／361／8、Server-only 2、20項規則、D-U24差異；不宣稱GS全部完成',doneWhen:'子包可重現並列明未移植；不阻擋DB候選先交',reviewers:[R.X],nextHandler:R.X,related:['P2-LOCAL-TS','ONE-C-14'],links:[LINK.gsPack,LINK.n2b,LINK.consumers],base:BASE.pin,report:'N2B RESULT.md交Codex覆核',issue:true}),
+      'ONE-C-16':S('I-REVIEW-PACK',R.C,'工程實作','資料遷移、切換與回復候選','補完歷史保留／對帳／切換條件，並交Codex覆核0034預設與r-d2',{scope:'六欄A-D1..A-D6為來源政策待決，不是Owner權限六欄；真資料、核准型別及Supabase未驗',doneWhen:'遷移、對帳、回復候選與待決清單齊備；技術覆核步驟由Codex勾',reviewers:[R.X],nextHandler:R.X,related:['ONE-C-15'],links:[LINK.mb,LINK.mc2],base:BASE.run,report:'證據交Codex覆核',issue:true}),
+      'P2-LOCAL-DB':S('I-REVIEW-PACK',R.C,'工程實作','Supabase相容的本機DB遷移實作（結構候選）','以r3固定版本交Ace技術審查；舊「我已查看」步驟為選擇性閱讀',{scope:'真資料0、核准語意型別0、RLS／policy 0、Supabase未驗',doneWhen:'Ace技術驗收結論回報；不需您簽技術正確性',reviewers:[R.X],nextHandler:R.A,related:['ONE-J-01'],links:[LINK.r3],base:BASE.r3,report:'經ONE-J-01的Issue回報',issue:true}),
+      'P2-LOCAL-TS':S('I-REVIEW-PACK',R.C,'工程實作','TypeScript本機PO遷移切片（GS統計基準）','以GS-only 377統計支援GS審查子包；舊「我已查看」步驟為選擇性閱讀',{scope:'正式頁／完整GS／Send PO／Drive／Gmail未完成；計數不是完成率',doneWhen:'GS審查子包引用一致；Ace技術驗收另批',reviewers:[R.X],nextHandler:R.X,related:['N-GS-REVIEW-PACK'],links:[LINK.n2b],base:BASE.pin,report:'經N-GS-REVIEW-PACK交Codex',issue:true}),
+      'P2-LOCAL-REPLAY':S('I-REVIEW-PACK',R.C,'工程實作','可重現的本機工程檢查','無；已技術通過（M1–M4仍人工UNRUN）',{...DONE}),
+      'P2-DB-RECONCILE':S('I-REVIEW-PACK',R.C,'工程實作','DB覆蓋與匯入分類對齊實際migration','無；已技術通過',{...DONE}),
+      'P2-PG-SAFETY':S('I-REVIEW-PACK',R.C,'工程實作','一次性PG停止與清理的路徑驗證','補外部路徑、偽marker、reparse反例並交Codex',{scope:'只在可丟棄的本機PG；T31符號連結仍SKIP',doneWhen:'s3反例有證據；SKIP照實列出',reviewers:[R.X],nextHandler:R.X,links:[LINK.facts],base:BASE.run,report:'測試證據交Codex',issue:true}),
+      'ONE-C-01':S('I-REVIEW-PACK',R.C,'工程實作','舊快照逐欄分類','無；已交付',{...DONE}),
+      'ONE-C-02':S('I-REVIEW-PACK',R.C,'工程實作','目前Google Sheet表頭差異','無；已技術通過',{...DONE}),
+      'ONE-O-02':S('I-REVIEW-PACK',R.O,'業務定調','現行DB表頭唯讀範圍','無；已定調',{...DONE}),
+      'ONE-O-07':S('I-REVIEW-PACK',R.O,'業務定調','記錄工程師分享範圍','12-21／12-22已授權限定候選發布；如需在本卡留紀錄請自行勾選',{ownerAction:'later',scope:'真資料、受限GS與環境設定不在授權內；Claude不代勾',doneWhen:'您自行記錄分享範圍或待補事項',nextHandler:R.X,related:['N-PUBLISH-CANDIDATE'],report:'在本卡記錄'}),
+      // I-TASKS
+      'N-TASKS-HIERARCHY':S('I-TASKS',R.C,'工程實作','任務Item／Subitem、單一責任與Ace回報入口（v27）','交v27實檔、遷移與回復測試、可攜更新給Codex覆核整合',{scope:'只改手冊任務檔；不新造任務資料庫；不覆蓋LS受控manifest',doneWhen:'v26→v27遷移重入／回復通過；完整手冊回歸通過；Codex整合',reviewers:[R.X],nextHandler:R.X,related:['N-PUBLISH-CANDIDATE'],links:[LINK.spec,LINK.n3,LINK.candidate],base:BASE.tasks,report:'N3 RESULT.md交Codex覆核'}),
+      // Q-GS-PORT
+      'ONE-C-11':S('Q-GS-PORT',R.C,'工程實作','PO文件模型離線預覽','無；前輪證據',{...DONE}),
+      'ONE-C-12':S('Q-GS-PORT',R.C,'工程實作','單號身分、join與範本選擇','無；限定純核心技術通過',{...DONE}),
+      'ONE-C-13':S('Q-GS-PORT',R.C,'工程實作','舊pin checksum對等測試','無；已技術通過',{...DONE}),
+      'ONE-C-14':S('Q-GS-PORT',R.C,'工程實作','計算引擎對等與D-U24的GS候選（CALC-TIMING-01／CALC-COVERAGE-01）','交Codex覆核20列覆蓋表；GS G1–G6候選改動待技術覆核後由發布Owner決定',{scope:'TS已依D-U24；GS未改；不請您重答T2／T3',doneWhen:'覆蓋表技術覆核、全引擎對等回歸；GS改動另經發布決定',reviewers:[R.X],nextHandler:R.X,related:['N-GS-REVIEW-PACK'],links:[LINK.ma,LINK.coverage,LINK.consumers],base:BASE.run,report:'證據交Codex覆核',issue:true}),
+      // Q-P2-WIRING
+      'ONE-C-09':S('Q-P2-WIRING',R.C,'工程實作','Workflow、動作與資料權威串接','正式頁接線切片時逐節點補證據；舊「我已檢視」步驟為選擇性閱讀',{scope:'未實作、UNKNOWN及跨線依賴保留',doneWhen:'接線切片有正反案例並經Ace技術驗收',reviewers:[R.X],nextHandler:R.X,related:['ONE-C-20'],links:[LINK.events],base:BASE.run}),
+      'ONE-C-17':S('Q-P2-WIRING',R.C,'工程實作','出貨主線驗收案例候選','三環境Gate通過後交Codex做16項代理初驗',{scope:'376檔逐檔核對由N1補；歷史k測試不代表目前程式',doneWhen:'Gate通過、Codex初驗缺口與回歸列出',reviewers:[R.X],nextHandler:R.X,blocker:'三環境Gate BLOCKED；376檔逐檔核對待N1',related:['ONE-C-03','N-SYNC-APPLY'],links:[LINK.fe376,LINK.t3,LINK.gate],base:BASE.main}),
+      'P2-SVC-ATOMIC-GATE':S('Q-P2-WIRING',R.C,'工程實作','request與授權資源綁定的競態','補真epoch叢集案例與effect journal持久回查',{reviewers:[R.X],nextHandler:R.X,base:BASE.run}),
+      'P2-SHIP-DRAFT':S('Q-P2-WIRING',R.C,'工程實作','已核准計畫到出貨草稿與預留的交易切片','無；已技術通過',{...DONE}),
+      'P2-SHIP-CLIENT-CONTRACT':S('Q-P2-WIRING',R.C,'工程實作','出貨命令前端契約與隔離驗收入口','下一個正式頁接線切片：一條流程、一組角色、一組讀寫契約與正反案例',{scope:'只接CTL-851cf630d2；其他正式按鈕未接線；時間側通道開放',doneWhen:'切片經Ace技術驗收；未填權限仍拒絕',reviewers:[R.X],nextHandler:R.X,related:['ONE-C-20'],links:[LINK.mb],base:BASE.run}),
+      'P2-SHIP-CANCEL-RECREATE':S('Q-P2-WIRING',R.C,'工程實作','草稿取消釋放與新ID重建','真外部物流來源與正式角色接線前維持拒絕',{reviewers:[R.X],nextHandler:R.X,base:BASE.run}),
+      'P2-PO-RECOVERY-POLICY':S('Q-P2-WIRING',R.C,'工程實作','PO文件沿用與未知結果恢復政策','補同ID異內容、跨公司拒絕與回應遺失反例',{reviewers:[R.X],nextHandler:R.X,base:BASE.run}),
+      'P2-FC-LEGACY-NEW':S('Q-P2-WIRING',R.C,'工程實作','未綁定空白FC的新品相容規則','無；已技術通過',{...DONE}),
+      'P2-FC-DEMAND-RECONCILE':S('Q-P2-WIRING',R.C,'工程實作','FC需求重疊與規劃對帳入口','建立正式金鑰保管／輪替與DB端head',{reviewers:[R.X],nextHandler:R.X,base:BASE.run}),
+      'P2-STOCK-BRIDGE':S('Q-P2-WIRING',R.C,'工程實作','可追溯的庫存來源介接候選','以合成匯出測對帳及未知規則拒絕',{reviewers:[R.X],nextHandler:R.X,base:BASE.run}),
+      'P2-STOCK-AUTHORITY-CYCLE':S('Q-P2-WIRING',R.C,'工程實作','Confirm後庫存權威與安全交回閉環','真GS receiver／freeze／路由建立前不宣稱跨系統防雙寫',{reviewers:[R.X],nextHandler:R.X,base:BASE.run}),
+      'P2-STOCK-CORRECTION-COMMAND':S('Q-P2-WIRING',R.C,'工程實作','已核准盤點修正的本機入帳候選','交Codex做獨立契約／反例覆核',{reviewers:[R.X],nextHandler:R.X,base:BASE.run}),
+      'P2-DEC-STOCK-OWNER':DEC('庫存池為倉庫紀錄加主SKU'),'P2-DEC-STOCK-CONDITION':DEC('Listing與倉庫用途檢查狀況'),'P2-DEC-DRAFT-CANCEL':DEC('取消後釋放與重建草稿（1A）'),'P2-DEC-PO-REUSE':DEC('同PO同內容沿用成功文件（2A）'),
+      'P2-DEC-PO-HOLD':DEC('拒絕或HOLD後的重試（3A）'),'P2-DEC-BLANK-FC':DEC('空白且未綁定FC（4B）'),'P2-DEC-WH-INACTIVE':DEC('停用倉庫不得新建出貨草稿'),'P2-DEC-WH-REPLENISH-OFF':DEC('停補貨不等於停用出貨倉'),
+      'P2-DEC-RESERVATION-WRITER':DEC('逐池切換且每池單一預留writer（C）'),'P2-DEC-FC-QUANTITY':DEC('唯一配對且等量的FC只算一份（A）'),'P2-DEC-READY-CANCEL':DEC('ready_to_ship僅未開始外部作業可取消（C）'),'P2-DEC-STOCK-CORRECTION':DEC('Server持有池時的真實盤點修正（A）'),
+      // Q-BUSINESS
+      'ONE-O-04':S('Q-BUSINESS',R.O,'業務定調','第一批採購、出貨與庫存動作範圍','下一個正式頁接線切片前選定第一批主線範圍',{ownerAction:'later',doneWhen:'您明確記錄第一批與延後項',nextHandler:R.C,related:['ONE-C-07']}),
+      'ONE-O-06':S('Q-BUSINESS',R.O,'業務定調','歧義marker的新命令政策','檢視案例24候選差異後記錄裁定',{ownerAction:'later',doneWhen:'您記錄人工審核或其他明確裁定',nextHandler:R.C}),
+      'ONE-O-10':S('Q-BUSINESS',R.O,'業務定調','七大架構業務定義、品牌文案與公司名稱','核對文案版本與駿旺名稱差異；Ongoing月份已定不重問',{ownerAction:'later',doneWhen:'您確認或列明待補',nextHandler:R.C}),
+      'ONE-C-18':S('Q-BUSINESS',R.C,'工程實作','外部服務首版範圍候選','盤點文件、Email、平台與物流服務候選後交您選首版',{reviewers:[R.X],nextHandler:R.O}),
+      'ONE-C-19':S('Q-BUSINESS',R.C,'工程實作','Server運維與非功能要求候選','提出登入、稽核、備份、監控與效能候選',{reviewers:[R.X],nextHandler:R.A}),
+      'ONE-J-02':S('Q-BUSINESS',R.C,'工程實作','Server分階段估期依據','整合相依、風險與工作量假設後交您與Ace確認',{reviewers:[R.X],nextHandler:R.O}),
+      'P2-AUTH-DATA-PROFILE':S('Q-BUSINESS',R.O,'業務定調','DB最小真資料匯出範圍與保留政策','決定X1–X6是否同意、來源、下載人與保留期限',{ownerAction:'later',scope:'未答不讀真資料；技術通過不能代替',doneWhen:'您明確記錄範圍、來源、下載責任與保留期限',nextHandler:R.X,report:'在本卡記錄'})
+    }
+  };
+  tasks.find(t=>t.id==='N-TASKS-HIERARCHY').source+='；'+roundMSource;
+  const data={version:'one-tasks-20261222-v27-items',managedRefresh:'owner-approved-20261221',pin:'dc5d7afdf1b96180936d798138df97d494b55373',publishedMain:'bafa38b13f3dd000ecbe209389709b1bb6e1b951',previousPublishedMain:'098404fb81786ffe1ce60230101f124aaf08b4bf',freeze:'12-22第n輪：DB候選r3與手冊v27經Codex覆核後才限定推codex/local-server；上分支不是Owner核准，也不是驗收完成。Owner於12-21授權先發布限定手冊＋DB待驗收候選至codex/local-server；三環境與Codex代理初驗通過前不發布正式系統。不是main，不部署Live，不解除資料／權限／writer gate。第m輪完成並覆核後再推下一版；DB先Owner核對，再交工程師。',tasks,hierarchy,reviewPack:INTEGRATOR_FILL_REVIEW_PACK};
+  // Source-prefilled permissions remain a draft; no Owner confirmation is inferred.
+  const permissionDraftLinks=[L('目前權限來源初填（57列171格，全部待Owner核對）','outputs/phase2-normal-event-20261222/permissions/互動事件_角色權限_來源初填待驗收.xlsx',{noStat:true}),L('權限初填摘要（不配置系統權限）','outputs/phase2-normal-event-20261222/permissions/初填摘要.md')];
+  const permissionItem=hierarchy.subitems['ONE-C-20'];
+  permissionItem.links=[...permissionDraftLinks,...permissionItem.links];
+  permissionItem.action='核對來源初填草稿57列171格，逐格採用、修訂或退回；未確認不開權限';
+  permissionItem.base='372列逐頁清冊；57列171格來源初填草稿全部待Owner確認；原空白版保留';
+  permissionItem.scope+='；目前372穩定ID保留、222工程組六欄留白，逐格來源與驗收頁全部待Owner確認；原空白xlsx作備援';
+  permissionItem.report='回傳初填待驗收xlsx；所有初填不是已核准，工程師不可據此配置權限';
+  delegatedActions.technicalReview.evidence='docs/system-handbook/DELEGATED-REVIEW-EVIDENCE.json';
   const delivery=typeof module!=='undefined'&&module.exports?require('./delivery-config.js'):root.KMDelivery;
   if(delivery?.references){const replace=value=>Object.entries(delivery.references).sort((a,b)=>b[0].length-a[0].length).reduce((text,[from,to])=>text.split(from).join(to),value);for(const t of tasks){t.source=replace(t.source);if(t.handoff)t.handoff.evidence=replace(t.handoff.evidence);if(t.technicalReview)t.technicalReview.evidence=replace(t.technicalReview.evidence);}}
   if(typeof module!=='undefined'&&module.exports)module.exports=data;else root.KMTaskCatalog=data;

@@ -4,7 +4,7 @@
 
 **現在可以請工程師先做 DB 結構／migration／交易機制的限定覆核，據此判斷能否繼續本機開發。不能簽完整 DB、Supabase 或上線驗收。**
 
-入口：[ENGINEER-DB-REVIEW.md](ENGINEER-DB-REVIEW.md)，附 [12 項簽核表](DB-REVIEW-SIGNOFF.csv)，結論欄全空。下一輪見 [CLAUDE-NEXT.md](../../../UNBUNDLED-REFERENCES.md#ref-66dc8e67120e16ea)。本機檢查包不代表已外傳或核准外傳。
+入口：[ENGINEER-DB-REVIEW.md](ENGINEER-DB-REVIEW.md)，附 [12 項簽核表](DB-REVIEW-SIGNOFF.csv)，結論欄全空。下一輪見 [CLAUDE-NEXT.md](../../../UNBUNDLED-REFERENCES.md#ref-608b5dce9203734b)。本機檢查包不代表已外傳或核准外傳。
 
 ## 實際證據
 
@@ -64,6 +64,6 @@ X1–X6 只有 100 個來源表頭，覆蓋 18 個 core 欄；剩餘 445 個 cor
 
 任務區更新 v17，仍 61 項；Owner 確認／已讀不代勾。新的 DB 工程師包放入原 ONE-C-06，不新增重複卡；草稿狀態 actor、PLACEHOLDER 與正式頁接線仍列未完成。本輪未 stage／commit／push／部署／讀業務列。
 
-更新後：任務模型 30/30、簡報分層 10/10、瀏覽器 22/22（1440／390／320）全 PASS。新文件連結檢查 0 缺失，12 項工程師簽核均空白；技術準備沒有代替人工確認。細項見 [VERIFICATION.md](../../../UNBUNDLED-REFERENCES.md#ref-2cb8bd8c5d9ef48d)。
+更新後：任務模型 30/30、簡報分層 10/10、瀏覽器 22/22（1440／390／320）全 PASS。新文件連結檢查 0 缺失，12 項工程師簽核均空白；技術準備沒有代替人工確認。細項見 [VERIFICATION.md](../../../UNBUNDLED-REFERENCES.md#ref-82fc103f3286346f)。
 
-後續本機檔案／同步查證：見 [LOCAL-FILES-AND-SYNC.md](../../../UNBUNDLED-REFERENCES.md#ref-a1a8c334b85e1713)。376 共用前端檔已吻合 main，index 5 個漏載引用與31個cache token已補，公開載入順序一致；不等於本機GS／環境或Sandbox全量完成。Claude續作使k快照的兩個Server入口檔發生漂移，未還原；舊k測試僅代表當時基準。
+後續本機檔案／同步查證：見 [LOCAL-FILES-AND-SYNC.md](../../../UNBUNDLED-REFERENCES.md#ref-3053e47cb25cd483)。376 共用前端檔已吻合 main，index 5 個漏載引用與31個cache token已補，公開載入順序一致；不等於本機GS／環境或Sandbox全量完成。Claude續作使k快照的兩個Server入口檔發生漂移，未還原；舊k測試僅代表當時基準。

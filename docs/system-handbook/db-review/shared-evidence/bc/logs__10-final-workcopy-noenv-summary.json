@@ -1,0 +1,105 @@
+# r3 copy of lane N2B evidence (logs/10-final-workcopy-noenv-summary.json, sha256 3cf89d9b852c3aaf2652eb91fdd563cde61749a36f6ed6e446a4e5eeb0568d06; absolute paths masked: 1)
+{
+ "label": "10-final-workcopy-noenv",
+ "cwd": "<WORKSPACE>\\Operation System\\outputs\\phase2-today-n-20261222\\N2B\\work\\phase2-local\\ts",
+ "node": "v24.14.0",
+ "startedAt": "2026-12-22T03:33:43.920Z",
+ "runs": [
+  {
+   "file": "test/po_ongoing_supply.test.ts",
+   "exit": 0,
+   "tests": 27,
+   "pass": 27,
+   "fail": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/ongoing_timing.test.ts",
+   "exit": 0,
+   "tests": 20,
+   "pass": 20,
+   "fail": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/target_rule.test.ts",
+   "exit": 0,
+   "tests": 6,
+   "pass": 6,
+   "fail": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/calc_coverage.test.ts",
+   "exit": 0,
+   "tests": 5,
+   "pass": 5,
+   "fail": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/policy.test.ts",
+   "exit": 0,
+   "tests": 6,
+   "pass": 6,
+   "fail": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/fingerprint.test.ts",
+   "exit": 0,
+   "tests": 5,
+   "pass": 5,
+   "fail": 0,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/job.test.ts",
+   "exit": 1,
+   "tests": 1,
+   "pass": 0,
+   "fail": 1,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/parity_cjs.test.ts",
+   "exit": 1,
+   "tests": 1,
+   "pass": 0,
+   "fail": 1,
+   "skipped": 0,
+   "todo": 0
+  },
+  {
+   "file": "test/ext_pin_parity.test.ts",
+   "exit": 0,
+   "tests": 6,
+   "pass": 0,
+   "fail": 0,
+   "skipped": 6,
+   "todo": 0
+  },
+  {
+   "file": "test/ongoing_timing_pin.test.ts",
+   "exit": 0,
+   "tests": 4,
+   "pass": 0,
+   "fail": 0,
+   "skipped": 4,
+   "todo": 0
+  },
+  {
+   "file": "tsc --noEmit",
+   "exit": 0
+  }
+ ],
+ "finishedAt": "2026-12-22T03:33:55.250Z",
+ "failedRuns": 2
+}

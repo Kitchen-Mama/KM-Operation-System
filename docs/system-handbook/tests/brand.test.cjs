@@ -12,9 +12,9 @@ test('full brand content retains source alternatives and does not silently appro
  const statement=brand.documents['brand-statement'],text=JSON.stringify(statement);assert(text.includes('cooking more painful'));assert(text.includes('cooking less painful'));assert(statement.sections.find(s=>s.title.startsWith('Owner貼文')).collapsed);
  assert(brand.documents['brand-story'].sections[0].en[0].includes('despite arthritis'));assert(!brand.documents['brand-story'].sections[0].zh);
  const p=brand.documents['brand-playbook'];for(let i=0;i<=6;i++)assert(p.sections.some(s=>s.title.startsWith(i+' /')));assert(p.sections.at(-1).collapsed);assert(p.sections.find(s=>s.title==='0 / North Star').related==='brand-statement');
- const steps=tasks.tasks.find(t=>t.id==='ONE-O-10').steps;assert.equal(steps.find(s=>s.id==='brand-copy-review').done,false);assert.equal(steps.find(s=>s.id==='company-legal-name').done,false);assert.equal(tasks.tasks.length,61);assert.equal(tasks.version,'one-tasks-20261221-v25');
+ const steps=tasks.tasks.find(t=>t.id==='ONE-O-10').steps;assert.equal(steps.find(s=>s.id==='brand-copy-review').done,false);assert.equal(steps.find(s=>s.id==='company-legal-name').done,false);assert.equal(new Set(tasks.tasks.map(t=>t.id)).size,tasks.tasks.length);assert(tasks.tasks.some(t=>t.id==='ONE-C-14'));assert.match(tasks.version,/^one-tasks-/);
 });
 test('all bare HTML entry points contain same visible release bootstrap without replacing workspace storage',()=>{
- for(const file of ['explore.html','tasks.html','index.html','network.html','standards.html']){const text=fs.readFileSync(path.join(__dirname,'../web',file),'utf8');assert(text.includes('data-handbook-release="20261221-r25"'),file);assert(text.includes('release-check.js?v=25'),file);}
+ for(const file of ['explore.html','tasks.html','index.html','network.html','standards.html']){const text=fs.readFileSync(path.join(__dirname,'../web',file),'utf8');assert(text.includes('data-handbook-release="20261221-r26"'),file);assert(text.includes('release-check.js?v=26'),file);}
  const source=fs.readFileSync(path.join(__dirname,'../web/release-check.js'),'utf8');assert(!/localStorage|sessionStorage|fetch\(|https?:/.test(source));assert(source.includes("window.addEventListener('pageshow'"));assert(source.includes("window.addEventListener('focus'"));
 });

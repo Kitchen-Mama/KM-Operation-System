@@ -13,28 +13,28 @@
   "profile": "db-structure",
   "profile_source": "BUILTIN",
   "purpose": "SQL structure: every migration up / down / re-up on a disposable synthetic DB, C fixtures + t01-t07, catalog vs static coverage, 0032 / 0033 planning gates. No GS pin needed.",
-  "built_at": "2026-12-21T04:38:09.277Z",
-  "run_id": "round-l-final",
+  "built_at": "2026-12-21T11:01:03.369Z",
+  "run_id": "20261221-095630-35e253",
   "input_manifest": {
     "file_name": "REPRO-MANIFEST.csv",
-    "sha256": "5a4d1a5926fbb8ea62d52e9bb159935c80e8a191fd40bdf969e3a118e4e6d864",
-    "rows": 387,
+    "sha256": "5ccc2a206a928ae29b6cf9404f679b3bb3c9b89d8046e9191f3420f890b8cd93",
+    "rows": 404,
     "rows_excluded_by_name": {
       "TYPESCRIPT_INSTALL": 2
     }
   },
-  "files": 114,
+  "files": 116,
   "files_by_reason": {
     "TYPE_IMPORT_BY": 25,
     "IMPORT_BY": 42,
     "MODULE_TYPE_OF": 16,
     "ASSET": 23,
-    "DIR_READ": 289,
+    "DIR_READ": 297,
     "ENTRY": 5,
     "PACK_TOOL": 3
   },
-  "pack_manifest_sha256": "5748a1bd4ed2ad58d0fe6b18293755dc23a9c4bc050900ac50f40c448b5ab824",
-  "readme_sha256": "cda74e3d6833fe37e79acfce6ca33cd6f127dfdecfb1e2467a26d1beda3097af",
+  "pack_manifest_sha256": "6def3ebd4b8cba2957d819442d21b459c5c7d511ee3df18e1a70ca2f71982550",
+  "readme_sha256": "980fa8c6e2b6b8e84eb2121239b6c1245a9b2a9d1cb6f7530d116f5ab2068edd",
   "migrations": [
     {
       "id": "0001_schemas",
@@ -266,10 +266,17 @@
       "up_sha256": "7a949514489fc2264da4d102c7cacf32db36fb85b2db1652715e87ccf3401ba3",
       "down": "phase2-local/persist/migrations/0034_planning_source_gate.down.sql",
       "down_sha256": "9283a7adfb3b0b9be435185b27bda60e7aaf8ba4afac95ea978628bf8d363e72"
+    },
+    {
+      "id": "0035_actor_receipt_cell_presence",
+      "up": "phase2-local/persist/migrations/0035_actor_receipt_cell_presence.up.sql",
+      "up_sha256": "49919fc4228607fe449cbd0dfbbf014b7ee70c7d94d8247a7da0ea63b1dfe2a7",
+      "down": "phase2-local/persist/migrations/0035_actor_receipt_cell_presence.down.sql",
+      "down_sha256": "44a1dd4fa6ce5a6a512b075ea4f9628498e80cec1c3dc8d119421d04ef7e7e42"
     }
   ],
-  "migration_count": 33,
-  "migration_digest": "ec1afb584da98d7964367a9d35bcd20fc6833efa3ca21e48cc06431ebf211154",
+  "migration_count": 34,
+  "migration_digest": "139d6f8ae723b301778f0ef2c1841d408abef3c06dc3757497c04614f0161f24",
   "suites": [
     {
       "id": "PK1",
@@ -280,6 +287,12 @@
         56079
       ],
       "default_port": 56060,
+      "fixed_args": [
+        "--expect-tables",
+        "79",
+        "--expect-views",
+        "138"
+      ],
       "note": "dbpkg (round l): all migrations up in plan order -> catalog counts + fingerprint -> full down -> C t90 empty -> re-up -> same fingerprint; PG 17.12 required; own port guard + exact data-dir PREFLIGHT."
     },
     {
@@ -288,6 +301,7 @@
       "kind": "pg-c",
       "slot": null,
       "default_port": 56061,
+      "fixed_args": [],
       "note": "C: db/migrations 0001-0008 up / fixtures / t01-t07 / down / t90 empty / rebuild (launcher cluster started by the pack runner)."
     },
     {
@@ -299,6 +313,7 @@
         55829
       ],
       "default_port": 55820,
+      "fixed_args": [],
       "note": "F: real catalog vs static coverage, 2,306 source columns re-derived from the migrations, negative controls."
     },
     {
@@ -310,6 +325,7 @@
         55999
       ],
       "default_port": 55980,
+      "fixed_args": [],
       "note": "KD: 0033 4B / RC-5 engineering gate; six selections stay OPEN."
     },
     {
@@ -321,6 +337,7 @@
         55889
       ],
       "default_port": 55880,
+      "fixed_args": [],
       "note": "JB: 0032 A-D4 4B option mirror of fc/src/condition.ts; up / down / re-up."
     }
   ],

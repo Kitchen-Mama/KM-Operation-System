@@ -1,0 +1,12 @@
+# r3 copy of lane N2B evidence (logs/06-frozen-probe-frozen_probe.test.ts.log, sha256 e0c930543c22edd6b7f2fc32d9adbf0833a9101f9455e9e8606dfb2060ac7539; absolute paths masked: 0)
+✔ F1 [合成] frozen: PO 80, received 30, next-month completion -> factory stock 30 (not delayed) + Ongoing 50 at T3; total 80 (4.6963ms)
+✔ F2 gap probe: no PO-to-site Ongoing allocator is exported by the frozen ts/src/ext modules (0.7283ms)
+✔ F3 gap probe: frozen timing has no line/header source rule; a blank line completion is UNKNOWN even with a header date (0.8657ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 389.3466

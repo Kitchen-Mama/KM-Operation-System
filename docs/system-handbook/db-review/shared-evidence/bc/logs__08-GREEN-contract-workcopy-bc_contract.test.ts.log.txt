@@ -1,0 +1,14 @@
+# r3 copy of lane N2B evidence (logs/08-GREEN-contract-workcopy-bc_contract.test.ts.log, sha256 f8b596d9b91ec449078a9721e7fca4ecdfb2faa71994547b676e592a8bae9541; absolute paths masked: 0)
+✔ BC-11 [合成] Request 100 (KM US 60 / KM CA 40), PO 100 unchanged, unreceived -> site Ongoing US 60 / CA 40 (69.1128ms)
+✔ BC-12 [合成] PO changed to 80, unreceived -> company quota then site FC x Target % (US 300x100%, CA 100x50%) -> 68 / 11 (1 kept) (12.5138ms)
+✔ rule 3 [合成] PO 100 unchanged, 30 received -> only the 70 unreceived is site Ongoing (42 / 28) (2.3074ms)
+✔ BC-21 [合成] line completion blank, header 2027-01-15, header company = line company -> T3 (M = 2026-12) (6.9685ms)
+✔ BC-21 [合成] both blank -> stays UNKNOWN (never a guessed month) (2.5434ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 616.6176

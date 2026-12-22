@@ -5,9 +5,10 @@
 ## 1. 這包是什麼
 
 - 用途：SQL structure: every migration up / down / re-up on a disposable synthetic DB, C fixtures + t01-t07, catalog vs static coverage, 0032 / 0033 planning gates. No GS pin needed.
-- 內容：`files/` 下 **114** 個檔案，全部來自輸入 manifest（sha256 `5a4d1a5926fbb8ea62d52e9bb159935c80e8a191fd40bdf969e3a118e4e6d864`，387 列），逐檔 sha256 相符才複製。不整根複製；只含具名入口、它們的 require / import 閉包、具名 asset 與 suite 執行時會讀的 migration / 測試 SQL 目錄列。
-- `PACK-MANIFEST.csv`（sha256 `5748a1bd4ed2ad58d0fe6b18293755dc23a9c4bc050900ac50f40c448b5ab824`）：每檔 path、sha256、bytes、為什麼被納入。`VERSION.json`：輸入 manifest、migration 清單與 digest、suite 清單、NOT_RUN 清單、run id（`round-l-final`）。
-- Migration：33 組（0001_schemas … 0034_planning_source_gate），digest `ec1afb584da98d7964367a9d35bcd20fc6833efa3ca21e48cc06431ebf211154`。
+- 內容：`files/` 下 **116** 個檔案，全部來自輸入 manifest（sha256 `5ccc2a206a928ae29b6cf9404f679b3bb3c9b89d8046e9191f3420f890b8cd93`，404 列），逐檔 sha256 相符才複製。不整根複製；只含具名入口、它們的 require / import 閉包、具名 asset 與 suite 執行時會讀的 migration / 測試 SQL 目錄列。
+- `PACK-MANIFEST.csv`（sha256 `6def3ebd4b8cba2957d819442d21b459c5c7d511ee3df18e1a70ca2f71982550`）：每檔 path、sha256、bytes、為什麼被納入。`VERSION.json`：輸入 manifest、migration 清單與 digest、suite 清單、NOT_RUN 清單、run id（`20261221-095630-35e253`）。
+- Suite 清單 digest（`VERSION.json` 的 `suites`，含固定參數）：`b76841192d4ef4adbb331cb1477789bcb048c8bc7d0541db3cb867b49ea0c7f1`；`verify` 會重算，手改 suite / 固定參數會被拒絕。
+- Migration：34 組（0001_schemas … 0035_actor_receipt_cell_presence），digest `139d6f8ae723b301778f0ef2c1841d408abef3c06dc3757497c04614f0161f24`。
 - 不含：真業務資料、設定、憑證、受限 GS、任何 `.gs`、試算表、node_modules、log、TypeScript 編譯器、瀏覽器設定。依名稱排除、從未開啟的 manifest 列：TYPESCRIPT_INSTALL 2。
 
 ## 2. 需要的工具（本包不下載任何東西）
@@ -37,7 +38,7 @@ node files/phase2-local/tools/dbpkg/pack_runner.cjs --suite P32 --pg-bin <abs pg
 
 | Suite | 檔案 | 允許 port | 預期結果 |
 |---|---|---|---|
-| PK1 | `tools/dbpkg/mig_cycle.cjs` | 56060–56079（suite 自己的 slot，或 55432） | `SUMMARY ... failed=0`、`# dbpkg_mig_cycle total N pass N fail 0`；UP 全部、DOWN 後 t90 全空、re-UP fingerprint 相同；表 / view 數印出（0001–0033 參考值 79 表 / 138 view，若 migration digest 不同以 log 為準）；清理 PASS |
+| PK1 | `tools/dbpkg/mig_cycle.cjs` | 56060–56079（suite 自己的 slot，或 55432） | `SUMMARY ... failed=0`、`# dbpkg_mig_cycle total N pass N fail 0`；UP 全部、DOWN 後 t90 全空、re-UP fingerprint 相同；表 / view 數印出；`pack_runner` 依 `VERSION.json` 的固定參數自動帶 `--expect-tables 79 --expect-views 138`（全部 33 組 migration，0001–0034、0019 空號；數字來自已覆核的 P25 catalog），不帶參數時該情境只會 SKIP；清理 PASS |
 | P1 | `db/tools/run_db_tests.cjs` | 任一 49152–65535 | run_db_tests：0001–0008 UP、fixtures、t01–t07、DOWN、t90 空、重建；`SUMMARY` 0 失敗；cluster 停止且 run 目錄刪除 |
 | P25 | `persist/tests/catalog_real.test.cjs` | 55820–55829（suite 自己的 slot，或 55432） | catalog vs static 0 unexplained；2,306 來源欄；N1–N7 反例；`# catalog_real ... fail 0` |
 | P35 | `persist/tests/r_d2_gate.test.cjs` | 55980–55999（suite 自己的 slot，或 55432） | 0033 gate G00–G11、M1–M8；六欄 OPEN；`# r_d2_gate ... fail 0` |
@@ -93,6 +94,7 @@ psql -X -w -v ON_ERROR_STOP=1 -1 -d <url> -c "DELETE FROM audit.schema_migration
 | 31 | `0032_six_d4_4b_option` | `2f00438df39d` | `47808ccf7299` |
 | 32 | `0033_six_d4_4b_gate` | `6f12451948aa` | `66ed2a2d48fd` |
 | 33 | `0034_planning_source_gate` | `7a949514489f` | `9283a7adfb3b` |
+| 34 | `0035_actor_receipt_cell_presence` | `49919fc42286` | `44a1dd4fa6ce` |
 
 ## 5. 不在本包、不可算 PASS
 
@@ -111,7 +113,7 @@ GS 歷史對等（pin `dc5d7afd`）需要另有存取規則的 GS 原文與 allo
 
 ## 6. 已知缺口
 
-- **Port slot：** 既有 suite（P25 / P32 / P35 及 ship 系列）只接受自己的 port slot 或 55432。和整合者回歸同機時這些 port 可能被佔用；本輪 LD 只用 56060–56079，故這些 suite 由本包在 LD 執行時記 UNRUN（PORT_OUTSIDE_SUITE_SLOT），已另提 slot 擴充申請。在獨立機器上用表內預設 port 即可。
+- **Port slot：** 既有 suite（P25 / P32 / P35 及 ship 系列）只接受自己的 port slot 或 55432，PK1 只接受 56060–56079 或 55432。請用上表的預設 port，或改用 55432 / 該 suite 的 slot 內的 port；slot 外的 port 不會啟動資料庫，`pack_runner` 回 `UNRUN PORT_OUTSIDE_SUITE_SLOT`（不是 FAIL，也不是 PASS）。port 被其他程序佔用時同樣不算 PASS，換 slot 內另一個 port 重跑（記為 RETRY）。P1 不限 slot（49152–65535）。
 - **0 業務列、0 核准語意型別、六欄 D1–D6 仍 OPEN。** 結構可重現 ≠ 真資料驗收。
 - **權限：** Supabase RLS 表與 policy 皆 0；不可把這個 DB 直接開給瀏覽器或匿名 API。comparison 函式的 COMMENT 不是權限邊界。
 - **TypeScript typecheck（T1–T7）：** 編譯器不在包內；要跑須用核准的 `package-lock.json`（完整 manifest 內）另行安裝，否則 UNRUN。

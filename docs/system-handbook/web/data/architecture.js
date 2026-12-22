@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
   const delivery = typeof module!=='undefined'&&module.exports?require('./delivery-config.js'):root.KMDelivery;
-  const base = delivery?.serverRoot || '../../../../Local%20Server/';
+  const base = delivery?.serverRoot || '../evidence/canonical/';
   const decision = base + 'docs/phase2/preparation/22-owner-decision-pack.md';
   const roadmap = base + 'PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md';
   const sources = {
@@ -553,6 +553,8 @@
     flowLabels: ['需求與預測', '缺口計算', 'AI Plan 草稿', 'Request／採購', '生產與工廠收貨', '工廠可用庫存', '出貨與在途', '收貨與可用庫存'],
     relationships:[['rules','shipping','出貨規則'],['rules','request-po','下單規則'],['roles','approvals','角色權限'],['profitability','sku-management','SKU 主檔參照'],['profitability','campaign','活動獲利檢視'],['ai-agent','tasks','AI 協作任務'],['global-monitor','owned-sites','站點監控'],['logistics-partners','pricing','物流報價'],['receiving','inventory','入庫後庫存'],['surplus-allocation','factory-stock','剩餘供給來源'],['supply-chain','workflows','供應網絡流程'],['platform','shipping-calculations','平台倉補貨計算'],['self','shipping-calculations','自配送補貨計算'],['inventory','overseas-allocation','海外倉配給來源'],['inventory','factory-allocation','供給配給來源'],['factory-stock','factory-allocation','工廠庫存配給'],['route','overseas-allocation','路線與配給'],['request-po','order-calculations','下單數量計算'],['request-po','surplus-allocation','剩餘供給 From'],['demand','campaign','活動需求'],['production','receiving','收貨分工'],['returns','receiving','退貨收貨'],['returns','workflows','退貨流程'],['profitability','rules','SKU 成本公式'],['profitability','site-operations','站點成本結果'],['data-contract','sku-management','主檔權威'],['followup','ai-plan','營運節奏'],['shipping-calculations','route','補貨路線'],['factory-allocation','request-po','配給與下單'],['eta','shipment','在途顯示'],['approvals','shipping','出貨審核'],['approvals','request-po','採購審核'],['suppliers','production','工廠生產'],['product-lines','sku-management','產品線 SKU'],['risk-monitor','followup','異常追蹤'],['risk-monitor','eta','交期風險'],['training','brand-culture','共同原則訓練'],['administration','roles','角色維護']]
   };
+  const portableSourceLinks={};
+  for(const [id,href] of Object.entries(portableSourceLinks))sources[id].href=href;
   if (typeof module !== 'undefined' && module.exports) module.exports = data;
   else root.KMArchitecture = data;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

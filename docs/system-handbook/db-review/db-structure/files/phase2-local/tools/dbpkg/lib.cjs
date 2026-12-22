@@ -19,6 +19,9 @@ const PACK_TOP = ['PACK-MANIFEST.csv', 'README-zh.md', 'VERSION.json', 'files'];
 const PACK_HEADER = 'path,sha256,bytes,why';
 
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+// round m (MC2): the suite list (ids, files, ports, fixed args) is not covered by any file hash of its own; its digest is
+// printed in README-zh.md (which VERSION.json hashes) and re-checked by verify.cjs, so a hand edit of the suites is caught.
+const suitesDigest = (suites) => sha256(Buffer.from(JSON.stringify(suites), 'utf8'));
 
 // ------------------------------------------------------------------------------------------------ CSV
 function parseCsvText(text) {
@@ -176,7 +179,7 @@ const PROFILES = {
   'db-structure': {
     purpose: 'SQL structure: every migration up / down / re-up on a disposable synthetic DB, C fixtures + t01-t07, catalog vs static coverage, 0032 / 0033 planning gates. No GS pin needed.',
     suites: [
-      { id: 'PK1', file: PL + 'tools/dbpkg/mig_cycle.cjs', kind: 'pg-e', slot: [56060, 56079], defaultPort: 56060, assets: [LAUNCHER, PL + 'persist/tests/world.ts'].concat(C_T00_T90), dirReads: MIG_DIRS,
+      { id: 'PK1', file: PL + 'tools/dbpkg/mig_cycle.cjs', kind: 'pg-e', slot: [56060, 56079], defaultPort: 56060, fixedArgs: ['--expect-tables', '79', '--expect-views', '138'], assets: [LAUNCHER, PL + 'persist/tests/world.ts'].concat(C_T00_T90), dirReads: MIG_DIRS,
         note: 'dbpkg (round l): all migrations up in plan order -> catalog counts + fingerprint -> full down -> C t90 empty -> re-up -> same fingerprint; PG 17.12 required; own port guard + exact data-dir PREFLIGHT.' },
       { id: 'P1', file: PL + 'db/tools/run_db_tests.cjs', kind: 'pg-c', slot: null, defaultPort: 56061, assets: [LAUNCHER, PL + 'db/fixtures/0001_syn_seed.sql'], dirReads: [MIG_DIRS[0], { dir: PL + 'db/tests', re: '^t\\d\\d_.*\\.sql$' }],
         note: 'C: db/migrations 0001-0008 up / fixtures / t01-t07 / down / t90 empty / rebuild (launcher cluster started by the pack runner).' },
@@ -226,6 +229,6 @@ function migrationRows(paths) {
 
 module.exports = {
   TOOL_ID, TOOL_VERSION, LABEL_ZH, PACK_TOP, PACK_HEADER, PROFILES, PACK_TOOLS, MIG_DIRS, LAUNCHER,
-  sha256, parseCsvText, csvEsc, relPathProblem, nameRule, NAME_RULES, tokenize, stripComments, scanSpecifiers, scanFileLiterals, isBuiltin, SCAN_EXT,
+  sha256, suitesDigest, parseCsvText, csvEsc, relPathProblem, nameRule, NAME_RULES, tokenize, stripComments, scanSpecifiers, scanFileLiterals, isBuiltin, SCAN_EXT,
   reparseProblem, samePathWin, systemRootDir, minimalEnv, isInside, migrationRows
 };

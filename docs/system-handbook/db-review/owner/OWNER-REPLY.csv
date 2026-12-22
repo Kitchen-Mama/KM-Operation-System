@@ -1,0 +1,8 @@
+﻿id,kind,item,what_the_owner_decides,type,file,owner_action,status
+OR-01,既有（非新）,X1–X6 匯出授權,是否同意讓工程端匯出 X1–X6 指定的表頭／統計（不讀內容列）,授權,../../phase2-readiness-handoff-20261219/D/X1-X6-EXPORT-REQUEST-ONE-PAGE.md,核准／不核准／縮小範圍,待 Owner
+OR-02,既有（非新）,下一切片表頭申請（7 張表 68 欄，只做統計）,是否同意追加這 7 張表 68 欄的統計匯出,授權,../../phase2-ship-actor-source-gate-20261221/LE/NEXT-SLICE-HEADER-REQUEST.md,核准／不核准／縮小範圍,待 Owner
+OR-03,既有（非新）,DB 包分享範圍,哪些檔案可以交給外部工程師；S1 這四份表（SHEET-TO-TABLE、BUSINESS-CASES、DIFF-TABLE、OWNER-REPLY）是否一起列入，由 Owner 在同一次決定,可轉交意見,../integrator/pack/km-db-candidate/START-HERE.md；../integrator/pack/km-db-candidate/FILE-LISTS.md,同意的範圍,待 Owner
+OR-04,既有（非新）,三目錄逐項核准,逐項核准三個目錄的處理（由 Codex 準備）,授權,../G/MONDAY-ONE-PAGE.md「需要 Owner 的」第 3 項（具體檔案由 Codex 提供；本 lane 未定位）,逐項核准／不核准,待 Owner
+OR-05,既有（非新）,權限工作表,角色、可做動作、公司／站點／倉庫範圍、可改欄位、核准、SoD 六欄（工程端不預填）,業務定調,../G/MONDAY-ONE-PAGE.md「需要 Owner 的」第 4 項,填寫六欄,待 Owner
+OR-06,既有（非新）,UAT 核准項 APPR-UAT-A..D、DEC-UAT-OPT-1,是否核准（都還沒勾）,授權,../G/CHECKLISTS.md 第 4c 項,逐項勾選或不核准,待 Owner
+OR-07,既有（非新）,六欄 A-D1～A-D6（庫存狀況／FC 綁定）,六欄仍 OPEN；工程端不代選,業務定調,../integrator/pack/km-db-candidate/lf-pack/KNOWN-GAPS.md G-01,各欄選項,待 Owner

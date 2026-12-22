@@ -1,0 +1,636 @@
+table,name,kind,columns,ref_table,ref_columns,migration,dropped_in,def
+audit.schema_migrations,,PRIMARY KEY,migration_id,,,0001_schemas,,inline
+audit.schema_migrations,,CHECK,file_sha256,,,0001_schemas,,CHECK (file_sha256 ~ '^[0-9a-f]{64}$')
+raw.header_snapshot,,PRIMARY KEY,header_snapshot_id,,,0002_raw_landing,,inline
+raw.header_snapshot,,CHECK,source_sha256,,,0002_raw_landing,,CHECK (source_sha256 ~ '^[0-9a-f]{64}$')
+raw.header_column,,FOREIGN KEY,header_snapshot_id,raw.header_snapshot,header_snapshot_id,0002_raw_landing,,inline
+raw.header_column,,CHECK,column_index,,,0002_raw_landing,,CHECK (column_index >= 1)
+raw.header_column,,PRIMARY KEY,header_snapshot_id sheet column_index,,,0002_raw_landing,,"PRIMARY KEY (header_snapshot_id, sheet, column_index)"
+raw.import_batch,,PRIMARY KEY,batch_id,,,0002_raw_landing,,inline
+raw.import_batch,,CHECK,batch_id,,,0002_raw_landing,,"CHECK (batch_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+raw.import_batch,,FOREIGN KEY,header_snapshot_id,raw.header_snapshot,header_snapshot_id,0002_raw_landing,,inline
+raw.import_batch,,CHECK,source_file_sha256,,,0002_raw_landing,,CHECK (source_file_sha256 ~ '^[0-9a-f]{64}$')
+raw.import_batch,,CHECK,data_authorization,,,0002_raw_landing,,"CHECK (data_authorization IN ('SYNTHETIC_ONLY', 'AUTHORIZED_EXPORT'))"
+raw.import_batch,,UNIQUE,batch_id header_snapshot_id,,,0002_raw_landing,,"UNIQUE (batch_id, header_snapshot_id)"
+raw.import_batch,,CHECK,,,,0002_raw_landing,,CHECK (is_synthetic = (data_authorization = 'SYNTHETIC_ONLY'))
+raw.source_row,,CHECK,source_row_number,,,0002_raw_landing,,CHECK (source_row_number >= 2)
+raw.source_row,,PRIMARY KEY,batch_id sheet source_row_number,,,0002_raw_landing,,"PRIMARY KEY (batch_id, sheet, source_row_number)"
+raw.source_row,,FOREIGN KEY,batch_id header_snapshot_id,raw.import_batch,batch_id header_snapshot_id,0002_raw_landing,,"FOREIGN KEY (batch_id, header_snapshot_id) REFERENCES raw.import_batch (batch_id, header_snapshot_id)"
+raw.source_cell,,CHECK,cell_kind,,,0002_raw_landing,,"CHECK (cell_kind IN ('BLANK', 'EMPTY_STRING', 'TEXT', 'NUMBER', 'BOOLEAN', 'DATE_SERIAL', 'PLACEHOLDER', 'ERROR'))"
+raw.source_cell,,PRIMARY KEY,batch_id sheet source_row_number column_index,,,0002_raw_landing,,"PRIMARY KEY (batch_id, sheet, source_row_number, column_index)"
+raw.source_cell,,FOREIGN KEY,batch_id sheet source_row_number,raw.source_row,batch_id sheet source_row_number,0002_raw_landing,,"FOREIGN KEY (batch_id, sheet, source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+raw.source_cell,,FOREIGN KEY,header_snapshot_id sheet column_index,raw.header_column,header_snapshot_id sheet column_index,0002_raw_landing,,"FOREIGN KEY (header_snapshot_id, sheet, column_index) REFERENCES raw.header_column (header_snapshot_id, sheet, column_index)"
+raw.source_cell,,FOREIGN KEY,batch_id header_snapshot_id,raw.import_batch,batch_id header_snapshot_id,0002_raw_landing,,"FOREIGN KEY (batch_id, header_snapshot_id) REFERENCES raw.import_batch (batch_id, header_snapshot_id)"
+raw.source_cell,,CHECK,,,,0002_raw_landing,,CHECK ((original_value IS NULL) = (cell_kind = 'BLANK'))
+raw.source_cell,,CHECK,,,,0002_raw_landing,,CHECK ((original_value = '') IS NOT TRUE OR cell_kind = 'EMPTY_STRING')
+raw.source_cell,,CHECK,,,,0002_raw_landing,,CHECK (cell_kind <> 'EMPTY_STRING' OR original_value = '')
+staging.column_map,,PRIMARY KEY,sheet column_index,,,0003_header_registry,,"PRIMARY KEY (sheet, column_index)"
+core.company_legal_entities,,PRIMARY KEY,company_legal_entity_id,,,0005_core_mainline,,inline
+core.company_legal_entities,,CHECK,sys_row_version,,,0005_core_mainline,,CHECK (sys_row_version >= 1)
+core.company_legal_entities,,CHECK,sys_origin,,,0005_core_mainline,,"CHECK (sys_origin IN ('MIGRATED', 'SERVER_COMMAND', 'SYNTHETIC_TEST'))"
+core.company_legal_entities,,FOREIGN KEY,sys_import_batch_id sys_source_sheet sys_source_row_number,raw.source_row,batch_id sheet source_row_number,0005_core_mainline,,"FOREIGN KEY (sys_import_batch_id, sys_source_sheet, sys_source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+core.company_legal_entities,,CHECK,,,,0005_core_mainline,,CHECK (sys_origin <> 'MIGRATED' OR (sys_import_batch_id IS NOT NULL AND sys_source_sheet = 'company_legal_entities' AND sys_source_row_number IS NOT NULL))
+core.warehouses,,PRIMARY KEY,warehouse_id,,,0005_core_mainline,,inline
+core.warehouses,,CHECK,sys_row_version,,,0005_core_mainline,,CHECK (sys_row_version >= 1)
+core.warehouses,,CHECK,sys_origin,,,0005_core_mainline,,"CHECK (sys_origin IN ('MIGRATED', 'SERVER_COMMAND', 'SYNTHETIC_TEST'))"
+core.warehouses,,FOREIGN KEY,sys_import_batch_id sys_source_sheet sys_source_row_number,raw.source_row,batch_id sheet source_row_number,0005_core_mainline,,"FOREIGN KEY (sys_import_batch_id, sys_source_sheet, sys_source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+core.warehouses,,CHECK,,,,0005_core_mainline,,CHECK (sys_origin <> 'MIGRATED' OR (sys_import_batch_id IS NOT NULL AND sys_source_sheet = 'warehouses' AND sys_source_row_number IS NOT NULL))
+core.marketplaces,,PRIMARY KEY,marketplace_id,,,0005_core_mainline,,inline
+core.marketplaces,,CHECK,sys_row_version,,,0005_core_mainline,,CHECK (sys_row_version >= 1)
+core.marketplaces,,CHECK,sys_origin,,,0005_core_mainline,,"CHECK (sys_origin IN ('MIGRATED', 'SERVER_COMMAND', 'SYNTHETIC_TEST'))"
+core.marketplaces,,FOREIGN KEY,sys_import_batch_id sys_source_sheet sys_source_row_number,raw.source_row,batch_id sheet source_row_number,0005_core_mainline,,"FOREIGN KEY (sys_import_batch_id, sys_source_sheet, sys_source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+core.marketplaces,,CHECK,,,,0005_core_mainline,,CHECK (sys_origin <> 'MIGRATED' OR (sys_import_batch_id IS NOT NULL AND sys_source_sheet = 'marketplaces' AND sys_source_row_number IS NOT NULL))
+core.request_orders,,PRIMARY KEY,request_order_id,,,0005_core_mainline,,inline
+core.request_orders,,CHECK,sys_row_version,,,0005_core_mainline,,CHECK (sys_row_version >= 1)
+core.request_orders,,CHECK,sys_origin,,,0005_core_mainline,,"CHECK (sys_origin IN ('MIGRATED', 'SERVER_COMMAND', 'SYNTHETIC_TEST'))"
+core.request_orders,,FOREIGN KEY,sys_import_batch_id sys_source_sheet sys_source_row_number,raw.source_row,batch_id sheet source_row_number,0005_core_mainline,,"FOREIGN KEY (sys_import_batch_id, sys_source_sheet, sys_source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+core.request_orders,,CHECK,,,,0005_core_mainline,,CHECK (sys_origin <> 'MIGRATED' OR (sys_import_batch_id IS NOT NULL AND sys_source_sheet = 'request_orders' AND sys_source_row_number IS NOT NULL))
+core.request_order_lines,,PRIMARY KEY,request_order_line_id,,,0005_core_mainline,,inline
+core.request_order_lines,,CHECK,sys_row_version,,,0005_core_mainline,,CHECK (sys_row_version >= 1)
+core.request_order_lines,,CHECK,sys_origin,,,0005_core_mainline,,"CHECK (sys_origin IN ('MIGRATED', 'SERVER_COMMAND', 'SYNTHETIC_TEST'))"
+core.request_order_lines,,FOREIGN KEY,sys_import_batch_id sys_source_sheet sys_source_row_number,raw.source_row,batch_id sheet source_row_number,0005_core_mainline,,"FOREIGN KEY (sys_import_batch_id, sys_source_sheet, sys_source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+core.request_order_lines,,CHECK,,,,0005_core_mainline,,CHECK (sys_origin <> 'MIGRATED' OR (sys_import_batch_id IS NOT NULL AND sys_source_sheet = 'request_order_lines' AND sys_source_row_number IS NOT NULL))
+core.purchase_orders,,PRIMARY KEY,purchase_order_id,,,0005_core_mainline,,inline
+core.purchase_orders,,CHECK,sys_row_version,,,0005_core_mainline,,CHECK (sys_row_version >= 1)
+core.purchase_orders,,CHECK,sys_origin,,,0005_core_mainline,,"CHECK (sys_origin IN ('MIGRATED', 'SERVER_COMMAND', 'SYNTHETIC_TEST'))"
+core.purchase_orders,,FOREIGN KEY,sys_import_batch_id sys_source_sheet sys_source_row_number,raw.source_row,batch_id sheet source_row_number,0005_core_mainline,,"FOREIGN KEY (sys_import_batch_id, sys_source_sheet, sys_source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+core.purchase_orders,,CHECK,,,,0005_core_mainline,,CHECK (sys_origin <> 'MIGRATED' OR (sys_import_batch_id IS NOT NULL AND sys_source_sheet = 'purchase_orders' AND sys_source_row_number IS NOT NULL))
+core.purchase_order_lines,,PRIMARY KEY,purchase_order_line_id,,,0005_core_mainline,,inline
+core.purchase_order_lines,,CHECK,sys_row_version,,,0005_core_mainline,,CHECK (sys_row_version >= 1)
+core.purchase_order_lines,,CHECK,sys_origin,,,0005_core_mainline,,"CHECK (sys_origin IN ('MIGRATED', 'SERVER_COMMAND', 'SYNTHETIC_TEST'))"
+core.purchase_order_lines,,FOREIGN KEY,sys_import_batch_id sys_source_sheet sys_source_row_number,raw.source_row,batch_id sheet source_row_number,0005_core_mainline,,"FOREIGN KEY (sys_import_batch_id, sys_source_sheet, sys_source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+core.purchase_order_lines,,CHECK,,,,0005_core_mainline,,CHECK (sys_origin <> 'MIGRATED' OR (sys_import_batch_id IS NOT NULL AND sys_source_sheet = 'purchase_order_lines' AND sys_source_row_number IS NOT NULL))
+core.shipments,,PRIMARY KEY,shipment_id,,,0005_core_mainline,,inline
+core.shipments,,CHECK,sys_row_version,,,0005_core_mainline,,CHECK (sys_row_version >= 1)
+core.shipments,,CHECK,sys_origin,,,0005_core_mainline,,"CHECK (sys_origin IN ('MIGRATED', 'SERVER_COMMAND', 'SYNTHETIC_TEST'))"
+core.shipments,,FOREIGN KEY,sys_import_batch_id sys_source_sheet sys_source_row_number,raw.source_row,batch_id sheet source_row_number,0005_core_mainline,,"FOREIGN KEY (sys_import_batch_id, sys_source_sheet, sys_source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+core.shipments,,CHECK,,,,0005_core_mainline,,CHECK (sys_origin <> 'MIGRATED' OR (sys_import_batch_id IS NOT NULL AND sys_source_sheet = 'shipments' AND sys_source_row_number IS NOT NULL))
+core.shipment_lines,,PRIMARY KEY,shipment_line_id,,,0005_core_mainline,,inline
+core.shipment_lines,,CHECK,sys_row_version,,,0005_core_mainline,,CHECK (sys_row_version >= 1)
+core.shipment_lines,,CHECK,sys_origin,,,0005_core_mainline,,"CHECK (sys_origin IN ('MIGRATED', 'SERVER_COMMAND', 'SYNTHETIC_TEST'))"
+core.shipment_lines,,FOREIGN KEY,sys_import_batch_id sys_source_sheet sys_source_row_number,raw.source_row,batch_id sheet source_row_number,0005_core_mainline,,"FOREIGN KEY (sys_import_batch_id, sys_source_sheet, sys_source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+core.shipment_lines,,CHECK,,,,0005_core_mainline,,CHECK (sys_origin <> 'MIGRATED' OR (sys_import_batch_id IS NOT NULL AND sys_source_sheet = 'shipment_lines' AND sys_source_row_number IS NOT NULL))
+core.shipment_line_allocations,,PRIMARY KEY,shipment_line_allocation_id,,,0005_core_mainline,,inline
+core.shipment_line_allocations,,CHECK,sys_row_version,,,0005_core_mainline,,CHECK (sys_row_version >= 1)
+core.shipment_line_allocations,,CHECK,sys_origin,,,0005_core_mainline,,"CHECK (sys_origin IN ('MIGRATED', 'SERVER_COMMAND', 'SYNTHETIC_TEST'))"
+core.shipment_line_allocations,,FOREIGN KEY,sys_import_batch_id sys_source_sheet sys_source_row_number,raw.source_row,batch_id sheet source_row_number,0005_core_mainline,,"FOREIGN KEY (sys_import_batch_id, sys_source_sheet, sys_source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+core.shipment_line_allocations,,CHECK,,,,0005_core_mainline,,CHECK (sys_origin <> 'MIGRATED' OR (sys_import_batch_id IS NOT NULL AND sys_source_sheet = 'shipment_line_allocations' AND sys_source_row_number IS NOT NULL))
+core.warehouse_receipts,,PRIMARY KEY,warehouse_receipt_id,,,0005_core_mainline,,inline
+core.warehouse_receipts,,CHECK,sys_row_version,,,0005_core_mainline,,CHECK (sys_row_version >= 1)
+core.warehouse_receipts,,CHECK,sys_origin,,,0005_core_mainline,,"CHECK (sys_origin IN ('MIGRATED', 'SERVER_COMMAND', 'SYNTHETIC_TEST'))"
+core.warehouse_receipts,,FOREIGN KEY,sys_import_batch_id sys_source_sheet sys_source_row_number,raw.source_row,batch_id sheet source_row_number,0005_core_mainline,,"FOREIGN KEY (sys_import_batch_id, sys_source_sheet, sys_source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+core.warehouse_receipts,,CHECK,,,,0005_core_mainline,,CHECK (sys_origin <> 'MIGRATED' OR (sys_import_batch_id IS NOT NULL AND sys_source_sheet = 'warehouse_receipts' AND sys_source_row_number IS NOT NULL))
+core.warehouse_receipt_lines,,PRIMARY KEY,warehouse_receipt_line_id,,,0005_core_mainline,,inline
+core.warehouse_receipt_lines,,CHECK,sys_row_version,,,0005_core_mainline,,CHECK (sys_row_version >= 1)
+core.warehouse_receipt_lines,,CHECK,sys_origin,,,0005_core_mainline,,"CHECK (sys_origin IN ('MIGRATED', 'SERVER_COMMAND', 'SYNTHETIC_TEST'))"
+core.warehouse_receipt_lines,,FOREIGN KEY,sys_import_batch_id sys_source_sheet sys_source_row_number,raw.source_row,batch_id sheet source_row_number,0005_core_mainline,,"FOREIGN KEY (sys_import_batch_id, sys_source_sheet, sys_source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+core.warehouse_receipt_lines,,CHECK,,,,0005_core_mainline,,CHECK (sys_origin <> 'MIGRATED' OR (sys_import_batch_id IS NOT NULL AND sys_source_sheet = 'warehouse_receipt_lines' AND sys_source_row_number IS NOT NULL))
+staging.source_to_core_map,,CHECK,outcome,,,0006_dedupe_promotion,,"CHECK (outcome IN ('PROMOTED', 'HELD_EXACT_DUPLICATE', 'HELD_SUSPECTED_CONFLICT', 'HELD_KEY_VARIANT_SUSPECTED', 'HELD_PK_BLANK', 'HELD_REQUIRED_BLANK', 'HELD_ALREADY_IN_CORE'))"
+staging.source_to_core_map,,PRIMARY KEY,batch_id sheet source_row_number core_table,,,0006_dedupe_promotion,,"PRIMARY KEY (batch_id, sheet, source_row_number, core_table)"
+staging.source_to_core_map,,FOREIGN KEY,batch_id sheet source_row_number,raw.source_row,batch_id sheet source_row_number,0006_dedupe_promotion,,"FOREIGN KEY (batch_id, sheet, source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+staging.six_option_catalog,,CHECK,decision_id,,,0007_six_column_candidates,,"CHECK (decision_id IN ('A-D1', 'A-D2', 'A-D3', 'A-D4', 'A-D5', 'A-D6'))"
+staging.six_option_catalog,,CHECK,option_status,,,0007_six_column_candidates,,"CHECK (option_status IN ('CANDIDATE', 'CANDIDATE_NOT_RECOMMENDED', 'REJECTED'))"
+staging.six_option_catalog,,PRIMARY KEY,decision_id option_code,,,0007_six_column_candidates,,"PRIMARY KEY (decision_id, option_code)"
+staging.six_option_selection,,PRIMARY KEY,decision_id,,,0007_six_column_candidates,,inline
+staging.six_option_selection,,CHECK,decision_id,,,0007_six_column_candidates,,"CHECK (decision_id IN ('A-D1', 'A-D2', 'A-D3', 'A-D4', 'A-D5', 'A-D6'))"
+staging.six_option_selection,,FOREIGN KEY,decision_id selected_option,staging.six_option_catalog,decision_id option_code,0007_six_column_candidates,,"FOREIGN KEY (decision_id, selected_option) REFERENCES staging.six_option_catalog (decision_id, option_code)"
+staging.six_option_selection,,CHECK,,,,0007_six_column_candidates,,CHECK (selected_option IS NULL OR (selected_by IS NOT NULL AND selected_at IS NOT NULL))
+core.marketplace_sku_listing_history_unapproved,,PRIMARY KEY,marketplace_sku_id valid_from,,,0007_six_column_candidates,,"PRIMARY KEY (marketplace_sku_id, valid_from)"
+core.marketplace_sku_listing_history_unapproved,,CHECK,,,,0007_six_column_candidates,,CHECK (valid_to IS NULL OR valid_to > valid_from)
+jobs.po_job_state,,PRIMARY KEY,state,,,0008_jobs_outbox_audit,,inline
+jobs.po_job_transition_rule,,FOREIGN KEY,to_state,jobs.po_job_state,state,0008_jobs_outbox_audit,,inline
+jobs.po_job_transition_rule,,PRIMARY KEY,from_state to_state,,,0008_jobs_outbox_audit,,"PRIMARY KEY (from_state, to_state)"
+jobs.lease,,PRIMARY KEY,lease_key,,,0008_jobs_outbox_audit,,inline
+jobs.lease,,CHECK,token,,,0008_jobs_outbox_audit,,CHECK (token >= 1)
+jobs.lease,,CHECK,version,,,0008_jobs_outbox_audit,,CHECK (version >= 1)
+jobs.lease,,CHECK,,,,0008_jobs_outbox_audit,,CHECK (expires_at > acquired_at)
+jobs.po_document_job,,PRIMARY KEY,request_id,,,0008_jobs_outbox_audit,,inline
+jobs.po_document_job,,CHECK,request_id,,,0008_jobs_outbox_audit,,"CHECK (request_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+jobs.po_document_job,,CHECK,command,,,0008_jobs_outbox_audit,,CHECK (command = 'PO_DOCUMENT_GENERATE_V1')
+jobs.po_document_job,,CHECK,purchase_order_id_kind,,,0008_jobs_outbox_audit,,"CHECK (purchase_order_id_kind IN ('string', 'number'))"
+jobs.po_document_job,,FOREIGN KEY,state,jobs.po_job_state,state,0008_jobs_outbox_audit,,inline
+jobs.po_document_job,,CHECK,version,,,0008_jobs_outbox_audit,,CHECK (version >= 1)
+jobs.po_document_job,,CHECK,fence_token,,,0008_jobs_outbox_audit,,CHECK (fence_token >= 1)
+jobs.po_document_job,,CHECK,request_sha256,,,0008_jobs_outbox_audit,,CHECK (request_sha256 ~ '^[0-9a-f]{64}$')
+jobs.po_document_job,,CHECK,legacy_source_checksum,,,0008_jobs_outbox_audit,,CHECK (legacy_source_checksum ~ '^CS[0-9A-Fa-f]{8}$')
+jobs.po_document_job,,CHECK,source_digest_sha256,,,0008_jobs_outbox_audit,,CHECK (source_digest_sha256 ~ '^[0-9a-f]{64}$')
+jobs.po_document_job,,UNIQUE,render_key,,,0008_jobs_outbox_audit,,inline
+jobs.po_document_job,,CHECK,current_attempt_no,,,0008_jobs_outbox_audit,,CHECK (current_attempt_no >= 1)
+jobs.po_document_job,,CHECK,,,,0008_jobs_outbox_audit,,CHECK (state <> 'DONE' OR (artifact IS NOT NULL AND receipt IS NOT NULL))
+jobs.po_document_job,,CHECK,,,,0008_jobs_outbox_audit,,"CHECK (state NOT IN ('RENDER_PENDING', 'HOLD_UNKNOWN', 'DONE', 'HOLD_ORPHAN_DRIFT') OR render_key IS NOT NULL)"
+jobs.po_document_job,,CHECK,,,,0008_jobs_outbox_audit,,"CHECK (state NOT IN ('RENDER_PENDING', 'HOLD_UNKNOWN', 'DONE', 'HOLD_ORPHAN_DRIFT') OR (source_digest_sha256 IS NOT NULL AND source_digest_format IS NOT NULL))"
+jobs.po_document_job,,CHECK,,,,0008_jobs_outbox_audit,,"CHECK (state NOT IN ('REFUSED', 'HOLD_ORPHAN_DRIFT') OR reason IS NOT NULL)"
+jobs.po_document_job_history,,PRIMARY KEY,history_id,,,0008_jobs_outbox_audit,,inline
+jobs.po_document_job_history,,FOREIGN KEY,request_id,jobs.po_document_job,request_id,0008_jobs_outbox_audit,,inline
+jobs.po_document_attempt,,FOREIGN KEY,request_id,jobs.po_document_job,request_id,0008_jobs_outbox_audit,,inline
+jobs.po_document_attempt,,CHECK,attempt_no,,,0008_jobs_outbox_audit,,CHECK (attempt_no >= 1)
+jobs.po_document_attempt,,CHECK,outcome,,,0008_jobs_outbox_audit,,"CHECK (outcome ~ '^[A-Z][A-Z0-9_]{0,63}$')"
+jobs.po_document_attempt,,PRIMARY KEY,request_id attempt_no,,,0008_jobs_outbox_audit,,"PRIMARY KEY (request_id, attempt_no)"
+jobs.po_document_attempt,,CHECK,,,,0008_jobs_outbox_audit,,CHECK ((outcome = 'OPEN') = (closed_at IS NULL))
+jobs.po_document_attempt,uq_po_document_attempt_one_open,UNIQUE INDEX (partial),request_id,,,0008_jobs_outbox_audit,,WHERE closed_at IS NULL
+jobs.po_document_content_claim,,CHECK,content_digest_sha256,,,0008_jobs_outbox_audit,,CHECK (content_digest_sha256 ~ '^[0-9a-f]{64}$')
+jobs.po_document_content_claim,,CHECK,generation_no,,,0008_jobs_outbox_audit,,CHECK (generation_no >= 1)
+jobs.po_document_content_claim,,UNIQUE,request_id,,,0008_jobs_outbox_audit,,inline
+jobs.po_document_content_claim,,FOREIGN KEY,request_id,jobs.po_document_job,request_id,0008_jobs_outbox_audit,,inline
+jobs.po_document_content_claim,,CHECK,claim_mode,,,0008_jobs_outbox_audit,,"CHECK (claim_mode IN ('FIRST', 'REGENERATE'))"
+jobs.po_document_content_claim,,PRIMARY KEY,purchase_order_id content_digest_sha256 generation_no,,,0008_jobs_outbox_audit,,"PRIMARY KEY (purchase_order_id, content_digest_sha256, generation_no)"
+jobs.po_document_content_claim,,CHECK,,,,0008_jobs_outbox_audit,,CHECK ((claim_mode = 'FIRST') = (generation_no = 1))
+jobs.po_document_content_claim,,CHECK,,,,0008_jobs_outbox_audit,,CHECK ((claim_mode = 'REGENERATE') = (regenerate_command_ref IS NOT NULL))
+jobs.local_artifact,,PRIMARY KEY,render_key,,,0008_jobs_outbox_audit,,inline
+jobs.local_artifact,,FOREIGN KEY,render_key,jobs.po_document_job,render_key,0008_jobs_outbox_audit,,inline
+jobs.local_artifact,,UNIQUE,artifact_id,,,0008_jobs_outbox_audit,,inline
+jobs.local_artifact,,CHECK,adapter,,,0008_jobs_outbox_audit,,CHECK (adapter = 'LOCAL_ARTIFACT_ADAPTER_NOT_DRIVE')
+jobs.local_artifact,,CHECK,bytes_sha256,,,0008_jobs_outbox_audit,,CHECK (bytes_sha256 ~ '^[0-9a-f]{64}$')
+outbox.command_receipts,,PRIMARY KEY,receipt_id,,,0008_jobs_outbox_audit,,inline
+outbox.command_receipts,,CHECK,idempotency_key,,,0008_jobs_outbox_audit,,"CHECK (idempotency_key ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+outbox.command_receipts,,CHECK,intent_hash,,,0008_jobs_outbox_audit,,CHECK (intent_hash ~ '^[0-9a-f]{64}$')
+outbox.command_receipts,,CHECK,outcome_class,,,0008_jobs_outbox_audit,,"CHECK (outcome_class IN ('ACCEPTED', 'COMMITTED', 'REFUSED_VALIDATION', 'LOCK_BUSY', 'CONFIG_BLOCKED', 'FAILED_ROLLED_BACK', 'UNKNOWN'))"
+outbox.command_receipts,,CHECK,business_writes,,,0008_jobs_outbox_audit,,CHECK (business_writes >= 0)
+outbox.command_receipts,,CHECK,version,,,0008_jobs_outbox_audit,,CHECK (version >= 1)
+outbox.command_receipts,,UNIQUE,command_type idempotency_key,,,0008_jobs_outbox_audit,0035_actor_receipt_cell_presence,"UNIQUE (command_type, idempotency_key)"
+outbox.outbox_events,,PRIMARY KEY,event_id,,,0008_jobs_outbox_audit,,inline
+outbox.outbox_events,,UNIQUE,dedupe_key,,,0008_jobs_outbox_audit,,inline
+outbox.outbox_events,,FOREIGN KEY,command_receipt_id,outbox.command_receipts,receipt_id,0008_jobs_outbox_audit,,inline
+outbox.outbox_events,,CHECK,state,,,0008_jobs_outbox_audit,,"CHECK (state IN ('PENDING', 'CLAIMED', 'DELIVERED', 'FAILED_RETRYABLE', 'HOLD_UNKNOWN', 'DEAD'))"
+outbox.outbox_events,,CHECK,attempts,,,0008_jobs_outbox_audit,,CHECK (attempts >= 0)
+outbox.outbox_events,,CHECK,max_attempts,,,0008_jobs_outbox_audit,,CHECK (max_attempts >= 1)
+outbox.outbox_events,,CHECK,claim_epoch,,,0008_jobs_outbox_audit,,CHECK (claim_epoch >= 0)
+outbox.outbox_events,,CHECK,version,,,0008_jobs_outbox_audit,,CHECK (version >= 1)
+outbox.outbox_events,,CHECK,,,,0008_jobs_outbox_audit,,CHECK (state <> 'CLAIMED' OR (lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL))
+outbox.outbox_events,,CHECK,,,,0008_jobs_outbox_audit,,CHECK ((state = 'DELIVERED') = (delivered_at IS NOT NULL))
+audit.audit_log,,PRIMARY KEY,audit_id,,,0008_jobs_outbox_audit,,inline
+audit.audit_log,,CHECK,actor_kind,,,0008_jobs_outbox_audit,,"CHECK (actor_kind IN ('human', 'service', 'synthetic_test'))"
+audit.audit_log,,FOREIGN KEY,command_receipt_id,outbox.command_receipts,receipt_id,0008_jobs_outbox_audit,,inline
+jobs.po_document_regenerate_command,,PRIMARY KEY,command_ref,,,0009_persist_e,,inline
+jobs.po_document_regenerate_command,,CHECK,command_ref,,,0009_persist_e,,"CHECK (command_ref ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+jobs.po_document_regenerate_command,,UNIQUE,request_id,,,0009_persist_e,,inline
+jobs.po_document_regenerate_command,,CHECK,request_id,,,0009_persist_e,,"CHECK (request_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+jobs.po_document_attempt,,CHECK,phase,,,0010_contract_v2,,"CHECK (phase IN ('RESERVED', 'RENDER_PENDING', 'RENDER_OUTCOME_UNKNOWN'))"
+jobs.po_document_attempt,ck_po_document_attempt_open_phase,CHECK,,,,0010_contract_v2,,CHECK (closed_at IS NOT NULL OR phase IS NOT NULL) NOT VALID
+jobs.po_document_job,,CHECK,contract_version,,,0010_contract_v2,,CHECK (contract_version ~ '^PO_JOB_CONTRACT_V[0-9]+$')
+jobs.po_document_job,ck_po_document_job_digest_format,CHECK,,,,0010_contract_v2,,"CHECK (source_digest_format IS NULL OR source_digest_format IN ('PO_JOB_RENDER_INPUT_V1', 'PO_JOB_RENDER_INPUT_V2')) NOT VALID"
+jobs.po_document_job,ck_po_document_job_v2_pins,CHECK,,,,0010_contract_v2,,CHECK (contract_version IS NULL OR source_digest_sha256 IS NULL OR (template_key IS NOT NULL AND template_version IS NOT NULL AND source_digest_format IS NOT NULL)) NOT VALID
+core.sku_details,,PRIMARY KEY,sys_row_id,,,0011_source_masters,,inline
+core.sku_details,,CHECK,sys_row_version,,,0011_source_masters,,CHECK (sys_row_version >= 1)
+core.sku_details,,CHECK,sys_origin,,,0011_source_masters,,"CHECK (sys_origin IN ('MIGRATED', 'SERVER_COMMAND', 'SYNTHETIC_TEST'))"
+core.sku_details,,FOREIGN KEY,sys_import_batch_id sys_source_sheet sys_source_row_number,raw.source_row,batch_id sheet source_row_number,0011_source_masters,,"FOREIGN KEY (sys_import_batch_id, sys_source_sheet, sys_source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+core.sku_details,,CHECK,,,,0011_source_masters,,CHECK (sys_origin <> 'MIGRATED' OR (sys_import_batch_id IS NOT NULL AND sys_source_sheet = 'sku_details' AND sys_source_row_number IS NOT NULL))
+ref.document_templates,,PRIMARY KEY,sys_row_id,,,0011_source_masters,,inline
+ref.document_templates,,CHECK,sys_row_version,,,0011_source_masters,,CHECK (sys_row_version >= 1)
+ref.document_templates,,CHECK,sys_origin,,,0011_source_masters,,"CHECK (sys_origin IN ('MIGRATED', 'SERVER_COMMAND', 'SYNTHETIC_TEST'))"
+ref.document_templates,,FOREIGN KEY,sys_import_batch_id sys_source_sheet sys_source_row_number,raw.source_row,batch_id sheet source_row_number,0011_source_masters,,"FOREIGN KEY (sys_import_batch_id, sys_source_sheet, sys_source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+ref.document_templates,,CHECK,,,,0011_source_masters,,CHECK (sys_origin <> 'MIGRATED' OR (sys_import_batch_id IS NOT NULL AND sys_source_sheet = 'document_templates' AND sys_source_row_number IS NOT NULL))
+staging.column_map_core_b0011,,PRIMARY KEY,sheet column_index,,,0011_source_masters,,"PRIMARY KEY (sheet, column_index)"
+staging.column_map_core_b0011,,FOREIGN KEY,sheet column_index,staging.column_map,sheet column_index,0011_source_masters,,"FOREIGN KEY (sheet, column_index) REFERENCES staging.column_map (sheet, column_index)"
+outbox.delivery_attempt,,FOREIGN KEY,event_id,outbox.outbox_events,event_id,0012_outbox_delivery,,inline
+outbox.delivery_attempt,,CHECK,attempt_no,,,0012_outbox_delivery,,CHECK (attempt_no >= 1)
+outbox.delivery_attempt,,CHECK,claim_epoch,,,0012_outbox_delivery,,CHECK (claim_epoch >= 1)
+outbox.delivery_attempt,,CHECK,worker_id,,,0012_outbox_delivery,,"CHECK (worker_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+outbox.delivery_attempt,,CHECK,sink_label,,,0012_outbox_delivery,,CHECK (sink_label = 'LOCAL_SYNTHETIC_SINK_NOT_DRIVE_NOT_EMAIL')
+outbox.delivery_attempt,,CHECK,outcome,,,0012_outbox_delivery,,"CHECK (outcome IN ('OPEN', 'DELIVERED_CREATED', 'DELIVERED_ALREADY_PRESENT', 'DELIVERED_CONFIRMED_BY_LOOKUP', 'FAILED_RETRYABLE', 'FAILED_PERMANENT', 'OUTCOME_UNKNOWN', 'SINK_CONFLICT', 'LEASE_EXPIRED"
+outbox.delivery_attempt,,PRIMARY KEY,event_id attempt_no,,,0012_outbox_delivery,,"PRIMARY KEY (event_id, attempt_no)"
+outbox.delivery_attempt,,UNIQUE,event_id claim_epoch,,,0012_outbox_delivery,,"UNIQUE (event_id, claim_epoch)"
+outbox.delivery_attempt,,CHECK,,,,0012_outbox_delivery,,CHECK ((outcome = 'OPEN') = (closed_at IS NULL))
+outbox.delivery_attempt,ux_delivery_attempt_one_open,UNIQUE INDEX (partial),event_id,,,0012_outbox_delivery,,WHERE outcome = 'OPEN'
+outbox.delivery_receipt,,PRIMARY KEY,event_id,,,0012_outbox_delivery,,inline
+outbox.delivery_receipt,,FOREIGN KEY,event_id,outbox.outbox_events,event_id,0012_outbox_delivery,,inline
+outbox.delivery_receipt,,CHECK,sink_label,,,0012_outbox_delivery,,CHECK (sink_label = 'LOCAL_SYNTHETIC_SINK_NOT_DRIVE_NOT_EMAIL')
+outbox.delivery_receipt,,CHECK,sink_status,,,0012_outbox_delivery,,"CHECK (sink_status IN ('CREATED', 'ALREADY_PRESENT', 'FOUND_BY_LOOKUP'))"
+outbox.delivery_receipt,,CHECK,payload_sha256,,,0012_outbox_delivery,,CHECK (payload_sha256 ~ '^[0-9a-f]{64}$')
+outbox.delivery_receipt,,CHECK,sink_bytes_sha256,,,0012_outbox_delivery,,CHECK (sink_bytes_sha256 ~ '^[0-9a-f]{64}$')
+outbox.delivery_receipt,,CHECK,relative_path,,,0012_outbox_delivery,,CHECK (relative_path ~ '^evt-[0-9a-f-]{36}\.json$')
+outbox.delivery_receipt,,FOREIGN KEY,event_id attempt_no,outbox.delivery_attempt,event_id attempt_no,0012_outbox_delivery,,"FOREIGN KEY (event_id, attempt_no) REFERENCES outbox.delivery_attempt (event_id, attempt_no)"
+outbox.delivery_receipt,,CHECK,,,,0012_outbox_delivery,,CHECK (sink_key = event_id::text)
+staging.column_type_approval,,CHECK,approved_type,,,0013_import_classification,,CHECK (NOT staging.km_is_missing(approved_type))
+staging.column_type_approval,,CHECK,approval_ref,,,0013_import_classification,,CHECK (NOT staging.km_is_missing(approval_ref))
+staging.column_type_approval,,CHECK,approved_by,,,0013_import_classification,,CHECK (NOT staging.km_is_missing(approved_by))
+staging.column_type_approval,,PRIMARY KEY,sheet column_index approval_ref,,,0013_import_classification,,"PRIMARY KEY (sheet, column_index, approval_ref)"
+staging.column_type_approval,,FOREIGN KEY,sheet column_index,staging.column_map,sheet column_index,0013_import_classification,,"FOREIGN KEY (sheet, column_index) REFERENCES staging.column_map (sheet, column_index)"
+staging.cross_batch_identity,,CHECK,incoming_content_sha256,,,0013_import_classification,,CHECK (incoming_content_sha256 ~ '^[0-9a-f]{64}$')
+staging.cross_batch_identity,,CHECK,reference_kind,,,0013_import_classification,,"CHECK (reference_kind IN ('CORE_ROW', 'EARLIER_BATCH_ROW'))"
+staging.cross_batch_identity,,CHECK,reference_content_sha256,,,0013_import_classification,,CHECK (reference_content_sha256 ~ '^[0-9a-f]{64}$')
+staging.cross_batch_identity,,CHECK,classification,,,0013_import_classification,,"CHECK (classification IN ('UNCHANGED', 'CHANGED_CANDIDATE', 'CONFLICT'))"
+staging.cross_batch_identity,,CHECK,outcome,,,0013_import_classification,,"CHECK (outcome IN ('NO_ACTION_UNCHANGED', 'HELD_FOR_REVIEW'))"
+staging.cross_batch_identity,,PRIMARY KEY,core_table incoming_batch_id incoming_sheet incoming_source_row_number,,,0013_import_classification,,"PRIMARY KEY (core_table, incoming_batch_id, incoming_sheet, incoming_source_row_number)"
+staging.cross_batch_identity,,FOREIGN KEY,incoming_batch_id incoming_sheet incoming_source_row_number,raw.source_row,batch_id sheet source_row_number,0013_import_classification,,"FOREIGN KEY (incoming_batch_id, incoming_sheet, incoming_source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+staging.cross_batch_identity,,FOREIGN KEY,reference_batch_id reference_sheet reference_source_row_number,raw.source_row,batch_id sheet source_row_number,0013_import_classification,,"FOREIGN KEY (reference_batch_id, reference_sheet, reference_source_row_number) REFERENCES raw.source_row (batch_id, sheet, source_row_number)"
+staging.cross_batch_identity,,CHECK,,,,0013_import_classification,,CHECK ((classification = 'UNCHANGED') = (outcome = 'NO_ACTION_UNCHANGED'))
+staging.cross_batch_identity,,CHECK,,,,0013_import_classification,,CHECK (reference_kind <> 'EARLIER_BATCH_ROW' OR (reference_batch_id IS NOT NULL AND reference_sheet IS NOT NULL AND reference_source_row_number IS NOT NULL))
+staging.cross_batch_identity,,CHECK,,,,0013_import_classification,,CHECK (reference_kind <> 'CORE_ROW' OR (reference_core_origin IS NOT NULL AND reference_core_row_version IS NOT NULL))
+ship.plan_input,,PRIMARY KEY,shipping_plan_id,,,0014_ship_draft_slice,,inline
+ship.plan_input,,CHECK,shipping_plan_id,,,0014_ship_draft_slice,,"CHECK (shipping_plan_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+ship.plan_input,,CHECK,plan_version,,,0014_ship_draft_slice,,CHECK (plan_version >= 1)
+ship.plan_input,,CHECK,status,,,0014_ship_draft_slice,,"CHECK (status IN ('draft', 'pending_approval', 'approved', 'cancelled'))"
+ship.plan_input,,CHECK,company,,,0014_ship_draft_slice,,CHECK (btrim(company) <> '')
+ship.plan_input,,CHECK,sys_origin,,,0014_ship_draft_slice,,CHECK (sys_origin = 'SYNTHETIC_TEST')
+ship.plan_input_lines,,PRIMARY KEY,shipping_plan_line_id,,,0014_ship_draft_slice,,inline
+ship.plan_input_lines,,CHECK,shipping_plan_line_id,,,0014_ship_draft_slice,,"CHECK (shipping_plan_line_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+ship.plan_input_lines,,FOREIGN KEY,shipping_plan_id,ship.plan_input,shipping_plan_id,0014_ship_draft_slice,,inline
+ship.plan_input_lines,,CHECK,sku,,,0014_ship_draft_slice,,CHECK (btrim(sku) <> '')
+ship.plan_input_lines,,CHECK,inventory_condition,,,0014_ship_draft_slice,,CHECK (btrim(inventory_condition) <> '')
+ship.plan_input_lines,,CHECK,approved_qty,,,0014_ship_draft_slice,,CHECK (approved_qty IS NULL OR approved_qty > 0)
+ship.plan_input_lines,,CHECK,sys_origin,,,0014_ship_draft_slice,,CHECK (sys_origin = 'SYNTHETIC_TEST')
+ship.stock_pools,,PRIMARY KEY,stock_pool_id,,,0014_ship_draft_slice,,inline
+ship.stock_pools,,CHECK,stock_pool_id,,,0014_ship_draft_slice,,"CHECK (stock_pool_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+ship.stock_pools,,CHECK,stock_domain,,,0014_ship_draft_slice,,"CHECK (stock_domain IN ('FACTORY', 'OVERSEAS'))"
+ship.stock_pools,,CHECK,warehouse_id,,,0014_ship_draft_slice,,CHECK (btrim(warehouse_id) <> '')
+ship.stock_pools,,CHECK,sku,,,0014_ship_draft_slice,,CHECK (btrim(sku) <> '')
+ship.stock_pools,,CHECK,inventory_condition,,,0014_ship_draft_slice,,CHECK (btrim(inventory_condition) <> '')
+ship.stock_pools,,CHECK,stock_owner_company,,,0014_ship_draft_slice,,CHECK (btrim(stock_owner_company) <> '')
+ship.stock_pools,,CHECK,on_hand_qty,,,0014_ship_draft_slice,,CHECK (on_hand_qty IS NULL OR on_hand_qty >= 0)
+ship.stock_pools,,CHECK,reserved_qty,,,0014_ship_draft_slice,,CHECK (reserved_qty >= 0)
+ship.stock_pools,,CHECK,pool_version,,,0014_ship_draft_slice,,CHECK (pool_version >= 1)
+ship.stock_pools,,CHECK,sys_origin,,,0014_ship_draft_slice,,CHECK (sys_origin = 'SYNTHETIC_TEST')
+ship.stock_pools,ck_ship_stock_pools_no_over_reservation,CHECK,,,,0014_ship_draft_slice,,CHECK (on_hand_qty IS NULL OR reserved_qty <= on_hand_qty)
+ship.stock_pools,uq_ship_stock_pools_key,UNIQUE,warehouse_id sku inventory_condition stock_owner_company,,,0014_ship_draft_slice,0017_stock_source_bridge,"UNIQUE (warehouse_id, sku, inventory_condition, stock_owner_company)"
+ship.plan_shipment_links,,PRIMARY KEY,shipping_plan_id,,,0014_ship_draft_slice,0021_ship_draft_cancel_recreate,inline
+ship.plan_shipment_links,,FOREIGN KEY,shipping_plan_id,ship.plan_input,shipping_plan_id,0014_ship_draft_slice,,inline
+ship.plan_shipment_links,,UNIQUE,shipment_id,,,0014_ship_draft_slice,,inline
+ship.plan_shipment_links,,FOREIGN KEY,shipment_id,core.shipments,shipment_id,0014_ship_draft_slice,,inline
+ship.plan_shipment_links,,FOREIGN KEY,command_receipt_id,outbox.command_receipts,receipt_id,0014_ship_draft_slice,,inline
+ship.stock_reservations,,PRIMARY KEY,reservation_id,,,0014_ship_draft_slice,,inline
+ship.stock_reservations,,FOREIGN KEY,shipment_id,core.shipments,shipment_id,0014_ship_draft_slice,,inline
+ship.stock_reservations,,UNIQUE,shipment_line_id,,,0014_ship_draft_slice,,inline
+ship.stock_reservations,,FOREIGN KEY,shipment_line_id,core.shipment_lines,shipment_line_id,0014_ship_draft_slice,,inline
+ship.stock_reservations,,FOREIGN KEY,shipping_plan_id,ship.plan_input,shipping_plan_id,0014_ship_draft_slice,,inline
+ship.stock_reservations,,UNIQUE,shipping_plan_line_id,,,0014_ship_draft_slice,0021_ship_draft_cancel_recreate,inline
+ship.stock_reservations,,FOREIGN KEY,shipping_plan_line_id,ship.plan_input_lines,shipping_plan_line_id,0014_ship_draft_slice,,inline
+ship.stock_reservations,,FOREIGN KEY,stock_pool_id,ship.stock_pools,stock_pool_id,0014_ship_draft_slice,,inline
+ship.stock_reservations,,CHECK,qty,,,0014_ship_draft_slice,,CHECK (qty > 0)
+ship.stock_reservations,,FOREIGN KEY,command_receipt_id,outbox.command_receipts,receipt_id,0014_ship_draft_slice,,inline
+outbox.ordered_event_type,,PRIMARY KEY,event_type,,,0015_outbox_ops,,inline
+outbox.ordered_event_type,,CHECK,event_type,,,0015_outbox_ops,,"CHECK (event_type ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+outbox.ordered_event_type,,CHECK,registered_by,,,0015_outbox_ops,,"CHECK (registered_by ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+outbox.ordered_event_type,,CHECK,note,,,0015_outbox_ops,,CHECK (length(btrim(note)) > 0)
+outbox.aggregate_counter,,CHECK,last_seq,,,0015_outbox_ops,,CHECK (last_seq >= 1)
+outbox.aggregate_counter,,PRIMARY KEY,aggregate_type aggregate_id,,,0015_outbox_ops,,"PRIMARY KEY (aggregate_type, aggregate_id)"
+outbox.event_sequence,,PRIMARY KEY,event_id,,,0015_outbox_ops,,inline
+outbox.event_sequence,,FOREIGN KEY,event_id,outbox.outbox_events,event_id,0015_outbox_ops,,inline
+outbox.event_sequence,,CHECK,aggregate_seq,,,0015_outbox_ops,,CHECK (aggregate_seq >= 1)
+outbox.event_sequence,,UNIQUE,aggregate_type aggregate_id aggregate_seq,,,0015_outbox_ops,,"UNIQUE (aggregate_type, aggregate_id, aggregate_seq)"
+jobs.po_request_binding,,PRIMARY KEY,request_id,,,0016_request_binding,,inline
+jobs.po_request_binding,,CHECK,request_id,,,0016_request_binding,,"CHECK (request_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+jobs.po_request_binding,,CHECK,purchase_order_id,,,0016_request_binding,,CHECK (purchase_order_id <> '')
+jobs.po_request_binding,,CHECK,bound_source,,,0016_request_binding,,"CHECK (bound_source IN ('SERVICE_GATE', 'JOB_INSERT', 'REGENERATE_COMMAND', 'BACKFILL_0016'))"
+ship.stock_pools,uq_ship_stock_pools_wh_sku,UNIQUE,warehouse_id sku,,,0017_stock_source_bridge,,"UNIQUE (warehouse_id, sku)"
+ship.stock_pools,uq_ship_stock_pools_key,DROP,,,,0017_stock_source_bridge,,DROP CONSTRAINT uq_ship_stock_pools_key
+ship.stock_pools,ck_ship_stock_pools_condition_not_a_key,CHECK,,,,0017_stock_source_bridge,,CHECK (inventory_condition = 'NOT_A_STOCK_DIMENSION') NOT VALID
+ship.plan_input_lines,,CHECK,marketplace_sku_id,,,0017_stock_source_bridge,,"CHECK (marketplace_sku_id IS NULL OR marketplace_sku_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+ship.source_snapshots,,PRIMARY KEY,snapshot_id,,,0017_stock_source_bridge,,inline
+ship.source_snapshots,,CHECK,snapshot_id,,,0017_stock_source_bridge,,"CHECK (snapshot_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+ship.source_snapshots,,CHECK,source_kind,,,0017_stock_source_bridge,,"CHECK (source_kind IN ('LISTING_MASTER', 'WAREHOUSE_MASTER', 'FACTORY_STOCK', 'OVERSEAS_STOCK'))"
+ship.source_snapshots,,CHECK,snapshot_version,,,0017_stock_source_bridge,,CHECK (snapshot_version >= 1)
+ship.source_snapshots,,CHECK,read_status,,,0017_stock_source_bridge,,"CHECK (read_status IN ('OK', 'MISSING', 'FAILED', 'UNTRUSTED'))"
+ship.source_snapshots,,CHECK,row_count,,,0017_stock_source_bridge,,CHECK (row_count >= 0)
+ship.source_snapshots,,CHECK,source_digest,,,0017_stock_source_bridge,,CHECK (source_digest IS NULL OR source_digest ~ '^sha256:[0-9a-f]{64}$')
+ship.source_snapshots,,CHECK,sys_origin,,,0017_stock_source_bridge,,CHECK (sys_origin = 'SYNTHETIC_TEST')
+ship.source_snapshots,uq_ship_source_snapshots_version,UNIQUE,source_kind snapshot_version,,,0017_stock_source_bridge,,"UNIQUE (source_kind, snapshot_version)"
+ship.source_snapshots,uq_ship_source_snapshots_kind_id,UNIQUE,snapshot_id source_kind,,,0017_stock_source_bridge,,"UNIQUE (snapshot_id, source_kind)"
+ship.source_snapshots,ck_ship_source_snapshots_ok_has_digest,CHECK,,,,0017_stock_source_bridge,,CHECK (read_status <> 'OK' OR source_digest IS NOT NULL)
+ship.source_snapshots,ck_ship_source_snapshots_not_ok_is_empty,CHECK,,,,0017_stock_source_bridge,,CHECK (read_status = 'OK' OR (row_count = 0 AND source_digest IS NULL))
+ship.source_heads,,PRIMARY KEY,source_kind,,,0017_stock_source_bridge,,inline
+ship.source_heads,,CHECK,source_kind,,,0017_stock_source_bridge,,"CHECK (source_kind IN ('LISTING_MASTER', 'WAREHOUSE_MASTER', 'FACTORY_STOCK', 'OVERSEAS_STOCK'))"
+ship.source_heads,,CHECK,snapshot_version,,,0017_stock_source_bridge,,CHECK (snapshot_version >= 1)
+ship.source_heads,fk_ship_source_heads_snapshot,FOREIGN KEY,snapshot_id source_kind,ship.source_snapshots,snapshot_id source_kind,0017_stock_source_bridge,,"FOREIGN KEY (snapshot_id, source_kind) REFERENCES ship.source_snapshots (snapshot_id, source_kind)"
+ship.source_listing_rows,,FOREIGN KEY,snapshot_id,ship.source_snapshots,snapshot_id,0017_stock_source_bridge,,inline
+ship.source_listing_rows,,CHECK,source_row_id,,,0017_stock_source_bridge,,"CHECK (source_row_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+ship.source_listing_rows,,CHECK,marketplace_sku_id,,,0017_stock_source_bridge,,CHECK (btrim(marketplace_sku_id) <> '')
+ship.source_listing_rows,,CHECK,sku,,,0017_stock_source_bridge,,CHECK (btrim(sku) <> '')
+ship.source_listing_rows,,PRIMARY KEY,snapshot_id source_row_id,,,0017_stock_source_bridge,,"PRIMARY KEY (snapshot_id, source_row_id)"
+ship.source_listing_rows,uq_ship_source_listing_rows_msku,UNIQUE,snapshot_id marketplace_sku_id,,,0017_stock_source_bridge,,"UNIQUE (snapshot_id, marketplace_sku_id)"
+ship.source_warehouse_rows,,FOREIGN KEY,snapshot_id,ship.source_snapshots,snapshot_id,0017_stock_source_bridge,,inline
+ship.source_warehouse_rows,,CHECK,source_row_id,,,0017_stock_source_bridge,,"CHECK (source_row_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+ship.source_warehouse_rows,,CHECK,warehouse_id,,,0017_stock_source_bridge,,CHECK (btrim(warehouse_id) <> '')
+ship.source_warehouse_rows,,PRIMARY KEY,snapshot_id source_row_id,,,0017_stock_source_bridge,,"PRIMARY KEY (snapshot_id, source_row_id)"
+ship.source_warehouse_rows,uq_ship_source_warehouse_rows_wh,UNIQUE,snapshot_id warehouse_id,,,0017_stock_source_bridge,,"UNIQUE (snapshot_id, warehouse_id)"
+ship.source_stock_rows,,FOREIGN KEY,snapshot_id,ship.source_snapshots,snapshot_id,0017_stock_source_bridge,,inline
+ship.source_stock_rows,,CHECK,source_row_id,,,0017_stock_source_bridge,,"CHECK (source_row_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+ship.source_stock_rows,,CHECK,warehouse_id,,,0017_stock_source_bridge,,CHECK (btrim(warehouse_id) <> '')
+ship.source_stock_rows,,CHECK,sku,,,0017_stock_source_bridge,,CHECK (btrim(sku) <> '')
+ship.source_stock_rows,,PRIMARY KEY,snapshot_id source_row_id,,,0017_stock_source_bridge,,"PRIMARY KEY (snapshot_id, source_row_id)"
+ship.source_stock_rows,uq_ship_source_stock_rows_key,UNIQUE,snapshot_id warehouse_id sku,,,0017_stock_source_bridge,,"UNIQUE (snapshot_id, warehouse_id, sku)"
+ship.source_stock_ledger_rows,,FOREIGN KEY,snapshot_id,ship.source_snapshots,snapshot_id,0017_stock_source_bridge,,inline
+ship.source_stock_ledger_rows,,CHECK,source_row_id,,,0017_stock_source_bridge,,"CHECK (source_row_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+ship.source_stock_ledger_rows,,CHECK,warehouse_id,,,0017_stock_source_bridge,,CHECK (btrim(warehouse_id) <> '')
+ship.source_stock_ledger_rows,,CHECK,sku,,,0017_stock_source_bridge,,CHECK (btrim(sku) <> '')
+ship.source_stock_ledger_rows,,PRIMARY KEY,snapshot_id source_row_id,,,0017_stock_source_bridge,,"PRIMARY KEY (snapshot_id, source_row_id)"
+ship.reservation_source_lineage,,PRIMARY KEY,shipment_line_id,,,0017_stock_source_bridge,,inline
+ship.reservation_source_lineage,,FOREIGN KEY,shipment_line_id,core.shipment_lines,shipment_line_id,0017_stock_source_bridge,,inline
+ship.reservation_source_lineage,,UNIQUE,shipping_plan_line_id,,,0017_stock_source_bridge,0021_ship_draft_cancel_recreate,inline
+ship.reservation_source_lineage,,FOREIGN KEY,shipping_plan_line_id,ship.plan_input_lines,shipping_plan_line_id,0017_stock_source_bridge,,inline
+ship.reservation_source_lineage,,FOREIGN KEY,stock_pool_id,ship.stock_pools,stock_pool_id,0017_stock_source_bridge,,inline
+ship.reservation_source_lineage,,CHECK,resolved_condition,,,0017_stock_source_bridge,,"CHECK (resolved_condition IN ('NEW', 'LIKE_NEW'))"
+ship.reservation_source_lineage,,CHECK,condition_status,,,0017_stock_source_bridge,,"CHECK (condition_status IN ('OK', 'BLANK_DEFAULT'))"
+ship.reservation_source_lineage,,CHECK,resolved_purpose,,,0017_stock_source_bridge,,"CHECK (resolved_purpose IN ('GENERAL', 'REFURBISH'))"
+ship.reservation_source_lineage,,CHECK,purpose_status,,,0017_stock_source_bridge,,"CHECK (purpose_status IN ('OK', 'BLANK_DEFAULT'))"
+ship.reservation_source_lineage,,CHECK,bridged_qty,,,0017_stock_source_bridge,,CHECK (bridged_qty >= 0)
+ship.reservation_source_lineage,,CHECK,stock_view_digest,,,0017_stock_source_bridge,,CHECK (stock_view_digest ~ '^sha256:[0-9a-f]{64}$')
+ship.reservation_source_lineage,,FOREIGN KEY,command_receipt_id,outbox.command_receipts,receipt_id,0017_stock_source_bridge,,inline
+ship.reservation_source_lineage,fk_ship_lineage_listing_row,FOREIGN KEY,listing_snapshot_id listing_source_row_id,ship.source_listing_rows,snapshot_id source_row_id,0017_stock_source_bridge,,"FOREIGN KEY (listing_snapshot_id, listing_source_row_id) REFERENCES ship.source_listing_rows (snapshot_id, source_row_id)"
+ship.reservation_source_lineage,fk_ship_lineage_warehouse_row,FOREIGN KEY,warehouse_snapshot_id warehouse_source_row_id,ship.source_warehouse_rows,snapshot_id source_row_id,0017_stock_source_bridge,,"FOREIGN KEY (warehouse_snapshot_id, warehouse_source_row_id) REFERENCES ship.source_warehouse_rows (snapshot_id, source_row_id)"
+ship.reservation_source_lineage,fk_ship_lineage_stock_row,FOREIGN KEY,stock_snapshot_id stock_source_row_id,ship.source_stock_rows,snapshot_id source_row_id,0017_stock_source_bridge,,"FOREIGN KEY (stock_snapshot_id, stock_source_row_id) REFERENCES ship.source_stock_rows (snapshot_id, source_row_id)"
+jobs.po_service_call_effect,,PRIMARY KEY,effect_id,,,0018_service_call_effect,,inline
+jobs.po_service_call_effect,,CHECK,op,,,0018_service_call_effect,,"CHECK (op IN ('GENERATE', 'REGENERATE'))"
+jobs.po_service_call_effect,,CHECK,request_id,,,0018_service_call_effect,,"CHECK (request_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+jobs.po_service_call_effect,,CHECK,purchase_order_id,,,0018_service_call_effect,,CHECK (purchase_order_id <> '')
+jobs.po_service_call_effect,,CHECK,worker_id,,,0018_service_call_effect,,CHECK (worker_id <> '')
+jobs.po_service_call_effect,,CHECK,binding,,,0018_service_call_effect,,"CHECK (binding IN ('CREATED', 'EXISTING'))"
+jobs.po_service_call_effect,,CHECK,regenerate_command,,,0018_service_call_effect,,"CHECK (regenerate_command IN ('NOT_APPLICABLE', 'NOT_REACHED', 'CREATED', 'EXISTING_SAME', 'REFUSED', 'UNKNOWN'))"
+jobs.po_service_call_effect,,CHECK,machine,,,0018_service_call_effect,,"CHECK (machine IN ('NOT_CALLED', 'RETURNED', 'THREW'))"
+jobs.po_service_call_effect,,CHECK,before_snapshot,,,0018_service_call_effect,,CHECK (before_snapshot IS NULL OR jsonb_typeof(before_snapshot) = 'object')
+jobs.po_service_call_effect,,CHECK,after_snapshot,,,0018_service_call_effect,,CHECK (after_snapshot IS NULL OR jsonb_typeof(after_snapshot) = 'object')
+jobs.po_service_call_effect,,CHECK,disclosure,,,0018_service_call_effect,,"CHECK (disclosure IN ('DISCLOSED', 'WITHHELD_DENY', 'OUTCOME_UNKNOWN'))"
+jobs.po_service_call_effect,,CHECK,public_reason,,,0018_service_call_effect,,"CHECK (public_reason ~ '^[A-Z][A-Z0-9_]{0,63}$')"
+jobs.po_service_call_effect,,CHECK,internal_cause,,,0018_service_call_effect,,CHECK (length(internal_cause) <= 400)
+ship_cancel.draft_cancellations,,PRIMARY KEY,cancellation_id,,,0020_cancel_release_candidate,,inline
+ship_cancel.draft_cancellations,,UNIQUE,shipment_id,,,0020_cancel_release_candidate,,inline
+ship_cancel.draft_cancellations,,FOREIGN KEY,shipment_id,core.shipments,shipment_id,0020_cancel_release_candidate,,inline
+ship_cancel.draft_cancellations,,CHECK,shipping_plan_id,,,0020_cancel_release_candidate,,CHECK (btrim(shipping_plan_id) <> '')
+ship_cancel.draft_cancellations,,CHECK,candidate_mode,,,0020_cancel_release_candidate,,"CHECK (candidate_mode IN ('RELEASE_AND_REOPEN', 'CLOSE_AND_HOLD', 'RELEASE_AND_REAPPROVE'))"
+ship_cancel.draft_cancellations,,CHECK,plan_disposition,,,0020_cancel_release_candidate,,"CHECK (plan_disposition IN ('REOPENED_FOR_NEW_DRAFT', 'CLOSED_NO_NEW_DRAFT', 'RETURNED_TO_PENDING_APPROVAL'))"
+ship_cancel.draft_cancellations,,CHECK,release_path,,,0020_cancel_release_candidate,,"CHECK (release_path IN ('RELEASED_WITH_CANCEL', 'HELD_FOR_NAMED_RELEASE'))"
+ship_cancel.draft_cancellations,,CHECK,prior_row_version,,,0020_cancel_release_candidate,,CHECK (prior_row_version >= 1)
+ship_cancel.draft_cancellations,,CHECK,requesting_company,,,0020_cancel_release_candidate,,CHECK (btrim(requesting_company) <> '')
+ship_cancel.draft_cancellations,,CHECK,reservation_count,,,0020_cancel_release_candidate,,CHECK (reservation_count >= 1)
+ship_cancel.draft_cancellations,,CHECK,reserved_qty_total,,,0020_cancel_release_candidate,,CHECK (reserved_qty_total >= 1)
+ship_cancel.draft_cancellations,,CHECK,cancel_reason,,,0020_cancel_release_candidate,,CHECK (cancel_reason IS NULL OR length(cancel_reason) <= 200)
+ship_cancel.draft_cancellations,,CHECK,cancelled_by,,,0020_cancel_release_candidate,,CHECK (btrim(cancelled_by) <> '')
+ship_cancel.draft_cancellations,,FOREIGN KEY,command_receipt_id,outbox.command_receipts,receipt_id,0020_cancel_release_candidate,,inline
+ship_cancel.draft_cancellations,ck_ship_cancel_mode_shape,CHECK,,,,0020_cancel_release_candidate,,CHECK ( (candidate_mode = 'RELEASE_AND_REOPEN' AND plan_disposition = 'REOPENED_FOR_NEW_DRAFT' AND release_path = 'RELEASED_WITH_CANCEL') OR (candidate_mode = 'CLOSE_AND_HOLD' AND plan_disposition = '
+ship_cancel.reservation_releases,,PRIMARY KEY,release_id,,,0020_cancel_release_candidate,,inline
+ship_cancel.reservation_releases,,UNIQUE,reservation_id,,,0020_cancel_release_candidate,,inline
+ship_cancel.reservation_releases,,FOREIGN KEY,cancellation_id,ship_cancel.draft_cancellations,cancellation_id,0020_cancel_release_candidate,,inline
+ship_cancel.reservation_releases,,CHECK,release_kind,,,0020_cancel_release_candidate,,"CHECK (release_kind IN ('WITH_CANCEL', 'NAMED_RELEASE'))"
+ship_cancel.reservation_releases,,CHECK,qty,,,0020_cancel_release_candidate,,CHECK (qty > 0)
+ship_cancel.reservation_releases,,FOREIGN KEY,command_receipt_id,outbox.command_receipts,receipt_id,0020_cancel_release_candidate,,inline
+ship_cancel.reservation_releases,ck_ship_cancel_release_pool_moved,CHECK,,,,0020_cancel_release_candidate,,CHECK (pool_reserved_after = pool_reserved_before - qty AND pool_reserved_after >= 0 AND pool_version_after = pool_version_before + 1)
+ship_cancel.draft_cancellations,,CHECK,owner_decision,,,0021_ship_draft_cancel_recreate,,CHECK (owner_decision IS NULL OR owner_decision = 'OD-20261218-01')
+ship_cancel.draft_cancellations,ck_ship_cancel_1a_only,CHECK,,,,0021_ship_draft_cancel_recreate,,"CHECK (coalesce(owner_decision, '') = 'OD-20261218-01' AND candidate_mode = 'RELEASE_AND_REOPEN') NOT VALID"
+ship_cancel.reservation_releases,ck_ship_cancel_release_with_cancel_only,CHECK,,,,0021_ship_draft_cancel_recreate,,CHECK (release_kind = 'WITH_CANCEL') NOT VALID
+ship.plan_shipment_links,plan_shipment_links_pkey,DROP,,,,0021_ship_draft_cancel_recreate,,DROP CONSTRAINT plan_shipment_links_pkey
+ship.plan_shipment_links,pk_ship_plan_shipment_links_shipment,PRIMARY KEY,shipment_id,,,0021_ship_draft_cancel_recreate,,PRIMARY KEY (shipment_id)
+ship.plan_shipment_links,,CHECK,link_status,,,0021_ship_draft_cancel_recreate,,"CHECK (link_status IN ('ACTIVE', 'ENDED'))"
+ship.plan_shipment_links,,FOREIGN KEY,ended_by_cancellation_id,ship_cancel.draft_cancellations,cancellation_id,0021_ship_draft_cancel_recreate,,inline
+ship.plan_shipment_links,,CHECK,plan_version,,,0021_ship_draft_cancel_recreate,,CHECK (plan_version IS NULL OR plan_version >= 1)
+ship.plan_shipment_links,,CHECK,plan_content_digest,,,0021_ship_draft_cancel_recreate,,CHECK (plan_content_digest IS NULL OR plan_content_digest ~ '^sha256:[0-9a-f]{64}$')
+ship.plan_shipment_links,ck_ship_plan_links_end_shape,CHECK,,,,0021_ship_draft_cancel_recreate,,CHECK ((link_status = 'ACTIVE' AND ended_at IS NULL AND ended_by_cancellation_id IS NULL) OR (link_status = 'ENDED' AND ended_at IS NOT NULL AND ended_by_cancellation_id IS NOT NULL))
+ship.plan_shipment_links,uq_ship_plan_links_one_active,UNIQUE INDEX (partial),shipping_plan_id,,,0021_ship_draft_cancel_recreate,,WHERE link_status = 'ACTIVE'
+ship.stock_reservations,stock_reservations_shipping_plan_line_id_key,DROP,,,,0021_ship_draft_cancel_recreate,,DROP CONSTRAINT stock_reservations_shipping_plan_line_id_key
+ship.stock_reservations,uq_ship_reservations_plan_line_shipment,UNIQUE,shipping_plan_line_id shipment_id,,,0021_ship_draft_cancel_recreate,,"UNIQUE (shipping_plan_line_id, shipment_id)"
+ship.reservation_source_lineage,reservation_source_lineage_shipping_plan_line_id_key,DROP,,,,0021_ship_draft_cancel_recreate,,DROP CONSTRAINT reservation_source_lineage_shipping_plan_line_id_key
+ship_approval.plan_approvals,,CHECK,shipping_plan_id,,,0022_ship_plan_approval_epoch,,CHECK (btrim(shipping_plan_id) <> '')
+ship_approval.plan_approvals,,CHECK,approval_epoch,,,0022_ship_plan_approval_epoch,,CHECK (approval_epoch >= 1)
+ship_approval.plan_approvals,,CHECK,plan_version,,,0022_ship_plan_approval_epoch,,CHECK (plan_version >= 1)
+ship_approval.plan_approvals,,CHECK,content_fingerprint,,,0022_ship_plan_approval_epoch,,CHECK (content_fingerprint IS NULL OR content_fingerprint ~ '^pgfp1:[0-9a-f]{64}$')
+ship_approval.plan_approvals,,CHECK,approval_origin,,,0022_ship_plan_approval_epoch,,"CHECK (approval_origin IN ('INSERTED_APPROVED', 'APPROVAL_TRANSITION'))"
+ship_approval.plan_approvals,,PRIMARY KEY,shipping_plan_id approval_epoch,,,0022_ship_plan_approval_epoch,,"PRIMARY KEY (shipping_plan_id, approval_epoch)"
+ship_approval.plan_approvals,ck_ship_approval_origin_shape,CHECK,,,,0022_ship_plan_approval_epoch,,CHECK ((approval_origin = 'INSERTED_APPROVED' AND content_fingerprint IS NULL AND approval_epoch = 1) OR (approval_origin = 'APPROVAL_TRANSITION' AND content_fingerprint IS NOT NULL))
+ship.plan_input,,CHECK,approval_epoch,,,0022_ship_plan_approval_epoch,,CHECK (approval_epoch >= 0)
+ship.plan_shipment_links,,CHECK,approval_epoch,,,0022_ship_plan_approval_epoch,,CHECK (approval_epoch IS NULL OR approval_epoch >= 0)
+ship.plan_shipment_links,,CHECK,content_fingerprint,,,0022_ship_plan_approval_epoch,,CHECK (content_fingerprint IS NULL OR content_fingerprint ~ '^pgfp1:[0-9a-f]{64}$')
+ship.reservation_source_lineage,,CHECK,active_flag,,,0023_ship_warehouse_flags,,CHECK (active_flag IS NULL OR active_flag = 'TRUE')
+ship.reservation_source_lineage,,CHECK,replenishment_flag,,,0023_ship_warehouse_flags,,"CHECK (replenishment_flag IS NULL OR replenishment_flag IN ('TRUE', 'FALSE', 'UNKNOWN'))"
+ship_writer.enforcement_modes,,PRIMARY KEY,mode_seq,,,0024_pool_writer_registry,,inline
+ship_writer.enforcement_modes,,CHECK,mode,,,0024_pool_writer_registry,,"CHECK (mode IN ('REGISTERED_ONLY', 'ENFORCE_ALL'))"
+ship_writer.enforcement_modes,,CHECK,set_by,,,0024_pool_writer_registry,,"CHECK (set_by ~ '^(SYN-[A-Za-z0-9._:-]{1,120}|MIGRATION_0024)$')"
+ship_writer.enforcement_modes,,CHECK,reason,,,0024_pool_writer_registry,,CHECK (btrim(reason) <> '' AND length(reason) <= 200)
+ship_writer.enforcement_modes,,CHECK,candidate_status,,,0024_pool_writer_registry,,CHECK (candidate_status = 'CANDIDATE_NOT_LIVE')
+ship_writer.pool_writer_transitions,,PRIMARY KEY,transition_seq,,,0024_pool_writer_registry,,inline
+ship_writer.pool_writer_transitions,,UNIQUE,request_id,,,0024_pool_writer_registry,,inline
+ship_writer.pool_writer_transitions,,CHECK,request_id,,,0024_pool_writer_registry,,"CHECK (request_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+ship_writer.pool_writer_transitions,,CHECK,request_digest,,,0024_pool_writer_registry,,CHECK (request_digest ~ '^[0-9a-f]{32}$')
+ship_writer.pool_writer_transitions,,CHECK,action,,,0024_pool_writer_registry,,"CHECK (action IN ('REGISTER', 'TRANSITION'))"
+ship_writer.pool_writer_transitions,,CHECK,warehouse_id,,,0024_pool_writer_registry,,CHECK (btrim(warehouse_id) <> '')
+ship_writer.pool_writer_transitions,,CHECK,sku,,,0024_pool_writer_registry,,CHECK (btrim(sku) <> '')
+ship_writer.pool_writer_transitions,,CHECK,stock_pool_id,,,0024_pool_writer_registry,,CHECK (btrim(stock_pool_id) <> '')
+ship_writer.pool_writer_transitions,,CHECK,stock_owner_company,,,0024_pool_writer_registry,,CHECK (btrim(stock_owner_company) <> '')
+ship_writer.pool_writer_transitions,,CHECK,from_state,,,0024_pool_writer_registry,,"CHECK (from_state IS NULL OR from_state IN ('GS_ACTIVE', 'PREPARE', 'FROZEN', 'SERVER_ACTIVE', 'ROLLBACK_PENDING'))"
+ship_writer.pool_writer_transitions,,CHECK,to_state,,,0024_pool_writer_registry,,"CHECK (to_state IN ('GS_ACTIVE', 'PREPARE', 'FROZEN', 'SERVER_ACTIVE', 'ROLLBACK_PENDING'))"
+ship_writer.pool_writer_transitions,,CHECK,to_version,,,0024_pool_writer_registry,,CHECK (to_version >= 1)
+ship_writer.pool_writer_transitions,,CHECK,to_epoch,,,0024_pool_writer_registry,,CHECK (to_epoch >= 1)
+ship_writer.pool_writer_transitions,,CHECK,actor_id,,,0024_pool_writer_registry,,"CHECK (actor_id ~ '^SYN-[A-Za-z0-9._:-]{1,120}$')"
+ship_writer.pool_writer_transitions,,CHECK,reason,,,0024_pool_writer_registry,,CHECK (btrim(reason) <> '' AND length(reason) <= 200)
+ship_writer.pool_writer_transitions,,CHECK,approval_ref,,,0024_pool_writer_registry,,"CHECK (approval_ref IS NULL OR approval_ref ~ '^SYN-[A-Za-z0-9._:-]{1,120}$')"
+ship_writer.pool_writer_transitions,,CHECK,server_open_reserved,,,0024_pool_writer_registry,,CHECK (server_open_reserved >= 0)
+ship_writer.pool_writer_transitions,,CHECK,candidate_status,,,0024_pool_writer_registry,,CHECK (candidate_status = 'CANDIDATE_NOT_LIVE')
+ship_writer.pool_writer_transitions,ck_ship_writer_transition_shape,CHECK,,,,0024_pool_writer_registry,,CHECK ( (action = 'REGISTER' AND from_state IS NULL AND from_version IS NULL AND from_epoch IS NULL AND to_state = 'GS_ACTIVE' AND to_version = 1 AND to_epoch = 1) OR (action = 'TRANSITION' AND from_s
+ship_writer.pool_writers,,CHECK,warehouse_id,,,0024_pool_writer_registry,,CHECK (btrim(warehouse_id) <> '')
+ship_writer.pool_writers,,CHECK,sku,,,0024_pool_writer_registry,,CHECK (btrim(sku) <> '')
+ship_writer.pool_writers,,UNIQUE,stock_pool_id,,,0024_pool_writer_registry,,inline
+ship_writer.pool_writers,,CHECK,stock_pool_id,,,0024_pool_writer_registry,,CHECK (btrim(stock_pool_id) <> '')
+ship_writer.pool_writers,,CHECK,stock_owner_company,,,0024_pool_writer_registry,,CHECK (btrim(stock_owner_company) <> '')
+ship_writer.pool_writers,,CHECK,stock_domain,,,0024_pool_writer_registry,,"CHECK (stock_domain IN ('FACTORY', 'OVERSEAS'))"
+ship_writer.pool_writers,,CHECK,writer_state,,,0024_pool_writer_registry,,"CHECK (writer_state IN ('GS_ACTIVE', 'PREPARE', 'FROZEN', 'SERVER_ACTIVE', 'ROLLBACK_PENDING'))"
+ship_writer.pool_writers,,CHECK,writer_epoch,,,0024_pool_writer_registry,,CHECK (writer_epoch >= 1)
+ship_writer.pool_writers,,CHECK,row_version,,,0024_pool_writer_registry,,CHECK (row_version >= 1)
+ship_writer.pool_writers,,CHECK,candidate_status,,,0024_pool_writer_registry,,CHECK (candidate_status = 'CANDIDATE_NOT_LIVE')
+ship_writer.pool_writers,,CHECK,sys_origin,,,0024_pool_writer_registry,,CHECK (sys_origin = 'SYNTHETIC_TEST')
+ship_writer.pool_writers,,PRIMARY KEY,warehouse_id sku,,,0024_pool_writer_registry,,"PRIMARY KEY (warehouse_id, sku)"
+ship_writer.pool_writers,ck_ship_writer_server_active_has_freeze,CHECK,,,,0024_pool_writer_registry,,"CHECK (writer_state NOT IN ('SERVER_ACTIVE', 'ROLLBACK_PENDING') OR (freeze_stock_snapshot_id IS NOT NULL AND freeze_raw_reserved_qty IS NOT NULL AND freeze_ledger_reserved_qty IS NOT NULL))"
+ship_writer.gs_legacy_write_intents,,PRIMARY KEY,intent_seq,,,0024_pool_writer_registry,,inline
+ship_writer.gs_legacy_write_intents,,UNIQUE,request_id,,,0024_pool_writer_registry,,inline
+ship_writer.gs_legacy_write_intents,,CHECK,request_id,,,0024_pool_writer_registry,,"CHECK (request_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+ship_writer.gs_legacy_write_intents,,CHECK,warehouse_id,,,0024_pool_writer_registry,,CHECK (btrim(warehouse_id) <> '')
+ship_writer.gs_legacy_write_intents,,CHECK,sku,,,0024_pool_writer_registry,,CHECK (btrim(sku) <> '')
+ship_writer.gs_legacy_write_intents,,CHECK,stock_owner_company,,,0024_pool_writer_registry,,CHECK (btrim(stock_owner_company) <> '')
+ship_writer.gs_legacy_write_intents,,CHECK,legacy_owner_id,,,0024_pool_writer_registry,,CHECK (btrim(legacy_owner_id) <> '')
+ship_writer.gs_legacy_write_intents,,CHECK,movement_type,,,0024_pool_writer_registry,,"CHECK (movement_type IN ('reservation_acquire', 'reservation_release', 'reservation_consume'))"
+ship_writer.gs_legacy_write_intents,,CHECK,qty,,,0024_pool_writer_registry,,CHECK (qty > 0)
+ship_writer.gs_legacy_write_intents,,CHECK,claimed_writer_epoch,,,0024_pool_writer_registry,,CHECK (claimed_writer_epoch >= 0)
+ship_writer.gs_legacy_write_intents,,CHECK,candidate_status,,,0024_pool_writer_registry,,CHECK (candidate_status = 'CANDIDATE_NOT_LIVE')
+ship_writer.gs_legacy_write_intents,,CHECK,sys_origin,,,0024_pool_writer_registry,,CHECK (sys_origin = 'SYNTHETIC_TEST')
+ship_approve.approval_commands,,CHECK,shipping_plan_id,,,0025_ship_plan_approve_command,,CHECK (btrim(shipping_plan_id) <> '')
+ship_approve.approval_commands,,CHECK,approval_epoch,,,0025_ship_plan_approve_command,,CHECK (approval_epoch >= 1)
+ship_approve.approval_commands,,CHECK,plan_version,,,0025_ship_plan_approve_command,,CHECK (plan_version >= 1)
+ship_approve.approval_commands,,CHECK,plan_content_digest,,,0025_ship_plan_approve_command,,CHECK (plan_content_digest ~ '^sha256:[0-9a-f]{64}$')
+ship_approve.approval_commands,,CHECK,content_fingerprint,,,0025_ship_plan_approve_command,,CHECK (content_fingerprint ~ '^pgfp1:[0-9a-f]{64}$')
+ship_approve.approval_commands,,CHECK,prior_status,,,0025_ship_plan_approve_command,,CHECK (prior_status = 'pending_approval')
+ship_approve.approval_commands,,CHECK,approved_by,,,0025_ship_plan_approve_command,,"CHECK (approved_by ~ '^SYN-[A-Za-z0-9._-]{1,64}$')"
+ship_approve.approval_commands,,CHECK,rule_id,,,0025_ship_plan_approve_command,,CHECK (btrim(rule_id) <> '')
+ship_approve.approval_commands,,CHECK,authority,,,0025_ship_plan_approve_command,,CHECK (authority = 'SYNTHETIC_NOT_FORMAL_AUTHORIZATION')
+ship_approve.approval_commands,,UNIQUE,command_receipt_id,,,0025_ship_plan_approve_command,,inline
+ship_approve.approval_commands,,FOREIGN KEY,command_receipt_id,outbox.command_receipts,receipt_id,0025_ship_plan_approve_command,,inline
+ship_approve.approval_commands,,PRIMARY KEY,shipping_plan_id approval_epoch,,,0025_ship_plan_approve_command,,"PRIMARY KEY (shipping_plan_id, approval_epoch)"
+ship_confirm.shipment_confirmations,,PRIMARY KEY,confirmation_id,,,0026_ship_confirm_dispatch,,inline
+ship_confirm.shipment_confirmations,,UNIQUE,shipment_id,,,0026_ship_confirm_dispatch,,inline
+ship_confirm.shipment_confirmations,,CHECK,prior_status,,,0026_ship_confirm_dispatch,,CHECK (prior_status = 'ready_to_ship')
+ship_confirm.shipment_confirmations,,CHECK,prior_row_version,,,0026_ship_confirm_dispatch,,CHECK (prior_row_version >= 1)
+ship_confirm.shipment_confirmations,,CHECK,new_status,,,0026_ship_confirm_dispatch,,CHECK (new_status = 'shipped')
+ship_confirm.shipment_confirmations,,CHECK,approval_epoch,,,0026_ship_confirm_dispatch,,CHECK (approval_epoch >= 1)
+ship_confirm.shipment_confirmations,,CHECK,line_count,,,0026_ship_confirm_dispatch,,CHECK (line_count >= 1)
+ship_confirm.shipment_confirmations,,CHECK,qty_total,,,0026_ship_confirm_dispatch,,CHECK (qty_total >= 1)
+ship_confirm.shipment_confirmations,,CHECK,confirmed_by,,,0026_ship_confirm_dispatch,,"CHECK (confirmed_by ~ '^SYN-[A-Za-z0-9._-]{1,64}$')"
+ship_confirm.shipment_confirmations,,CHECK,rule_id,,,0026_ship_confirm_dispatch,,CHECK (btrim(rule_id) <> '')
+ship_confirm.shipment_confirmations,,UNIQUE,command_receipt_id,,,0026_ship_confirm_dispatch,,inline
+ship_confirm.shipment_confirmations,,FOREIGN KEY,command_receipt_id,outbox.command_receipts,receipt_id,0026_ship_confirm_dispatch,,inline
+ship_confirm.reservation_consumptions,,PRIMARY KEY,consumption_id,,,0026_ship_confirm_dispatch,,inline
+ship_confirm.reservation_consumptions,,UNIQUE,reservation_id,,,0026_ship_confirm_dispatch,,inline
+ship_confirm.reservation_consumptions,,FOREIGN KEY,confirmation_id,ship_confirm.shipment_confirmations,confirmation_id,0026_ship_confirm_dispatch,,inline
+ship_confirm.reservation_consumptions,,CHECK,movement_type,,,0026_ship_confirm_dispatch,,CHECK (movement_type = 'SHIPMENT_OUT')
+ship_confirm.reservation_consumptions,,CHECK,qty,,,0026_ship_confirm_dispatch,,CHECK (qty > 0)
+ship_confirm.reservation_consumptions,,FOREIGN KEY,command_receipt_id,outbox.command_receipts,receipt_id,0026_ship_confirm_dispatch,,inline
+ship_confirm.reservation_consumptions,ck_ship_confirm_consumption_moved,CHECK,,,,0026_ship_confirm_dispatch,,CHECK (on_hand_after = on_hand_before - qty AND reserved_after = reserved_before - qty AND on_hand_after >= 0 AND reserved_after >= 0 AND pool_version_after = pool_version_before + 1)
+ship_writer.authority_openings,,PRIMARY KEY,opening_id,,,0027_server_stock_authority,,inline
+ship_writer.authority_openings,,UNIQUE,transition_seq,,,0027_server_stock_authority,,inline
+ship_writer.authority_openings,,FOREIGN KEY,transition_seq,ship_writer.pool_writer_transitions,transition_seq,0027_server_stock_authority,,inline
+ship_writer.authority_openings,,CHECK,warehouse_id,,,0027_server_stock_authority,,CHECK (btrim(warehouse_id) <> '')
+ship_writer.authority_openings,,CHECK,sku,,,0027_server_stock_authority,,CHECK (btrim(sku) <> '')
+ship_writer.authority_openings,,CHECK,stock_pool_id,,,0027_server_stock_authority,,CHECK (btrim(stock_pool_id) <> '')
+ship_writer.authority_openings,,CHECK,stock_owner_company,,,0027_server_stock_authority,,CHECK (btrim(stock_owner_company) <> '')
+ship_writer.authority_openings,,CHECK,stock_domain,,,0027_server_stock_authority,,"CHECK (stock_domain IN ('FACTORY', 'OVERSEAS'))"
+ship_writer.authority_openings,,CHECK,writer_epoch,,,0027_server_stock_authority,,CHECK (writer_epoch >= 1)
+ship_writer.authority_openings,,CHECK,registry_version,,,0027_server_stock_authority,,CHECK (registry_version >= 1)
+ship_writer.authority_openings,,CHECK,opening_basis,,,0027_server_stock_authority,0030_opening_bootstrap,"CHECK (opening_basis IN ('FREEZE_BRIDGED', 'SERVER_LEDGER_CARRY'))"
+ship_writer.authority_openings,,CHECK,opening_on_hand,,,0027_server_stock_authority,,CHECK (opening_on_hand >= 0)
+ship_writer.authority_openings,,CHECK,opening_reserved,,,0027_server_stock_authority,,CHECK (opening_reserved = 0)
+ship_writer.authority_openings,,CHECK,wm_pool_version,,,0027_server_stock_authority,,CHECK (wm_pool_version >= 1)
+ship_writer.authority_openings,,CHECK,candidate_status,,,0027_server_stock_authority,,CHECK (candidate_status = 'CANDIDATE_NOT_LIVE')
+ship_writer.authority_openings,,CHECK,sys_origin,,,0027_server_stock_authority,,CHECK (sys_origin = 'SYNTHETIC_TEST')
+ship_writer.authority_openings,uq_ship_writer_opening_epoch,UNIQUE,warehouse_id sku writer_epoch,,,0027_server_stock_authority,,"UNIQUE (warehouse_id, sku, writer_epoch)"
+ship_writer.authority_openings,ck_ship_writer_opening_basis,CHECK,,,,0027_server_stock_authority,,CHECK (opening_basis <> 'FREEZE_BRIDGED' OR opening_on_hand = ref_bridged_qty)
+ship_writer.handover_packets,,PRIMARY KEY,packet_id,,,0028_writer_handover_gate,,inline
+ship_writer.handover_packets,,UNIQUE,request_id,,,0028_writer_handover_gate,,inline
+ship_writer.handover_packets,,CHECK,request_id,,,0028_writer_handover_gate,,"CHECK (request_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+ship_writer.handover_packets,,CHECK,request_digest,,,0028_writer_handover_gate,,CHECK (request_digest ~ '^[0-9a-f]{32}$')
+ship_writer.handover_packets,,CHECK,warehouse_id,,,0028_writer_handover_gate,,CHECK (btrim(warehouse_id) <> '')
+ship_writer.handover_packets,,CHECK,sku,,,0028_writer_handover_gate,,CHECK (btrim(sku) <> '')
+ship_writer.handover_packets,,CHECK,stock_pool_id,,,0028_writer_handover_gate,,CHECK (btrim(stock_pool_id) <> '')
+ship_writer.handover_packets,,CHECK,stock_owner_company,,,0028_writer_handover_gate,,CHECK (btrim(stock_owner_company) <> '')
+ship_writer.handover_packets,,CHECK,stock_domain,,,0028_writer_handover_gate,,"CHECK (stock_domain IN ('FACTORY', 'OVERSEAS'))"
+ship_writer.handover_packets,,CHECK,writer_epoch,,,0028_writer_handover_gate,,CHECK (writer_epoch >= 1)
+ship_writer.handover_packets,,CHECK,registry_version,,,0028_writer_handover_gate,,CHECK (registry_version >= 1)
+ship_writer.handover_packets,,FOREIGN KEY,opening_id,ship_writer.authority_openings,opening_id,0028_writer_handover_gate,,inline
+ship_writer.handover_packets,,CHECK,server_open,,,0028_writer_handover_gate,,CHECK (server_open = 0)
+ship_writer.handover_packets,,CHECK,observation_class,,,0028_writer_handover_gate,,"CHECK (observation_class IN ('UNCHANGED_SINCE_OPENING', 'SERVER_PROJECTED'))"
+ship_writer.handover_packets,,CHECK,packet_digest,,,0028_writer_handover_gate,,CHECK (packet_digest ~ '^sha256:[0-9a-f]{64}$')
+ship_writer.handover_packets,,CHECK,actor_id,,,0028_writer_handover_gate,,"CHECK (actor_id ~ '^SYN-[A-Za-z0-9._:-]{1,120}$')"
+ship_writer.handover_packets,,CHECK,candidate_status,,,0028_writer_handover_gate,,CHECK (candidate_status = 'CANDIDATE_NOT_LIVE')
+ship_writer.handover_packets,,CHECK,sys_origin,,,0028_writer_handover_gate,,CHECK (sys_origin = 'SYNTHETIC_TEST')
+ship_writer.handover_packets,uq_ship_writer_packet_grant,UNIQUE,stock_pool_id writer_epoch registry_version,,,0028_writer_handover_gate,,"UNIQUE (stock_pool_id, writer_epoch, registry_version)"
+ship_writer.handover_acks,,PRIMARY KEY,ack_id,,,0028_writer_handover_gate,,inline
+ship_writer.handover_acks,,UNIQUE,request_id,,,0028_writer_handover_gate,,inline
+ship_writer.handover_acks,,CHECK,request_id,,,0028_writer_handover_gate,,"CHECK (request_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+ship_writer.handover_acks,,CHECK,request_digest,,,0028_writer_handover_gate,,CHECK (request_digest ~ '^[0-9a-f]{32}$')
+ship_writer.handover_acks,,FOREIGN KEY,packet_id,ship_writer.handover_packets,packet_id,0028_writer_handover_gate,,inline
+ship_writer.handover_acks,,CHECK,receiver_ack_id,,,0028_writer_handover_gate,,"CHECK (receiver_ack_id ~ '^SYN-[A-Za-z0-9._:-]{1,120}$')"
+ship_writer.handover_acks,,CHECK,ack_status,,,0028_writer_handover_gate,,CHECK (ack_status = 'ACCEPTED')
+ship_writer.handover_acks,,CHECK,candidate_status,,,0028_writer_handover_gate,,CHECK (candidate_status = 'CANDIDATE_NOT_LIVE')
+ship_writer.handover_acks,,CHECK,sys_origin,,,0028_writer_handover_gate,,CHECK (sys_origin = 'SYNTHETIC_TEST')
+ship_writer.handover_acks,uq_ship_writer_ack_receiver,UNIQUE,packet_id receiver_ack_id,,,0028_writer_handover_gate,,"UNIQUE (packet_id, receiver_ack_id)"
+ship_ready_cancel.external_op_facts,,PRIMARY KEY,fact_id,,,0029_ship_ready_cancel,,inline
+ship_ready_cancel.external_op_facts,,FOREIGN KEY,shipment_id,core.shipments,shipment_id,0029_ship_ready_cancel,,inline
+ship_ready_cancel.external_op_facts,,CHECK,fact_seq,,,0029_ship_ready_cancel,,CHECK (fact_seq >= 1)
+ship_ready_cancel.external_op_facts,,CHECK,op_state,,,0029_ship_ready_cancel,,"CHECK (op_state IN ('NOT_STARTED', 'STARTED'))"
+ship_ready_cancel.external_op_facts,,CHECK,source_id,,,0029_ship_ready_cancel,,"CHECK (source_id ~ '^SYN-EXTOPS-[A-Za-z0-9._-]{1,48}$')"
+ship_ready_cancel.external_op_facts,,CHECK,source_version,,,0029_ship_ready_cancel,,CHECK (source_version >= 1)
+ship_ready_cancel.external_op_facts,,CHECK,source_ref,,,0029_ship_ready_cancel,,"CHECK (source_ref IS NULL OR source_ref ~ '^SYN-[A-Za-z0-9._:-]{1,96}$')"
+ship_ready_cancel.external_op_facts,,CHECK,recorded_by,,,0029_ship_ready_cancel,,"CHECK (recorded_by ~ '^SYN-[A-Za-z0-9._-]{1,64}$')"
+ship_ready_cancel.external_op_facts,,UNIQUE,command_receipt_id,,,0029_ship_ready_cancel,,inline
+ship_ready_cancel.external_op_facts,,FOREIGN KEY,command_receipt_id,outbox.command_receipts,receipt_id,0029_ship_ready_cancel,,inline
+ship_ready_cancel.external_op_facts,uq_ship_ready_cancel_fact_seq,UNIQUE,shipment_id fact_seq,,,0029_ship_ready_cancel,,"UNIQUE (shipment_id, fact_seq)"
+ship_ready_cancel.external_op_facts,uq_ship_ready_cancel_fact_source_version,UNIQUE,shipment_id source_id source_version,,,0029_ship_ready_cancel,,"UNIQUE (shipment_id, source_id, source_version)"
+ship_ready_cancel.ready_cancel_evidence,,PRIMARY KEY,cancellation_id,,,0029_ship_ready_cancel,,inline
+ship_ready_cancel.ready_cancel_evidence,,FOREIGN KEY,cancellation_id,ship_cancel.draft_cancellations,cancellation_id,0029_ship_ready_cancel,,inline
+ship_ready_cancel.ready_cancel_evidence,,UNIQUE,shipment_id,,,0029_ship_ready_cancel,,inline
+ship_ready_cancel.ready_cancel_evidence,,UNIQUE,fact_id,,,0029_ship_ready_cancel,,inline
+ship_ready_cancel.ready_cancel_evidence,,FOREIGN KEY,fact_id,ship_ready_cancel.external_op_facts,fact_id,0029_ship_ready_cancel,,inline
+ship_ready_cancel.ready_cancel_evidence,,CHECK,fact_seq,,,0029_ship_ready_cancel,,CHECK (fact_seq >= 1)
+ship_ready_cancel.ready_cancel_evidence,,CHECK,source_version,,,0029_ship_ready_cancel,,CHECK (source_version >= 1)
+ship_ready_cancel.ready_cancel_evidence,,CHECK,max_evidence_age_ms,,,0029_ship_ready_cancel,,CHECK (max_evidence_age_ms BETWEEN 1000 AND 86400000)
+ship_ready_cancel.ready_cancel_evidence,,CHECK,evidence_age_ms,,,0029_ship_ready_cancel,,CHECK (evidence_age_ms >= 0)
+ship_ready_cancel.ready_cancel_evidence,,CHECK,owner_decision,,,0029_ship_ready_cancel,,CHECK (owner_decision = 'D-U22')
+ship_ready_cancel.ready_cancel_evidence,,UNIQUE,command_receipt_id,,,0029_ship_ready_cancel,,inline
+ship_ready_cancel.ready_cancel_evidence,,FOREIGN KEY,command_receipt_id,outbox.command_receipts,receipt_id,0029_ship_ready_cancel,,inline
+ship_ready_cancel.ready_cancel_evidence,ck_ship_ready_cancel_evidence_fresh,CHECK,,,,0029_ship_ready_cancel,,CHECK (evidence_age_ms <= max_evidence_age_ms)
+ship_writer.bootstrap_approvers,,CHECK,approver_id,,,0030_opening_bootstrap,,"CHECK (approver_id ~ '^SYN-[A-Za-z0-9._:-]{1,120}$')"
+ship_writer.bootstrap_approvers,,CHECK,stock_owner_company,,,0030_opening_bootstrap,,CHECK (btrim(stock_owner_company) <> '')
+ship_writer.bootstrap_approvers,,CHECK,warehouse_id,,,0030_opening_bootstrap,,CHECK (btrim(warehouse_id) <> '')
+ship_writer.bootstrap_approvers,,CHECK,candidate_status,,,0030_opening_bootstrap,,CHECK (candidate_status = 'CANDIDATE_NOT_LIVE')
+ship_writer.bootstrap_approvers,,CHECK,sys_origin,,,0030_opening_bootstrap,,CHECK (sys_origin = 'SYNTHETIC_TEST')
+ship_writer.bootstrap_approvers,,PRIMARY KEY,approver_id stock_owner_company warehouse_id,,,0030_opening_bootstrap,,"PRIMARY KEY (approver_id, stock_owner_company, warehouse_id)"
+ship_writer.opening_bootstraps,,PRIMARY KEY,bootstrap_id,,,0030_opening_bootstrap,,inline
+ship_writer.opening_bootstraps,,UNIQUE,request_id,,,0030_opening_bootstrap,,inline
+ship_writer.opening_bootstraps,,CHECK,request_id,,,0030_opening_bootstrap,,"CHECK (request_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+ship_writer.opening_bootstraps,,CHECK,request_digest,,,0030_opening_bootstrap,,CHECK (request_digest ~ '^[0-9a-f]{32}$')
+ship_writer.opening_bootstraps,,UNIQUE,transition_seq,,,0030_opening_bootstrap,,inline
+ship_writer.opening_bootstraps,,FOREIGN KEY,transition_seq,ship_writer.pool_writer_transitions,transition_seq,0030_opening_bootstrap,,inline
+ship_writer.opening_bootstraps,,CHECK,warehouse_id,,,0030_opening_bootstrap,,CHECK (btrim(warehouse_id) <> '')
+ship_writer.opening_bootstraps,,CHECK,sku,,,0030_opening_bootstrap,,CHECK (btrim(sku) <> '')
+ship_writer.opening_bootstraps,,CHECK,stock_pool_id,,,0030_opening_bootstrap,,CHECK (btrim(stock_pool_id) <> '')
+ship_writer.opening_bootstraps,,CHECK,stock_owner_company,,,0030_opening_bootstrap,,CHECK (btrim(stock_owner_company) <> '')
+ship_writer.opening_bootstraps,,CHECK,stock_domain,,,0030_opening_bootstrap,,"CHECK (stock_domain IN ('FACTORY', 'OVERSEAS'))"
+ship_writer.opening_bootstraps,,CHECK,writer_epoch,,,0030_opening_bootstrap,,CHECK (writer_epoch >= 1)
+ship_writer.opening_bootstraps,,CHECK,registry_version,,,0030_opening_bootstrap,,CHECK (registry_version >= 1)
+ship_writer.opening_bootstraps,,CHECK,source_kind,,,0030_opening_bootstrap,,CHECK (source_kind = 'GRANT_VERIFIED_READING')
+ship_writer.opening_bootstraps,,CHECK,source_bridged_qty,,,0030_opening_bootstrap,,CHECK (source_bridged_qty >= 0)
+ship_writer.opening_bootstraps,,CHECK,server_open_reserved,,,0030_opening_bootstrap,,CHECK (server_open_reserved >= 0)
+ship_writer.opening_bootstraps,,CHECK,wm_pool_version,,,0030_opening_bootstrap,,CHECK (wm_pool_version >= 1)
+ship_writer.opening_bootstraps,,CHECK,wm_consumed_n,,,0030_opening_bootstrap,,CHECK (wm_consumed_n >= 0)
+ship_writer.opening_bootstraps,,CHECK,wm_consumed_qty,,,0030_opening_bootstrap,,CHECK (wm_consumed_qty >= 0)
+ship_writer.opening_bootstraps,,CHECK,pool_version_at,,,0030_opening_bootstrap,,CHECK (pool_version_at >= wm_pool_version)
+ship_writer.opening_bootstraps,,CHECK,pool_on_hand_at,,,0030_opening_bootstrap,,CHECK (pool_on_hand_at >= 0)
+ship_writer.opening_bootstraps,,CHECK,opening_on_hand,,,0030_opening_bootstrap,,CHECK (opening_on_hand >= 0)
+ship_writer.opening_bootstraps,,CHECK,external_class,,,0030_opening_bootstrap,,"CHECK (external_class IN ('UNCHANGED_SINCE_GRANT', 'SERVER_PROJECTED'))"
+ship_writer.opening_bootstraps,,CHECK,prepared_by,,,0030_opening_bootstrap,,"CHECK (prepared_by ~ '^SYN-[A-Za-z0-9._:-]{1,120}$')"
+ship_writer.opening_bootstraps,,CHECK,approver_id,,,0030_opening_bootstrap,,"CHECK (approver_id ~ '^SYN-[A-Za-z0-9._:-]{1,120}$')"
+ship_writer.opening_bootstraps,,CHECK,approval_ref,,,0030_opening_bootstrap,,"CHECK (approval_ref ~ '^SYN-[A-Za-z0-9._:-]{1,120}$')"
+ship_writer.opening_bootstraps,,CHECK,reason,,,0030_opening_bootstrap,,CHECK (btrim(reason) <> '' AND length(reason) <= 200)
+ship_writer.opening_bootstraps,,CHECK,candidate_status,,,0030_opening_bootstrap,,CHECK (candidate_status = 'CANDIDATE_NOT_LIVE')
+ship_writer.opening_bootstraps,,CHECK,sys_origin,,,0030_opening_bootstrap,,CHECK (sys_origin = 'SYNTHETIC_TEST')
+ship_writer.opening_bootstraps,uq_ship_writer_bootstrap_epoch,UNIQUE,warehouse_id sku writer_epoch,,,0030_opening_bootstrap,,"UNIQUE (warehouse_id, sku, writer_epoch)"
+ship_writer.opening_bootstraps,ck_ship_writer_bootstrap_sod,CHECK,,,,0030_opening_bootstrap,,CHECK (approver_id <> prepared_by)
+ship_writer.opening_bootstraps,ck_ship_writer_bootstrap_books,CHECK,,,,0030_opening_bootstrap,,CHECK (opening_on_hand = source_bridged_qty AND pool_on_hand_at = opening_on_hand - wm_consumed_qty)
+ship_writer.authority_openings,,FOREIGN KEY,bootstrap_id,ship_writer.opening_bootstraps,bootstrap_id,0030_opening_bootstrap,,inline
+ship_writer.authority_openings,uq_ship_writer_opening_bootstrap,UNIQUE,bootstrap_id,,,0030_opening_bootstrap,,UNIQUE (bootstrap_id)
+ship_writer.authority_openings,authority_openings_opening_basis_check,DROP,,,,0030_opening_bootstrap,,DROP CONSTRAINT authority_openings_opening_basis_check
+ship_writer.authority_openings,authority_openings_opening_basis_check,CHECK,,,,0030_opening_bootstrap,,"CHECK (opening_basis IN ('FREEZE_BRIDGED', 'SERVER_LEDGER_CARRY', 'BOOTSTRAP_APPROVED'))"
+ship_writer.authority_openings,ck_ship_writer_opening_bootstrap,CHECK,,,,0030_opening_bootstrap,,CHECK ((opening_basis = 'BOOTSTRAP_APPROVED') = (bootstrap_id IS NOT NULL) AND (opening_basis <> 'BOOTSTRAP_APPROVED' OR opening_on_hand = ref_bridged_qty))
+ship_writer.adjust_principals,,CHECK,principal_id,,,0031_stock_adjustment,,"CHECK (principal_id ~ '^SYN-[A-Za-z0-9._:-]{1,120}$')"
+ship_writer.adjust_principals,,CHECK,capability,,,0031_stock_adjustment,,"CHECK (capability IN ('STOCK_ADJUST_REQUEST', 'STOCK_ADJUST_APPROVE'))"
+ship_writer.adjust_principals,,CHECK,stock_owner_company,,,0031_stock_adjustment,,CHECK (btrim(stock_owner_company) <> '')
+ship_writer.adjust_principals,,CHECK,warehouse_id,,,0031_stock_adjustment,,CHECK (btrim(warehouse_id) <> '')
+ship_writer.adjust_principals,,CHECK,candidate_status,,,0031_stock_adjustment,,CHECK (candidate_status = 'CANDIDATE_NOT_LIVE')
+ship_writer.adjust_principals,,CHECK,sys_origin,,,0031_stock_adjustment,,CHECK (sys_origin = 'SYNTHETIC_TEST')
+ship_writer.adjust_principals,,PRIMARY KEY,principal_id capability stock_owner_company warehouse_id,,,0031_stock_adjustment,,"PRIMARY KEY (principal_id, capability, stock_owner_company, warehouse_id)"
+ship_writer.stock_adjustments,,PRIMARY KEY,adjustment_id,,,0031_stock_adjustment,,inline
+ship_writer.stock_adjustments,,UNIQUE,request_id,,,0031_stock_adjustment,,inline
+ship_writer.stock_adjustments,,CHECK,request_id,,,0031_stock_adjustment,,"CHECK (request_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+ship_writer.stock_adjustments,,CHECK,request_digest,,,0031_stock_adjustment,,CHECK (request_digest ~ '^[0-9a-f]{32}$')
+ship_writer.stock_adjustments,,CHECK,stock_pool_id,,,0031_stock_adjustment,,CHECK (btrim(stock_pool_id) <> '')
+ship_writer.stock_adjustments,,CHECK,warehouse_id,,,0031_stock_adjustment,,CHECK (btrim(warehouse_id) <> '')
+ship_writer.stock_adjustments,,CHECK,sku,,,0031_stock_adjustment,,CHECK (btrim(sku) <> '')
+ship_writer.stock_adjustments,,CHECK,stock_owner_company,,,0031_stock_adjustment,,CHECK (btrim(stock_owner_company) <> '')
+ship_writer.stock_adjustments,,CHECK,writer_epoch,,,0031_stock_adjustment,,CHECK (writer_epoch >= 1)
+ship_writer.stock_adjustments,,CHECK,registry_version,,,0031_stock_adjustment,,CHECK (registry_version >= 1)
+ship_writer.stock_adjustments,,FOREIGN KEY,opening_id,ship_writer.authority_openings,opening_id,0031_stock_adjustment,,inline
+ship_writer.stock_adjustments,,CHECK,pool_version_seen,,,0031_stock_adjustment,,CHECK (pool_version_seen >= 1)
+ship_writer.stock_adjustments,,CHECK,on_hand_seen,,,0031_stock_adjustment,,CHECK (on_hand_seen >= 0)
+ship_writer.stock_adjustments,,CHECK,reserved_seen,,,0031_stock_adjustment,,CHECK (reserved_seen >= 0)
+ship_writer.stock_adjustments,,CHECK,delta,,,0031_stock_adjustment,,CHECK (delta <> 0)
+ship_writer.stock_adjustments,,CHECK,reason_code,,,0031_stock_adjustment,,"CHECK (reason_code IN ('PHYSICAL_COUNT', 'DAMAGE', 'FOUND', 'GS_OBSERVED_CORRECTION'))"
+ship_writer.stock_adjustments,,CHECK,reason_text,,,0031_stock_adjustment,,CHECK (btrim(reason_text) <> '' AND length(reason_text) <= 200)
+ship_writer.stock_adjustments,,CHECK,evidence_kind,,,0031_stock_adjustment,,"CHECK (evidence_kind IN ('COUNT_SHEET', 'DAMAGE_REPORT', 'GS_READING'))"
+ship_writer.stock_adjustments,,CHECK,evidence_ref,,,0031_stock_adjustment,,"CHECK (evidence_ref ~ '^SYN-[A-Za-z0-9._:-]{1,120}$')"
+ship_writer.stock_adjustments,,CHECK,requested_by,,,0031_stock_adjustment,,"CHECK (requested_by ~ '^SYN-[A-Za-z0-9._:-]{1,120}$')"
+ship_writer.stock_adjustments,,CHECK,candidate_status,,,0031_stock_adjustment,,CHECK (candidate_status = 'CANDIDATE_NOT_LIVE')
+ship_writer.stock_adjustments,,CHECK,sys_origin,,,0031_stock_adjustment,,CHECK (sys_origin = 'SYNTHETIC_TEST')
+ship_writer.stock_adjustments,ck_ship_writer_adjust_not_negative,CHECK,,,,0031_stock_adjustment,,CHECK (on_hand_seen + delta >= 0)
+ship_writer.stock_adjustments,ck_ship_writer_adjust_not_below_reserved,CHECK,,,,0031_stock_adjustment,,CHECK (on_hand_seen + delta >= reserved_seen)
+ship_writer.stock_adjustments,ck_ship_writer_adjust_gs_evidence,CHECK,,,,0031_stock_adjustment,,CHECK ((evidence_kind = 'GS_READING') = (evidence_stock_snapshot_id IS NOT NULL) AND (evidence_stock_snapshot_id IS NULL) = (evidence_raw_stock_qty IS NULL))
+ship_writer.stock_adjustment_decisions,,PRIMARY KEY,decision_id,,,0031_stock_adjustment,,inline
+ship_writer.stock_adjustment_decisions,,UNIQUE,adjustment_id,,,0031_stock_adjustment,,inline
+ship_writer.stock_adjustment_decisions,,FOREIGN KEY,adjustment_id,ship_writer.stock_adjustments,adjustment_id,0031_stock_adjustment,,inline
+ship_writer.stock_adjustment_decisions,,UNIQUE,request_id,,,0031_stock_adjustment,,inline
+ship_writer.stock_adjustment_decisions,,CHECK,request_id,,,0031_stock_adjustment,,"CHECK (request_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')"
+ship_writer.stock_adjustment_decisions,,CHECK,request_digest,,,0031_stock_adjustment,,CHECK (request_digest ~ '^[0-9a-f]{32}$')
+ship_writer.stock_adjustment_decisions,,CHECK,stock_pool_id,,,0031_stock_adjustment,,CHECK (btrim(stock_pool_id) <> '')
+ship_writer.stock_adjustment_decisions,,CHECK,decision,,,0031_stock_adjustment,,CHECK (decision = 'APPLIED')
+ship_writer.stock_adjustment_decisions,,CHECK,approver_id,,,0031_stock_adjustment,,"CHECK (approver_id ~ '^SYN-[A-Za-z0-9._:-]{1,120}$')"
+ship_writer.stock_adjustment_decisions,,CHECK,approval_ref,,,0031_stock_adjustment,,"CHECK (approval_ref ~ '^SYN-[A-Za-z0-9._:-]{1,120}$')"
+ship_writer.stock_adjustment_decisions,,FOREIGN KEY,opening_id,ship_writer.authority_openings,opening_id,0031_stock_adjustment,,inline
+ship_writer.stock_adjustment_decisions,,CHECK,delta,,,0031_stock_adjustment,,CHECK (delta <> 0)
+ship_writer.stock_adjustment_decisions,,CHECK,candidate_status,,,0031_stock_adjustment,,CHECK (candidate_status = 'CANDIDATE_NOT_LIVE')
+ship_writer.stock_adjustment_decisions,,CHECK,sys_origin,,,0031_stock_adjustment,,CHECK (sys_origin = 'SYNTHETIC_TEST')
+ship_writer.stock_adjustment_decisions,ck_ship_writer_adjust_decision_moved,CHECK,,,,0031_stock_adjustment,,CHECK (on_hand_after = on_hand_before + delta AND on_hand_after >= 0 AND on_hand_after >= reserved_at AND pool_version_after = pool_version_before + 1)
+outbox.command_receipts,command_receipts_command_type_idempotency_key_key,DROP,,,,0035_actor_receipt_cell_presence,,DROP CONSTRAINT command_receipts_command_type_idempotency_key_key
+outbox.command_receipts,uq_command_receipts_type_actor_key,UNIQUE,command_type actor_id idempotency_key,,,0035_actor_receipt_cell_presence,,"UNIQUE NULLS NOT DISTINCT (command_type, actor_id, idempotency_key)"

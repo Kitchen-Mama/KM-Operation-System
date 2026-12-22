@@ -1,0 +1,285 @@
+# r3 copy of lane N2B evidence (patch/files/ts/test/po_ongoing_supply.test.ts, sha256 3ac0569f02a837d0ff518d8d4dc0dd0214460879fd18b42464bdcb10bc9664d9; absolute paths masked: 0)
+// N2B (round n, 2026-12-22). CANDIDATE tests for ts/src/ext/po_ongoing_supply.ts. Pure, SYNTHETIC ([合成]) data only;
+// no Live / Sandbox / real rows. Business cases (MAIN/outputs/phase2-calc-timing-20261221/S1/BUSINESS-CASES.csv):
+//   BC-11 PO unchanged (A1), BC-12 PO changed (company quota -> site FC x Target %), rule 3 partial receipt,
+//   BC-21 completion date source (line first, verified header second, overdue = month end; unknown stays UNKNOWN).
+// Run: TZ=Asia/Taipei node --test test/po_ongoing_supply.test.ts
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { planPoOngoingSupply, resolvePoLineCompletion, poLineOngoingTiming, type PoOngoingInput, type PoLineOngoing } from '../src/ext/po_ongoing_supply.ts';
+import { tierMonths } from '../src/ext/ongoing_timing.ts';
+
+const M = '2026-12';
+const SKU = 'SYN-SKU-1';
+const FC_MONTHS = tierMonths(M); // 2027-01 .. 2027-04
+type R = Record<string, unknown>;
+const site = (company: string, country: string, marketplace: string, ss: string): R => ({ company, country, marketplace, site_sku: ss, sku: SKU });
+const fc = (company: string, country: string, marketplace: string, v: number | string, months: Partial<Record<string, number | string>> = {}): R =>
+  ({ company, country, marketplace, sku: SKU, year: 2027, jan: v, feb: v, mar: v, apr: v, ...months });
+const tr = (id: string, company: string, country: string, marketplace: string, pcts: Partial<Record<string, number | string>>): R =>
+  ({ target_rule_id: id, year: 2027, company, country, marketplace, scope_type: 'SKU', scope_id: SKU, ...pcts });
+
+function world(over: Partial<PoOngoingInput> = {}, line: R = {}): PoOngoingInput {
+  return {
+    calculationMonth: M, fcMonths: FC_MONTHS, skuMeta: { sku: SKU, series: 'SYN-SERIES', category: 'SYN-CAT' },
+    purchaseOrderLines: [{ purchase_order_line_id: 'POL-1', purchase_order_id: 'PO-1', sku: SKU, company: 'KM', ordered_qty: 100, requested_qty: 100,
+      completed_qty: 0, shipped_qty: 0, request_order_line_id: 'ROL-1', expected_completion_date: '2027-01-15', supplier_warehouse_id: 'WH-F-KM', ...line }],
+    purchaseOrders: [{ purchase_order_id: 'PO-1', company: 'KM', warehouse_id: 'WH-F-KM', expected_completion_date: '2027-03-01' }],
+    warehouses: [{ warehouse_id: 'WH-F-KM', company: 'KM', is_factory_warehouse: 'TRUE' }],
+    requestSources: [
+      { request_order_line_id: 'ROL-1', company: 'KM', country: 'US', marketplace: 'Amazon', site_sku: 'SS-US', requested_qty: 60 },
+      { request_order_line_id: 'ROL-1', company: 'KM', country: 'CA', marketplace: 'Amazon', site_sku: 'SS-CA', requested_qty: 40 }],
+    sites: [site('KM', 'US', 'Amazon', 'SS-US'), site('KM', 'CA', 'Amazon', 'SS-CA')],
+    fcRows: [fc('KM', 'US', 'Amazon', 300), fc('KM', 'CA', 'Amazon', 100)],
+    targetRuleRows: [tr('TR-CA', 'KM', 'CA', 'Amazon', { jan_pct: 50, feb_pct: 50, mar_pct: 50, apr_pct: 50 })],
+    ...over
+  };
+}
+function one(inp: PoOngoingInput): PoLineOngoing {
+  const p = planPoOngoingSupply(inp);
+  assert.ok(p.ok, 'plan ok');
+  if (!p.ok) throw new Error('unreachable');
+  // conservation on every plan: unreceived = allocated + residual + blocked; factory stock never allocated
+  assert.equal(p.totals.notYetReceived, p.totals.siteAllocated + p.totals.residual + p.totals.blockedQty, 'conservation');
+  return p.lines[0] as PoLineOngoing;
+}
+function qtyBySite(l: PoLineOngoing): Record<string, number> {
+  const o: Record<string, number> = {};
+  for (const p of l.portions) for (const a of p.allocations) o[a.company + '/' + a.country + '/' + a.siteSku] = a.allocatedQty;
+  return o;
+}
+
+// ------------------------------------------------------------------------------------------------------- BC-11
+test('BC-11 [合成] unchanged PO 100 (Request KM US 60 / KM CA 40), unreceived -> the PO\'s own site allocation 60/40, T3', () => {
+  const l = one(world());
+  assert.equal(l.unchanged, true);
+  assert.equal(l.mode, 'A1_REQUEST_SOURCE_SHARE');
+  assert.deepEqual(qtyBySite(l), { 'KM/CA/SS-CA': 40, 'KM/US/SS-US': 60 });
+  assert.equal(l.portions[0]?.residualQty, 0);
+  assert.equal(l.timing.status, 'PERIOD');
+  assert.equal(l.timing.period, 'T3', 'completion 2027-01 = M+1 -> T3 (D-U24)');
+});
+
+test('BC-11 [合成] unchanged ignores FC and Target % (the PO allocation is the Ongoing)', () => {
+  const a = one(world()), b = one(world({ fcRows: [fc('KM', 'US', 'Amazon', 1), fc('KM', 'CA', 'Amazon', 999)], targetRuleRows: [] }));
+  assert.deepEqual(qtyBySite(a), qtyBySite(b));
+});
+
+test('BC-11 [合成] unchanged with no request sources -> all unreceived kept as residual (never guessed to a site)', () => {
+  const l = one(world({ requestSources: [] }));
+  assert.deepEqual(qtyBySite(l), {});
+  assert.equal(l.portions[0]?.residualQty, 100);
+  assert.deepEqual(l.portions[0]?.issues, ['A1_NO_REQUEST_SOURCES']);
+});
+
+test('BC-11 [合成] unchanged but sources do not add up to the quota -> BLOCKED (pin A1_SOURCE_TOTAL_MISMATCH)', () => {
+  const srcs = world().requestSources.map((x) => ({ ...x }));
+  (srcs[1] as R)['requested_qty'] = 30;
+  const l = one(world({ requestSources: srcs }));
+  assert.equal(l.portions[0]?.mode, 'BLOCKED');
+  assert.deepEqual(l.portions[0]?.issues, ['A1_SOURCE_TOTAL_MISMATCH']);
+});
+
+test('BC-11 [合成] unchanged multi-company PO keeps request-source shares per company (D3: Owner rule 1; pin would use FC)', () => {
+  const w = world({
+    requestSources: [
+      { request_order_line_id: 'ROL-1', company: 'KM', country: 'US', marketplace: 'Amazon', site_sku: 'SS-US', requested_qty: 60 },
+      { request_order_line_id: 'ROL-1', company: 'ResUS', country: 'US', marketplace: 'Walmart', site_sku: 'SS-WM', requested_qty: 40 }],
+    sites: [site('KM', 'US', 'Amazon', 'SS-US'), site('KM', 'CA', 'Amazon', 'SS-CA'), site('ResUS', 'US', 'Walmart', 'SS-WM')]
+  }, { km_qty: 60, resus_qty: 40 });
+  const l = one(w);
+  assert.equal(l.mode, 'A1_REQUEST_SOURCE_SHARE');
+  assert.deepEqual(qtyBySite(l), { 'KM/US/SS-US': 60, 'ResUS/US/SS-WM': 40 }, 'KM CA (an FC site with no source) gets nothing');
+});
+
+test('BC-11 [合成] a source company outside the PO quotas -> BLOCKED, nothing allocated', () => {
+  const w = world({ requestSources: [{ request_order_line_id: 'ROL-1', company: 'ResTW', country: 'TW', marketplace: 'Shopee', site_sku: 'SS-TW', requested_qty: 100 }] });
+  const l = one(w);
+  assert.equal(l.mode, 'BLOCKED');
+  assert.deepEqual(l.issues, ['A1_SOURCE_COMPANY_NOT_IN_PO_QUOTA']);
+});
+
+// ------------------------------------------------------------------------------------------------------- BC-12
+test('BC-12 [合成] PO changed 100 -> 80, unreceived: company quota, then site FC x Target % (US 300x100%, CA 100x50%) -> 68/11, residual 1', () => {
+  const l = one(world({}, { ordered_qty: 80 }));
+  assert.equal(l.unchanged, false);
+  assert.equal(l.mode, 'A2_COMPANY_FC_TARGET_SHARE');
+  assert.deepEqual(qtyBySite(l), { 'KM/CA/SS-CA': 11, 'KM/US/SS-US': 68 });
+  assert.equal(l.portions[0]?.residualQty, 1, 'floor remainder is kept, never forced onto a site');
+  const bases = Object.fromEntries((l.portions[0]?.allocations || []).map((a) => [a.siteSku, a.basis]));
+  assert.deepEqual(bases, { 'SS-CA': 200, 'SS-US': 1200 }, 'basis = sum over the 4 tier months of round(FC x Target%)');
+});
+
+test('BC-12 [合成] counter-example: raw FC (pin A2, no Target %) would give 60/20 - the candidate must not', () => {
+  const l = one(world({}, { ordered_qty: 80 }));
+  assert.notDeepEqual(qtyBySite(l), { 'KM/CA/SS-CA': 20, 'KM/US/SS-US': 60 });
+  const noTarget = one(world({ targetRuleRows: [] }, { ordered_qty: 80 }));
+  assert.deepEqual(qtyBySite(noTarget), { 'KM/CA/SS-CA': 20, 'KM/US/SS-US': 60 }, 'no Target rule -> default 100% -> equals the raw-FC split');
+});
+
+test('BC-12 [合成] explicit Target 0% is not "unset": that site gets 0', () => {
+  const l = one(world({ targetRuleRows: [tr('TR-CA', 'KM', 'CA', 'Amazon', { jan_pct: 0, feb_pct: 0, mar_pct: 0, apr_pct: 0 })] }, { ordered_qty: 80 }));
+  assert.deepEqual(qtyBySite(l), { 'KM/CA/SS-CA': 0, 'KM/US/SS-US': 80 });
+});
+
+test('BC-12 [合成] Target % applies per covered month (only Feb 0% for CA)', () => {
+  const l = one(world({ targetRuleRows: [tr('TR-CA', 'KM', 'CA', 'Amazon', { feb_pct: 0 })] }, { ordered_qty: 80 }));
+  const bases = Object.fromEntries((l.portions[0]?.allocations || []).map((a) => [a.siteSku, a.basis]));
+  assert.deepEqual(bases, { 'SS-CA': 300, 'SS-US': 1200 }, 'CA = 100+0+100+100');
+});
+
+test('BC-12 [合成] duplicate Target rule identity -> BLOCKED (never a silent 0 or 100)', () => {
+  const dup = [tr('TR-CA1', 'KM', 'CA', 'Amazon', { jan_pct: 50 }), tr('TR-CA2', 'KM', 'CA', 'Amazon', { jan_pct: 70 })];
+  const l = one(world({ targetRuleRows: dup }, { ordered_qty: 80 }));
+  assert.equal(l.portions[0]?.mode, 'BLOCKED');
+  assert.deepEqual(l.portions[0]?.issues, ['A2_TARGET_RULE_UNRESOLVED']);
+});
+
+test('BC-12 [合成] company quota first: KM 50 / ResUS 30 of a changed 80 never cross companies', () => {
+  const w = world({
+    sites: [site('KM', 'US', 'Amazon', 'SS-US'), site('KM', 'CA', 'Amazon', 'SS-CA'), site('ResUS', 'US', 'Walmart', 'SS-WM')],
+    fcRows: [fc('KM', 'US', 'Amazon', 300), fc('KM', 'CA', 'Amazon', 100), fc('ResUS', 'US', 'Walmart', 5)], targetRuleRows: []
+  }, { ordered_qty: 80, km_qty: 50, resus_qty: 30 });
+  const l = one(w);
+  assert.deepEqual(l.portions.map((p) => [p.company, p.quotaQty, p.ongoingQty]), [['KM', 50, 50], ['ResUS', 30, 30]]);
+  assert.deepEqual(qtyBySite(l), { 'KM/CA/SS-CA': 12, 'KM/US/SS-US': 37, 'ResUS/US/SS-WM': 30 });
+});
+
+test('BC-12 [合成] quotas not adding up to ordered -> BLOCKED (pin ONGOING_COMPANY_SPLIT_MISMATCH)', () => {
+  const l = one(world({}, { ordered_qty: 80, km_qty: 50, resus_qty: 20 }));
+  assert.equal(l.mode, 'BLOCKED');
+  assert.deepEqual(l.issues, ['ONGOING_COMPANY_SPLIT_MISMATCH']);
+});
+
+test('BC-12 [合成] zero FC denominator -> BLOCKED; no FC site for the company -> residual', () => {
+  const z = one(world({ fcRows: [], targetRuleRows: [] }, { ordered_qty: 80 }));
+  assert.deepEqual(z.portions[0]?.issues, ['A2_ZERO_FC_DENOMINATOR']);
+  const n = one(world({ sites: [] }, { ordered_qty: 80 }));
+  assert.equal(n.portions[0]?.residualQty, 80);
+  assert.deepEqual(n.portions[0]?.issues, ['A2_NO_ELIGIBLE_SITES']);
+});
+
+// ------------------------------------------------------------------------------------------- rule 3 partial receipt
+test('rule 3 [合成] unchanged 100, received 30 -> only 70 is Ongoing (42/28); the 30 are factory stock, not allocated', () => {
+  const l = one(world({}, { completed_qty: 30 }));
+  assert.equal(l.notYetReceivedQty, 70);
+  assert.equal(l.factoryStockQty, 30);
+  assert.deepEqual(qtyBySite(l), { 'KM/CA/SS-CA': 28, 'KM/US/SS-US': 42 });
+});
+
+test('rule 3 [合成] changed 80, received 20, KM 50 / ResUS 30 -> unreceived 60 split 37/22 by company, remainder 1 kept', () => {
+  const w = world({ sites: [site('KM', 'US', 'Amazon', 'SS-US'), site('ResUS', 'US', 'Walmart', 'SS-WM')],
+    fcRows: [fc('KM', 'US', 'Amazon', 300), fc('ResUS', 'US', 'Walmart', 5)], targetRuleRows: [] }, { ordered_qty: 80, completed_qty: 20, km_qty: 50, resus_qty: 30 });
+  const l = one(w);
+  assert.deepEqual(l.portions.map((p) => [p.company, p.ongoingQty]), [['KM', 37], ['ResUS', 22]]);
+  assert.equal(l.companySplitResidualQty, 1);
+  assert.equal(l.factoryStockQty, 20);
+});
+
+test('rule 3 [合成] no recount: allocated + residual never exceeds ordered - completed; shipped is not Ongoing either', () => {
+  for (const [completed, shipped] of [[0, 0], [30, 0], [30, 30], [99, 50], [100, 100]] as const) {
+    const p = planPoOngoingSupply(world({}, { completed_qty: completed, shipped_qty: shipped }));
+    assert.ok(p.ok);
+    if (!p.ok) continue;
+    assert.equal(p.totals.siteAllocated + p.totals.residual, 100 - completed, `c=${completed}`);
+    assert.equal(p.totals.factoryStock, completed - shipped);
+  }
+  const done = one(world({}, { completed_qty: 100 }));
+  assert.equal(done.mode, 'NOTHING_UNRECEIVED');
+});
+
+test('rule 3 [合成] deterministic and inputs not mutated; duplicate line id refuses the whole plan', () => {
+  const w = world({}, { completed_qty: 30 });
+  const before = JSON.stringify(w);
+  assert.deepEqual(planPoOngoingSupply(w), planPoOngoingSupply(w));
+  assert.equal(JSON.stringify(w), before);
+  const dup = { ...w, purchaseOrderLines: [w.purchaseOrderLines[0] as R, { ...(w.purchaseOrderLines[0] as R) }] };
+  assert.deepEqual(planPoOngoingSupply(dup), { ok: false, code: 'SUPPLY_LINE_DUPLICATE', lineId: 'POL-1' });
+});
+
+test('rule 3 [合成] invalid lifecycle quantities are BLOCKED, never coerced to 0', () => {
+  for (const [line, code] of [[{ completed_qty: 120 }, 'COMPLETED_EXCEEDS_ORDERED'], [{ completed_qty: 10, shipped_qty: 20 }, 'SHIPPED_EXCEEDS_COMPLETED'],
+    [{ ordered_qty: 'abc' }, 'INVALID_LIFECYCLE_QTY'], [{ ordered_qty: -1 }, 'INVALID_LIFECYCLE_QTY'], [{ ordered_qty: 10.5 }, 'INVALID_LIFECYCLE_QTY']] as const) {
+    const l = one(world({}, line as R));
+    assert.equal(l.mode, 'BLOCKED');
+    assert.deepEqual(l.issues, [code]);
+  }
+});
+
+// ------------------------------------------------------------------------------------------------------- BC-21
+const LINE = { company: 'KM', supplier_warehouse_id: 'WH-F-KM' };
+const WH = [{ warehouse_id: 'WH-F-KM', company: 'KM', is_factory_warehouse: 'TRUE' }, { warehouse_id: 'WH-F-RU', company: 'ResUS', is_factory_warehouse: 'yes' }];
+
+test('BC-21 [合成] line blank, header 2027-01-15, header company = line company -> PO_HEADER, T3', () => {
+  const r = resolvePoLineCompletion({ ...LINE, expected_completion_date: '' }, { company: 'KM', expected_completion_date: '2027-01-15' }, WH);
+  assert.equal(r.source, 'PO_HEADER'); assert.equal(r.headerOwnerCheck, 'SAME_COMPANY'); assert.equal(r.status, 'OK');
+  assert.equal(poLineOngoingTiming(M, r).period, 'T3');
+  const l = one(world({ purchaseOrders: [{ purchase_order_id: 'PO-1', company: 'KM', expected_completion_date: '2027-01-15' }] }, { expected_completion_date: '' }));
+  assert.equal(l.completion.source, 'PO_HEADER');
+  assert.equal(l.timing.period, 'T3');
+});
+
+test('BC-21 [合成] line date wins over the header date', () => {
+  const r = resolvePoLineCompletion({ ...LINE, expected_completion_date: '2027-02-10' }, { company: 'KM', expected_completion_date: '2027-01-15' }, WH);
+  assert.equal(r.source, 'PO_LINE'); assert.equal(r.headerOwnerCheck, 'NOT_NEEDED');
+  assert.equal(poLineOngoingTiming(M, r).period, 'T4');
+});
+
+test('BC-21 [合成] an explicit invalid line date never falls back to the header -> UNKNOWN', () => {
+  for (const bad of ['2027-02-30', '2027/01/15', '15-01-2027', 'TBD']) {
+    const r = resolvePoLineCompletion({ ...LINE, expected_completion_date: bad }, { company: 'KM', expected_completion_date: '2027-01-15' }, WH);
+    assert.equal(r.source, 'PO_LINE'); assert.equal(r.status, 'INVALID');
+    const t = poLineOngoingTiming(M, r);
+    assert.equal(t.status, 'UNKNOWN', bad);
+    if (t.status === 'UNKNOWN') assert.equal(t.reason, 'COMPLETION_INVALID');
+  }
+});
+
+test('BC-21 [合成] cross-company header: used only when verified by the header company\'s one factory warehouse', () => {
+  const hdr = { company: 'ResUS', warehouse_id: 'WH-F-RU', expected_completion_date: '2027-01-15' };
+  const ok = resolvePoLineCompletion({ company: 'KM', supplier_warehouse_id: 'WH-F-RU', expected_completion_date: '' }, hdr, WH);
+  assert.equal(ok.headerOwnerCheck, 'VERIFIED_FACTORY_WAREHOUSE'); assert.equal(poLineOngoingTiming(M, ok).period, 'T3');
+  const cases: Array<[R, ReadonlyArray<R>]> = [
+    [{ company: 'KM', supplier_warehouse_id: 'WH-F-KM', expected_completion_date: '' }, WH],                       // warehouse differs from the line's
+    [{ company: 'KM', supplier_warehouse_id: 'WH-F-RU', expected_completion_date: '' }, [{ ...WH[1], is_factory_warehouse: 'FALSE' }]], // not a factory
+    [{ company: 'KM', supplier_warehouse_id: 'WH-F-RU', expected_completion_date: '' }, [WH[1] as R, WH[1] as R]],  // not unique
+    [{ company: 'KM', supplier_warehouse_id: 'WH-F-RU', expected_completion_date: '' }, [{ ...WH[1], company: 'KM' }]], // owner mismatch
+    [{ company: 'KM', supplier_warehouse_id: 'WH-F-RU', expected_completion_date: '' }, []]];                        // unknown warehouse
+  for (const [line, whs] of cases) {
+    const r = resolvePoLineCompletion(line, hdr, whs);
+    assert.equal(r.headerOwnerCheck, 'UNVERIFIED');
+    const t = poLineOngoingTiming(M, r);
+    assert.equal(t.status, 'UNKNOWN'); if (t.status === 'UNKNOWN') assert.equal(t.reason, 'COMPLETION_MISSING');
+  }
+});
+
+test('BC-21 [合成] line and header both blank / no unique header -> UNKNOWN; its quantity is in no period', () => {
+  const r = resolvePoLineCompletion({ ...LINE, expected_completion_date: '' }, { company: 'KM', expected_completion_date: '' }, WH);
+  assert.equal(r.status, 'MISSING');
+  const l = one(world({ purchaseOrders: [{ purchase_order_id: 'PO-1', company: 'KM' }, { purchase_order_id: 'PO-1', company: 'KM', expected_completion_date: '2027-01-15' }] }, { expected_completion_date: '' }));
+  assert.equal(l.completion.headerOwnerCheck, 'NO_UNIQUE_HEADER');
+  assert.equal(l.timing.status, 'UNKNOWN');
+  const p = planPoOngoingSupply(world({ purchaseOrders: [] }, { expected_completion_date: '' }));
+  assert.ok(p.ok); if (!p.ok) return;
+  assert.deepEqual(p.totals.allocatedByPeriod, { T2: 0, T3: 0, T4: 0, LATER: 0, UNKNOWN: 100 }, 'allocated to sites but never to a guessed month');
+});
+
+test('BC-21 [合成] overdue completion -> calculation month end (assumption recorded) -> T2; without a batch day no assumption', () => {
+  const r = resolvePoLineCompletion({ ...LINE, expected_completion_date: '2026-11-20' }, null, WH, '2026-12-05');
+  assert.equal(r.assumption, 'OVERDUE_CURRENT_MONTH_END'); assert.equal(r.effectiveDate, '2026-12-31'); assert.equal(r.originalDate, '2026-11-20');
+  assert.equal(poLineOngoingTiming(M, r).period, 'T2');
+  const r2 = resolvePoLineCompletion({ ...LINE, expected_completion_date: '2026-11-20' }, null, WH);
+  assert.equal(r2.assumption, null);
+  assert.equal(poLineOngoingTiming(M, r2).period, 'T2', 'D-U24 floor: an earlier month is still T2, never T1');
+});
+
+test('BC-21 [合成] non-text dates (DB columns are text) are INVALID, never read in a process zone', () => {
+  const r = resolvePoLineCompletion({ ...LINE, expected_completion_date: new Date('2027-01-15T00:00:00Z') }, null, WH);
+  assert.equal(r.status, 'INVALID'); assert.equal(poLineOngoingTiming(M, r).status, 'UNKNOWN');
+});
+
+test('BC-21 [合成] ENG-N2B-01 pin behaviour kept: blank header company + blank line date -> header date used (flagged)', () => {
+  const r = resolvePoLineCompletion({ ...LINE, expected_completion_date: '' }, { company: '', expected_completion_date: '2027-01-15' }, WH);
+  assert.equal(r.headerOwnerCheck, 'HEADER_COMPANY_BLANK_PIN_ACCEPTS');
+  assert.equal(r.status, 'OK');
+});

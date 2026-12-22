@@ -321,7 +321,9 @@ function runDbA(url) {
       if (JSON.stringify(sq(s)) !== JSON.stringify(f.expect)) bad.push(f.forecast_id + ' SQL ' + JSON.stringify(sq(s)) + ' != expect ' + JSON.stringify(f.expect));
       if (JSON.stringify(t) !== JSON.stringify(f.expect)) bad.push(f.forecast_id + ' TS ' + JSON.stringify(t) + ' != expect ' + JSON.stringify(f.expect));
     }
-    const want = tsNewSet({ dropReadErrors: true });
+    // round m MB (0035): a decisive header present without a cell is held, not a trusted blank (SYN4B-FC-29, SYNG-FC-09)
+    const missing35 = val(url, "SELECT (to_regprocedure('staging.six_source_cell_missing()') IS NOT NULL)::text") === 'true' ? ['SYN4B-FC-29', 'SYNG-FC-09'] : [];
+    const want = tsNewSet({ dropReadErrors: true }).filter((x) => missing35.indexOf(x) < 0);
     const n = opIds('RETAIN', D4B, 'NORMALIZE'), d = opIds('RETAIN', D4B, 'DERIVE_WITH_REVIEW_RECORD'), r = opIds('RETAIN', D4B, 'RETAIN');
     const t3 = GX.FC_ROWS.filter((f) => f.t3).map((f) => f.forecast_id);
     const dr = diffOf(n, r);

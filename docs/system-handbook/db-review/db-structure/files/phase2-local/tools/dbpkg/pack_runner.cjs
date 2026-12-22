@@ -55,6 +55,13 @@ const port = Number(A.port);
 if (!Number.isInteger(port) || port < 49152 || port > 65535) finish(suite.id, 'REFUSED', 'ARG --port must be 49152..65535');
 // 4. the suite's own slot
 if (suite.slot && !(port === 55432 || (port >= suite.slot[0] && port <= suite.slot[1]))) finish(suite.id, 'UNRUN', 'PORT_OUTSIDE_SUITE_SLOT port ' + port + ' not in ' + suite.slot[0] + '..' + suite.slot[1] + ' (the suite itself refuses other ports; not started, no database touched)');
+// round m (MC2): reviewed reference counts (e.g. PK1 --expect-tables 79 --expect-views 138) are stamped into VERSION.json by build.cjs
+// (digest re-checked by verify) and forwarded here; only the two --expect-* flags with integer values, only for pg-e suites.
+const fixedArgs = Array.isArray(suite.fixed_args) ? suite.fixed_args.map(String) : [];
+if (fixedArgs.length) {
+  const okShape = suite.kind === 'pg-e' && fixedArgs.length % 2 === 0 && fixedArgs.every((a, i) => (i % 2 === 0 ? /^--expect-(tables|views)$/.test(a) : /^\d+$/.test(a)));
+  if (!okShape) finish(suite.id, 'REFUSED', 'FIXED_ARGS_INVALID ' + JSON.stringify(fixedArgs));
+}
 const file = path.join(FILES, ...suite.file.split('/'));
 fs.mkdirSync(logDir, { recursive: true });
 const stamp = new Date().toISOString().replace(/[-:T.Z]/g, '').slice(0, 17);
@@ -72,7 +79,7 @@ const timeout = A['timeout-ms'] ? Number(A['timeout-ms']) : 900000;
 const summaryOf = (t) => { const m = /SUMMARY steps=(\d+) failed=(\d+)(?: scenarios pass=(\d+) fail=(\d+) skip=(\d+))?/.exec(t); return m ? { steps: +m[1], failed: +m[2], spass: m[3] === undefined ? null : +m[3], sfail: m[4] === undefined ? null : +m[4], sskip: m[5] === undefined ? null : +m[5] } : null; };
 
 if (suite.kind === 'pg-e') {
-  const r = run([file, '--pg-bin', A['pg-bin'], '--pg-root', A['pg-root'], '--port', String(port), '--log-dir', logDir, '--timeout-ms', String(Math.max(60000, timeout - 120000))], timeout);
+  const r = run([file, '--pg-bin', A['pg-bin'], '--pg-root', A['pg-root'], '--port', String(port), '--log-dir', logDir, '--timeout-ms', String(Math.max(60000, timeout - 120000))].concat(fixedArgs), timeout);
   const s = summaryOf(r.out);
   const cleanup = /PASS CLEANUP pg stopped \+ run dir removed/.test(r.out) && !/^\S*\s*FAIL[^\n]*CLEANUP/m.test(r.out);
   // round l: a suite that exits 1 ONLY because scenarios were skipped (0 failed steps / scenarios, cleanup proven) is SKIP, not FAIL

@@ -1,0 +1,36 @@
+# r3 copy of lane N2B evidence (logs/03-GREEN-candidate-po_ongoing_supply.test.ts.log, sha256 d5c72dcbe567cff29f9440e23aa094f681c1e55b5160baf45c420ec58d56cd43; absolute paths masked: 0)
+✔ BC-11 [合成] unchanged PO 100 (Request KM US 60 / KM CA 40), unreceived -> the PO's own site allocation 60/40, T3 (10.3139ms)
+✔ BC-11 [合成] unchanged ignores FC and Target % (the PO allocation is the Ongoing) (2.1149ms)
+✔ BC-11 [合成] unchanged with no request sources -> all unreceived kept as residual (never guessed to a site) (0.505ms)
+✔ BC-11 [合成] unchanged but sources do not add up to the quota -> BLOCKED (pin A1_SOURCE_TOTAL_MISMATCH) (0.4989ms)
+✔ BC-11 [合成] unchanged multi-company PO keeps request-source shares per company (D3: Owner rule 1; pin would use FC) (0.8351ms)
+✔ BC-11 [合成] a source company outside the PO quotas -> BLOCKED, nothing allocated (0.5666ms)
+✔ BC-12 [合成] PO changed 100 -> 80, unreceived: company quota, then site FC x Target % (US 300x100%, CA 100x50%) -> 68/11, residual 1 (3.6429ms)
+✔ BC-12 [合成] counter-example: raw FC (pin A2, no Target %) would give 60/20 - the candidate must not (5.158ms)
+✔ BC-12 [合成] explicit Target 0% is not "unset": that site gets 0 (2.376ms)
+✔ BC-12 [合成] Target % applies per covered month (only Feb 0% for CA) (2.7014ms)
+✔ BC-12 [合成] duplicate Target rule identity -> BLOCKED (never a silent 0 or 100) (0.513ms)
+✔ BC-12 [合成] company quota first: KM 50 / ResUS 30 of a changed 80 never cross companies (0.6919ms)
+✔ BC-12 [合成] quotas not adding up to ordered -> BLOCKED (pin ONGOING_COMPANY_SPLIT_MISMATCH) (0.2654ms)
+✔ BC-12 [合成] zero FC denominator -> BLOCKED; no FC site for the company -> residual (1.1301ms)
+✔ rule 3 [合成] unchanged 100, received 30 -> only 70 is Ongoing (42/28); the 30 are factory stock, not allocated (0.3411ms)
+✔ rule 3 [合成] changed 80, received 20, KM 50 / ResUS 30 -> unreceived 60 split 37/22 by company, remainder 1 kept (0.6538ms)
+✔ rule 3 [合成] no recount: allocated + residual never exceeds ordered - completed; shipped is not Ongoing either (1.7444ms)
+✔ rule 3 [合成] deterministic and inputs not mutated; duplicate line id refuses the whole plan (0.8141ms)
+✔ rule 3 [合成] invalid lifecycle quantities are BLOCKED, never coerced to 0 (2.4833ms)
+✔ BC-21 [合成] line blank, header 2027-01-15, header company = line company -> PO_HEADER, T3 (0.5457ms)
+✔ BC-21 [合成] line date wins over the header date (0.3454ms)
+✔ BC-21 [合成] an explicit invalid line date never falls back to the header -> UNKNOWN (0.3236ms)
+✔ BC-21 [合成] cross-company header: used only when verified by the header company's one factory warehouse (0.531ms)
+✔ BC-21 [合成] line and header both blank / no unique header -> UNKNOWN; its quantity is in no period (0.3283ms)
+✔ BC-21 [合成] overdue completion -> calculation month end (assumption recorded) -> T2; without a batch day no assumption (1.086ms)
+✔ BC-21 [合成] non-text dates (DB columns are text) are INVALID, never read in a process zone (0.3052ms)
+✔ BC-21 [合成] ENG-N2B-01 pin behaviour kept: blank header company + blank line date -> header date used (flagged) (0.2921ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 528.0766

@@ -90,4 +90,4 @@ Owner 填：角色、可做動作、公司／站點／倉庫範圍、可改欄�
 - Claude 持續本機單項實作；Codex 持續可做的離線同步審核、任務與交接更新。工具阻擋不以繞過安全防護解決。
 - Phase 2 本機工程已在進行，不必重開一次專案；正式接線、真資料與切換按各自 gate 推進，不宣稱已上線。
 
-詳細阻擋：[三環境 Gate](evidence/UNBUNDLED-REFERENCES.md#ref-20efc4bac4745201)。本文件沒有解除它。
+詳細阻擋：[三環境 Gate](evidence/UNBUNDLED-REFERENCES.md#ref-d70bf8dff68a8acb)。本文件沒有解除它。

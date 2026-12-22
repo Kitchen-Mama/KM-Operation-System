@@ -1,0 +1,48 @@
+﻿pointer,r2_status,triage,reason_zh,portable_path,source_sha256,masked_replacements,gap_owner,next_step_zh
+<LF>/tools/,GAP,NOT_NEEDED,LF 重產腳本會讀私有凍結報告；本包附的是產生好的成品，數字由 verify-combined 的 CLAIMS 從證據檔重算,,,,,無（本批不需要）
+<LF>/tools/crosswalk.cjs,GAP,NOT_NEEDED,"重產腳本；CROSSWALK.csv 成品在 lf-pack/，2,306 列分類由 CLAIMS 重算",,,,,無（本批不需要）
+<LF>/tools/dict_erd.cjs,GAP,NOT_NEEDED,重產腳本；DICTIONARY／ERD 成品在 lf-pack/，FK／表數由 CLAIMS 重算,,,,,無（本批不需要）
+<LF>/tools/mig_list.cjs,GAP,NOT_NEEDED,重產腳本；MIGRATIONS.csv 的 sha 可對 db-structure/files 的 migration 檔直接核對,,,,,無（本批不需要）
+<LF>/tools/mig_md.cjs,GAP,NOT_NEEDED,重產腳本；MIGRATIONS.md 成品在 lf-pack/,,,,,無（本批不需要）
+<LF>/tools/tests_md.cjs,GAP,NOT_NEEDED,重產腳本；TESTS.md 是逐列複製的成品，DB suite 可用 run-combined 自行重跑,,,,,無（本批不需要）
+<LF>/work/crosswalk-stats.json,GAP,NOT_NEEDED,中間統計；同一組數字由 CLAIMS 從 CROSSWALK.csv 重算,,,,,無（本批不需要）
+<LF>/work/dict-stats.json,GAP,NOT_NEEDED,中間統計；同一組數字由 CLAIMS 從 KEYS-CONSTRAINTS.csv 重算,,,,,無（本批不需要）
+<LS>/phase2-local/README.md,GAP,NOT_NEEDED,工作樹說明，不在 DB 閉包；本包的工程師指示是 db-structure/README-zh.md,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-calc-timing-20261221/,GAP,NOT_NEEDED,只是資料夾記號，不是證據檔,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-calc-timing-20261221/MB/RESULT.md,GAP,NEEDED_FOR_THIS_BATCH,Q7／G-08／G-09／G-16 的直接依據（0035 actor 收據鍵、六項工程預設正反例、時間側通道殘餘）；合成資料工程報告，絕對路徑遮罩後附上,shared-evidence/MB-RESULT.md,89a931aacce71e6aa348ef4dca9e65a6ecb6e453ba9559eabc215e79b435ee57,0,,
+<MAIN>/outputs/phase2-calc-timing-20261221/MB/logs/pgrun-iso-pre-race-ascii.out,GAP,NOT_NEEDED,修正前反例的原始 stdout（約 94 KB）；結果（exit 1、R01–R05 FAIL）已寫在 shared-evidence/MB-RESULT.md；P41 競爭套件不在 DB-only 閉包（G-16）。Ace 若要原始 log 可另提，由 Claude 出遮罩版,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-calc-timing-20261221/MB/logs/pgrun-race-prefix-ascii-1.out,GAP,NOT_NEEDED,同上，修正前實跑原始 stdout（約 129 KB）；摘要在 shared-evidence/MB-RESULT.md,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-calc-timing-20261221/MC2/REQUESTS.md,GAP,NOT_NEEDED,lane 之間的工作請求；實質內容（G-19、DB 端無月份物件、不需 migration）已寫入 lf-pack/KNOWN-GAPS.md G-19,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-calc-timing-20261221/MC2/RESULT.md,GAP,NOT_NEEDED,建包工具報告；六欄相容性結論已寫入 KNOWN-GAPS G-01／G-19；建包工具已由 r3 產生器取代,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/FINAL-FACTS.md,GAP,NOT_NEEDED,整合者內部事實表；本批需要的值已抄入 lf-pack/BASELINE.md，並由 READBACK／CLAIMS 核對,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/LATEST.json,GAP,NOT_NEEDED,完整回歸 run 指標；run id 已在 BASELINE.md,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/final/P11_reconcile_db.log,GAP,NOT_NEEDED,MIGRATIONS.md 引用的兩行 PASS 已原文摘錄；P11 是完整回歸套件，不是本批 DB-only 重現項目,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/final/P13-coverage/coverage-out/SCHEMA-DICTIONARY.md,GAP,NEEDED_FOR_THIS_BATCH,字典全文；包內副本與原檔 bytes 相同（build 重新比對 sha256），r2 只因工具對照表只認第 l 輪路徑而標 GAP,lf-pack/evidence/SCHEMA-DICTIONARY.md,0ebddc0dfe9f2945083eafb389c9fef2e5042e49285ac340c6f6c1f1371d87e9,0（相同 bytes，未改）,,
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/final/P25-catalog_real/catalog_real.20261221102745502.log,GAP,NOT_NEEDED,P25 實跑 log；P25 在本包可用 run-combined 重跑，catalog dump sha 已記在 BASELINE.md,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/final/P25-catalog_real/catalog_real_work_20261221102745502/static/KEYS-CONSTRAINTS.csv,GAP,NEEDED_FOR_THIS_BATCH,FK／約束重算的來源；包內副本與原檔 bytes 相同（build 重新比對）,lf-pack/evidence/KEYS-CONSTRAINTS.csv,dd3134a314d8235f8ad9799326219792860d90998ecccd8d5558adf02a0d69ea,0（相同 bytes，未改）,,
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/final/P38_source_gate.log,GAP,NEEDED_BUT_NOT_SHAREABLE,G-06／Q8 的第 m 輪實測（SG08：RLS 0、9 個 staging 函式 PUBLIC EXECUTE）；P38 不在 DB-only 套件，包內無法重跑；但它是私有執行 log（建包規則 LOG 一律不入包），不附。同一組事實的第 l 輪說明已附在 shared-evidence/LB-PERMISSION-BOUNDARY.md,,,,Claude,Claude 下一輪把 SG08 權限探測（RLS／policy／角色／函式 EXECUTE 清單）寫成可攜的唯讀查詢步驟或 suite 候選，交整合者決定是否納入 DB 包閉包（改 CODE 由整合者決定）；在此之前以 LB-PERMISSION-BOUNDARY 加 KNOWN-GAPS G-06 為準
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/final/run-all-report.json,GAP,NOT_NEEDED,TESTS.md 是它的逐列複製；完整回歸不是本批 DB-only 範圍，原檔含私有執行路徑,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/manifest/REPRO-MANIFEST.csv,GAP,NOT_NEEDED,完整工作樹 404 列清單（M1 用）；DB-only 閉包有自己的 PACK-MANIFEST,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/pack-suites.stdout.log,GAP,NOT_NEEDED,五套 DB suite 在本包可用 run-combined 重跑；r3 的真 PG 紀錄由整合者另跑，不拼接舊 log,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/pack/db-structure,GAP,NEEDED_FOR_THIS_BATCH,可執行 DB 包本身；包內 db-structure/ 的 PACK-MANIFEST 與原包相同（build 重新比對 sha256）,db-structure/,6def3ebd4b8cba2957d819442d21b459c5c7d511ee3df18e1a70ca2f71982550,0（相同 bytes，未改）,,
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/pk1-final.stdout.log,GAP,NOT_NEEDED,PK1 可在本包用 run-combined 重跑,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/post-final-phase2-local-sha256.txt,GAP,NOT_NEEDED,386 檔工作樹快照，不在 DB 閉包；其 sha256 已記在 BASELINE.md,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-readiness-handoff-20261219/D/X1-X6-EXPORT-REQUEST-ONE-PAGE.md,GAP,NOT_NEEDED,Owner 的資料匯出授權請求；不是結構審查輸入，真資料不在本批（G-04）,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-ship-actor-source-gate-20261221,GAP,NOT_NEEDED,只是資料夾記號，不是證據檔,,,,,無（本批不需要）
+<MAIN>/outputs/phase2-ship-actor-source-gate-20261221/G/M1-M4-INSTRUCTIONS.md,GAP,NEEDED_BUT_NOT_SHAREABLE,M1–M4 是工程師（Ace）的人工項目，需要指示；原文寫私有工作區路徑且要完整工作樹，不能原樣分享,,,,Claude,Claude 下一輪寫只限本包的可攜 M1–M4 指示（M1 全量重現標明不在本批），交 Codex 覆核後放入下一個候選；在此之前 M1–M4 一律 UNRUN
+LS/docs/phase2/preparation/22-owner-decision-pack.md,GAP,NEEDED_BUT_NOT_SHAREABLE,0035 等 migration 檔頭引用的 Owner 決定出處；整份決定文件不屬本批分享範圍,,,,Claude,Claude 只摘錄被引用的決定編號與規則原文（不重問、不改規則）成可分享摘錄，Codex 覆核後放入下一個候選
+ROUND/COMMON-RULES.md,GAP,NOT_NEEDED,私有工作規則；相關政策（合成 actor、正式角色預設拒絕）已寫在 KNOWN-GAPS G-08,,,,,無（本批不需要）
+ROUND/G/M1-M4-INSTRUCTIONS.md,GAP,NEEDED_BUT_NOT_SHAREABLE,與上一個 M1–M4 指標是同一份檔（第 l 輪資料夾的另一種寫法）,,,,Claude,同上：可攜 M1–M4 指示由 Claude 撰寫、Codex 覆核
+ROUND/LA/RESULT.md,GAP,NOT_NEEDED,第 l 輪歷史列；跨 actor 競爭已由第 m 輪 P41 實測取代（見 shared-evidence/MB-RESULT.md）,,,,,無（本批不需要）
+ROUND/LA/logs/pgrun-a2-prefix-ascii-1.out,GAP,NOT_NEEDED,第 l 輪歷史 stdout,,,,,無（本批不需要）
+ROUND/LA/logs/pgrun-prefix-ascii-1.out,GAP,NOT_NEEDED,第 l 輪歷史 stdout,,,,,無（本批不需要）
+ROUND/LB/DECISIVE-COLUMNS.md,GAP,NEEDED_FOR_THIS_BATCH,START-HERE §2／LINEAGE／AI-REVIEW 引用的決定欄清單（file:line 指向 TS 與 migration，不含 GS 原文）；合成資料,shared-evidence/LB-DECISIVE-COLUMNS.md,5cc199b791775ad91277cb850179e5e9d766c55e256e99a172fc4cbb43ae417c,0,,
+ROUND/LB/PERMISSION-BOUNDARY.md,GAP,NEEDED_FOR_THIS_BATCH,Q8／G-06 權限邊界的依據（0 角色、PUBLIC EXECUTE、未完成清單）,shared-evidence/LB-PERMISSION-BOUNDARY.md,1eb069472dddf1dd5215d0cc0cbcbb847524e270633a8243d293ce9d0eeff6ee,0,,
+ROUND/LB/RESULT.md,GAP,NEEDED_FOR_THIS_BATCH,Q7 引用的 §7 六項工程預設、修正前反例（§4）與變異測試（§5）；合成資料，絕對路徑遮罩後附上,shared-evidence/LB-RESULT.md,d4a761d02c894c6dc3a3b526690eb5557814cc9142817f5a0de73dfee7b470b8,1,,
+ROUND/LB/runs/iso-mutant-K,GAP,NOT_NEEDED,指標文字是 runs/iso-mutant-K4／K4-RETRY 被截斷的寫法（此名稱本身不存在）；變異測試結果表與 K4 變異工具的錯誤說明在 shared-evidence/LB-RESULT.md §5，原始 run 資料夾不需要,,,,,無（本批不需要）
+ROUND/LB/runs/pre0033-ascii-1/stdout.txt,GAP,NOT_NEEDED,修正前首跑原始 stdout；結果已摘要在 shared-evidence/LB-RESULT.md §4,,,,,無（本批不需要）
+ROUND/LB/runs/pre0033-ascii-2-RETRY/stdout.txt,GAP,NOT_NEEDED,同上（RETRY 跑）；摘要在 shared-evidence/LB-RESULT.md §4,,,,,無（本批不需要）
+ROUND/LE/NEXT-SLICE-HEADER-REQUEST.md,GAP,NOT_NEEDED,下一切片表頭匯出請求（待 Owner 授權）；不是本批結構審查輸入,,,,,無（本批不需要）
+ROUND/MB/tools/gen-0035.cjs,GAP,NOT_NEEDED,0035 的產生腳本；產生的 0035 up／down 在 db-structure/files 且 sha 已釘住（此指標的 ROUND 其實指第 m 輪資料夾，見 SHORTFALL S-17）,,,,,無（本批不需要）
+ROUND/integrator/pack-runs/,GAP,NOT_NEEDED,第 l 輪舊包實跑紀錄（歷史，不替本版背書）,,,,,無（本批不需要）
+ROUND/integrator/pack/verify-db-structure.out.txt,GAP,NOT_NEEDED,私有 log；用 node verify-combined.cjs --root . 可得同樣的 READBACK,,,,,無（本批不需要）

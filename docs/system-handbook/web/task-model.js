@@ -10,6 +10,7 @@
     need(t&&typeof t==='object'&&!Array.isArray(t),'INVALID_TASK');id(t.id);text(t.title,180,false);
     need(owners.includes(t.owner)&&phases.includes(t.phase)&&statuses.includes(t.status)&&['P0','P1','P2'].includes(t.priority),'INVALID_ENUM');
     need(t.participants===undefined||participants.includes(t.participants),'INVALID_PARTICIPANTS');
+    if(t.nextAction!==undefined){const a=t.nextAction;need(a&&typeof a==='object','INVALID_NEXT_ACTION');text(a.actor,120,false);text(a.type,120,false);text(a.text,1500,false);}
     if(t.technicalReview!==undefined){const r=t.technicalReview;need(r&&r.reviewer==='Codex'&&['passed','partial','changes_requested'].includes(r.verdict),'INVALID_TECHNICAL_REVIEW');text(r.at,40,false);text(r.scope,2000,false);text(r.evidence,2000,false);text(r.authority,1000,false);}
     if(t.decision!==undefined){const d=t.decision;need(d&&typeof d==='object'&&!Array.isArray(d),'INVALID_DECISION');text(d.question,1000,false);need(Array.isArray(d.options)&&d.options.length>=2&&d.options.length<=6,'INVALID_DECISION');const keys=new Set();d.options.forEach(o=>{id(o.id);need(!keys.has(o.id),'INVALID_DECISION');keys.add(o.id);text(o.label,300,false);});need(d.choice===''||keys.has(d.choice),'INVALID_DECISION');}
     text(t.description,4000);text(t.blocker,1000);text(t.source,1000);need(typeof t.archived==='boolean'||t.archived===undefined,'INVALID_ARCHIVE');
@@ -98,6 +99,84 @@
     next.revision=text(revision,160,false);
     return{state:validate(next),kept,updated,added};
   }
-  const api={FORMAT,KEY,statuses,owners,participants,phases,copy,validate,initial,blockers,canFinish,update,check,note,add,appendSteps,handoff,acknowledge,notifications,decisions,decide,parse,preview,merge,refreshUntouched};
+  // ---- v27 Item / Subitem layer (round n, 2026-12-22). Catalog-only metadata: never stored in the user workspace,
+  // so v26 pages sharing the same file:// storage can still read every saved workspace. ----
+  const ROLE_IDS=['role.claude','role.codex','role.owner','role.ace'],ACTION_TYPES=['工程實作','技術覆核','業務定調','文件檢閱','技術驗收'],OWNER_ACTIONS=[false,'today','later'];
+  const CUSTOM_ITEM='I-CUSTOM',PRIOR_VERSION=/^one-tasks-(?:\d{8}(?:-v\d+)?(?:-items)?|v\d+)$/;
+  function validateHierarchy(catalog){
+    const h=catalog&&catalog.hierarchy;need(h&&typeof h==='object','NO_HIERARCHY');
+    for(const r of ROLE_IDS)need(h.roles&&h.roles[r]&&typeof h.roles[r].name==='string','INVALID_ROLE');
+    need(Array.isArray(h.items)&&h.items.length>0,'INVALID_ITEMS');const items=new Set();
+    for(const i of h.items){id(i.id);need(!items.has(i.id)&&i.id!==CUSTOM_ITEM,'DUPLICATE_ITEM');items.add(i.id);text(i.title,120,false);text(i.goal,600,false);text(i.doneWhen,600,false);need(ROLE_IDS.includes(i.owner),'INVALID_ITEM_OWNER');need(typeof i.queue==='boolean','INVALID_ITEM_QUEUE');for(const a of i.acceptance||[]){need(catalog.tasks.some(t=>t.id===a.subitem)&&ROLE_IDS.includes(a.role),'INVALID_ACCEPTANCE');text(a.label,120,false);}}
+    const ids=new Set(catalog.tasks.map(t=>t.id));
+    for(const t of catalog.tasks)need(h.subitems[t.id],'SUBITEM_WITHOUT_ITEM:'+t.id);
+    for(const[key,s]of Object.entries(h.subitems)){
+      need(ids.has(key),'SUBITEM_WITHOUT_TASK:'+key);need(items.has(s.item),'UNKNOWN_ITEM:'+key);
+      need(typeof s.executor==='string'&&ROLE_IDS.includes(s.executor),'SINGLE_EXECUTOR_REQUIRED:'+key);
+      need(ACTION_TYPES.includes(s.type),'INVALID_ACTION_TYPE:'+key);need(OWNER_ACTIONS.includes(s.ownerAction),'INVALID_OWNER_ACTION:'+key);
+      need(s.ownerAction===false||s.executor==='role.owner','OWNER_ACTION_NOT_OWNER:'+key);
+      text(s.goal,300,false);text(s.action,300,false);text(s.scope,600);text(s.doneWhen,600);text(s.blocker,600);text(s.base,300);text(s.report,300);
+      need(Array.isArray(s.reviewers)&&s.reviewers.every(r=>ROLE_IDS.includes(r)&&r!==s.executor),'INVALID_REVIEWERS:'+key);
+      need(s.nextHandler===''||ROLE_IDS.includes(s.nextHandler),'INVALID_NEXT_HANDLER:'+key);need(s.businessChecker===''||ROLE_IDS.includes(s.businessChecker),'INVALID_BUSINESS_CHECKER:'+key);
+      need(Array.isArray(s.related)&&s.related.every(r=>ids.has(r)&&r!==key),'INVALID_RELATED:'+key);
+      need(Array.isArray(s.links)&&s.links.every(l=>typeof l.label==='string'&&typeof l.path==='string'&&!/^[a-z]+:/i.test(l.path)&&!l.path.includes('..')),'INVALID_LINK:'+key);
+    }
+    return true;
+  }
+  const sub=(catalog,taskId)=>catalog&&catalog.hierarchy&&catalog.hierarchy.subitems[taskId]||null;
+  function executorOf(catalog,task){const s=sub(catalog,task.id);return s?s.executor:task.owner==='owner'?'role.owner':'role.claude';}
+  function itemOf(catalog,task){const s=sub(catalog,task.id);return s?s.item:CUSTOM_ITEM;}
+  function roleName(catalog,role){return catalog.hierarchy.roles[role]?.name||role;}
+  function displayTitle(catalog,task){const stale=catalog.hierarchy&&catalog.hierarchy.staleTitles&&catalog.hierarchy.staleTitles[task.id];const current=catalog.tasks.find(t=>t.id===task.id);return stale&&current&&stale.includes(task.title)?current.title:task.title;}
+  function finished(state,t){return t.status==='done'&&canFinish(state,t);}
+  function itemProgress(state,catalog,itemId){
+    const item=catalog.hierarchy.items.find(i=>i.id===itemId),kids=state.tasks.filter(t=>itemOf(catalog,t)===itemId),active=kids.filter(t=>!t.archived),done=active.filter(t=>finished(state,t));
+    const pendingAcceptance=(item&&item.acceptance||[]).filter(a=>{const t=state.tasks.find(x=>x.id===a.subitem);return !t||t.archived||!finished(state,t);});
+    return{item:itemId,total:active.length,done:done.length,archived:kids.length-active.length,pendingAcceptance,complete:active.length>0&&done.length===active.length&&pendingAcceptance.length===0};
+  }
+  function overview(state,catalog){
+    const items=catalog.hierarchy.items.map(i=>itemProgress(state,catalog,i.id)),active=state.tasks.filter(t=>!t.archived);
+    return{items:{total:items.length,complete:items.filter(p=>p.complete).length},subitems:{total:active.length,done:active.filter(t=>finished(state,t)).length}};
+  }
+  function ownerPending(state,catalog,scope='today'){return state.tasks.filter(t=>{const s=sub(catalog,t.id);return s&&!t.archived&&t.status!=='done'&&(scope==='any'?Boolean(s.ownerAction):s.ownerAction===scope);});}
+  function migrate(local,catalog,revision,options={}){
+    const base=refreshUntouched(local,catalog,revision,options),next=copy(base.state),stepsAdded=[],stepsSkipped=[];
+    for(const keptId of base.kept){
+      const t=next.tasks.find(x=>x.id===keptId),seed=catalog.tasks.find(x=>x.id===keptId);if(!t||!seed)continue;
+      const missing=seed.steps.filter(s=>!t.steps.some(x=>x.id===s.id));if(!missing.length)continue;
+      if(t.steps.length+missing.length>40||(t.status==='done'&&missing.some(s=>!s.done))){stepsSkipped.push({id:keptId,steps:missing.map(s=>s.id)});continue;}
+      t.steps.push(...copy(missing));stepsAdded.push({id:keptId,steps:missing.map(s=>s.id)});
+    }
+    next.catalogVersion=catalog.version;next.revision=text(revision,160,false);
+    return{state:validate(next),kept:base.kept,updated:base.updated,added:base.added,stepsAdded,stepsSkipped};
+  }
+  function packFrozen(pack){return Boolean(pack&&/^[a-f0-9]{64}$/.test(pack.digest||''));}
+  const ACE_RESULTS={CONTINUE:'可繼續',FIX_THEN_CONTINUE:'修正後繼續',PAUSE:'暫停'},ACE_KEY='km.one.tasks.ace-reports.v1',REPO=/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+  function aceRecord(catalog,r){
+    need(r&&typeof r==='object','INVALID_REPORT');id(r.subitemId);need(sub(catalog,r.subitemId)&&catalog.hierarchy.subitems[r.subitemId].issue===true,'REPORT_NOT_AVAILABLE');
+    need(Object.keys(ACE_RESULTS).includes(r.result),'INVALID_RESULT');need(/^[a-f0-9]{64}$/.test(r.packDigest||''),'INVALID_DIGEST');
+    text(r.scope,500,false);text(r.repro,1500,false);text(r.evidence,1500,false);text(r.gaps||'',800);need(r.ownerApproval===false,'NOT_OWNER_APPROVAL');return r;
+  }
+  function aceIssue(config,catalog,r){
+    const pack=catalog.reviewPack;need(packFrozen(pack),'PACK_NOT_FROZEN');need(REPO.test(config&&config.repository||''),'INVALID_REPOSITORY');aceRecord(catalog,r);
+    const mismatch=r.packDigest!==pack.digest;need(!mismatch||r.allowMismatch===true,'VERSION_MISMATCH');
+    const s=catalog.hierarchy.subitems[r.subitemId],title='[KM-ACE]['+r.subitemId+'] '+r.result+(mismatch?' [VERSION-MISMATCH]':'');
+    const body=['TASK:'+r.subitemId,'ITEM:'+s.item,'PACK:'+pack.version,'DIGEST:'+r.packDigest,'HANDBOOK_CATALOG:'+catalog.version,'RESULT:'+r.result+' ('+ACE_RESULTS[r.result]+')',
+      mismatch?'VERSION-MISMATCH: handbook candidate digest is '+pack.digest+'; this report reviewed a different pack.':'VERSION: matches the handbook candidate digest.','',
+      '## Scope',r.scope,'','## Reproduction',r.repro,'','## Evidence (files / tables / columns / test runs)',r.evidence,'','## Gaps / not verified',r.gaps||'(none listed)','',
+      '## Boundaries','Engineering report only: not Owner approval, not acceptance by itself, not a deployment, data-export approval or writer cutover. Codex triages; Claude fixes.',
+      'No credentials, personal paths, real business rows or customer data in this issue.'].join('\n');
+    const url='https://github.com/'+config.repository+'/issues/new?'+new URLSearchParams({title,body}).toString();need(url.length<=7500,'ISSUE_TOO_LONG');
+    return{url,title,body,mismatch};
+  }
+  function aceIssueLink(config,value){need(typeof value==='string'&&value.length<=300,'INVALID_ISSUE_LINK');const m=/^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*)\/issues\/(\d{1,9})$/.exec(value);need(m&&m[1]===config.repository,'INVALID_ISSUE_LINK');return value;}
+  function aceReports(raw){
+    if(raw===null||raw===undefined||raw==='')return{format:'KM_ACE_REPORTS_V1',reports:[]};
+    const s=JSON.parse(raw);need(s&&s.format==='KM_ACE_REPORTS_V1'&&Array.isArray(s.reports)&&s.reports.length<=500,'INVALID_REPORT_STORE');
+    for(const r of s.reports){id(r.id);id(r.subitemId);need(Object.keys(ACE_RESULTS).includes(r.result)&&/^[a-f0-9]{64}$/.test(r.packDigest)&&typeof r.mismatch==='boolean','INVALID_REPORT_STORE');text(r.at,40,false);text(r.packVersion,80,false);text(r.issueLink||'',300);need(r.handbookStatus==='待覆核','INVALID_REPORT_STORE');}
+    return s;
+  }
+  function rollbackRaw(record){need(record&&typeof record.raw==='string','NO_BACKUP');parse(record.raw);return record.raw;}
+  const api={FORMAT,KEY,statuses,owners,participants,phases,copy,validate,initial,blockers,canFinish,update,check,note,add,appendSteps,handoff,acknowledge,notifications,decisions,decide,parse,preview,merge,refreshUntouched,ROLE_IDS,ACTION_TYPES,CUSTOM_ITEM,PRIOR_VERSION,validateHierarchy,executorOf,itemOf,roleName,displayTitle,itemProgress,overview,ownerPending,migrate,packFrozen,ACE_RESULTS,ACE_KEY,aceRecord,aceIssue,aceIssueLink,aceReports,rollbackRaw};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.KMTaskModel=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

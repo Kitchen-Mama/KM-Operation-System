@@ -1,0 +1,10 @@
+# r3 copy of lane N2B evidence (logs/04-pin-units-probe.log, sha256 b1557514bf80a004d289f20c30ff382ae2f42c8037d5594e833978aa06fa4306; absolute paths masked: 0)
+{"module":"90_generated_supply_planning_bundle.gs","window":[16079,16360],"units":[["s",16089,16089,"b3b0588fa500041c"],["intQty",16090,16090,"7bb1cfd87d464926"],["receiverKey",16091,16091,"9faea6fa92d3a108"],["floorAllocateByRatio_",16096,16102,"a47879469fb429d7"],["projectOngoingOrderSupply",16104,16225,"33504d828e4f87dc"],["splitCompanyPoLines",16228,16255,"085461cdd5fbeaea"],["requireObject",16087,16087,"b837b71086b8a5e0"],["requireArray",16088,16088,"219d2d02cb8853d3"],["cmpStr",16086,16086,"a6be62cc8f762018"]]}
+{"module":"42_api_v1_recommendation_workspace.gs","window":[1,3204],"units":[["recoWsStr_",54,54,"6724d001561fa431"],["recoWsRows_",1191,1195,"db837ecf51752e16"],["recoWsValidYmd_",889,889,"02ea3718738fbe29"],["recoWsPoTimingDate_",1428,1439,"008604f76e6e78bf"],["recoWsPoTimingLine_",1442,1457,"786681d71054bd3f"]]}
+function recoWsStr_(v) { return String(v === undefined || v === null ? '' : v).trim(); }
+function recoWsRows_(read, key) {
+if (!read.__rowCache) read.__rowCache = {};
+if (read.__rowCache[key] === undefined) read.__rowCache[key] = recoWsToRowObjects_((read.snapshots || {})[key]);
+return read.__rowCache[key];
+}
+function recoWsValidYmd_(v) { var t = recoWsStr_(v); return /^\d{4}-\d{2}-\d{2}$/.test(t) && !isNaN(Date.parse(t + 'T00:00:00Z')); }

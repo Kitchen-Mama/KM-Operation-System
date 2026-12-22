@@ -1,33 +1,35 @@
-# Candidate Publication Validation
+# Engineer Candidate Validation: r3 / GS Review / Task v27
 
-Build `20261221-l-5a4d1a5926fb`; handbook R25, task catalog v25 / 61 tasks.
+Limited candidate on codex/local-server. Owner business review precedes Ace technical acceptance. READY NO; M1-M4 UNRUN.
+
+## Exact Versions
+
+- Portable delivery manifest SHA-256: ef14f2d8995281f78fa1a4bbb00b5cb114af6d1234d12bbedc8c5415b95fb1bc.
+- DB r3 combined manifest SHA-256: ce741bf2853baa4682fd4ddff931a6306fcaa95d61bbe0d2301e75818a8b56b5.
+- 328 payload files plus DELIVERY-MANIFEST.json; 65 stable task entries in Item/Subitem groups.
+- Public main baseline used by N1: bafa38b1. Later event-display release: 1ac3f6d3. This docs-only candidate does not merge all public application code or establish Sandbox/cloud parity.
 
 ## Codex Independent Checks
 
-- Installed Local Server handbook: 97/97 unit tests and 80/80 browser tests PASS, zero FAIL/SKIP.
-- Desktop/mobile widths: 1440, 390, 320. Includes 3D canvas pixel/interaction checks, local-only requests, task/notes preservation, fresh-workspace import, existing-workspace conflict protection and GitHub report draft generation.
-- 250 candidate files verified unchanged before and after the complete installed test run.
-- Delivery manifest SHA-256: `195a7284e213c7b51d39e754c98cfdd7a770f4dfcc892e5f6b834d286ff70626`.
-- 313 local file links resolve; 372 event rows retain six blank Owner permission columns.
-- DB pack readback: 114/114 file hashes match; package verify PASS with zero problems.
-- Privacy-pattern scan: zero personal absolute paths or credential-pattern findings. No real rows, Live configuration, restricted GS source, raw logs, tools binaries or node_modules are newly published.
+- Actual isolated publication installation: one final complete run, 113/113 unit and 90/90 browser tests PASS, zero FAIL/SKIP. All 19 suite files returned exit 0.
+- Desktop/mobile widths 1440, 390, 320; file-only requests; task migration, rollback, notes, imports, Issue draft/version guards and 3D canvas/interaction checks.
+- All 328 installed payload hashes unchanged after tests. Portable task release gate PASS.
+- 853 local links resolve; no missing-link or share-scan findings. 92 unavailable original source/locator references explicitly route to the unbundled-evidence ledger. A reachable gap notice is not verified source evidence.
+- Both allowlisted permission xlsx containers scanned, no macros, active objects or external relationships. Initial draft: 57 actions / 171 source-backed cells, 372 stable IDs; 222 engineering groups blank. Every draft cell remains unapproved by Owner. Blank template retained.
+- r3 verifier: 55 outer + 116 DB files match, 25 claims PASS, share scan 0, LF_BASELINE MATCH. r3 source bytes and its digest are unchanged.
 
-## Source Results, Not New Codex PG Runs
+## Not This Acceptance
 
-Claude round l reports 116 PASS / 1 SKIP and 64 PG cleanup suites PASS. Codex did not rerun those PG suites as part of this publication. Source run: `20261221-043745-234169`; original manifest `5a4d1a5926fbb8ea62d52e9bb159935c80e8a191fd40bdf969e3a118e4e6d864`.
+No new full PostgreSQL regression was run by Codex in this publication. Package PG results are Claude's round-n evidence; round-m 125 PASS / 1 SKIP is not relabeled as a new run.
 
-Manual M1-M4 remain UNRUN. READY remains NO. Real-data quality, business keys/FK, RLS, Supabase and three-environment alignment are not accepted.
+No Live migration samples, business-key/FK correctness, real-data reconciliation, RLS, Supabase differences, formal roles, writer cutover or cloud deployment are accepted. Six unresolved source fields remain separate from six Owner permission columns. BC-11/12/21 remain unlanded candidates; BC-13 partial. The header-company trust edge needs engineering review before landing.
 
-## Reporting Limit
+GS is a review inventory/next-slice package, not a full port: 377 GS actions = 7 executable synthetic TS + 1 stub + 361 not ported + 8 restricted; 2 Server-only actions separate. The DB pack does not include GS parity sources. External links and Ace's real GitHub permissions remain unverified.
 
-GitHub Issue draft content and destination were tested locally without submitting an Issue. Actual engineer access and whether Issues are enabled have not been verified or changed. JSON export remains the fallback. No Owner confirmation is automatically checked.
+## Reporting and Failures
 
-## Failed Preflights
+Open [tasks](docs/system-handbook/web/tasks.html), select the Ace subitem, create a version-pinned GitHub Issue draft, then submit manually. No token is stored and an Issue does not automatically update or approve local tasks across computers. JSON export remains available. No Issue was submitted by Codex.
 
-The first portable unit checks found omitted README boundary statements; the packaging documentation was corrected, without weakening assertions. A subsequent browser preflight was 77/80 because a new test selector matched both a button and its detail panel; it was narrowed to the actual button. That failed browser record is retained privately. The installed full run above is the final result; preflight counts are not added to it.
+Failed preflights were preserved privately: two source-root path assertions and one old blank-workbook wording assertion failed in the initial portable tests. That failed run was stopped. A subsequent complete preflight had three failures because one historical test assumed exactly three handoff links, before the draft workbook and summary added two. Tests now verify portable mapping, the actual delivery link list and both workbook entries without dropping the original blank template or Owner non-approval assertions. No failed preflight is combined with the final complete run above.
 
-The source package intentionally includes labelled historical excerpts/index entries; unbundled original sources are not represented as verified evidence.
-
-## Whitespace Inspection
-
-`git diff --cached --check` is non-clean: byte-pinned DB source files retain original CRLF and some original/generated documents have a blank line at EOF. These formatting findings are not counted as a passed check. SQL, source files and their recorded hashes were not rewritten to suppress them. The three scoped inherited-blank rules for the original playbook and generated vendor bundles are documented in the candidate .gitattributes; there is no repository-wide whitespace override.
+Byte-pinned source SQL/TS/generated text retains original line endings. Git whitespace findings, if present, are not treated as test passes and source hashes are not changed to hide them.

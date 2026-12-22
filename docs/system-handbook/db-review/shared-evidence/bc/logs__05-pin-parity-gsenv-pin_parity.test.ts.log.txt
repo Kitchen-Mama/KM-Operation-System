@@ -1,0 +1,14 @@
+# r3 copy of lane N2B evidence (logs/05-pin-parity-gsenv-pin_parity.test.ts.log, sha256 128804091c96b0e7cbe024423033f673ad4ba7e635f71be1abb5e005bd3c2307; absolute paths masked: 0)
+✔ P1 [合成] completion source and date = pin recoWsPoTimingLine_ for text dates (523.6972ms)
+✔ P2 [合成] A1 unchanged single company: candidate = pin projectOngoingOrderSupply (539.4246ms)
+✔ P3 [合成] A2 changed, Target 100% / no rule: candidate = pin raw-FC split (209.1431ms)
+✔ P4 [合成] documented difference D1 (DT-N04): Target % != 100 changes the A2 split; the pin keeps raw FC (218.2397ms)
+✔ P5 [合成] company quota split: candidate per-company unreceived = pin splitCompanyPoLines (152.8557ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2364.597

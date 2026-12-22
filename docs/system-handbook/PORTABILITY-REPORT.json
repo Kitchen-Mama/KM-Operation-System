@@ -1,0 +1,1342 @@
+{
+  "format": "KM_PORTABLE_HANDBOOK_SIDECAR_V1",
+  "status": "CANDIDATE_NOT_ACCEPTED",
+  "componentPins": {
+    "db": "ce741bf2853baa4682fd4ddff931a6306fcaa95d61bbe0d2301e75818a8b56b5",
+    "gs": "db3b480c7124c6633a4dcc9cda3773685cdf0f04c7cc6f3e27c4294f629d04ff",
+    "tasks": "136a878abb13f32626763901208ca8861840bf02c7cda34491955204e1cbef57"
+  },
+  "oldManifest": "df0a1d1c1a345aa1c4894fb1491326fafecb5c89636227c2b9fa45ea9585bf02",
+  "missing": [
+    {
+      "id": "ref-f0c4e61b6ea777d9",
+      "source": "outputs/phase2-today-n-20261222/N0/BASELINE.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-ef6b387d36a4efcd",
+      "source": "outputs/phase2-today-n-20261222/N1/",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-8246328748ebb37e",
+      "source": "outputs/phase2-calc-timing-20261221/MC1/FE-376-COMPARE.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-670197519b78c1e0",
+      "source": "outputs/phase2-today-handoff-20261222/CLAUDE-NEXT.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-f608778b9181ddf1",
+      "source": "outputs/phase2-calc-timing-20261221/MC1/LINK-STATUS-ALIAS-PLAN.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-d70bf8dff68a8acb",
+      "source": "outputs/phase2-owner-proxy-gate-20261221/GATE-REPORT.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-dd4feae342f0103a",
+      "source": "outputs/phase2-calc-timing-20261221/MC1/T3-REFCHECK.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-1b70c79b1a7686aa",
+      "source": "outputs/phase2-calc-timing-20261221/S3/km-db-candidate-r2/START-HERE.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-f3a0b4afc913ed2b",
+      "source": "outputs/phase2-today-handoff-20261222/CODEX-REVIEW.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-f4d0bcb88b82da45",
+      "source": "outputs/phase2-today-n-20261222/N2B/",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-c01142b41624caa0",
+      "source": "outputs/phase2-calc-timing-20261221/MA/CONSUMERS.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-cfdbe57749d642cf",
+      "source": "outputs/phase2-calc-timing-20261221/MB/RESULT.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-a33a004894f243f0",
+      "source": "outputs/phase2-calc-timing-20261221/MC2/RESULT.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-f3d7b84ec8f57c5b",
+      "source": "outputs/phase2-calc-timing-20261221/integrator/FINAL-FACTS.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-4f9dfae3e1c718eb",
+      "source": "outputs/phase2-today-handoff-20261222/TASK-HIERARCHY-SPEC.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-16e16fa66ddb82f3",
+      "source": "outputs/phase2-today-n-20261222/N3/RESULT.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-9ce80a15065b414d",
+      "source": "outputs/phase2-calc-timing-20261221/G/TASKS-next-candidate.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-cc2ef67c47f164d2",
+      "source": "outputs/phase2-calc-timing-20261221/MA/RESULT.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-1d11bb159410522f",
+      "source": "outputs/phase2-calc-timing-20261221/MA/COVERAGE.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-87f7295fc6d623fb",
+      "source": "../UNBUNDLED-REFERENCES.md#ref-5eea97d3408e00ad",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-3053e47cb25cd483",
+      "source": "../UNBUNDLED-REFERENCES.md#ref-a1a8c334b85e1713",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-295c459ffdcec1be",
+      "source": "../UNBUNDLED-REFERENCES.md#ref-d05aa7dc1a625df5",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-e655c4d3c8f6cdfa",
+      "source": "../UNBUNDLED-REFERENCES.md#ref-22e2634fc36b087e",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-96283e58ff225f2d",
+      "source": "../UNBUNDLED-REFERENCES.md#ref-fc03db3b6fb96515",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-f8daa7cb7d68ae6d",
+      "source": "../UNBUNDLED-REFERENCES.md#ref-289fa2d96ac9873e",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-dd87d5e533717eac",
+      "source": "../UNBUNDLED-REFERENCES.md#ref-fd9eee5cbc7a0226",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-f4317bf2cf021bff",
+      "source": "../UNBUNDLED-REFERENCES.md#ref-54fac959904e38d7",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-7977236320cc661b",
+      "source": "../UNBUNDLED-REFERENCES.md#ref-e07c01399362c505",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-a84ca822fa845c96",
+      "source": "../UNBUNDLED-REFERENCES.md#ref-1c1a170c3826bc24",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-608b5dce9203734b",
+      "source": "../UNBUNDLED-REFERENCES.md#ref-66dc8e67120e16ea",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-82fc103f3286346f",
+      "source": "../UNBUNDLED-REFERENCES.md#ref-2cb8bd8c5d9ef48d",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-65f88c08d1ee8fbe",
+      "source": "../Local Server/docs/phase2/preparation/22-owner-decision-pack.md#owner-decisions-universal-20261216",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-09217ac549e86f40",
+      "source": "../Local Server/docs/phase2/preparation/22-owner-decision-pack.md#already-decided-not-asked-again",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-ba5182de85c8b838",
+      "source": "../Local Server/docs/phase2/preparation/06-domain-contracts.md#05-role-and-action-policy-owner-answer-2026-12-14-design-only-not-implemented",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-fd3c6fe2254e129a",
+      "source": "../Local Server/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#meeting-20261216-1500",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-4d5d309a992e78b1",
+      "source": "../Local Server/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#site-fulfilment-draft",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-9ac797d25fcd8d35",
+      "source": "../Local Server/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#release-3d-update-20261216",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-0fa9f02107e354ed",
+      "source": "../Local Server/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#release-shipment-prep-20261216",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-42ed90218cc022c5",
+      "source": "../Local Server/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#three-env-inventory-20261216",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-b2e137cf0554d725",
+      "source": "../Local Server/docs/phase2/preparation/22-owner-decision-pack.md#owner-blueprint-20261217",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-eea6b11a510c98c0",
+      "source": "../Local Server/docs/phase2/preparation/22-owner-decision-pack.md#du-11",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-0475964851ffe2ed",
+      "source": "outputs/universal-km-blueprint-20261217/LIVE-MASTER-REVIEW.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-d76bc352eb32937c",
+      "source": "../Local Server/docs/phase2/preparation/planning-rule-catalog.csv",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-e5c22bbd405e42b8",
+      "source": "../Local Server/docs/phase2/preparation/06-domain-contracts.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-ef3e72a5e94b5832",
+      "source": "../Local Server/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#all-send-update-20261216",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-c77f4f2f0dba49ae",
+      "source": "../Local Server/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#ai-plan-status-20261216",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-62e4c2d9292bcb6b",
+      "source": "../Local Server/docs/phase2/preparation/22-owner-decision-pack.md#du-08",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-b8d4930671b3d4b4",
+      "source": "../Local Server/docs/phase2/preparation/20-first-vertical-flow-design.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-b997d4ffeea7d9e1",
+      "source": "../Local Server/docs/phase2/preparation/21-first-vertical-flow-cases.csv",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-79e35eb3b54ac375",
+      "source": "../Local Server/docs/phase2/preparation/22-owner-decision-pack.md#eta-extra-rows",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-09e2374e2a5b9a31",
+      "source": "../Local Server/docs/phase2/preparation/22-owner-decision-pack.md#du-07",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-7c2b861c3e7a901f",
+      "source": "../Local Server/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#surplus-du07-plan-20261216",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-753c1c6580cfe361",
+      "source": "../Local Server/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#release-prep-20261216",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-51510d90fc60c9ca",
+      "source": "../Local Server/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#release-request-draft-20261217",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-8d9de4ea797c1313",
+      "source": "../Local Server/docs/phase2/preparation/05-gs-migration-map.csv",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-fc69b083500caa3b",
+      "source": "../Local Server/docs/phase2/preparation/11-tab-usage-classification.csv",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-2b5451d7bf378e85",
+      "source": "../Local Server/docs/phase2/preparation/12-field-consolidation.csv",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-f5baa0c7eec6ce7a",
+      "source": "../Local Server/docs/phase2/preparation/13-consolidation-review.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-bf18c458e477564d",
+      "source": "../Local Server/docs/phase2/preparation/07-target-schema.sql",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-71168a5ffe774ee3",
+      "source": "outputs/phase2-owner-decisions-20261218/DECISIONS.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-0edf2e1074e9d12f",
+      "source": "outputs/phase2-owner-impl-review-20261218/WAREHOUSE-DECISIONS.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-fa983f42e1aa40ae",
+      "source": "outputs/phase2-ship-closure-review-20261218/OWNER-DECISIONS.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-64c07c5cb7ca5c56",
+      "source": "outputs/phase2-ca-commands-review-20261218/OWNER-DECISIONS.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-79d6d3a4424edb4d",
+      "source": "outputs/phase2-h-progress-review-20261219/OWNER-DECISIONS.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-af9179f468cbea2f",
+      "source": "outputs/phase2-h-progress-review-20261219/APPROVALS.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-e7e5b33b8150a2e5",
+      "source": "outputs/phase2-task-repair-l-review-20261221/CLAUDE-NEXT.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-a43b889fe46d9fb4",
+      "source": "outputs/phase2-owner-proxy-gate-20261221/OWNER-PROXY-PRECHECK.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-fb8cb37befd06cb8",
+      "source": "outputs/phase2-owner-proxy-gate-20261221/CLAUDE-NEXT-ADDENDUM.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-1173bec24c3d63e0",
+      "source": "outputs/phase2-k-codex-review-20261220/LOCAL-FILES-AND-SYNC.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-b51ba17fdf4a07da",
+      "source": "outputs/phase2-k-codex-review-20261220/CLAUDE-NEXT.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-85c70ef44f49d45a",
+      "source": "../Local Server/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#universal-km-interview",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-744233a696ff158e",
+      "source": "outputs/phase2-h-progress-review-20261219/PROGRESS.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-cbd5f6a27cf30032",
+      "source": "outputs/phase2-h-progress-review-20261219/ACTION-OWNER-REVIEW.csv",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-6a7340ec2eae0de6",
+      "source": "outputs/phase2-ca-commands-review-20261218/REVIEW.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-60d437b3af310078",
+      "source": "outputs/phase2-ship-closure-review-20261218/REVIEW.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-427ca0911f9d4730",
+      "source": "outputs/phase2-owner-impl-review-20261218/REVIEW.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-344e01b082d58481",
+      "source": "outputs/phase2-i-codex-review-20261220/SUMMARY.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-be64edf09d11842a",
+      "source": "outputs/phase2-i-codex-review-20261220/CLAUDE-NEXT.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-c0d69bb6a8d7221b",
+      "source": "outputs/phase2-today-n-20261222/web/explore.html",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-ca78be9cca14dcf5",
+      "source": "outputs/phase2-today-n-20261222/web/tasks.html",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-373e2bd6439dad45",
+      "source": "outputs/phase2-today-n-20261222/web/network.html",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-2ce1f1c6f1e91e20",
+      "source": "outputs/phase2-today-n-20261222/web/index.html",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-ccea58dcc46163d8",
+      "source": "outputs/phase2-today-n-20261222/web/standards.html",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-7ddeec3a41632a4b",
+      "source": "outputs/phase2-today-n-20261222/db-review/START-HERE.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-4fb6097230518e27",
+      "source": "outputs/phase2-today-n-20261222/db-review/OWNER-START.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-fd70b50bb922fd80",
+      "source": "outputs/phase2-today-n-20261222/db-review/ACE-REPLY-FORM.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-c89be9c5f420b6f4",
+      "source": "outputs/phase2-today-n-20261222/gs-review/GS-REVIEW-START.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-bfcd85e4a2cac8ac",
+      "source": "outputs/phase2-today-n-20261222/attachments/permissions-initial.xlsx",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-0c55b92e8e0e5c38",
+      "source": "outputs/phase2-today-n-20261222/attachments/permissions-summary.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-622ed16cc50c8760",
+      "source": "outputs/phase2-today-n-20261222/attachments/permissions-template.xlsx",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-b12ca3c8ff387f11",
+      "source": "outputs/phase2-today-n-20261222/evidence/UNBUNDLED-REFERENCES.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    },
+    {
+      "id": "ref-587f0002d1c24f23",
+      "source": "outputs/phase2-today-n-20261222/HISTORICAL-ATTACHMENTS.md",
+      "reason": "原始證據未附；未讀取未授權來源，不表示內容已驗證。"
+    }
+  ],
+  "exceptions": [
+    {
+      "kind": "EXCLUDED_DIRECTORY_NOT_OPENED",
+      "path": "node_modules"
+    }
+  ],
+  "transforms": [
+    {
+      "path": "evidence/history/outputs/phase2-k-codex-review-20261220/ENGINEER-DB-REVIEW.md",
+      "kind": "markdown-links",
+      "before": "5346734ecfcbd80e3c8bcc7308c6e1ef1aa37f613e7bd72cd519db600252d10a",
+      "after": "a9cc9399afa324f3fd9eece181001aa51321c4a849079da30a24814b33506fe8"
+    },
+    {
+      "path": "evidence/history/outputs/phase2-k-codex-review-20261220/SUMMARY.md",
+      "kind": "markdown-links",
+      "before": "416678c0af77902bbe7a770ccf7457d103d09f7be8377f78e471036794c8a6e6",
+      "after": "5a7ce4f5cffdbd032b8c352d0cc1befb2af389c488eac35e8d7058b427698d11"
+    },
+    {
+      "path": "01-blueprint-and-responsibility.md",
+      "kind": "markdown-links",
+      "before": "c7ed626f955f1bc4fe71f4d41c47cc8930a46ec4b7dacc08c3f5eee444e67c63",
+      "after": "5b48f1dc7bf949c926cfd0a6bc7eb14a6ab0456223320a8040d2d0d2018194da"
+    },
+    {
+      "path": "02-business-rules-and-workflows.md",
+      "kind": "markdown-links",
+      "before": "75e328f41ce25a15bf30e24c47bbf7b28e1cfa716c8cefc67d25658878ebeb4e",
+      "after": "4189216ebc633d38514f4c552ae3b141e4f17824fea7f3637195e5a07a8c6b6f"
+    },
+    {
+      "path": "03-data-contracts-and-integrations.md",
+      "kind": "markdown-links",
+      "before": "fb705a0ec3570715ec899952df6ce4d9d8a77dc6622f76307d917669b9165d68",
+      "after": "4d323e0dcdaee313f558c4b6baa2ede806a88830e37c9ca86b6d8f8e87081bc3"
+    },
+    {
+      "path": "BRAND-AND-ORGANIZATION-20261221.md",
+      "kind": "markdown-links",
+      "before": "5e4945b9101c0b57dbe00275b34b1a228dc067297430ad27544234857a9f9018",
+      "after": "a813f6c13215f236070fe606b45153b33cc6f8915b51fb93d2830ff6ba52094b"
+    },
+    {
+      "path": "README.md",
+      "kind": "markdown-links",
+      "before": "33393cbed8f937ec02731a4b9858389d0d0bd17564133b50eab7f19f8807e856",
+      "after": "f8dd859eeb91b6b98834fb06d49282b8bd59af75c3e161f3fc276f0cdbf229b4"
+    },
+    {
+      "path": "WORKING-AGREEMENT.md",
+      "kind": "markdown-links",
+      "before": "7652515e48970d85511a62ce618c2dee84b67b784a14f1572e536351fe6b4f3c",
+      "after": "65f0f687a7e65b40b7511740c253050ef11939a659a5d954e8f7efed49937cf8"
+    },
+    {
+      "path": "ENGINEER-START-HERE.md",
+      "kind": "markdown-links",
+      "before": "969747ce445e4a7eb86a0712d62c2ee7e40985329759ec4ecb28afb7348cbd0a",
+      "after": "ce5710892345ef2f7e9304acf312b832ee80eb3d682da0812a2fff6315f485bf"
+    },
+    {
+      "path": "web/app.js",
+      "kind": "portable-runtime-paths",
+      "before": "c9b4d61c362a109e4a02f15d1204fd4c33167de5cefa825ecf3b2c50f2bd4834",
+      "after": "0b03c1bf57bcd9360daf41f256d8be2fbb13f0dda5775acd1088498e7fcf7cad"
+    },
+    {
+      "path": "web/explore.html",
+      "kind": "portable-runtime-paths",
+      "before": "2632add530b51238770750d79db4f28b6eb5950ba2cafed1bc3aa82a54636f6e",
+      "after": "95d21c7961df34f46d0390aa09610549f7113518accadbf3f4b07e603547a290"
+    },
+    {
+      "path": "web/index.html",
+      "kind": "portable-runtime-paths",
+      "before": "6265a947f4d0808f0679ff3f2cd3ed5806e7934b81728a2152cfcc000618b12f",
+      "after": "804e2130bd50e360f51d61a11dce99e43821a968a0762cc0e530710730054444"
+    },
+    {
+      "path": "web/network.html",
+      "kind": "portable-runtime-paths",
+      "before": "fdad5e7702f165ff25f4b4c9c7c43a6cf37f154b72b924d925dafc7f0c85f073",
+      "after": "d5b68f899e678b26acc749e2bfdebe617b2ca4f65b7972131ce94bfc7aa197fc"
+    },
+    {
+      "path": "web/standards.html",
+      "kind": "portable-runtime-paths",
+      "before": "74ddfb27975ba25068f004d84662382c99950d04528270f762b2ff9d71b656ba",
+      "after": "c012b5977be3c2063831077e1df2724ba14fa6c803a4630a122609480dd7ef6d"
+    },
+    {
+      "path": "web/tasks.html",
+      "kind": "portable-runtime-paths",
+      "before": "bbc648d20271a8b854995eabd8d5b15fabd6bf3f2e1a68ada04ed88ccec7cfcb",
+      "after": "1e2655f93a18e5ab3095fc91fd6384fdc4b91d15e4524c9c15e71139cfe5759c"
+    },
+    {
+      "path": "web/tasks.js",
+      "kind": "portable-runtime-paths",
+      "before": "7b8d506c91c7106bcd82fbf7b480a896ae85645e0f6746135a64ba522a2a6f84",
+      "after": "dd06deb3c0a74448c230105eeaa542d05fbd2c39cd688507d5f866a1793fd474"
+    }
+  ],
+  "scans": {
+    "textFiles": 324,
+    "workbooks": [
+      {
+        "path": "attachments/permissions-template.xlsx",
+        "sha256": "6b084231c6fe53bcbf6dc7d05dfc7d438d99e7ec77fd5fb4b4f71143c342baec",
+        "xmlEntries": 14,
+        "uncompressedBytes": 1337200,
+        "cellSourceReviewSheet": false,
+        "ownerApproval": false
+      },
+      {
+        "path": "attachments/permissions-initial.xlsx",
+        "sha256": "c441cfa395cabe36fb540e04e94e4b1afbc1e87d975b9f00001566955f2165cc",
+        "xmlEntries": 17,
+        "uncompressedBytes": 3845329,
+        "cellSourceReviewSheet": true,
+        "ownerApproval": false
+      }
+    ],
+    "issues": [],
+    "exceptions": [
+      {
+        "path": "evidence/history/outputs/phase2-ship-readonly-gate-20261220/G/OWNER-WORKSHEET-SHIPMENT-FIRST-k.csv",
+        "kind": "email",
+        "line": 128,
+        "reason": "static control source identifier, not an email"
+      },
+      {
+        "path": "evidence/history/outputs/phase2-ship-readonly-gate-20261220/G/OWNER-WORKSHEET-SHIPMENT-FIRST-k.csv",
+        "kind": "email",
+        "line": 129,
+        "reason": "static control source identifier, not an email"
+      },
+      {
+        "path": "evidence/history/outputs/phase2-ship-readonly-gate-20261220/G/OWNER-WORKSHEET-SHIPMENT-FIRST-k.csv",
+        "kind": "email",
+        "line": 130,
+        "reason": "static control source identifier, not an email"
+      },
+      {
+        "path": "evidence/history/outputs/phase2-ship-readonly-gate-20261220/G/OWNER-WORKSHEET-SHIPMENT-FIRST-k.csv",
+        "kind": "email",
+        "line": 131,
+        "reason": "static control source identifier, not an email"
+      },
+      {
+        "path": "evidence/history/outputs/phase2-ship-readonly-gate-20261220/G/OWNER-WORKSHEET-SHIPMENT-FIRST-k.csv",
+        "kind": "email",
+        "line": 132,
+        "reason": "static control source identifier, not an email"
+      },
+      {
+        "path": "evidence/round-l/LG/ID-CROSSWALK.csv",
+        "kind": "email",
+        "line": 5,
+        "reason": "static control source identifier, not an email"
+      },
+      {
+        "path": "evidence/round-l/LG/ID-CROSSWALK.csv",
+        "kind": "email",
+        "line": 6,
+        "reason": "static control source identifier, not an email"
+      },
+      {
+        "path": "evidence/round-l/LG/ID-CROSSWALK.csv",
+        "kind": "email",
+        "line": 7,
+        "reason": "static control source identifier, not an email"
+      },
+      {
+        "path": "evidence/round-l/LG/ID-CROSSWALK.csv",
+        "kind": "email",
+        "line": 8,
+        "reason": "static control source identifier, not an email"
+      },
+      {
+        "path": "evidence/round-l/LG/ID-CROSSWALK.csv",
+        "kind": "email",
+        "line": 9,
+        "reason": "static control source identifier, not an email"
+      },
+      {
+        "path": "web/engineering-review-model.js",
+        "kind": "absolute-drive",
+        "line": 5,
+        "reason": "regex flags followed by ternary separator, not a drive path"
+      },
+      {
+        "path": "db-review/db-structure/files/phase2-local/db/tools/run_db_tests.cjs",
+        "kind": "absolute-drive",
+        "line": 24,
+        "reason": "r3 reviewed nonprivate test example"
+      },
+      {
+        "path": "db-review/db-structure/files/phase2-local/db/tools/run_db_tests.cjs",
+        "kind": "email",
+        "line": 77,
+        "reason": "r3 reviewed nonprivate test example"
+      },
+      {
+        "path": "assets/img/logo_only_red.png",
+        "kind": "allowed-static-image",
+        "sha256": "187c6394e4089fd1150f630e1bcf8e50b0e7778392ad92a80634b3233e50cf13"
+      },
+      {
+        "path": "attachments/permissions-template.xlsx",
+        "kind": "allowlisted-xlsx-container-not-executable",
+        "reason": "user-authorized permissions workbook; XML scanned; no macros or external relationships"
+      },
+      {
+        "path": "attachments/permissions-initial.xlsx",
+        "kind": "allowlisted-xlsx-container-not-executable",
+        "reason": "user-authorized permissions workbook; XML scanned; no macros or external relationships"
+      }
+    ]
+  },
+  "links": {
+    "checked": 853,
+    "fragments": 289,
+    "issues": [],
+    "remoteLinks": [
+      {
+        "from": "02-business-rules-and-workflows.md",
+        "href": "https://github.com/Kitchen-Mama/KM-Operation-System/blob/29e9e380291c93861d2ade0af4012ae522c60d39/assets/js/core/supply-planning-factory-xco-final.js",
+        "verified": false
+      },
+      {
+        "from": "02-business-rules-and-workflows.md",
+        "href": "https://github.com/Kitchen-Mama/KM-Operation-System/blob/29e9e380291c93861d2ade0af4012ae522c60d39/assets/js/core/supply-planning-ongoing-order-projection.js",
+        "verified": false
+      },
+      {
+        "from": "02-business-rules-and-workflows.md",
+        "href": "https://github.com/Kitchen-Mama/KM-Operation-System/blob/29e9e380291c93861d2ade0af4012ae522c60d39/assets/specs/active/apps-script/42_api_v1_recommendation_workspace.gs",
+        "verified": false
+      },
+      {
+        "from": "02-business-rules-and-workflows.md",
+        "href": "https://github.com/Kitchen-Mama/KM-Operation-System/blob/29e9e380291c93861d2ade0af4012ae522c60d39/assets/specs/active/apps-script/43_api_v1_gap_materialization.gs",
+        "verified": false
+      },
+      {
+        "from": "03-data-contracts-and-integrations.md",
+        "href": "https://www.typescriptlang.org/docs/handbook/intro.html",
+        "verified": false
+      },
+      {
+        "from": "03-data-contracts-and-integrations.md",
+        "href": "https://www.typescriptlang.org/docs/handbook/2/basic-types.html",
+        "verified": false
+      },
+      {
+        "from": "03-data-contracts-and-integrations.md",
+        "href": "https://nodejs.org/en/about/previous-releases",
+        "verified": false
+      },
+      {
+        "from": "03-data-contracts-and-integrations.md",
+        "href": "https://supabase.com/docs/guides/database/overview",
+        "verified": false
+      },
+      {
+        "from": "BRAND-AND-ORGANIZATION-20261221.md",
+        "href": "https://kitchenmama.monday.com/boards/2532856933/pulses/2674768640",
+        "verified": false
+      },
+      {
+        "from": "BRAND-AND-ORGANIZATION-20261221.md",
+        "href": "https://docs.google.com/spreadsheets/d/1iMPmerywb6bgHuSImlTLTFqY6lMkxMOiiqGe-SIgcCA/edit?gid=837621863",
+        "verified": false
+      },
+      {
+        "from": "LIVE-NETWORK-20261221.md",
+        "href": "https://docs.google.com/spreadsheets/d/1EMe9l6ow0-OZkNY9ZP6IxHk84YGs5bqD5nVKHOPt-Kk/edit?gid=1761449746#gid=1761449746",
+        "verified": false
+      },
+      {
+        "from": "LIVE-NETWORK-20261221.md",
+        "href": "https://docs.google.com/spreadsheets/d/1EMe9l6ow0-OZkNY9ZP6IxHk84YGs5bqD5nVKHOPt-Kk/edit?gid=1849599074#gid=1849599074",
+        "verified": false
+      }
+    ],
+    "frozenExceptions": [],
+    "taskCount": 65,
+    "architectureNodes": 89
+  },
+  "sourceFiles": {
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md": {
+      "target": "evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md",
+      "sha256": "9b11d96e343225626ac9515246fe459905be1420dd4587f139985c3c1a910809"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md": {
+      "target": "evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md",
+      "sha256": "307555cb4dfc1d11bb20f07751a1dd9f3c276c1a4290952b22da91ab14e1473d"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/history/outputs/phase2-k-codex-review-20261220/DB-REVIEW-SIGNOFF.csv": {
+      "target": "evidence/history/outputs/phase2-k-codex-review-20261220/DB-REVIEW-SIGNOFF.csv",
+      "sha256": "c6290d1f101648de97d374360067044513186563e176751b439b2e157bfa3349"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/history/outputs/phase2-k-codex-review-20261220/ENGINEER-DB-REVIEW.md": {
+      "target": "evidence/history/outputs/phase2-k-codex-review-20261220/ENGINEER-DB-REVIEW.md",
+      "sha256": "5346734ecfcbd80e3c8bcc7308c6e1ef1aa37f613e7bd72cd519db600252d10a"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/history/outputs/phase2-k-codex-review-20261220/SUMMARY.md": {
+      "target": "evidence/history/outputs/phase2-k-codex-review-20261220/SUMMARY.md",
+      "sha256": "416678c0af77902bbe7a770ccf7457d103d09f7be8377f78e471036794c8a6e6"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/history/outputs/phase2-ship-readonly-gate-20261220/G/OWNER-WORKSHEET-SHIPMENT-FIRST-k.csv": {
+      "target": "evidence/history/outputs/phase2-ship-readonly-gate-20261220/G/OWNER-WORKSHEET-SHIPMENT-FIRST-k.csv",
+      "sha256": "56e0359e05cab106e0561ee801ed2c9f25bc73bf6d24ba39f4bb7b9e72667572"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/integrator/L-BASELINE.md": {
+      "target": "evidence/round-l/integrator/L-BASELINE.md",
+      "sha256": "67d5f8e2268610d78aa6d93629bc450273e1982688a8845c22d8529d6924d96c"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LB/DECISIVE-COLUMNS.md": {
+      "target": "evidence/round-l/LB/DECISIVE-COLUMNS.md",
+      "sha256": "5cc199b791775ad91277cb850179e5e9d766c55e256e99a172fc4cbb43ae417c"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LB/PERMISSION-BOUNDARY.md": {
+      "target": "evidence/round-l/LB/PERMISSION-BOUNDARY.md",
+      "sha256": "1eb069472dddf1dd5215d0cc0cbcbb847524e270633a8243d293ce9d0eeff6ee"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LB/RESULT.md": {
+      "target": "evidence/round-l/LB/RESULT.md",
+      "sha256": "9ca531c3a0b2692e33065f3945687992e5c1f5e3dd61b71183da2a0bc77370ba"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/AI-REVIEW.md": {
+      "target": "evidence/round-l/LF/pack/AI-REVIEW.md",
+      "sha256": "5fc3236c74e762e25b7354ff1039f309dbb6042da36d953adf80199d612ae82b"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/BASELINE.md": {
+      "target": "evidence/round-l/LF/pack/BASELINE.md",
+      "sha256": "10fd6fa5895964872c827f99f1ab35cd8afe906a8c91fa956b6355ef996671c5"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/CROSSWALK.csv": {
+      "target": "evidence/round-l/LF/pack/CROSSWALK.csv",
+      "sha256": "dc9f2b98bc78d731610fa0f885bd2461a4d37fc8d602bd21c4ea73dae7e5db5f"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/DEDUPE.md": {
+      "target": "evidence/round-l/LF/pack/DEDUPE.md",
+      "sha256": "a1ddd5c26fd61b49608197cdf69656659254ccd635364be89fa5d3d58f36157d"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/DESIGN-DIFF.md": {
+      "target": "evidence/round-l/LF/pack/DESIGN-DIFF.md",
+      "sha256": "49a7e0a82e8a14561caffe27876c807cb673f6781699475b342f0efcf853529a"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/DICTIONARY.md": {
+      "target": "evidence/round-l/LF/pack/DICTIONARY.md",
+      "sha256": "1ba7901902a47a011831ddfd21c8d50cad0c995fe08ccccb34c142d0270d10e3"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/ENGINEER-REPLY.csv": {
+      "target": "evidence/round-l/LF/pack/ENGINEER-REPLY.csv",
+      "sha256": "51e58b7082e40254009c99f5a8c4c088b1ce082879ddb8e3203632e74d95aac6"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/ERD.md": {
+      "target": "evidence/round-l/LF/pack/ERD.md",
+      "sha256": "0ba47e357082ae6cea8903645490f05d617cc1fc40937d810e2343b50a59f4ab"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/evidence/ACCEPTANCE.md": {
+      "target": "evidence/round-l/LF/pack/evidence/ACCEPTANCE.md",
+      "sha256": "14a926ed5f87342d8f0d96e688e0cdd532a114ece6ba1741236df1d1b4cb9e85"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/evidence/DEDUPE-COVERAGE.csv": {
+      "target": "evidence/round-l/LF/pack/evidence/DEDUPE-COVERAGE.csv",
+      "sha256": "9c1e555e76ee4a2002cbd9c3ddfada315239ebf0aac9be2f595f0fb045dce5d3"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/evidence/FUNCTIONS.csv": {
+      "target": "evidence/round-l/LF/pack/evidence/FUNCTIONS.csv",
+      "sha256": "052c4c7942a0afa5683c3cd17141a68125ab29c5a2a932667157c2173681b492"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/evidence/KEYS-CONSTRAINTS.csv": {
+      "target": "evidence/round-l/LF/pack/evidence/KEYS-CONSTRAINTS.csv",
+      "sha256": "eae404303e469066067b0cc990f4dbda0b52cdc47b6811795957808c9eb039d9"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/evidence/P13-COVERAGE-README.md": {
+      "target": "evidence/round-l/LF/pack/evidence/P13-COVERAGE-README.md",
+      "sha256": "d3987ad367563ffbd027732f288877fd62b4c1cf3bb5c7ef58c31a540c8882c4"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/evidence/P25-COVERAGE-SUMMARY.md": {
+      "target": "evidence/round-l/LF/pack/evidence/P25-COVERAGE-SUMMARY.md",
+      "sha256": "911bbe6e377f04a7af81393f18acd52058f32d325423094288a97e8104b6e65a"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/evidence/SCHEMA-DICTIONARY.md": {
+      "target": "evidence/round-l/LF/pack/evidence/SCHEMA-DICTIONARY.md",
+      "sha256": "c9c0eb3bc159ec5d3ccc0cf505ffbd566a11d393e09e2444ea76bc54d4e98609"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/evidence/TRIGGERS.csv": {
+      "target": "evidence/round-l/LF/pack/evidence/TRIGGERS.csv",
+      "sha256": "9d329c52258f077da36d1500b54c4f171809717436fb8873c06f8243b001b8e7"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/KNOWN-GAPS.md": {
+      "target": "evidence/round-l/LF/pack/KNOWN-GAPS.md",
+      "sha256": "09e28dcb4cfdace608153cfa192ac12d0e129a54b868aebc349e5eb28b58cd3e"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/LINEAGE.md": {
+      "target": "evidence/round-l/LF/pack/LINEAGE.md",
+      "sha256": "ee0b935a439962cdf96439bd275b8c0217eb3e4ef56819b895616fe8943c963d"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/MIGRATIONS.csv": {
+      "target": "evidence/round-l/LF/pack/MIGRATIONS.csv",
+      "sha256": "16c3984e7c5aa5a3712a4ff427d659e76b6b2e938ce514646f35b7048592fee0"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/MIGRATIONS.md": {
+      "target": "evidence/round-l/LF/pack/MIGRATIONS.md",
+      "sha256": "f2e12903a57710c709d08f1f76a86a4fd6569f71816859616dbe23a69ae4adbb"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/START-HERE.md": {
+      "target": "evidence/round-l/LF/pack/START-HERE.md",
+      "sha256": "5ded3105c44a04e1a35ac080e2257ec8ffd50d2bbc23b29e42fab3d9a573f760"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LF/pack/TESTS.md": {
+      "target": "evidence/round-l/LF/pack/TESTS.md",
+      "sha256": "75bda44a326f9d7f1e21b7b7e2558b26dbcc8bc65661f868428aafc9c5b07089"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LG/COUNTS.json": {
+      "target": "evidence/round-l/LG/COUNTS.json",
+      "sha256": "3b5be461dc522c20ba37fc13ae0a00ca9476fbd594d7a89fe48677efdae1f5a9"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LG/EVENTS-BY-PAGE.csv": {
+      "target": "evidence/round-l/LG/EVENTS-BY-PAGE.csv",
+      "sha256": "8ef4a90f43c275da6509e71dde96e659d4d12cf56654bbe4245f0d9a559b1c51"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LG/EVENTS-BY-PAGE.md": {
+      "target": "evidence/round-l/LG/EVENTS-BY-PAGE.md",
+      "sha256": "dae4394cb7a4cd85a0e2b5df02ed07908701f97e2ca4bb7452ddfdf5176cde42"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LG/ID-CROSSWALK.csv": {
+      "target": "evidence/round-l/LG/ID-CROSSWALK.csv",
+      "sha256": "e753c1194d03b6e63393685eb3f1f3ab34cdfe872f7ea9eacc080c230a67701c"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/round-l/LG/UNKNOWN-295-ENGINEERING.csv": {
+      "target": "evidence/round-l/LG/UNKNOWN-295-ENGINEERING.csv",
+      "sha256": "74cc812f7a6df29f9f0ebe28771aba9a4b46da50fdbce3016e3f08f74f58efdb"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/UNBUNDLED-REFERENCES.md": {
+      "target": "evidence/UNBUNDLED-REFERENCES.md",
+      "sha256": "5061b95809d90e5b17803b83ff937cf01a0b7878c89407216c9c34a3bf994ae9"
+    },
+    "docs/system-handbook/.gitattributes": {
+      "target": ".gitattributes",
+      "sha256": "271b33999ed76b26d314dbe72267ee1db72f67c6a4ec27cb174ec3342d66dedc"
+    },
+    "docs/system-handbook/01-blueprint-and-responsibility.md": {
+      "target": "01-blueprint-and-responsibility.md",
+      "sha256": "c7ed626f955f1bc4fe71f4d41c47cc8930a46ec4b7dacc08c3f5eee444e67c63"
+    },
+    "docs/system-handbook/02-business-rules-and-workflows.md": {
+      "target": "02-business-rules-and-workflows.md",
+      "sha256": "75e328f41ce25a15bf30e24c47bbf7b28e1cfa716c8cefc67d25658878ebeb4e"
+    },
+    "docs/system-handbook/03-data-contracts-and-integrations.md": {
+      "target": "03-data-contracts-and-integrations.md",
+      "sha256": "fb705a0ec3570715ec899952df6ce4d9d8a77dc6622f76307d917669b9165d68"
+    },
+    "docs/system-handbook/BRAND-AND-ORGANIZATION-20261221.md": {
+      "target": "BRAND-AND-ORGANIZATION-20261221.md",
+      "sha256": "5e4945b9101c0b57dbe00275b34b1a228dc067297430ad27544234857a9f9018"
+    },
+    "docs/system-handbook/BRAND-PLAYBOOK-SOURCE-20261221.txt": {
+      "target": "BRAND-PLAYBOOK-SOURCE-20261221.txt",
+      "sha256": "08c7508e88a4767f22dde456f326d8000065fae88361f21dd5acbc77eb9af18d"
+    },
+    "docs/system-handbook/CALCULATION-RULES-20261221.md": {
+      "target": "CALCULATION-RULES-20261221.md",
+      "sha256": "d1b4ad7a752daf78eb5eac5c61dbabfe5e88f218b678857c2177e416470af658"
+    },
+    "docs/system-handbook/DELEGATED-REVIEW-EVIDENCE.json": {
+      "target": "DELEGATED-REVIEW-EVIDENCE.json",
+      "sha256": "03762b2d4b8c934cca03a5f1e586bc3627d395bf232c2c903176afae9e4bf0fa"
+    },
+    "docs/system-handbook/HANDBOOK-STRUCTURE-20261221.md": {
+      "target": "HANDBOOK-STRUCTURE-20261221.md",
+      "sha256": "565b387a6aad12eb736554d9e75514ba396d88eff60e8822cc5016c2839c2454"
+    },
+    "docs/system-handbook/LIVE-NETWORK-20261221.md": {
+      "target": "LIVE-NETWORK-20261221.md",
+      "sha256": "8b69961d882ec18bdad7ca253109617b1853d43e4e7822767786ee7cc469d57a"
+    },
+    "docs/system-handbook/OWNER-REVIEW-START.md": {
+      "target": "OWNER-REVIEW-START.md",
+      "sha256": "f97079a8970a7db7a63409b2ce63bc728f33c6f94e57c693c5003c006f7fae1d"
+    },
+    "docs/system-handbook/package-lock.json": {
+      "target": "package-lock.json",
+      "sha256": "87b90d0107148cafa591c69b94b9f549962333998864d653630469eaeec5f43d"
+    },
+    "docs/system-handbook/package.json": {
+      "target": "package.json",
+      "sha256": "6a974e1c7ce99c65e797bf73bf15469d8035f4d23ea4f3340a6daefb30dc6081"
+    },
+    "docs/system-handbook/README.md": {
+      "target": "README.md",
+      "sha256": "33393cbed8f937ec02731a4b9858389d0d0bd17564133b50eab7f19f8807e856"
+    },
+    "docs/system-handbook/TASK-WORKSPACE-RECOVERY-20261221.md": {
+      "target": "TASK-WORKSPACE-RECOVERY-20261221.md",
+      "sha256": "860130ae53fe455ff3fdcb34d42c57bf3545570d3ddfe2ff69cfd3efd3868598"
+    },
+    "docs/system-handbook/WORKING-AGREEMENT.md": {
+      "target": "WORKING-AGREEMENT.md",
+      "sha256": "7652515e48970d85511a62ce618c2dee84b67b784a14f1572e536351fe6b4f3c"
+    },
+    "docs/system-handbook/web/app.js": {
+      "target": "web/app.js",
+      "sha256": "c9b4d61c362a109e4a02f15d1204fd4c33167de5cefa825ecf3b2c50f2bd4834"
+    },
+    "docs/system-handbook/web/engineering-review-model.js": {
+      "target": "web/engineering-review-model.js",
+      "sha256": "4813dd01c784aa289b656eae585fd6e229043aa74d6135dada2da4584bc2a79f"
+    },
+    "docs/system-handbook/web/engineering-review.css": {
+      "target": "web/engineering-review.css",
+      "sha256": "9e8635b0fda50c8c7d9ea21f5d30c8a29caee9af2c00db26ccf2648625684eb2"
+    },
+    "docs/system-handbook/web/engineering-review.js": {
+      "target": "web/engineering-review.js",
+      "sha256": "4cf82d2d2ba7b94ac514daa012df3b9b7bf136d597ad9fdcbfd6987062c73854"
+    },
+    "docs/system-handbook/web/explore.css": {
+      "target": "web/explore.css",
+      "sha256": "ffc9f5c29114cd2eeb3d0af60965bf744b5b7460526ca848a4ac4659d78f089b"
+    },
+    "docs/system-handbook/web/explore.html": {
+      "target": "web/explore.html",
+      "sha256": "2632add530b51238770750d79db4f28b6eb5950ba2cafed1bc3aa82a54636f6e"
+    },
+    "docs/system-handbook/web/explore.js": {
+      "target": "web/explore.js",
+      "sha256": "9d915eed486a2d0a7028677996cf6a73f5a2a9594de77b69aca800f4054ce1b8"
+    },
+    "docs/system-handbook/web/index.html": {
+      "target": "web/index.html",
+      "sha256": "6265a947f4d0808f0679ff3f2cd3ed5806e7934b81728a2152cfcc000618b12f"
+    },
+    "docs/system-handbook/web/model.js": {
+      "target": "web/model.js",
+      "sha256": "d4a83f9607708f9f8238bbc96a2108822183491f29da4d4576a21b3fb26b2f0a"
+    },
+    "docs/system-handbook/web/network-entry.js": {
+      "target": "web/network-entry.js",
+      "sha256": "3b1f38395e70feeab3ac0ba15f32c292563df5f02f2415685a081a4b3af477a2"
+    },
+    "docs/system-handbook/web/network-model.js": {
+      "target": "web/network-model.js",
+      "sha256": "0b323c1ce6c905c245aab9168bc5ced92cf20ae676756b38daf86a7b014d6403"
+    },
+    "docs/system-handbook/web/network.css": {
+      "target": "web/network.css",
+      "sha256": "895dc22d2fb5e347961daa572362625b2832eefd0a294504216155bc9afd4ac9"
+    },
+    "docs/system-handbook/web/network.html": {
+      "target": "web/network.html",
+      "sha256": "fdad5e7702f165ff25f4b4c9c7c43a6cf37f154b72b924d925dafc7f0c85f073"
+    },
+    "docs/system-handbook/web/node-details.css": {
+      "target": "web/node-details.css",
+      "sha256": "310593e279c4f455befe8b971a92b42c2893eee38c2fd6c6aae084ad0cf60856"
+    },
+    "docs/system-handbook/web/node-details.js": {
+      "target": "web/node-details.js",
+      "sha256": "98f8dce1c1e77838368177b6e3bc694165fa4262e1b81c665a0c814d1e9264f8"
+    },
+    "docs/system-handbook/web/presentation-sections.js": {
+      "target": "web/presentation-sections.js",
+      "sha256": "5d5ff3ed3287ec0af91f2baf272e696d5f0332b79860e51e1c10e89742a047d2"
+    },
+    "docs/system-handbook/web/release-check.css": {
+      "target": "web/release-check.css",
+      "sha256": "b2112c13f33b09c56f7257acf3c666a9517d216ee4ff5bbb2992654057b34d1f"
+    },
+    "docs/system-handbook/web/release-check.js": {
+      "target": "web/release-check.js",
+      "sha256": "dfd9f820dc37cce0fd19ddf0ca112b4171c9af1b460e4ca2bb6c3b62b07f7dc7"
+    },
+    "docs/system-handbook/web/release-info.js": {
+      "target": "web/release-info.js",
+      "sha256": "55a136dec2a748afc89188a4dce380ac23454a218e2efb8988dcbfd1b5dcb093"
+    },
+    "docs/system-handbook/web/standards.css": {
+      "target": "web/standards.css",
+      "sha256": "de2f33ff5db6cc0629c4501d2cfb3a8f47ef9b6c48575824e229790b1d5ec329"
+    },
+    "docs/system-handbook/web/standards.html": {
+      "target": "web/standards.html",
+      "sha256": "74ddfb27975ba25068f004d84662382c99950d04528270f762b2ff9d71b656ba"
+    },
+    "docs/system-handbook/web/styles.css": {
+      "target": "web/styles.css",
+      "sha256": "adfe8180f39a62796abac3b07783a3ec366e90b692d9a7e99673f757b40d47e1"
+    },
+    "docs/system-handbook/web/task-model.js": {
+      "target": "web/task-model.js",
+      "sha256": "9ab4cf3ddfecc68082ce313bc4247988d610cdff7df2a085c0d8190e213081f9"
+    },
+    "docs/system-handbook/web/tasks.css": {
+      "target": "web/tasks.css",
+      "sha256": "f32bd5b72b0bfe84890100a84838853fb470f0fb48296a481b51d517900b7ac3"
+    },
+    "docs/system-handbook/web/tasks.html": {
+      "target": "web/tasks.html",
+      "sha256": "bbc648d20271a8b854995eabd8d5b15fabd6bf3f2e1a68ada04ed88ccec7cfcb"
+    },
+    "docs/system-handbook/web/tasks.js": {
+      "target": "web/tasks.js",
+      "sha256": "7b8d506c91c7106bcd82fbf7b480a896ae85645e0f6746135a64ba522a2a6f84"
+    },
+    "docs/system-handbook/web/typography.css": {
+      "target": "web/typography.css",
+      "sha256": "37a88589ba825ecfa6e928046488655c1047703563dc1e127fe8e4387e5bdc24"
+    },
+    "docs/system-handbook/web/universe-entry.js": {
+      "target": "web/universe-entry.js",
+      "sha256": "ee67b9a57804c3d369511861af1e5b8ade508f65389c84c7a177a53ff62cd9ca"
+    },
+    "docs/system-handbook/web/universe-galaxy.js": {
+      "target": "web/universe-galaxy.js",
+      "sha256": "f5a57188e86cd7e7ca29813e46bcc2051982b3510d0d7e1067cbe553b70d7e1b"
+    },
+    "docs/system-handbook/web/universe-model.js": {
+      "target": "web/universe-model.js",
+      "sha256": "996a50ae3b1a109e7ef3087823bf53fca60b4395752ab30c4c152360eb2eda5d"
+    },
+    "docs/system-handbook/web/universe.css": {
+      "target": "web/universe.css",
+      "sha256": "bf7c8e9ed3d98695ef8cbce5da3c00d51eb2e736768d156af2e94a857130c716"
+    },
+    "docs/system-handbook/web/workspace-layout.css": {
+      "target": "web/workspace-layout.css",
+      "sha256": "d6ee44a2112a2a7d0fb9133eb80ca13cbb1be8db91efb7add83186fad0e3b4af"
+    },
+    "docs/system-handbook/web/workspace-layout.js": {
+      "target": "web/workspace-layout.js",
+      "sha256": "8bc8587de2bc3543883fec2a98d449871f9916b8aae2ba30786b2f69bc8f3aeb"
+    },
+    "docs/system-handbook/web/data/architecture.js": {
+      "target": "web/data/architecture.js",
+      "sha256": "75cdff02db7243b5ac8bf2498cce5a14224754a4c9f0e3ad74e2750699f337fb"
+    },
+    "docs/system-handbook/web/data/brand.js": {
+      "target": "web/data/brand.js",
+      "sha256": "2ab2375badfd70626b49c132de06bbcae5730dab7e47eb3f9d302e7fed6ac3b6"
+    },
+    "docs/system-handbook/web/data/delivery-config.js": {
+      "target": "web/data/delivery-config.js",
+      "sha256": "557e9054806c52fa2534638e6ab9a9d1ec0faff0d98e3cb46604fd3e7617ada0"
+    },
+    "docs/system-handbook/web/data/geography.json": {
+      "target": "web/data/geography.json",
+      "sha256": "a9432d7fc04b6d34da019f88639fb8641e7833532a5040da63ed347f2a074f46"
+    },
+    "docs/system-handbook/web/data/network.js": {
+      "target": "web/data/network.js",
+      "sha256": "1f5c754e5eeb106b2814eb7c5aeadce14fcfb9dd1403343abfdedad8e55c11de"
+    },
+    "docs/system-handbook/web/data/organization.js": {
+      "target": "web/data/organization.js",
+      "sha256": "7750482ee1ef89ac9c3b4c8cbe6cbc896a5fe508222aca6635cd04eca57fe19a"
+    },
+    "docs/system-handbook/web/data/tasks.js": {
+      "target": "web/data/tasks.js",
+      "sha256": "5e011f507394de3de36967e74f7206aa9b6656ab082ab7b18e4b224b0fa674f1"
+    },
+    "docs/system-handbook/web/vendor/cytoscape-LICENSE": {
+      "target": "web/vendor/cytoscape-LICENSE",
+      "sha256": "e4b62495bacaefaf330f38f226e20d1d60d658d444998ba7406a191f96a2e701"
+    },
+    "docs/system-handbook/web/vendor/cytoscape.min.js": {
+      "target": "web/vendor/cytoscape.min.js",
+      "sha256": "f55947f3daa3bae53209d4b885c195c157f595c225e508a6b382598d9452d6e2"
+    },
+    "docs/system-handbook/web/vendor/d3-array-LICENSE": {
+      "target": "web/vendor/d3-array-LICENSE",
+      "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    },
+    "docs/system-handbook/web/vendor/d3-geo-LICENSE": {
+      "target": "web/vendor/d3-geo-LICENSE",
+      "sha256": "3e3edc1224eec9c39cd26491a21304a62883c1e5b6a65c5283ccc7a6cc94baee"
+    },
+    "docs/system-handbook/web/vendor/geography-manifest.json": {
+      "target": "web/vendor/geography-manifest.json",
+      "sha256": "6a3d066b8c7af3e3dc75ff4b01a027b5549754ac4aa92eaa7de3a6695d01d6a6"
+    },
+    "docs/system-handbook/web/vendor/geography-NOTICE.md": {
+      "target": "web/vendor/geography-NOTICE.md",
+      "sha256": "84051497ae1e9fadc90d466cc888b3ab1d63974ea02f51148196b90d5472e0ea"
+    },
+    "docs/system-handbook/web/vendor/internmap-LICENSE": {
+      "target": "web/vendor/internmap-LICENSE",
+      "sha256": "9ea8903938dab5f12c4572d60725069bec2d1b0dc3bcc210b09bae946a5ebb1f"
+    },
+    "docs/system-handbook/web/vendor/lucide-LICENSE": {
+      "target": "web/vendor/lucide-LICENSE",
+      "sha256": "1e7290b35280a048667bbf0ebabac1c7fd52a75300e8b2946ac165715997f2bc"
+    },
+    "docs/system-handbook/web/vendor/lucide.min.js": {
+      "target": "web/vendor/lucide.min.js",
+      "sha256": "3411692820cb8d47543f69496aa25fd603a358f4498046f41c508a5a3342210e"
+    },
+    "docs/system-handbook/web/vendor/manifest.json": {
+      "target": "web/vendor/manifest.json",
+      "sha256": "984a70225a4a066451624fdcc1e50c420c9d4d7e5014a71000d158f184b42bec"
+    },
+    "docs/system-handbook/web/vendor/network-manifest.json": {
+      "target": "web/vendor/network-manifest.json",
+      "sha256": "bcad9ac5ce7811022c8148a5fcf0a79dcee119156561da89de6123f8703de592"
+    },
+    "docs/system-handbook/web/vendor/network.bundle.js": {
+      "target": "web/vendor/network.bundle.js",
+      "sha256": "4b7e65b091d190d7d1d5b06890b66f0df8c16ce6c2e2f385647b92d05233eac6"
+    },
+    "docs/system-handbook/web/vendor/three-LICENSE": {
+      "target": "web/vendor/three-LICENSE",
+      "sha256": "bfe119ea4fd413f5f7ca3fcd63adb0c4a073ed39daa2fe7d3e6b769e21272601"
+    },
+    "docs/system-handbook/web/vendor/topojson-client-LICENSE": {
+      "target": "web/vendor/topojson-client-LICENSE",
+      "sha256": "4c4d15b635e04e691825a76db7d33f7f2033b55669a7430011694f31e6c65999"
+    },
+    "docs/system-handbook/web/vendor/universe-manifest.json": {
+      "target": "web/vendor/universe-manifest.json",
+      "sha256": "d652cfba80cb389800d183aa626482737281ff5c7c780021b2a8db7c14d31a13"
+    },
+    "docs/system-handbook/web/vendor/universe.bundle.js": {
+      "target": "web/vendor/universe.bundle.js",
+      "sha256": "d197c38d002830a9ef65c45ca72993861e3f5507b0c531c4a0b149b1ff2c7a0a"
+    },
+    "docs/system-handbook/tests/brand.browser.cjs": {
+      "target": "tests/brand.browser.cjs",
+      "sha256": "b8e1dc137b664c5807a6932025a173497853e5b4968319a5e6be31ec59fd00de"
+    },
+    "docs/system-handbook/tests/brand.test.cjs": {
+      "target": "tests/brand.test.cjs",
+      "sha256": "b84961eef6f936382febfccb4549c478bb3ec441e2a933e240cc721f7c5dc42b"
+    },
+    "docs/system-handbook/tests/delegated-review.browser.cjs": {
+      "target": "tests/delegated-review.browser.cjs",
+      "sha256": "1fce935fd7d7039f21a905d288ac252c88bcc832174710b4896020ad9b9b914d"
+    },
+    "docs/system-handbook/tests/delegated-review.test.cjs": {
+      "target": "tests/delegated-review.test.cjs",
+      "sha256": "1b74092ce19acba270e452cd5048f1848bf6dfbec4220ea406c7bc04c19e546f"
+    },
+    "docs/system-handbook/tests/engineering-review.browser.cjs": {
+      "target": "tests/engineering-review.browser.cjs",
+      "sha256": "e4ba1ec1f40b992c147b82fa4ed687a4d8a1a8dbe4d45ee41a42f30012e39f6c"
+    },
+    "docs/system-handbook/tests/engineering-review.test.cjs": {
+      "target": "tests/engineering-review.test.cjs",
+      "sha256": "8b0522813d3d7565a65aa927452a0cd1db0c12860a5190ff3a30afc770b42489"
+    },
+    "docs/system-handbook/tests/hierarchy.browser.cjs": {
+      "target": "tests/hierarchy.browser.cjs",
+      "sha256": "5df68a253f321fd0b3b3745a8f2387c41e1bfe3b43ca5c9922a907968101ea88"
+    },
+    "docs/system-handbook/tests/hierarchy.test.cjs": {
+      "target": "tests/hierarchy.test.cjs",
+      "sha256": "4f27e83b75b44ae887f86d98eda99ee0a9163de6e74a40fae07c610f6bcc4232"
+    },
+    "docs/system-handbook/tests/model.test.cjs": {
+      "target": "tests/model.test.cjs",
+      "sha256": "7f0f7de4fdcbbc253fedf678ecea108c22bbc359e2dc794b7fc083c3c0da2b62"
+    },
+    "docs/system-handbook/tests/network-calculations.test.cjs": {
+      "target": "tests/network-calculations.test.cjs",
+      "sha256": "c02ced2b036960a1985dbd62c01a33ccbef9802b2e62dbabcc234fae474af61e"
+    },
+    "docs/system-handbook/tests/presentation-sections.test.cjs": {
+      "target": "tests/presentation-sections.test.cjs",
+      "sha256": "cf3677a18632e217b59293155018d07f863a56ea0379816f32551926c2dd66b4"
+    },
+    "docs/system-handbook/tests/task-fixtures.cjs": {
+      "target": "tests/task-fixtures.cjs",
+      "sha256": "9adad57e835208623626cb7ef17f4ef2bf5c18ed0e6aedd1a78f0f699cac2406"
+    },
+    "docs/system-handbook/tests/task-hash-legacy.browser.cjs": {
+      "target": "tests/task-hash-legacy.browser.cjs",
+      "sha256": "13927cc3fa74b525fbcd0a37118c03b57beba8c1986a327bcf4bf91e591bd30a"
+    },
+    "docs/system-handbook/tests/task-items.browser.cjs": {
+      "target": "tests/task-items.browser.cjs",
+      "sha256": "afa924d245ebe7ba6bd0d930602c0a3a3be181fc1faad0b4168adde32615e835"
+    },
+    "docs/system-handbook/tests/task-items.test.cjs": {
+      "target": "tests/task-items.test.cjs",
+      "sha256": "959fbbca5cbf11ace4a45be2bee85c22bd6c3ff6a84ae74fca4c115bb91a6443"
+    },
+    "docs/system-handbook/tests/task-release-gate.cjs": {
+      "target": "tests/task-release-gate.cjs",
+      "sha256": "f0518d0d89d8f4d8d263e0b506564e25739f241e7f4ee947ac3a1b7207886595"
+    },
+    "docs/system-handbook/tests/task-v26-sample.json": {
+      "target": "tests/task-v26-sample.json",
+      "sha256": "8b5bee27f1f958d0964161444235ac9ffabcc9569814595a6150f0704f287598"
+    },
+    "docs/system-handbook/tests/tasks-refresh.browser.cjs": {
+      "target": "tests/tasks-refresh.browser.cjs",
+      "sha256": "ee7bb6694e611404f8ef5e93c1bac8f249d3b94440942804a4621115280dbd54"
+    },
+    "docs/system-handbook/tests/tasks.browser.cjs": {
+      "target": "tests/tasks.browser.cjs",
+      "sha256": "9c482624898944890333c7f2231236e51c783c294b298dbd7950eb435a3b42f1"
+    },
+    "docs/system-handbook/tests/tasks.test.cjs": {
+      "target": "tests/tasks.test.cjs",
+      "sha256": "24f4cb1604427e46aad43e10e29f753e22b16edbc7ff169839374b7a2e97ac6f"
+    },
+    "docs/system-handbook/tests/universe.browser.cjs": {
+      "target": "tests/universe.browser.cjs",
+      "sha256": "7050a60757b1da71bf41e6e5fd498c2c0111eb21efe66bc4551e080ab1470e9f"
+    },
+    "docs/system-handbook/tests/universe.test.cjs": {
+      "target": "tests/universe.test.cjs",
+      "sha256": "c6541f767a0f4cd2d81c66cebeacc1edfb99acef63eb6bbc031324cecc0814fc"
+    },
+    "docs/system-handbook/tools/build-3d.cjs": {
+      "target": "tools/build-3d.cjs",
+      "sha256": "af30c3693460d44c1c2ef96a5dbe84c0cac19eaf49cc5eaf177a5cfee13d47db"
+    },
+    "docs/system-handbook/tools/build-geography.mjs": {
+      "target": "tools/build-geography.mjs",
+      "sha256": "171d9d9ea9fa36c78a3cdf1b7d3f2479c73f761a37f9c11d74485436c179d0f1"
+    },
+    "docs/system-handbook/tools/serve-preview.cjs": {
+      "target": "tools/serve-preview.cjs",
+      "sha256": "0a1c29542f6fb79432adb35dd9d1d40c8898c21b8f2aa87a003100a40a44f59c"
+    },
+    "docs/system-handbook/tools/vendor.cjs": {
+      "target": "tools/vendor.cjs",
+      "sha256": "66d97055687e8cf345086d63ab720714c696b8a921ae3e3b6ce947f1dd8686fd"
+    },
+    "assets/img/logo_only_red.png": {
+      "target": "assets/img/logo_only_red.png",
+      "sha256": "187c6394e4089fd1150f630e1bcf8e50b0e7778392ad92a80634b3233e50cf13"
+    },
+    "outputs/phase2-owner-events-workbook-20261222/互動事件_角色權限回填_中文修正版.xlsx": {
+      "target": "attachments/permissions-template.xlsx",
+      "sha256": "6b084231c6fe53bcbf6dc7d05dfc7d438d99e7ec77fd5fb4b4f71143c342baec"
+    },
+    "outputs/phase2-normal-event-20261222/permissions/互動事件_角色權限_來源初填待驗收.xlsx": {
+      "target": "attachments/permissions-initial.xlsx",
+      "sha256": "c441cfa395cabe36fb540e04e94e4b1afbc1e87d975b9f00001566955f2165cc"
+    },
+    "outputs/phase2-normal-event-20261222/permissions/初填摘要.md": {
+      "target": "attachments/permissions-summary.md",
+      "sha256": "0d5437850fee5c66815e448bd24c388154fab080dd0997f57180765121ac1a06"
+    },
+    "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/MIGRATION.md": {
+      "target": "MIGRATION.md",
+      "sha256": "0dbf810b2d97d9cbabc25e2a6f9d610549dd0c24d6dc43567772c9e6f97dedd2"
+    }
+  },
+  "permissions": {
+    "initial": {
+      "target": "attachments/permissions-initial.xlsx",
+      "sha256": "c441cfa395cabe36fb540e04e94e4b1afbc1e87d975b9f00001566955f2165cc"
+    },
+    "summary": {
+      "target": "attachments/permissions-summary.md",
+      "sha256": "0d5437850fee5c66815e448bd24c388154fab080dd0997f57180765121ac1a06"
+    },
+    "rawSourceRegistry": "EXCLUDED_NOT_OPENED",
+    "approval": false
+  },
+  "fullTestRun": "NOT_RUN_MAIN_AGENT_OWNED"
+}

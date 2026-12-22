@@ -1,0 +1,94 @@
+# r3 copy of lane N2B evidence (logs/07-RED-contract-frozenCODE-bc_contract.test.ts.log, sha256 cceabb3ba4ea52b0ca3d0b363748896276913e2b41347c71cae304566ad0e5d7; absolute paths masked: 12)
+✖ BC-11 [合成] Request 100 (KM US 60 / KM CA 40), PO 100 unchanged, unreceived -> site Ongoing US 60 / CA 40 (2.4796ms)
+✖ BC-12 [合成] PO changed to 80, unreceived -> company quota then site FC x Target % (US 300x100%, CA 100x50%) -> 68 / 11 (1 kept) (0.7608ms)
+✖ rule 3 [合成] PO 100 unchanged, 30 received -> only the 70 unreceived is site Ongoing (42 / 28) (0.8612ms)
+✖ BC-21 [合成] line completion blank, header 2027-01-15, header company = line company -> T3 (M = 2026-12) (18.2486ms)
+✖ BC-21 [合成] both blank -> stays UNKNOWN (never a guessed month) (0.6605ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 302.2182
+
+✖ failing tests:
+
+test at bc_contract.test.ts:50:1
+✖ BC-11 [合成] Request 100 (KM US 60 / KM CA 40), PO 100 unchanged, unreceived -> site Ongoing US 60 / CA 40 (2.4796ms)
+  AssertionError [ERR_ASSERTION]: NOT_IMPLEMENTED: no PO-to-site Ongoing allocator in <WORKSPACE>/Local Server/phase2-local/ts (src/ext/po_ongoing_supply.ts absent)
+      at sites (file:///<USER-HOME>/Desktop/KM/%E5%93%81%E7%89%8C%E8%B3%87%E6%BA%90/Vibe%20Coding/Operation%20System/Operation%20System/outputs/phase2-today-n-20261222/N2B/tests/bc_contract.test.ts:42:72)
+      at async TestContext.<anonymous> (file:///<USER-HOME>/Desktop/KM/%E5%93%81%E7%89%8C%E8%B3%87%E6%BA%90/Vibe%20Coding/Operation%20System/Operation%20System/outputs/phase2-today-n-20261222/N2B/tests/bc_contract.test.ts:51:20)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at bc_contract.test.ts:54:1
+✖ BC-12 [合成] PO changed to 80, unreceived -> company quota then site FC x Target % (US 300x100%, CA 100x50%) -> 68 / 11 (1 kept) (0.7608ms)
+  AssertionError [ERR_ASSERTION]: NOT_IMPLEMENTED: no PO-to-site Ongoing allocator in <WORKSPACE>/Local Server/phase2-local/ts (src/ext/po_ongoing_supply.ts absent)
+      at sites (file:///<USER-HOME>/Desktop/KM/%E5%93%81%E7%89%8C%E8%B3%87%E6%BA%90/Vibe%20Coding/Operation%20System/Operation%20System/outputs/phase2-today-n-20261222/N2B/tests/bc_contract.test.ts:42:72)
+      at async TestContext.<anonymous> (file:///<USER-HOME>/Desktop/KM/%E5%93%81%E7%89%8C%E8%B3%87%E6%BA%90/Vibe%20Coding/Operation%20System/Operation%20System/outputs/phase2-today-n-20261222/N2B/tests/bc_contract.test.ts:55:20)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at bc_contract.test.ts:58:1
+✖ rule 3 [合成] PO 100 unchanged, 30 received -> only the 70 unreceived is site Ongoing (42 / 28) (0.8612ms)
+  AssertionError [ERR_ASSERTION]: NOT_IMPLEMENTED: no PO-to-site Ongoing allocator in <WORKSPACE>/Local Server/phase2-local/ts (src/ext/po_ongoing_supply.ts absent)
+      at sites (file:///<USER-HOME>/Desktop/KM/%E5%93%81%E7%89%8C%E8%B3%87%E6%BA%90/Vibe%20Coding/Operation%20System/Operation%20System/outputs/phase2-today-n-20261222/N2B/tests/bc_contract.test.ts:42:72)
+      at async TestContext.<anonymous> (file:///<USER-HOME>/Desktop/KM/%E5%93%81%E7%89%8C%E8%B3%87%E6%BA%90/Vibe%20Coding/Operation%20System/Operation%20System/outputs/phase2-today-n-20261222/N2B/tests/bc_contract.test.ts:59:20)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at bc_contract.test.ts:62:1
+✖ BC-21 [合成] line completion blank, header 2027-01-15, header company = line company -> T3 (M = 2026-12) (18.2486ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'UNKNOWN:COMPLETION_MISSING'
+  - 'T3'
+  
+      at TestContext.<anonymous> (file:///<USER-HOME>/Desktop/KM/%E5%93%81%E7%89%8C%E8%B3%87%E6%BA%90/Vibe%20Coding/Operation%20System/Operation%20System/outputs/phase2-today-n-20261222/N2B/tests/bc_contract.test.ts:77:10)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'UNKNOWN:COMPLETION_MISSING',
+    expected: 'T3',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at bc_contract.test.ts:80:1
+✖ BC-21 [合成] both blank -> stays UNKNOWN (never a guessed month) (0.6605ms)
+  AssertionError [ERR_ASSERTION]: NOT_IMPLEMENTED: no completion-source resolver in <WORKSPACE>/Local Server/phase2-local/ts
+      at TestContext.<anonymous> (file:///<USER-HOME>/Desktop/KM/%E5%93%81%E7%89%8C%E8%B3%87%E6%BA%90/Vibe%20Coding/Operation%20System/Operation%20System/outputs/phase2-today-n-20261222/N2B/tests/bc_contract.test.ts:82:20)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }

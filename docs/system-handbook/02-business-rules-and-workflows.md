@@ -2,7 +2,7 @@
 
 > **內容初稿，非全部已驗證。** 整理：Claude，2026-12-16（Asia/Taipei）；Codex 於 2026-12-17 追加 §9：依 Owner 本輪補充與「流程架構」完整展開作業指南。既有章節的發布／驗收層級不變。
 > 來源時間：Owner 決策到 2026-12-16；程式靜態證據最近 pin `49821f46`（2026-12-15，引用 Codex 紀錄）；規劃規則目錄與合成案例為準備期文件。
-> 本檔只**摘要與引用**。規則權威在 22（[§6](evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md#owner-decisions-universal-20261216)、Already decided 表）、[規劃規則目錄](evidence/UNBUNDLED-REFERENCES.md#ref-b7e8ba8b0450476f)、[06 領域契約](evidence/UNBUNDLED-REFERENCES.md#ref-32ed0e7c5e46168b)。狀態標記同 [01](01-blueprint-and-responsibility.md)：【已定】【現況】【靜態】【待核對】【未來】【未取得】。
+> 本檔只**摘要與引用**。規則權威在 22（[§6](evidence/UNBUNDLED-REFERENCES.md#ref-65f88c08d1ee8fbe)、Already decided 表）、[規劃規則目錄](evidence/UNBUNDLED-REFERENCES.md#ref-d76bc352eb32937c)、[06 領域契約](evidence/UNBUNDLED-REFERENCES.md#ref-e5c22bbd405e42b8)。狀態標記同 [01](01-blueprint-and-responsibility.md)：【已定】【現況】【靜態】【待核對】【未來】【未取得】。
 > 沒有設計的銜接標 **【缺口】**，不編新規則填空。
 
 <a id="wf-loop"></a>
@@ -53,7 +53,7 @@
 
 已知限制【靜態】：後端只保存最近一個站點的工作；All 的站點佇列在頁面記憶體，重新整理後不保證繼續；成功沒有結構化生命週期紀錄。DONE 只代表 cursor 到底，仍可能含 failed。
 
-目前證據【現況，引用 Codex 與 Owner 貼回，Claude 未獨立重驗】：Target Plus 單站已完成並完整讀回、無衝突（較早）。之後 Owner 跑完一次 All：9 站完成、7 站沒有 READY 結果而略過；1 個已提交項目保留、略過自動重建，待人工覆核；另有不需下單（NO_ACTION）與只需調撥的結果。**All 跑到摘要終點 ≠ 全站全品項驗收**；略過站點、待覆核項目、只需調撥項目都沒有因此解決，也沒有自動建立調撥單。最新分層在主 MD [§20](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#all-send-update-20261216)（較早的 [§16](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#ai-plan-status-20261216)、§19.1 保留為歷史）。
+目前證據【現況，引用 Codex 與 Owner 貼回，Claude 未獨立重驗】：Target Plus 單站已完成並完整讀回、無衝突（較早）。之後 Owner 跑完一次 All：9 站完成、7 站沒有 READY 結果而略過；1 個已提交項目保留、略過自動重建，待人工覆核；另有不需下單（NO_ACTION）與只需調撥的結果。**All 跑到摘要終點 ≠ 全站全品項驗收**；略過站點、待覆核項目、只需調撥項目都沒有因此解決，也沒有自動建立調撥單。最新分層在主 MD [§20](evidence/UNBUNDLED-REFERENCES.md#ref-ef3e72a5e94b5832)（較早的 [§16](evidence/UNBUNDLED-REFERENCES.md#ref-c77f4f2f0dba49ae)、§19.1 保留為歷史）。
 
 【未來】跨刷新可恢復的 All 批次、成功也記的遮罩日誌、run／scope／attempt 關聯（提案，未設計）。
 
@@ -72,10 +72,10 @@
 | 後續 | PO 完工日期進入規劃的供應時點 | 【已定 RC-11】 |
 
 - PO 公司：工廠表頭公司；三家公司 PO 權屬分開記錄；所有權、使用權、PO 明細需求公司分開【已定 D-1】。
-- 【已定 [D-U08](evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md#du-08)；程式已上 Git／Pages，GS 未部署】每張 Request 可選 T1 與 T2/T3 合併一張 PO，預設關閉（仍分開轉）；只在 Draft 時可改，按 Save 才保存。合併只合表頭，明細的分期與公司照舊，也不合併公司庫存權利；不把 Send 改成交易。見 [§8.4](#wf-request-draft-review-20261217)。
+- 【已定 [D-U08](evidence/UNBUNDLED-REFERENCES.md#ref-62e4c2d9292bcb6b)；程式已上 Git／Pages，GS 未部署】每張 Request 可選 T1 與 T2/T3 合併一張 PO，預設關閉（仍分開轉）；只在 Draft 時可改，按 Save 才保存。合併只合表頭，明細的分期與公司照舊，也不合併公司庫存權利；不把 Send 改成交易。見 [§8.4](#wf-request-draft-review-20261217)。
 - 【待 Owner】P-9（預留、出貨、收貨後的取消／沖銷）、P-11（PO 通知）。
 - 【缺口】KT 的下單路由：KT 是否有需求、由誰下單，未定。
-- 【現況，引用 Codex，Claude 未獨立重驗】2026-12-16 一次 Send 初次傳輸失敗（Failed to fetch）。這是**結果未知**，不能據此判成零寫入。依原紀錄回讀為部分完成，Codex 用原 key／原 checksum 續完，正式畫面與結構化成功紀錄均顯示 COMPLETED，輸出逐張核對通過；沒有執行 Draft Submit／核准／轉 PO。當時畫面回報的張數因計數缺陷重複計算，不能當成實際單據數；修正已於 12-16 發布到前端（main `29e9e380`；新版介面 Live 操作驗收仍待）（主 MD [§20](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#all-send-update-20261216)）。失敗成因（網路、Google 服務或其他）未取得證據，不推論為筆數太多。
+- 【現況，引用 Codex，Claude 未獨立重驗】2026-12-16 一次 Send 初次傳輸失敗（Failed to fetch）。這是**結果未知**，不能據此判成零寫入。依原紀錄回讀為部分完成，Codex 用原 key／原 checksum 續完，正式畫面與結構化成功紀錄均顯示 COMPLETED，輸出逐張核對通過；沒有執行 Draft Submit／核准／轉 PO。當時畫面回報的張數因計數缺陷重複計算，不能當成實際單據數；修正已於 12-16 發布到前端（main `29e9e380`；新版介面 Live 操作驗收仍待）（主 MD [§20](evidence/UNBUNDLED-REFERENCES.md#ref-ef3e72a5e94b5832)）。失敗成因（網路、Google 服務或其他）未取得證據，不推論為筆數太多。
 
 <a id="wf-shipping"></a>
 ## 5. 出貨：配置、Shipping Plan、Shipment
@@ -91,8 +91,8 @@
 | 後續 | 在途（ETA）與收貨 | — |
 
 - 報價：依服務、路線、目的地、報關方式配對；初估與已保存費用分開，不替使用者選未知的實際目的倉【現況】。
-- 拼箱箱序號（*12-16 晚間*）：前端 `defc29a7` 已發布（Git＋Pages），GS 四檔**尚未同步**，所以新欄位在 Live 仍關閉；箱號是實體箱的序號，同箱 SKU 共用，**不改**箱數、數量或庫存；受控 Save 驗收未做（主 MD [§24](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#release-shipment-prep-20261216)）【現況，部分發布】。
-- Confirm Shipment 是 Phase 2 第一條垂直流程的設計對象（[20](evidence/UNBUNDLED-REFERENCES.md#ref-73f2a6c4c73aeaee)、[21 案例](evidence/UNBUNDLED-REFERENCES.md#ref-e8126f5a5c0b7191)）；合成結構測試**不等於**模型、DB 或 Live 已驗證。
+- 拼箱箱序號（*12-16 晚間*）：前端 `defc29a7` 已發布（Git＋Pages），GS 四檔**尚未同步**，所以新欄位在 Live 仍關閉；箱號是實體箱的序號，同箱 SKU 共用，**不改**箱數、數量或庫存；受控 Save 驗收未做（主 MD [§24](evidence/UNBUNDLED-REFERENCES.md#ref-0fa9f02107e354ed)）【現況，部分發布】。
+- Confirm Shipment 是 Phase 2 第一條垂直流程的設計對象（[20](evidence/UNBUNDLED-REFERENCES.md#ref-b8d4930671b3d4b4)、[21 案例](evidence/UNBUNDLED-REFERENCES.md#ref-b997d4ffeea7d9e1)）；合成結構測試**不等於**模型、DB 或 Live 已驗證。
 
 <a id="wf-receiving"></a>
 ## 6. 在途與收貨
@@ -101,7 +101,7 @@
 |---|---|---|
 | 在途顯示 | ETA 分段 ≤18、19–30、31–45、46–60 天，**互斥**，每筆只算一段 | 【已定 22 §0.9、D-U03】 |
 | 例外 | 缺 ETA 不當 0、不猜日期 | 【現況】規劃規則 |
-| 額外顯示 | 逾期、超過 60 天、ETA 未提供另列顯示、不靜默丟棄 | 【工程建議，未經 Owner 定案】見 22 [ETA 段](evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md#eta-extra-rows)；四段 Owner 決策不自動改 Total 或缺口公式 |
+| 額外顯示 | 逾期、超過 60 天、ETA 未提供另列顯示、不靜默丟棄 | 【工程建議，未經 Owner 定案】見 22 [ETA 段](evidence/UNBUNDLED-REFERENCES.md#ref-79e35eb3b54ac375)；四段 Owner 決策不自動改 Total 或缺口公式 |
 | 計算 | 60 天顯示**不改**補貨公式與 Total | 【已定 D-U03】 |
 | Self fulfilled 在途 | 數量連結可看目的倉與數量；按目的倉分組，不是全倉共享池 | 【現況，已發布前端】 |
 | 收貨 | 收貨後成為可用庫存 | 【缺口】收貨的權威紀錄、部分收貨、差異處理的流程文件尚未整理。預留解除、在途減少或餘額變化**都不能**當成「已完成收貨」的證據 |
@@ -148,7 +148,7 @@ Owner 於 2026-12-16 再次補充：安全地用其他公司／站點的剩餘�
 
 **狀態：Owner 委託 Codex 協調後的設計定調，尚未實作／發布。** 本節取代 §8.1 的「月份基準待定」，不改寫 §8.1 所記的既有程式現況。交由 Claude 同步至 22 唯一決策主節後，其他文件引用該主節；委託定調不代表本輪授權部署 GS、執行重算或改動既有單據。
 
-**決策主節：** 22 [D-U07](evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md#du-07)（全文、界線、From 呈報欄位都在那裡；本節只留簡表）。重點：M＝同批計算月；C＝可信預計完工月份；自家 `max(M+2, C+1)`、跨公司剩餘 `max(M+2, C+2)`；過剩是保護原公司需求、預留與已分配權利後的剩餘；這是規劃交接緩衝，不是運期；工廠現貨另循現貨規則；工廠不是海外倉。
+**決策主節：** 22 [D-U07](evidence/UNBUNDLED-REFERENCES.md#ref-09e2374e2a5b9a31)（全文、界線、From 呈報欄位都在那裡；本節只留簡表）。重點：M＝同批計算月；C＝可信預計完工月份；自家 `max(M+2, C+1)`、跨公司剩餘 `max(M+2, C+2)`；過剩是保護原公司需求、預留與已分配權利後的剩餘；這是規劃交接緩衝，不是運期；工廠現貨另循現貨規則；工廠不是海外倉。
 
 | 已驗證預計完工月份 | 自家公司最早抵用 | 跨公司剩餘最早抵用 |
 |---|---|---|
@@ -160,28 +160,28 @@ Owner 於 2026-12-16 再次補充：安全地用其他公司／站點的剩餘�
 
 *12-16 晚間註：* Excel 藍圖「流程架構」C5 對原公司完工時點的寫法與 D-U07 不同；保留為異文，**不覆蓋**定調，也不代表跨公司過剩引擎已完成（Codex 內容核對，私有）。
 
-**工程邊界：** 最小工程計畫（提案）見主 MD [§22.3](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#surplus-du07-plan-20261216)。後續必須調整既有唯一配給引擎／GS 呼叫及追蹤保存，不另造第二套分配器；對帳、守恆、原公司保護、日期負向案例與逐月來源讀回通過後，才另行申請受控發布。不得為驗證而自動重跑 AI Plan、Send 或改寫已提交項目。
+**工程邊界：** 最小工程計畫（提案）見主 MD [§22.3](evidence/UNBUNDLED-REFERENCES.md#ref-7c2b861c3e7a901f)。後續必須調整既有唯一配給引擎／GS 呼叫及追蹤保存，不另造第二套分配器；對帳、守恆、原公司保護、日期負向案例與逐月來源讀回通過後，才另行申請受控發布。不得為驗證而自動重跑 AI Plan、Send 或改寫已提交項目。
 
 <a id="wf-coo-release-20261216"></a>
 ### 8.3 COO 審核前端發布證據
 
-`29e9e380` 的 Send 計數／SKU 彙總介面發布保留為歷史；*12-16 16:26 更正：* `c1c630fd` 之後又發布 `0c53cbda`（Draft 指定子 SKU 的 T1／T2／T3 各別軟取消，留紀錄、讀回後更新）與 `37f6661f`（在途 KM 來源碼辨識與逐站顯示，不改配給或缺口公式），見主 MD [§23](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#release-prep-20261216)；以下是 `c1c630fd` 當時的紀錄：最新前端為 `c1c630fd`，Pages `49747686234` 成功，index／procurement.css／request-order-draft.js 三檔與提交 SHA-256 一致（Codex 執行並讀回，2026-12-16）。本包為 COO 摘要、可編輯彙總 Appr.、公司合計不符時禁止 Save／Submit，以及第一層無橫向捲動；沒有改 GS 或新業務結果。相關前端測試 55/55，最後月份文案後受影響套件 17/17；不是全 repo 通過。Owner 新版 Live 操作驗收仍待，亦不表示 §8.2 的配給時點／From 已實作。*12-16 晚間註：* 批次取消（同卡多選、Save 時合併送出）在本機 `772a7954`，**未發布**；Live 仍是逐項取消。*12-17 更正：* 已整合為 `8ea7a351`，隨 `3bfe4fe6` 發布到 Git／Pages；GS 未部署、Live 未驗收，見 [§8.4](#wf-request-draft-review-20261217)。
+`29e9e380` 的 Send 計數／SKU 彙總介面發布保留為歷史；*12-16 16:26 更正：* `c1c630fd` 之後又發布 `0c53cbda`（Draft 指定子 SKU 的 T1／T2／T3 各別軟取消，留紀錄、讀回後更新）與 `37f6661f`（在途 KM 來源碼辨識與逐站顯示，不改配給或缺口公式），見主 MD [§23](evidence/UNBUNDLED-REFERENCES.md#ref-753c1c6580cfe361)；以下是 `c1c630fd` 當時的紀錄：最新前端為 `c1c630fd`，Pages `49747686234` 成功，index／procurement.css／request-order-draft.js 三檔與提交 SHA-256 一致（Codex 執行並讀回，2026-12-16）。本包為 COO 摘要、可編輯彙總 Appr.、公司合計不符時禁止 Save／Submit，以及第一層無橫向捲動；沒有改 GS 或新業務結果。相關前端測試 55/55，最後月份文案後受影響套件 17/17；不是全 repo 通過。Owner 新版 Live 操作驗收仍待，亦不表示 §8.2 的配給時點／From 已實作。*12-16 晚間註：* 批次取消（同卡多選、Save 時合併送出）在本機 `772a7954`，**未發布**；Live 仍是逐項取消。*12-17 更正：* 已整合為 `8ea7a351`，隨 `3bfe4fe6` 發布到 Git／Pages；GS 未部署、Live 未驗收，見 [§8.4](#wf-request-draft-review-20261217)。
 
 <a id="wf-request-draft-review-20261217"></a>
 ### 8.4 Request Draft 審核發布 `3bfe4fe6`（12-17）
 
-【現況，引用 Codex 發布紀錄，Claude 未獨立重驗】Git main `3bfe4fe6` 整合四個提交：取消鎖證明與讀回加速、批次取消（原本機 `772a7954`）、主修復 `f704bf57`、到貨截止日缺失時保留未知。Pages 六檔與提交一致。**GS 未同步、未部署**；沒有任何業務動作；Owner 新版 Live 操作驗收待。完整分層見主 MD [§25](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#release-request-draft-20261217)。
+【現況，引用 Codex 發布紀錄，Claude 未獨立重驗】Git main `3bfe4fe6` 整合四個提交：取消鎖證明與讀回加速、批次取消（原本機 `772a7954`）、主修復 `f704bf57`、到貨截止日缺失時保留未知。Pages 六檔與提交一致。**GS 未同步、未部署**；沒有任何業務動作；Owner 新版 Live 操作驗收待。完整分層見主 MD [§25](evidence/UNBUNDLED-REFERENCES.md#ref-51510d90fc60c9ca)。
 
 | 項目 | 規則／現況 | 不是什麼 |
 |---|---|---|
 | 期間淨缺口 | 顯示契約補足：「期間淨缺口」＝計算日到最後申請月份月底（含本月剩餘 FC 與中間各月），已扣可抵用庫存與合格到貨、未扣海外倉／工廠；和「申請月份仍需新製」分開顯示。缺本月或到貨證據（含到貨截止日缺失／無效）時顯示未知 | 沒有改 FC、配給或新製引擎；不拿申請月份冒充全期；跨站加總只是參考，不代表共用庫存權利 |
-| 合併 PO 選項 | [D-U08](evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md#du-08)：每張預設關閉；表頭存在既有 note 的唯一版本化紀錄；明細保留分期與公司 | 不是新欄位或新 DB schema；不是跨端點交易；舊後端下 Option 關閉 |
+| 合併 PO 選項 | [D-U08](evidence/UNBUNDLED-REFERENCES.md#ref-62e4c2d9292bcb6b)：每張預設關閉；表頭存在既有 note 的唯一版本化紀錄；明細保留分期與公司 | 不是新欄位或新 DB schema；不是跨端點交易；舊後端下 Option 關閉 |
 | 標記取消 | 卡片上標記、可 Undo，只在記憶體；按 Save 才一次送出取消清單並讀回一次；數量／日期修改先送；結果不明立即停止、不自動重送；被取消的明細留在歷史 | 不是背景自動取消；不是刷新後仍可恢復的持久批次（離頁警告不是持久恢復）；不是跨端點交易 |
 
 <a id="wf-enterprise-playbook"></a>
 ## 9. 企業工作流與作業指南
 
-本節讓「流程架構」原文能在簡報找到，不把所有藍圖寫成已上線。七大分類入口見 [01 §8](01-blueprint-and-responsibility.md#bp-seven-principles)；Owner 本輪方向的唯一主節是 [D-U09～D-U12](evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md#owner-blueprint-20261217)。
+本節讓「流程架構」原文能在簡報找到，不把所有藍圖寫成已上線。七大分類入口見 [01 §8](01-blueprint-and-responsibility.md#bp-seven-principles)；Owner 本輪方向的唯一主節是 [D-U09～D-U12](evidence/UNBUNDLED-REFERENCES.md#ref-b2e137cf0554d725)。
 
 <a id="wf-blueprint-source-contract"></a>
 ### 9.1 先分清用途、定調與證據
@@ -213,7 +213,7 @@ Owner 於 2026-12-16 再次補充：安全地用其他公司／站點的剩餘�
 - **海外倉配給：** C4 先以日 FC 滿足 18 天最低需求；不足時按站點優先權、逐日分配，足夠時再依 FC 比例。總配給不超過 100%、保留整數並無條件捨去，不強制分光尾數。優先權同分與分母為零等邊界要對照正式規則，不另造平均分配法。
 - **公司／工廠／PO：** B5／C8 以公司間 FC 與公司內站點 FC 比例分層，總比例 ≤100%、整數捨去；公司層與站點層不是同一個分母。工廠現貨與未收貨 PO 必須分開，已收貨量不得再作 Ongoing 抵第二次。
 - **PO 變動：** C5 未修改、未接收時按原訂單的公司／站點分配；改量但未接收時先公司配額、再公司內 FC；部分接收後，剩餘未接收量留 Ongoing、已接收量入 Factory Stock。這些是明述藍圖，逐項驗證狀態與 ledger 後才確認實作一致。
-- **過剩與時點：** 先保護原需求／預留／權利，再配給剩餘；工廠剩餘仍是工廠供給，未完工仍是 Ongoing；報告要顯示 From 公司／來源／月份。原公司與跨公司最早月份以 [D-U07](evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md#du-07) 為準，C5 異文見下表，不重問已定月份。
+- **過剩與時點：** 先保護原需求／預留／權利，再配給剩餘；工廠剩餘仍是工廠供給，未完工仍是 Ongoing；報告要顯示 From 公司／來源／月份。原公司與跨公司最早月份以 [D-U07](evidence/UNBUNDLED-REFERENCES.md#ref-09e2374e2a5b9a31) 為準，C5 異文見下表，不重問已定月份。
 
 <a id="wf-shipment-playbook"></a>
 ### 9.3 出貨／補貨：完整路徑
@@ -272,7 +272,7 @@ Owner 於 2026-12-16 再次補充：安全地用其他公司／站點的剩餘�
 <a id="wf-sku-profitability"></a>
 ### 9.6 SKU Management：站點成本與獲利藍圖
 
-**Owner 已明確新增方向，見 [D-U11](evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md#du-11)。** 在 B10 的主 SKU／區域版本之外，補上「同一 SKU 在各站點常態與活動後，到底成本多少、賺多少、差在哪」的監控入口；本輪沒有新增上線報表。
+**Owner 已明確新增方向，見 [D-U11](evidence/UNBUNDLED-REFERENCES.md#ref-eea6b11a510c98c0)。** 在 B10 的主 SKU／區域版本之外，補上「同一 SKU 在各站點常態與活動後，到底成本多少、賺多少、差在哪」的監控入口；本輪沒有新增上線報表。
 
 | 面向 | 要能看清楚的內容 | 尚須確認的細項 |
 |---|---|---|

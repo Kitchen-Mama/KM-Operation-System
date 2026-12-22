@@ -1,0 +1,51 @@
+# r3 copy of lane N2B evidence (tests/frozen_probe.test.ts, sha256 146c44893a6ce043e51b2e6a3b4a8872264ff9a413bfde717fc6243fe9aaf3cb; absolute paths masked: 0)
+// N2B (round n). Read-only probe of the FROZEN CODE (LS/phase2-local/ts, 386 files): what exists today for the three
+// cases. Imports the frozen modules; writes nothing. SYNTHETIC inputs.
+//  F1 rule 3 partial receipt (timing split) IS implemented: ongoing_timing.ts planPoLineSupply 212-239 + ordering.ts
+//     poReceiptEvaluateLine 88 -> received = factory stock (not delayed), unreceived = Ongoing, never twice.
+//  F2 gap: no exported PO-to-site Ongoing allocator (BC-11 A1 / BC-12 A2) in any ts/src/ext module.
+//  F3 gap: no completion-date source resolver (BC-21): earliestOngoingPeriod / planPoLineSupply take a completion that
+//     the caller has already chosen + a trust flag (ongoing_timing.ts 91-100, 181-189); a blank line date -> UNKNOWN.
+// Run (cwd = this folder): TZ=Asia/Taipei node --test frozen_probe.test.ts
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as og from '../../../../../Local Server/phase2-local/ts/src/ext/ongoing_timing.ts';
+import * as ordering from '../../../../../Local Server/phase2-local/ts/src/ext/ordering.ts';
+import * as target from '../../../../../Local Server/phase2-local/ts/src/ext/target_rule.ts';
+import * as inventory from '../../../../../Local Server/phase2-local/ts/src/ext/inventory.ts';
+import * as shipping from '../../../../../Local Server/phase2-local/ts/src/ext/shipping.ts';
+
+test('F1 [合成] frozen: PO 80, received 30, next-month completion -> factory stock 30 (not delayed) + Ongoing 50 at T3; total 80', () => {
+  const dec = ordering.poReceiptEvaluateLine({ ordered: 80, completed: 0, shipped: 0, sku: 'SYN-SKU-1', supplierWarehouseId: 'WH-F', recvQtyRaw: 30, warehouse: { isActive: true, isFactory: true } });
+  assert.equal(dec.status, 'apply');
+  if (dec.status !== 'apply') return;
+  const plan = og.planPoLineSupply('2026-12', [{ lineId: 'L1', orderedQty: 80, receivedQty: dec.newCompleted, companyRelation: 'OWN', completion: { kind: 'DATE', value: '2027-01-15' }, completionTrusted: true }]);
+  assert.ok(plan.ok);
+  if (!plan.ok) return;
+  assert.equal(plan.totals.factoryStock, 30);
+  assert.equal(plan.totals.ongoingByPeriod.T3, 50);
+  assert.equal(plan.totals.factoryStock + plan.totals.ongoingByPeriod.T2 + plan.totals.ongoingByPeriod.T3 + plan.totals.ongoingByPeriod.T4 + plan.totals.ongoingLater + plan.totals.ongoingUnknown, 80);
+  assert.equal(plan.lines[0]?.factoryStockTiming.status, 'NOT_ONGOING');
+  // the same line twice is refused (never counted twice); re-applying the receipt is idempotent
+  const dup = og.planPoLineSupply('2026-12', [{ lineId: 'L1', orderedQty: 80, receivedQty: 30, companyRelation: 'OWN' }, { lineId: 'L1', orderedQty: 80, receivedQty: 30, companyRelation: 'OWN' }]);
+  assert.deepEqual(dup, { ok: false, code: 'SUPPLY_LINE_DUPLICATE', lineId: 'L1' });
+  assert.deepEqual(ordering.poReceiptEvaluateLine({ ordered: 80, completed: 30, sku: 'S', supplierWarehouseId: 'W', recvQtyRaw: 30, warehouse: { isActive: true, isFactory: true }, alreadyApplied: true }), { status: 'skip_idempotent', recvQty: 30 });
+});
+
+test('F2 gap probe: no PO-to-site Ongoing allocator is exported by the frozen ts/src/ext modules', () => {
+  const names = [og, ordering, target, inventory, shipping].flatMap((m) => Object.keys(m));
+  // inventory.ts ovsAllocatable (75-76) is the overseas balance rounding port of 05_ 465-467, not a PO allocator.
+  const hits = names.filter((n) => /alloc|projectOngoing|siteShare|requestSource|OrderSupply/i.test(n) && n !== 'ovsAllocatable');
+  assert.deepEqual(hits, [], 'exports: ' + names.join(','));
+  // ordering.ts procurementCompanyQty (13-16) puts a qty into ONE company bucket by company text; it does not split a PO
+  // line's unreceived quantity by the km/resus/restw quotas nor allocate it to sites.
+  assert.deepEqual(ordering.procurementCompanyQty('KM', 80), { km_qty: 80, resus_qty: 0, restw_qty: 0 });
+});
+
+test('F3 gap probe: frozen timing has no line/header source rule; a blank line completion is UNKNOWN even with a header date', () => {
+  const names = [og, ordering, target, inventory, shipping].flatMap((m) => Object.keys(m));
+  assert.deepEqual(names.filter((n) => /header|completionSource|resolve.*Completion|PoTiming/i.test(n)), []);
+  const t = og.earliestOngoingPeriod({ calculationMonth: '2026-12', supplyClass: 'ONGOING', companyRelation: 'OWN', completion: { kind: 'DATE', value: '' }, completionTrusted: true });
+  assert.equal(t.status, 'UNKNOWN');
+  if (t.status === 'UNKNOWN') assert.equal(t.reason, 'COMPLETION_MISSING', 'safe (never guessed), but the verified header date is not used');
+});

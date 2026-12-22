@@ -1,0 +1,20 @@
+{
+  "status": "PASS",
+  "scope": "STATIC_DELIVERY_ONLY",
+  "eventRows": 372,
+  "actionRows": 150,
+  "controlGroups": 222,
+  "controlIds": 1551,
+  "unknownWiring": 295,
+  "blankOwnerColumns": 6,
+  "ownerCellsApproved": 0,
+  "renamedIds": 0,
+  "programWiringAcceptance": false,
+  "liveReads": 0,
+  "architecture": {
+    "nodes": 102,
+    "originalIds": 34,
+    "coverageCells": 44,
+    "priorValidation": "R25: 97 unit + 80 browser PASS; fixed payload manifest 195a7284e213c7b51d39e754c98cfdd7a770f4dfcc892e5f6b834d286ff70626"
+  }
+}

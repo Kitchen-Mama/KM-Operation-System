@@ -2,7 +2,7 @@
 
 > **內容初稿，非全部已驗證。** 整理：Claude，2026-12-16（Asia/Taipei）；Codex 於 2026-12-17 追加 §8～§11：七大核心原則、流程來源覆蓋、Live 主檔對照及命名候選。舊章節的時間與證據保留，不自動升級為今日驗收。
 > 來源時間：Owner 決策到 2026-12-16；程式靜態證據最近一次為 pin `49821f46`（2026-12-15，引用 Codex 發布紀錄，今天未重新逐檔核對雲端）；舊 DB 匯出為準備期資料，不是今日 Live 盤點。
-> 本檔只**摘要與引用**。已定規則的唯一權威仍是 [22 §6](evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md#owner-decisions-universal-20261216) 與 22 的 [Already decided](evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md#already-decided-not-asked-again) 表；兩邊不一致時以 22 為準，並回報差異。
+> 本檔只**摘要與引用**。已定規則的唯一權威仍是 [22 §6](evidence/UNBUNDLED-REFERENCES.md#ref-65f88c08d1ee8fbe) 與 22 的 [Already decided](evidence/UNBUNDLED-REFERENCES.md#ref-09217ac549e86f40) 表；兩邊不一致時以 22 為準，並回報差異。
 
 **狀態標記**（每段都用這五種，D-U05 的分類）：
 
@@ -81,13 +81,13 @@ Universal KM 是對**正在使用的 Live 作業系統**的完整說明與延伸
 - 一人一個跨公司角色，不建三份公司角色，不需切換角色；未列出的動作一律拒絕；保留每人帳號與操作紀錄。
 - 已開放角色：營運專員、採購、船務（可 Confirm）、營運長、管理員。以後才開放：營運採購主管、執行長、財務長、財務。
 - 主管角色開放前，一層營運長（或管理員）核准即可（P-1 暫行）【已定 22 Already decided】。
-- 【現況／靜態】角色政策已答 ≠ RBAC 已實作。Phase 1 GS 仍從請求內容取得操作人，只檢查共用 session 與部署層動作白名單（[06 §0.5](evidence/UNBUNDLED-REFERENCES.md#ref-cdd49a800127f08a)）。
-- 【待核對】KT 的主檔、角色、交易路由對照（主 MD [§15](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#meeting-20261216-1500) 尚待驗證列）。
+- 【現況／靜態】角色政策已答 ≠ RBAC 已實作。Phase 1 GS 仍從請求內容取得操作人，只檢查共用 session 與部署層動作白名單（[06 §0.5](evidence/UNBUNDLED-REFERENCES.md#ref-ba5182de85c8b838)）。
+- 【待核對】KT 的主檔、角色、交易路由對照（主 MD [§15](evidence/UNBUNDLED-REFERENCES.md#ref-fd3c6fe2254e129a) 尚待驗證列）。
 
 <a id="bp-sites"></a>
 ## 3. 站點與履約
 
-站點的粒度是「公司＋國家（或規劃區域）＋marketplace」【靜態：舊匯出 `marketplaces` 表】。逐站對照見主 MD [§14.2 草稿](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#site-fulfilment-draft)；本檔不重抄。
+站點的粒度是「公司＋國家（或規劃區域）＋marketplace」【靜態：舊匯出 `marketplaces` 表】。逐站對照見主 MD [§14.2 草稿](evidence/UNBUNDLED-REFERENCES.md#ref-4d5d309a992e78b1)；本檔不重抄。
 
 | 主題 | 內容 | 狀態 |
 |---|---|---|
@@ -153,13 +153,13 @@ Universal KM 是對**正在使用的 Live 作業系統**的完整說明與延伸
 
 - 這是品質要求，**不是**已核准的全公司設計系統。本機畫布原型用的色碼與元件屬工程設計，不寫成 Owner 已核准規格。
 - 共通要求（工程建議，引用既有做法）：錯誤、未知、保存中狀態要能辨識；必要資訊不能只放在 hover；鍵盤與窄螢幕可用。
-- 本機 3D 全貌與分類探索（[README](evidence/UNBUNDLED-REFERENCES.md#ref-2217a9ac2cd0c9e3)，Codex 實作）只是閱讀入口：位置是架構排版，**不是**倉庫地理位置、物流即時狀態或庫存量；狀態標籤沿用節點的 status，不取代本檔與 22 的分層。它不是 Live 介面，也沒有放進任何 Pages 發布（主 MD [§21](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#release-3d-update-20261216)）。
-- *12-16 晚間：* 畫布 `canvas-3d-4` 新增銀河式全貌、點擊聚焦與「已定內容／藍圖規則／落地狀態／待確認」分層；版式 v1（標題 32～14 px、內文 14 px、標籤 12 px）是**本機工程展示基準**，不是 Owner 已核准的全系統字型或色碼（主 MD [§24](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#release-shipment-prep-20261216)）。
+- 本機 3D 全貌與分類探索（[README](README.md)，Codex 實作）只是閱讀入口：位置是架構排版，**不是**倉庫地理位置、物流即時狀態或庫存量；狀態標籤沿用節點的 status，不取代本檔與 22 的分層。它不是 Live 介面，也沒有放進任何 Pages 發布（主 MD [§21](evidence/UNBUNDLED-REFERENCES.md#ref-9ac797d25fcd8d35)）。
+- *12-16 晚間：* 畫布 `canvas-3d-4` 新增銀河式全貌、點擊聚焦與「已定內容／藍圖規則／落地狀態／待確認」分層；版式 v1（標題 32～14 px、內文 14 px、標籤 12 px）是**本機工程展示基準**，不是 Owner 已核准的全系統字型或色碼（主 MD [§24](evidence/UNBUNDLED-REFERENCES.md#ref-0fa9f02107e354ed)）。
 
 <a id="bp-environments"></a>
 ### 6.2 環境
 
-Live／Sandbox／Local Server 的目標是共同程式基準一致、環境設定與資料隔離；目前**不一致**。見 [03 §7](03-data-contracts-and-integrations.md#dc-environments) 與主 MD [§18](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#three-env-inventory-20261216)。本機畫布、3D 套件與 vendor 檔只存在 Main 工作區，**不是**三環境同步的證據。
+Live／Sandbox／Local Server 的目標是共同程式基準一致、環境設定與資料隔離；目前**不一致**。見 [03 §7](03-data-contracts-and-integrations.md#dc-environments) 與主 MD [§18](evidence/UNBUNDLED-REFERENCES.md#ref-42ed90218cc022c5)。本機畫布、3D 套件與 vendor 檔只存在 Main 工作區，**不是**三環境同步的證據。
 
 <a id="bp-open-questions"></a>
 ## 7. 本層待 Owner 回答（不阻擋其他整理）
@@ -169,14 +169,14 @@ Live／Sandbox／Local Server 的目標是共同程式基準一致、環境設�
 | Q1 | EU 是一個規劃站點，還是拆成各國？ | Live 以 EU 一個範圍規劃；Excel 另列各國站點與倉 | 維持一個規劃站點，各國當出貨目的地。邊界：統一規劃**不代表**各國、不同公司、不同 condition 的庫存可以相加，也不等於「先用法國估運費」 | EU 的 FC、配給、倉對應要幾組 |
 | Q2 | KT 有沒有自己的銷售站點？ | 舊匯出沒有 KT 站點 | 先把 KT 庫存當不進銷售規劃的獨立庫存。這是**建議**，不是拒絕規則；KT 若有銷售再列站點 | 補貨、下單規劃是否包含 KT |
 
-出處：主 MD [§14.2](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#site-fulfilment-draft)。其他尚未答的業務題（D-3、D-5、PD 系列、P 系列）在 22 §2、§3，不在本層重問。
+出處：主 MD [§14.2](evidence/UNBUNDLED-REFERENCES.md#ref-4d5d309a992e78b1)。其他尚未答的業務題（D-3、D-5、PD 系列、P 系列）在 22 §2、§3，不在本層重問。
 
 <a id="bp-seven-principles"></a>
 ## 8. 企業架構與作業指南：七大核心原則
 
 **一句話定位：以 Kitchen Mama 現有營運系統為基礎，讓企業知識、業務執行、資料與人員／AI 協作連成可審核、可追溯的閉環。**
 
-本輪依 Owner 2026-12-17 直接補充整理。已確認的方向見唯一主節 [D-U09～D-U12](evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md#owner-blueprint-20261217)；七項名稱與分支是本輪工程整理版，可以繼續調整。不是七個固定功能、七個服務、七個資料庫，也不限制未來模組數量。
+本輪依 Owner 2026-12-17 直接補充整理。已確認的方向見唯一主節 [D-U09～D-U12](evidence/UNBUNDLED-REFERENCES.md#ref-b2e137cf0554d725)；七項名稱與分支是本輪工程整理版，可以繼續調整。不是七個固定功能、七個服務、七個資料庫，也不限制未來模組數量。
 
 <a id="bp-enterprise-vision"></a>
 ### 8.1 不只是一份簡報
@@ -251,7 +251,7 @@ Live／Sandbox／Local Server 的目標是共同程式基準一致、環境設�
 
 **分支：** 品牌／產品線／系列／主 SKU／Listing；工廠；供應商；生產／品質／工廠庫存；物流商／貨代／路線／報價；SKU 站點成本與獲利。
 
-**已定／明述：** [D-U11](evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md#du-11) 新增常態與促銷後成本／獲利監控；[02 §9.6](02-business-rules-and-workflows.md#wf-sku-profitability) 定義需求範圍。節點關聯要可追溯至主檔／單據，不把工廠、採購供應商、物流服務商視為同一種身分。
+**已定／明述：** [D-U11](evidence/UNBUNDLED-REFERENCES.md#ref-eea6b11a510c98c0) 新增常態與促銷後成本／獲利監控；[02 §9.6](02-business-rules-and-workflows.md#wf-sku-profitability) 定義需求範圍。節點關聯要可追溯至主檔／單據，不把工廠、採購供應商、物流服務商視為同一種身分。
 
 **落地狀態：** 本輪三張主檔可以核對工廠倉，不能據此補造所有供應商、物流商、產品線的正式關係；這些名單仍需相應權威來源。
 
@@ -298,7 +298,7 @@ Live／Sandbox／Local Server 的目標是共同程式基準一致、環境設�
 - 倉庫表是邏輯紀錄；同代碼可跨公司重複，名稱／代碼不能當唯一所有權鍵。本輪工廠倉歸 ResTW；不把 KT 的樣品庫存與它合併。
 - `warehouse_type=FBA` 在本輪資料也包含 marketplace 為 Walmart／KM Walmart 的紀錄，因此圖上暫稱「平台倉紀錄」，不全標成 Amazon FBA，也不改寫 Live 類型。
 - 三張表沒有足以證明所有「某 Listing 綁哪個 warehouse_id」的明確關係；國家／公司相符不是授權、預留或跨公司移轉證據。EU 也不能從倉國家自行選一個國家代替整區。
-- 具名工廠／3PL、Listing 數量與資料品質核對留在[私有主檔對照](evidence/UNBUNDLED-REFERENCES.md#ref-93d182152a0d5a3e)。它被 Git 忽略，不嵌入公開 Pages／3D 節點資料。
+- 具名工廠／3PL、Listing 數量與資料品質核對留在[私有主檔對照](evidence/UNBUNDLED-REFERENCES.md#ref-0475964851ffe2ed)。它被 Git 忽略，不嵌入公開 Pages／3D 節點資料。
 
 <a id="bp-source-coverage"></a>
 ## 10. 「流程架構」全內容去向

@@ -420,7 +420,7 @@
   }
   function renderReport() {
     const root = $('report-content'); root.replaceChildren();
-    const header = element('header', 'report-brand'); const logo = element('img'); logo.src = '../../../assets/img/logo_only_red.png'; logo.alt = 'Kitchen Mama';
+    const header = element('header', 'report-brand'); const logo = element('img'); logo.src = '../assets/img/logo_only_red.png'; logo.alt = 'Kitchen Mama';
     const title = element('div'); title.append(element('h2', '', data.title), element('p', 'eyebrow', '架構討論摘要 · 暫用名稱'));
     header.append(logo, title, element('div', 'report-date', new Intl.DateTimeFormat('zh-TW', {dateStyle: 'long'}).format(new Date()) + '\n' + data.version)); root.append(header);
     root.append(element('p', 'report-lead', sections(nodeMap.get(data.rootId)).overview));

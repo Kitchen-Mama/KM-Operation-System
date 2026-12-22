@@ -1,0 +1,59 @@
+# r3 copy of lane N2B evidence (logs/09-mutants.json, sha256 45b166a566f848f7b937fe9ac85524d9c88762d55a12fbdab9463a6b3f73e5ae; absolute paths masked: 0)
+{
+ "file": "work/phase2-local/ts/src/ext/po_ongoing_supply.ts",
+ "before": "a2c355ab58f85bfc06ec8b135b0e0587b6236762b6f35d927863b5dc2f97a3e5",
+ "after": "a2c355ab58f85bfc06ec8b135b0e0587b6236762b6f35d927863b5dc2f97a3e5",
+ "restored": true,
+ "killed": 8,
+ "total": 8,
+ "results": [
+  {
+   "name": "M1 drop Target % in A2 basis (pin raw FC)",
+   "exit": 1,
+   "failedTests": 4,
+   "killed": true
+  },
+  {
+   "name": "M2 duplicate Target rule -> silent 100%",
+   "exit": 1,
+   "failedTests": 1,
+   "killed": true
+  },
+  {
+   "name": "M3 invalid line date falls back to header",
+   "exit": 1,
+   "failedTests": 2,
+   "killed": true
+  },
+  {
+   "name": "M4 unverified cross-company header used",
+   "exit": 1,
+   "failedTests": 1,
+   "killed": true
+  },
+  {
+   "name": "M5 received units allocated again (ordered instead of unreceived)",
+   "exit": 1,
+   "failedTests": 2,
+   "killed": true
+  },
+  {
+   "name": "M6 unchanged treated as changed (no A1)",
+   "exit": 1,
+   "failedTests": 8,
+   "killed": true
+  },
+  {
+   "name": "M7 missing completion trusted as this month",
+   "exit": 1,
+   "failedTests": 2,
+   "killed": true
+  },
+  {
+   "name": "M8 floor remainder forced onto first site",
+   "exit": 1,
+   "failedTests": 2,
+   "killed": true
+  }
+ ]
+}

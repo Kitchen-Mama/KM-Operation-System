@@ -8,8 +8,8 @@
 
 - Claude 第 k 輪 run：`20261220-134205-9cdb1b`。完整回歸 105/106 PASS、0 FAIL、1 SKIP；M1–M4 UNRUN、READY NO。
 - manifest：363 檔，SHA-256 `4f8e5991158f5024962c47b7be8e82524a0b33d71c69fe5cf7c67273aebb1bc0`。Codex 獨立逐檔吻合，345 份程式快照吻合。
-- 工作樹包含未 commit 的 Phase 2 檔。**只 clone 或看 HEAD 不能重現這一版。** 清單見 [REPRO-MANIFEST.csv](../../../UNBUNDLED-REFERENCES.md#ref-5eea97d3408e00ad)。
-- **後續續作提醒：** Codex 再查時兩個 Server 入口檔已在 Claude 續修中，k 清單不再與整個目前工作樹吻合。本文的 catalog／SQL 證據仍是 k 凍結基準；要重現整套必須取得該版凍結檔或等下一輪 manifest，不可用舊報告替新程式背書。見 [本機查證註記](../../../UNBUNDLED-REFERENCES.md#ref-a1a8c334b85e1713)。
+- 工作樹包含未 commit 的 Phase 2 檔。**只 clone 或看 HEAD 不能重現這一版。** 清單見 [REPRO-MANIFEST.csv](../../../UNBUNDLED-REFERENCES.md#ref-87f7295fc6d623fb)。
+- **後續續作提醒：** Codex 再查時兩個 Server 入口檔已在 Claude 續修中，k 清單不再與整個目前工作樹吻合。本文的 catalog／SQL 證據仍是 k 凍結基準；要重現整套必須取得該版凍結檔或等下一輪 manifest，不可用舊報告替新程式背書。見 [本機查證註記](../../../UNBUNDLED-REFERENCES.md#ref-3053e47cb25cd483)。
 - 使用本機 PostgreSQL 17.12、合成資料；沒有 Supabase 專案或真業務資料。
 - 2306 欄來自既有凍結表頭快照，本輪未重新讀 Live 表頭。可驗的是「快照各欄都有處置」，不是「12/20 現行 Live 每欄已重新核對」。
 - 目前實際是 32 組 migration（0001–0033，0019 空號），79 張表、138 個 view，涵蓋 raw／staging／core／jobs／outbox／audit 及出貨工程表。不是以前 142 表設計稿的全量落地。
@@ -18,10 +18,10 @@
 
 | 內容 | 入口 | 工程師應核對 |
 |---|---|---|
-| 真 PG 與 SQL 靜態模型比對 | [CATALOG-VS-STATIC.md](../../../UNBUNDLED-REFERENCES.md#ref-d05aa7dc1a625df5) | 32 組 migration 都套入、0 無法解釋差異；工程約束不能冒充已驗業務約束 |
-| 來源欄位去向 | [COVERAGE-SOURCE-COLUMNS.csv](../../../UNBUNDLED-REFERENCES.md#ref-22e2634fc36b087e) | 2306 欄逐列有去向，463 核心／1843 staging；不是每欄都已完成轉型或精簡 |
-| 目標欄位與約束 | [COVERAGE-SCHEMA-COLUMNS.csv](../../../UNBUNDLED-REFERENCES.md#ref-fc03db3b6fb96515)、[KEYS-CONSTRAINTS.csv](../../../UNBUNDLED-REFERENCES.md#ref-289fa2d96ac9873e) | 欄位、來源與 system 欄區分；PK／FK／CHECK 的用途、哪些是工程不變式、哪些還缺業務資料證明 |
-| 4B／六欄 gate | [KD 相容矩陣](../../../UNBUNDLED-REFERENCES.md#ref-fd9eee5cbc7a0226)、[0033 migration](../../../UNBUNDLED-REFERENCES.md#ref-54fac959904e38d7) | 歷史保留、舊不相容 D4 操作入口拒絕、六欄仍 OPEN、PLACEHOLDER 與 D1 NORMALIZE 殘餘缺口 |
+| 真 PG 與 SQL 靜態模型比對 | [CATALOG-VS-STATIC.md](../../../UNBUNDLED-REFERENCES.md#ref-295c459ffdcec1be) | 32 組 migration 都套入、0 無法解釋差異；工程約束不能冒充已驗業務約束 |
+| 來源欄位去向 | [COVERAGE-SOURCE-COLUMNS.csv](../../../UNBUNDLED-REFERENCES.md#ref-e655c4d3c8f6cdfa) | 2306 欄逐列有去向，463 核心／1843 staging；不是每欄都已完成轉型或精簡 |
+| 目標欄位與約束 | [COVERAGE-SCHEMA-COLUMNS.csv](../../../UNBUNDLED-REFERENCES.md#ref-96283e58ff225f2d)、[KEYS-CONSTRAINTS.csv](../../../UNBUNDLED-REFERENCES.md#ref-f8daa7cb7d68ae6d) | 欄位、來源與 system 欄區分；PK／FK／CHECK 的用途、哪些是工程不變式、哪些還缺業務資料證明 |
+| 4B／六欄 gate | [KD 相容矩陣](../../../UNBUNDLED-REFERENCES.md#ref-dd87d5e533717eac)、[0033 migration](../../../UNBUNDLED-REFERENCES.md#ref-f4317bf2cf021bff) | 歷史保留、舊不相容 D4 操作入口拒絕、六欄仍 OPEN、PLACEHOLDER 與 D1 NORMALIZE 殘餘缺口 |
 | 逐項結論 | [DB-REVIEW-SIGNOFF.csv](DB-REVIEW-SIGNOFF.csv) | 結論／工程師／日期／證據全部由人填，不預先核准 |
 
 ## 三、現在可以確認的範圍
@@ -54,12 +54,12 @@ node outputs/phase2-k-codex-review-20261220/run_pg_review.cjs readonly
 
 這會在 `engineer-reruns/` 的新目錄新增測試 log，不覆蓋本次 Codex 結果。仍建議先以 manifest 核對後使用獨立審查工作樹。不要同時執行，不改測試期望以湊 PASS。
 
-完整重現／另一台電腦：依 [M1–M4 指令](../../../UNBUNDLED-REFERENCES.md#ref-e07c01399362c505)取得明列檔案和核准工具。該文件有歷史骨架文字，以最末「整合者填入第 k 輪」及本文件明確限制為準；正式外部封裝尚未完成，缺工具或存取就記 UNRUN。
+完整重現／另一台電腦：依 [M1–M4 指令](../../../UNBUNDLED-REFERENCES.md#ref-7977236320cc661b)取得明列檔案和核准工具。該文件有歷史骨架文字，以最末「整合者填入第 k 輪」及本文件明確限制為準；正式外部封裝尚未完成，缺工具或存取就記 UNRUN。
 
 ## 六、如何判斷是否繼續
 
 - **可先繼續：** 工程師認同 raw／staging／core 分層、欄位可追溯及 migration／交易方向，並已列清剩餘阻擋，可讓 Claude 修工程問題、補主線與準備資料驗收。
 - **不可因此繼續：** 不可部署、匯入真資料、執行 writer 切換、刪列／合併、批准六欄、開正式角色或把這包暴露成正式 Supabase API。
-- **真資料下一關：** Owner 另行核准 [X1–X6 匯出範圍](../../../UNBUNDLED-REFERENCES.md#ref-1c1a170c3826bc24)、來源、下載者、保留期限。這 100 個表頭只涵蓋 18 個 core 欄；其餘 445 個 core 欄仍需獨立最小授權申請，不可說 X1–X6 等於全部 DB 已驗。
+- **真資料下一關：** Owner 另行核准 [X1–X6 匯出範圍](../../../UNBUNDLED-REFERENCES.md#ref-a84ca822fa845c96)、來源、下載者、保留期限。這 100 個表頭只涵蓋 18 個 core 欄；其餘 445 個 core 欄仍需獨立最小授權申請，不可說 X1–X6 等於全部 DB 已驗。
 
 工程師最後請寫：`可繼續／修正後繼續／暫停 | 限定範圍 | 阻擋 | 證據 | 姓名與日期`。Owner 的業務選項與資料／分享授權另外處理。

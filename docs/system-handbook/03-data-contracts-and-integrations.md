@@ -5,7 +5,7 @@
 
 > **內容初稿，非全部已驗證。** 整理：Claude，2026-12-16（Asia/Taipei）；Codex 於 2026-12-17 追加 §9：七大分類共同使用的資料、互動與 Agent 邊界，不改本檔各歷史證據的層級。
 > 來源時間：Owner 決策到 2026-12-16；程式靜態證據最近 pin `49821f46`（2026-12-15，引用 Codex 紀錄）；分類清冊各有自己的 pin，維持 PROVISIONAL。
-> 本檔只**摘要與引用**；規則權威在 22 與 [06 領域契約](evidence/UNBUNDLED-REFERENCES.md#ref-32ed0e7c5e46168b)。狀態標記同 [01](01-blueprint-and-responsibility.md)。
+> 本檔只**摘要與引用**；規則權威在 22 與 [06 領域契約](evidence/UNBUNDLED-REFERENCES.md#ref-e5c22bbd405e42b8)。狀態標記同 [01](01-blueprint-and-responsibility.md)。
 
 <a id="dc-three-layers"></a>
 ## 1. 三種東西，不要混在一起
@@ -13,10 +13,10 @@
 | 層 | 是什麼 | 能證明什麼 | 不能證明什麼 |
 |---|---|---|---|
 | 既有系統 | GS（Apps Script）＋ Google Sheets，Live 正在使用 | 現在的行為 | 行為一定正確（D-U05） |
-| 準備清冊 | [05 GS 分類](evidence/UNBUNDLED-REFERENCES.md#ref-db9b4ec411815e9e)（373 列，PROVISIONAL）、[11 分頁用途](evidence/UNBUNDLED-REFERENCES.md#ref-c4f018f4da1afcef)（103 tabs）、[12 欄位整合](evidence/UNBUNDLED-REFERENCES.md#ref-c5d5545526dda48b)（51 項判斷）、[13 整合審查](evidence/UNBUNDLED-REFERENCES.md#ref-67d417b71b87bf62) | 舊匯出與各自 pin 下的分類 | 今日 Live 狀態；去重已執行 |
+| 準備清冊 | [05 GS 分類](evidence/UNBUNDLED-REFERENCES.md#ref-8d9de4ea797c1313)（373 列，PROVISIONAL）、[11 分頁用途](evidence/UNBUNDLED-REFERENCES.md#ref-fc69b083500caa3b)（103 tabs）、[12 欄位整合](evidence/UNBUNDLED-REFERENCES.md#ref-2b5451d7bf378e85)（51 項判斷）、[13 整合審查](evidence/UNBUNDLED-REFERENCES.md#ref-f5baa0c7eec6ce7a) | 舊匯出與各自 pin 下的分類 | 今日 Live 狀態；去重已執行 |
 | 未來 Server／DB | 設計文件、合成 fixtures、結構測試 | 模型契約的形狀 | 真實 DB、交易、Live 已驗證 |
 
-[07 的 232 表](evidence/UNBUNDLED-REFERENCES.md#ref-9574c13b2f39c627)是**歷史草稿**，不是建置清單；去重沒有對 Live 執行。
+[07 的 232 表](evidence/UNBUNDLED-REFERENCES.md#ref-bf18c458e477564d)是**歷史草稿**，不是建置清單；去重沒有對 Live 執行。
 
 <a id="dc-concepts"></a>
 ## 2. 核心概念與鍵
@@ -65,11 +65,11 @@
 
 | 契約 | 摘要 | 出處 |
 |---|---|---|
-| 結果封包、命令收據、outbox、scope 檢查 | 跨鏈慣例，提案（DRAFT） | [06 §0](evidence/UNBUNDLED-REFERENCES.md#ref-32ed0e7c5e46168b) |
-| Confirm Shipment（SH-C11） | 第一條垂直流程；CS 案例 | [20](evidence/UNBUNDLED-REFERENCES.md#ref-73f2a6c4c73aeaee)、[21](evidence/UNBUNDLED-REFERENCES.md#ref-e8126f5a5c0b7191) |
-| AI Plan 單站工作 | START／CONTINUE／STATUS／DONE；STATUS 純讀取 | 主 MD [§16](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#ai-plan-status-20261216) |
-| 全有或全無 | Shipping Plan 批次提交、Request 建立【已定政策】。現況：Request Send 按 Series 分段寫入並有持久紀錄，可停在部分完成、再以原 key／checksum 續完——不是跨 Series 單一交易，政策與現況有差距【現況】 | 22 §0.8；主 MD [§20](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#all-send-update-20261216) |
-| PO 分組設定（D-U08） | 存在既有 `request_orders.note` 的唯一一行 `KM_PO_GROUPING_V1:` 版本化 JSON（mode SPLIT／MERGED；缺少＝SPLIT；格式錯或重複就拒絕）。**不新增欄位，不是新 DB schema**；MERGED 表頭不合併公司庫存權利，明細保留分期與公司；不把 Send 改成資料庫交易，上一列的政策與現況差距仍在【已定 D-U08；程式在 Git `3bfe4fe6`，GS 未部署】 | 22 [D-U08](evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md#du-08)；主 MD [§25](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#release-request-draft-20261217) |
+| 結果封包、命令收據、outbox、scope 檢查 | 跨鏈慣例，提案（DRAFT） | [06 §0](evidence/UNBUNDLED-REFERENCES.md#ref-e5c22bbd405e42b8) |
+| Confirm Shipment（SH-C11） | 第一條垂直流程；CS 案例 | [20](evidence/UNBUNDLED-REFERENCES.md#ref-b8d4930671b3d4b4)、[21](evidence/UNBUNDLED-REFERENCES.md#ref-b997d4ffeea7d9e1) |
+| AI Plan 單站工作 | START／CONTINUE／STATUS／DONE；STATUS 純讀取 | 主 MD [§16](evidence/UNBUNDLED-REFERENCES.md#ref-c77f4f2f0dba49ae) |
+| 全有或全無 | Shipping Plan 批次提交、Request 建立【已定政策】。現況：Request Send 按 Series 分段寫入並有持久紀錄，可停在部分完成、再以原 key／checksum 續完——不是跨 Series 單一交易，政策與現況有差距【現況】 | 22 §0.8；主 MD [§20](evidence/UNBUNDLED-REFERENCES.md#ref-ef3e72a5e94b5832) |
+| PO 分組設定（D-U08） | 存在既有 `request_orders.note` 的唯一一行 `KM_PO_GROUPING_V1:` 版本化 JSON（mode SPLIT／MERGED；缺少＝SPLIT；格式錯或重複就拒絕）。**不新增欄位，不是新 DB schema**；MERGED 表頭不合併公司庫存權利，明細保留分期與公司；不把 Send 改成資料庫交易，上一列的政策與現況差距仍在【已定 D-U08；程式在 Git `3bfe4fe6`，GS 未部署】 | 22 [D-U08](evidence/UNBUNDLED-REFERENCES.md#ref-62e4c2d9292bcb6b)；主 MD [§25](evidence/UNBUNDLED-REFERENCES.md#ref-51510d90fc60c9ca) |
 | 結果未知 | 傳輸失敗（例如 Failed to fetch）不等於零寫入；先讀原紀錄，再決定續完或拒絕，不盲目重送 | 主 MD §13、§20 |
 | 拒絕後重新驗證 | D-4：不符就拒絕，修正後重驗；無強行核准 | 22 §0.6 |
 
@@ -82,7 +82,7 @@
 | Sandbox | 測試 | 合成或經核准的去識別 snapshot | 啟動時要 fail-closed 擋正式 writer 與外部通知（驗證清單見主 MD §18 後續） |
 | Local Server | Phase 2 準備 | 合成 fixtures | WP-1a 前沒有 Server／DB，不連任何正式資源 |
 
-「同步」＝共同程式／契約基準一致；設定與資料刻意不同。目前三環境**不一致**（主 MD [§18](evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md#three-env-inventory-20261216)）。
+「同步」＝共同程式／契約基準一致；設定與資料刻意不同。目前三環境**不一致**（主 MD [§18](evidence/UNBUNDLED-REFERENCES.md#ref-42ed90218cc022c5)）。
 
 資料面分五種，各自處理：schema／必要主檔／合成 fixtures／去識別 snapshot／交易歷史。清理資料夾不是 Live 去重或刪列授權；FK、稽核歷史、idempotency、對帳資料不可刪。
 
@@ -101,7 +101,7 @@
 <a id="dc-enterprise-experience"></a>
 ## 9. 一個企業系統，多種閱讀與操作入口
 
-Owner 新方向見 [D-U09～D-U12](evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md#owner-blueprint-20261217)。以下是工程整理／未來契約，不是新的 DB 建置清單或已部署功能。
+Owner 新方向見 [D-U09～D-U12](evidence/UNBUNDLED-REFERENCES.md#ref-b2e137cf0554d725)。以下是工程整理／未來契約，不是新的 DB 建置清單或已部署功能。
 
 ### 9.1 七大原則共用資料與規則，不各造引擎
 
@@ -130,7 +130,7 @@ Owner 新方向見 [D-U09～D-U12](evidence/canonical/docs/phase2/preparation/22
 - warehouse_id 是身分鍵；代碼跨公司重複須保留。`warehouse_type=FBA` 裡也有 Walmart／KM Walmart 紀錄，暫以「平台倉」視圖呈現；將來是否拆標準類型與平台屬性另審，不本輪改名／去重。
 - REFURBISH 用途與 replenishment 旗標同時存在時，旗標不能單獨決定可用性；仍須核對 Listing condition、倉用途及既有資格規則。
 - 三張來源不能完整證明 Listing ↔ warehouse_id 的服務／可用庫存成員關係；缺明確映射時顯示待確認，不用名稱、公司／國家或國家地圖位置替代正式關聯。
-- 具名清單、列號、最小讀取範圍與匯總放在 Git 忽略的[私有對照](evidence/UNBUNDLED-REFERENCES.md#ref-93d182152a0d5a3e)；不複製整份 DB 到簡報、Sandbox 或 Local Server。
+- 具名清單、列號、最小讀取範圍與匯總放在 Git 忽略的[私有對照](evidence/UNBUNDLED-REFERENCES.md#ref-0475964851ffe2ed)；不複製整份 DB 到簡報、Sandbox 或 Local Server。
 
 <a id="dc-visual-experience"></a>
 ### 9.3 2D／2.5D／3D 的分工
@@ -199,7 +199,7 @@ Owner 新方向見 [D-U09～D-U12](evidence/canonical/docs/phase2/preparation/22
 <a id="dc-owner-decisions-20261218"></a>
 ## 11. Owner四項定調：1A／2A／3A／4B
 
-Owner已明確回答，不再是未答候選；[原文與完整邊界](evidence/UNBUNDLED-REFERENCES.md#ref-71dcb31de9ab70e3)作為此次決策證據。Round-e已核對Claude追加至22唯一Owner主節D-U14～D-U17；下表工程狀態為當時紀錄，現已部分實作，仍待缺口修正與驗收。本節只摘要，不另造規則。
+Owner已明確回答，不再是未答候選；[原文與完整邊界](evidence/UNBUNDLED-REFERENCES.md#ref-71168a5ffe774ee3)作為此次決策證據。Round-e已核對Claude追加至22唯一Owner主節D-U14～D-U17；下表工程狀態為當時紀錄，現已部分實作，仍待缺口修正與驗收。本節只摘要，不另造規則。
 
 | 項目 | 已定政策 | 工程／執行狀態 |
 |---|---|---|
@@ -213,7 +213,7 @@ Owner已明確回答，不再是未答候選；[原文與完整邊界](evidence/
 <a id="dc-warehouse-flags-20261218"></a>
 ## 12. 倉庫停用與停止補貨分開控制
 
-Owner本輪兩題皆選A，[完整決策與邊界](evidence/UNBUNDLED-REFERENCES.md#ref-2563382c3385997e)已記錄。Round-f已追加22 D-U18／D-U19並接入0023本機合成旗標；下表待工程欄保留當時需求，不代表尚無接線，正式來源仍未驗。
+Owner本輪兩題皆選A，[完整決策與邊界](evidence/UNBUNDLED-REFERENCES.md#ref-0edf2e1074e9d12f)已記錄。Round-f已追加22 D-U18／D-U19並接入0023本機合成旗標；下表待工程欄保留當時需求，不代表尚無接線，正式來源仍未驗。
 
 | 開關 | 已定政策 | 尚待工程 |
 |---|---|---|
@@ -225,7 +225,7 @@ Owner本輪兩題皆選A，[完整決策與邊界](evidence/UNBUNDLED-REFERENCES
 <a id="dc-pool-writer-fc-quantity-20261218"></a>
 ## 13. 逐池單writer與FC數量唯一配對
 
-Owner已明確選C／A，[完整來源與邊界](evidence/UNBUNDLED-REFERENCES.md#ref-a60840ca030b3a8e)已記錄，待Claude追加22唯一主節及實作；以下不另造政策。
+Owner已明確選C／A，[完整來源與邊界](evidence/UNBUNDLED-REFERENCES.md#ref-fa983f42e1aa40ae)已記錄，待Claude追加22唯一主節及實作；以下不另造政策。
 
 | 決策 | 已定內容 | 尚未核准／完成 |
 |---|---|---|
@@ -241,7 +241,7 @@ Round-g更正：RW-C與FC-A已追加22 D-U20／D-U21並有本機程式，並非�
 <a id="dc-ready-cancel-20261218"></a>
 ## 14. ready_to_ship取消的外部作業證據
 
-Owner明確選C，[完整問答邊界](evidence/UNBUNDLED-REFERENCES.md#ref-2a8613c337a83ac1)已記錄，待Claude追加22唯一主節及實作。
+Owner明確選C，[完整問答邊界](evidence/UNBUNDLED-REFERENCES.md#ref-64c07c5cb7ca5c56)已記錄，待Claude追加22唯一主節及實作。
 
 - ready_to_ship尚未Confirm，只有Server可確認外部物流作業未開始時才可取消；STARTED或UNKNOWN拒絕並轉具名處理。
 - 取消、未耗用預留釋放、歷史、收據與outbox必須原子且冪等；已shipped的耗用不以此取消回滾。
@@ -255,12 +255,12 @@ Round-h更正：0029已在可信合成來源上實作ready取消C，獨立P28Z 1
 <a id="dc-stock-correction-20261219"></a>
 ## 15. Server持有庫存池的盤點修正採A
 
-Owner本輪明確選A，[完整來源](evidence/UNBUNDLED-REFERENCES.md#ref-6181f7078645bf56)已記錄，待Claude追加22唯一主節及實作。
+Owner本輪明確選A，[完整來源](evidence/UNBUNDLED-REFERENCES.md#ref-79d6d3a4424edb4d)已記錄，待Claude追加22唯一主節及實作。
 
 - 真實盤點修正由經核准的Server庫存調整命令入帳，保留原值、delta、理由、證據與稽核。
 - GS是證據／觀測，不直接重設opening，不因晚到舊匯出恢復已出貨量；重新開帳另案核准。
 - 本次只定方向，不開正式角色、不執行庫存調整、不授權真資料列或GS／Live寫入。未核實差異仍HELD。
 
-Round-h三個P1在本機核心有修復證據；真GS receiver／freeze／routing、跨程序FC信任、舊池opening、PO allocation與正式外部來源另列缺口。四項Codex技術通過詳見[確認清單](evidence/UNBUNDLED-REFERENCES.md#ref-7c4dd51c7e5a7aaa)，不是Supabase或整體Server驗收。
+Round-h三個P1在本機核心有修復證據；真GS receiver／freeze／routing、跨程序FC信任、舊池opening、PO allocation與正式外部來源另列缺口。四項Codex技術通過詳見[確認清單](evidence/UNBUNDLED-REFERENCES.md#ref-af9179f468cbea2f)，不是Supabase或整體Server驗收。
 
 當前DB是2,306既有表頭快照的結構落地：463來源core欄為text候選、1,843 staging；沒有真資料品質／型別核准或正式去重。主後端仍沿用§10的TypeScript strict／Node／PostgreSQL，資料品質工具保留Python。

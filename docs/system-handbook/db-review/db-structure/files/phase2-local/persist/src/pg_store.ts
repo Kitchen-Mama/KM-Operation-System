@@ -482,7 +482,7 @@ export function createPgJobStore(o: StoreOptions): PgJobStore {
       const ins = await readChecked(c,
         'INSERT INTO outbox.command_receipts (command_type, idempotency_key, intent_hash, outcome_class, entity_type, entity_id, version_after, business_writes, result) VALUES (' +
         [lit(COMMAND), lit(id), lit(canonHash), lit(outcomeClass(state, rec.reason)), lit('purchase_order'), lit(po), lit(expect + 1), lit(state === 'DONE' ? 1 : 0), jsonLit(rec.receipt)].join(', ') +
-        ') ON CONFLICT (command_type, idempotency_key) DO NOTHING RETURNING receipt_id', colText(K_RCPT, 'receipt_id'));
+        ') ON CONFLICT (command_type, actor_id, idempotency_key) DO NOTHING RETURNING receipt_id'   /* round m MB 0035: the idempotency key is per actor (this writer stores no actor: NULL, NULLS NOT DISTINCT) */, colText(K_RCPT, 'receipt_id'));
       if (ins[0] !== undefined) receiptId = ins[0];
       else {
         const ex = await readChecked(c, 'SELECT intent_hash FROM outbox.command_receipts WHERE command_type = ' + lit(COMMAND) + ' AND idempotency_key = ' + lit(id), colText(K_RCPT, 'intent_hash'));

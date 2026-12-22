@@ -1,15 +1,25 @@
 {
-  "format": "KM_ENGINEER_CANDIDATE_V1",
-  "buildId": "20261221-l-5a4d1a5926fb",
-  "scope": "HANDBOOK_AND_DB_REVIEW_CANDIDATE",
-  "sourceRun": "20261221-043745-234169",
-  "sourceManifest": "5a4d1a5926fbb8ea62d52e9bb159935c80e8a191fd40bdf969e3a118e4e6d864",
-  "remoteMain": "098404fb81786ffe1ce60230101f124aaf08b4bf",
-  "sourceLsHead": "4f6b2bf17f8520aa99ff848c3f8e82d223bbee9e",
-  "taskCatalog": "one-tasks-20261221-v25",
-  "taskCount": 61,
-  "syncStatus": "BLOCKED",
+  "format": "KM_PORTABLE_HANDBOOK_SIDECAR_V1",
+  "buildId": "20261222-n-r3-gs-v27-permissions",
+  "currentDb": "km-db-candidate-r3",
+  "sourceManifest": "ce741bf2853baa4682fd4ddff931a6306fcaa95d61bbe0d2301e75818a8b56b5",
+  "componentPins": {
+    "db": "ce741bf2853baa4682fd4ddff931a6306fcaa95d61bbe0d2301e75818a8b56b5",
+    "gs": "db3b480c7124c6633a4dcc9cda3773685cdf0f04c7cc6f3e27c4294f629d04ff",
+    "tasks": "136a878abb13f32626763901208ca8861840bf02c7cda34491955204e1cbef57"
+  },
+  "taskCatalog": "one-tasks-20261222-v27-items",
+  "taskCount": 65,
+  "activityUi": {
+    "commit": "1ac3f6d3234fa4d1e5290160faf7bbdc23a24654",
+    "status": "USER_REPORTED_PUBLISHED_4_OF_4_READBACK_NOT_RECHECKED_BY_SIDECAR"
+  },
+  "n1Baseline": {
+    "commit": "bafa38b13f3dd000ecbe209389709b1bb6e1b951",
+    "status": "HISTORICAL_NOT_CURRENT_ACTIVITY_UI"
+  },
+  "ready": false,
   "ownerApproval": false,
   "manualAcceptance": "UNRUN",
-  "database": "REVIEW_CANDIDATE_NOT_LIVE_MIGRATION"
+  "permissions": "SOURCE_PREFILL_NOT_OWNER_APPROVED"
 }

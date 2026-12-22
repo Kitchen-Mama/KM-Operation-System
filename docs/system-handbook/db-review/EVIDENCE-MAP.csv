@@ -1,0 +1,53 @@
+pointer,count,found_in,in_start_here,status,portable_path,reason
+<LF>/tools/,1,START-HERE.md,Y,GAP,,LF regeneration scripts read private frozen reports; not part of the minimal portable candidate (EVIDENCE-TRIAGE.csv)
+<LF>/tools/crosswalk.cjs,1,lf-pack/DESIGN-DIFF.md,N,GAP,,LF regeneration scripts read private frozen reports; not part of the minimal portable candidate (EVIDENCE-TRIAGE.csv)
+<LF>/tools/dict_erd.cjs,3,lf-pack/DESIGN-DIFF.md;lf-pack/DICTIONARY.md;lf-pack/ERD.md,N,GAP,,LF regeneration scripts read private frozen reports; not part of the minimal portable candidate (EVIDENCE-TRIAGE.csv)
+<LF>/tools/mig_list.cjs,1,lf-pack/MIGRATIONS.md,N,GAP,,LF regeneration scripts read private frozen reports; not part of the minimal portable candidate (EVIDENCE-TRIAGE.csv)
+<LF>/tools/mig_md.cjs,1,lf-pack/MIGRATIONS.md,N,GAP,,LF regeneration scripts read private frozen reports; not part of the minimal portable candidate (EVIDENCE-TRIAGE.csv)
+<LF>/tools/tests_md.cjs,1,lf-pack/TESTS.md,N,GAP,,LF regeneration scripts read private frozen reports; not part of the minimal portable candidate (EVIDENCE-TRIAGE.csv)
+<LF>/work/crosswalk-stats.json,1,lf-pack/DESIGN-DIFF.md,N,GAP,,LF work file; not needed for this batch (EVIDENCE-TRIAGE.csv)
+<LF>/work/dict-stats.json,1,lf-pack/DESIGN-DIFF.md,N,GAP,,LF work file; not needed for this batch (EVIDENCE-TRIAGE.csv)
+<LS>/phase2-local/README.md,1,lf-pack/DESIGN-DIFF.md,N,GAP,,LS file is not one of the db pack files (phase2-local/README.md)
+<LS>/phase2-local/db/migrations/,1,lf-pack/MIGRATIONS.md,N,IN_PACK,db-structure/files/phase2-local/db/migrations/,file of the 116-file db pack (same bytes)
+<LS>/phase2-local/db/migrations/0003_header_registry.up.sql,2,lf-pack/BASELINE.md;lf-pack/LINEAGE.md,N,IN_PACK,db-structure/files/phase2-local/db/migrations/0003_header_registry.up.sql,file of the 116-file db pack (same bytes)
+<LS>/phase2-local/db/migrations/0005_core_mainline.up.sql,1,lf-pack/DICTIONARY.md,N,IN_PACK,db-structure/files/phase2-local/db/migrations/0005_core_mainline.up.sql,file of the 116-file db pack (same bytes)
+<LS>/phase2-local/fc/src/reconcile.ts,1,lf-pack/DEDUPE.md,N,IN_PACK,db-structure/files/phase2-local/fc/src/reconcile.ts,file of the 116-file db pack (same bytes)
+<LS>/phase2-local/persist/migrations/,1,lf-pack/MIGRATIONS.md,N,IN_PACK,db-structure/files/phase2-local/persist/migrations/,file of the 116-file db pack (same bytes)
+<MAIN>/outputs/phase2-calc-timing-20261221/,1,lf-pack/BASELINE.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-calc-timing-20261221/MB/RESULT.md,9,START-HERE.md;lf-pack/KNOWN-GAPS.md;lf-pack/TESTS.md,Y,IN_PACK,shared-evidence/MB-RESULT.md,r3 triage NEEDED_FOR_THIS_BATCH (masked copy)
+<MAIN>/outputs/phase2-calc-timing-20261221/MB/logs/pgrun-iso-pre-race-ascii.out,1,lf-pack/TESTS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-calc-timing-20261221/MB/logs/pgrun-race-prefix-ascii-1.out,1,lf-pack/TESTS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-calc-timing-20261221/MC2/REQUESTS.md,1,lf-pack/KNOWN-GAPS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-calc-timing-20261221/MC2/RESULT.md,2,lf-pack/KNOWN-GAPS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/FINAL-FACTS.md,2,lf-pack/BASELINE.md;lf-pack/KNOWN-GAPS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/LATEST.json,1,lf-pack/BASELINE.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/final/P11_reconcile_db.log,1,lf-pack/MIGRATIONS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/final/P13-coverage/coverage-out/SCHEMA-DICTIONARY.md,1,lf-pack/DICTIONARY.md,N,IN_PACK,lf-pack/evidence/SCHEMA-DICTIONARY.md,r3 triage NEEDED_FOR_THIS_BATCH (identical copy)
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/final/P25-catalog_real/catalog_real.20261221102745502.log,1,lf-pack/BASELINE.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/final/P25-catalog_real/catalog_real_work_20261221102745502/static/KEYS-CONSTRAINTS.csv,1,lf-pack/DICTIONARY.md,N,IN_PACK,lf-pack/evidence/KEYS-CONSTRAINTS.csv,r3 triage NEEDED_FOR_THIS_BATCH (identical copy)
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/final/P38_source_gate.log,2,lf-pack/KNOWN-GAPS.md;lf-pack/TESTS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/final/run-all-report.json,2,lf-pack/BASELINE.md;lf-pack/TESTS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/manifest/REPRO-MANIFEST.csv,1,lf-pack/BASELINE.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/pack-suites.stdout.log,2,lf-pack/TESTS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/pack/db-structure,2,lf-pack/BASELINE.md;lf-pack/TESTS.md,N,IN_PACK,db-structure/,r3 triage NEEDED_FOR_THIS_BATCH (identical copy)
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/pk1-final.stdout.log,1,lf-pack/TESTS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-calc-timing-20261221/integrator/post-final-phase2-local-sha256.txt,1,lf-pack/BASELINE.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-readiness-handoff-20261219/D/X1-X6-EXPORT-REQUEST-ONE-PAGE.md,1,lf-pack/KNOWN-GAPS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-ship-actor-source-gate-20261221,1,lf-pack/TESTS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+<MAIN>/outputs/phase2-ship-actor-source-gate-20261221/G/M1-M4-INSTRUCTIONS.md,1,lf-pack/MIGRATIONS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+LS/docs/phase2/preparation/22-owner-decision-pack.md,2,lf-pack/MIGRATIONS.csv;lf-pack/MIGRATIONS.md,N,GAP,,Owner decision pack; needed but not shareable as a whole; excerpt is a named gap (EVIDENCE-TRIAGE.csv)
+ROUND/COMMON-RULES.md,1,lf-pack/KNOWN-GAPS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+ROUND/G/M1-M4-INSTRUCTIONS.md,2,lf-pack/BASELINE.md;lf-pack/TESTS.md,N,GAP,,needed but not shareable as written (private workspace paths); portable M1-M4 text is a named gap (EVIDENCE-TRIAGE.csv)
+ROUND/LA/RESULT.md,3,lf-pack/TESTS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+ROUND/LA/logs/pgrun-a2-prefix-ascii-1.out,1,lf-pack/TESTS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+ROUND/LA/logs/pgrun-prefix-ascii-1.out,1,lf-pack/TESTS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+ROUND/LB/DECISIVE-COLUMNS.md,3,START-HERE.md;lf-pack/AI-REVIEW.md;lf-pack/LINEAGE.md,Y,IN_PACK,shared-evidence/LB-DECISIVE-COLUMNS.md,r3 triage NEEDED_FOR_THIS_BATCH (masked copy)
+ROUND/LB/PERMISSION-BOUNDARY.md,2,lf-pack/KNOWN-GAPS.md;lf-pack/TESTS.md,N,IN_PACK,shared-evidence/LB-PERMISSION-BOUNDARY.md,r3 triage NEEDED_FOR_THIS_BATCH (masked copy)
+ROUND/LB/RESULT.md,7,START-HERE.md;lf-pack/KNOWN-GAPS.md;lf-pack/MIGRATIONS.md;lf-pack/TESTS.md,Y,IN_PACK,shared-evidence/LB-RESULT.md,r3 triage NEEDED_FOR_THIS_BATCH (masked copy)
+ROUND/LB/runs/iso-mutant-K,1,lf-pack/TESTS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+ROUND/LB/runs/pre0033-ascii-1/stdout.txt,1,lf-pack/TESTS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+ROUND/LB/runs/pre0033-ascii-2-RETRY/stdout.txt,1,lf-pack/TESTS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+ROUND/LE/NEXT-SLICE-HEADER-REQUEST.md,1,lf-pack/KNOWN-GAPS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+ROUND/MB/tools/gen-0035.cjs,2,lf-pack/MIGRATIONS.csv;lf-pack/MIGRATIONS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+ROUND/integrator/pack-runs/,1,lf-pack/TESTS.md,N,GAP,,private workspace file; triage decision and reason in EVIDENCE-TRIAGE.csv
+ROUND/integrator/pack/verify-db-structure.out.txt,1,lf-pack/TESTS.md,N,GAP,,private log; rerun `node verify-combined.cjs --root .` for the same READBACK
