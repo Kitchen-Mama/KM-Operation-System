@@ -124,6 +124,7 @@
     };
     G.isActionAllowed = function (action) {
         if (!C || C.allowed.indexOf(action) < 0) return false;
+        if (action === 'siteAllocationSnapshot.get') return currentPolicyVerified();
         if ((verifiedPolicy() === priorNumberingPolicy || verifiedPolicy() === priorShipmentPolicy) && priorNumberingActions.indexOf(action) < 0) return false;
         if (orderAiActions.indexOf(action) >= 0) return orderAiReady();
         return currentPolicyVerified() || verifiedPolicy() === priorGroupingPolicy || verifiedPolicy() === priorNumberingPolicy || verifiedPolicy() === priorShipmentPolicy;

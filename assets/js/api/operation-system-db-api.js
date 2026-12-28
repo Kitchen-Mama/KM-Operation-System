@@ -5943,6 +5943,8 @@ var _KM_GET_READ_ACTIONS_ = {
     // should always have had.
     'factoryStockGuard.get': 1
     // automationSchedule.update is DELIBERATELY ABSENT. It is a write.
+,
+'siteAllocationSnapshot.get': 1
 };
 var _KM_READ_RID_SEQ_ = 0;
 function _kmNextReadRequestId_() { _KM_READ_RID_SEQ_++; return 'REQ-G' + ('000000' + _KM_READ_RID_SEQ_).slice(-6); }
@@ -6039,6 +6041,16 @@ async function _kmGapRead_(action, payload) {
     return { success: true, data: json.data || { rows: [] }, envelope: json };
 }
 // { company, country, marketplace, sku? } → { success, data:{ rows:[ inventory_replenishment_gap rows ] } }.
+var _kmSiteAllocSnapCap_ = false;
+window.KM.DB.getSiteAllocationSnapshot = function(scope) { return _kmGapRead_('siteAllocationSnapshot.get', { payload: { scope: scope || {} } }).then(_kmSiasReadShape_); };
+window.KM.siteAllocationSnapshotCapability = function () { return _kmSiteAllocSnapCap_ === true; };
+function _kmSiasReadShape_(r) {
+    if (r && r.success === false && r.error && r.error.code === 'DEPLOYMENT_CONTRACT_MISMATCH') {
+        return { success: false, code: 'UNKNOWN_ACTION', error: { code: 'UNKNOWN_ACTION', message: r.error.message, details: r.error.details } };
+    }
+    if (!r || r.success !== true || !r.envelope || typeof r.envelope !== 'object') return r;
+    return { success: true, data: r.envelope.data === undefined ? null : r.envelope.data, meta: r.envelope.meta, envelope: r.envelope };
+}
 window.KM.DB.getInventoryReplenishmentGap = function(scope) { return _kmGapRead_('inventoryReplenishmentGap.get', { payload: { scope: scope || {} } }); };
 // { company, country, marketplace, sku? } → { success, data:{ rows:[ order_planning_gap rows ] } }.
 window.KM.DB.getOrderPlanningGap = function(scope) { return _kmGapRead_('orderPlanningGap.get', { payload: { scope: scope || {} } }); };
@@ -6379,7 +6391,8 @@ async function _kmApplyClientCapabilities_() {
             }
         }
     } catch (e4) { /* never let a mirror update break the bootstrap */ }
-    _kmCapAppliedSeq_ = mySeq;
+    _kmSiteAllocSnapCap_ = !!(caps && caps.siteAllocationSnapshotEnabled === true);
+  _kmCapAppliedSeq_ = mySeq;
     _kmCapAppliedFromBackend_ = !!caps;
     if (!caps) console.warn('[KM.capabilities] backend capability unavailable — applied fail-safe defaults', err);
     try {

@@ -2162,7 +2162,8 @@ var _IR_FACTORY_STATE_TITLE_ = {
     NO_FACTORY_STOCK: 'Zero: there is no factory_stock row for this SKU.',
     NOT_ELIGIBLE: 'Zero: this site is not an eligible receiver of this factory source.',
     NO_FORECAST_DENOMINATOR: 'Zero: the rolling 4-month Regular FC of the whole eligible receiver set is 0, so no share can be computed. Nothing was allocated.',
-    UNAVAILABLE: 'Unavailable: the factory site-allocation projection could not run. This is NOT a zero allocation.'
+    UNAVAILABLE: 'Unavailable: the factory site-allocation projection could not run. This is NOT a zero allocation.',
+    SNAPSHOT_UNAVAILABLE: 'Unavailable: the daily allocation snapshot is loading, not ready or could not be read. The page does not recompute. This is NOT a zero allocation.'
 };
 function _irFactoryCellTitle_(item) {
     var s = String((item && item.factoryAllocState) || '');
@@ -15373,6 +15374,13 @@ function _getCloudReplenishmentData() {
     if (window.KM && window.KM.factoryAvailability) factory = window.KM.factoryAvailability.rows();
     function _irFactoryAllocFor_(sku, siteScope, factoryRows, whRows, siteRows, fcRowsIn) {
         if (siteScope.inventoryCondition === 'LIKE_NEW') return { cn:null,tw:null,state:'NOT_APPLICABLE',projection:null };
+        // SI-ALLOC-SNAPSHOT (candidate) - a READY / STALE snapshot answers CN / TW for display; rows() stays untouched.
+        var _snapOn = typeof _irSnapshotFactoryFor_ === 'function' && !!window.KMSAR && window.KMSAR.enabled(window.KM_FLAGS);
+        var _snapFactory = _snapOn ? _irSnapshotFactoryFor_(sku, siteScope) : null;
+        if (_snapFactory) return _snapFactory;
+        // FINAL-VERIFY-1: flag on = snapshot only. No browser-side factory projection while the snapshot is loading,
+        // not ready or failed: CN / TW are unknown (null, never 0) until the snapshot answers.
+        if (_snapOn) return { cn: null, tw: null, state: 'SNAPSHOT_UNAVAILABLE', projection: null };
         if (factoryRows === null) return { cn: null, tw: null, state: 'UNAVAILABLE', projection: null };
         var k = String(sku == null ? '' : sku).toUpperCase();
         if (!Object.prototype.hasOwnProperty.call(_irFactoryAllocCache, k)) {
@@ -17872,11 +17880,130 @@ function _irReadDisplayStable_(params, options) {
 
 // The read cutover remains deduped and stale-guarded across the entire scope read.
 // The server owns destination fanout + calc context, so a valid Country/Marketplace scope is the ONLY prerequisite.
+var _irSnapshotView_ = null;
+var _irRecoReadMode_ = null;
+function _irLoadFromSnapshot_(scopeReq, ctxKey) {
+  var my = ++_irRecoSeq;
+  _irDisplayProgress_ = null;
+  if (_irRecoAbort && _irRecoAbort.abort) { try { _irRecoAbort.abort(); } catch (e) {} }
+  _irRecoAbort = null;
+  var issueStamp = _irSourceStamp_(), appliedKeyAtIssue = _irAppliedScopeKey_();
+  _irRecoState = _irRecoBlank('LOADING');
+  _irRecoState.contextKey = ctxKey; _irRecoState.seq = my; _irRecoState.scope = scopeReq;
+  _irRecoState.appliedScopeKey = appliedKeyAtIssue; _irRecoState.source = issueStamp;
+  _irRecoState.displayRetryMessage = window.KMSAR.bannerText({ state: 'LOADING' });
+  _irSnapshotView_ = { state: 'LOADING', contextKey: ctxKey, appliedScopeKey: appliedKeyAtIssue };
+  _irPaintDisplayProgress_(); _irPaintSnapshotState_();
+  _irRecoRerenderSummaries(); _irRecoPaintReadStateCells_();
+  if (typeof _irPaintSiteOverseasAllocation_ === 'function') _irPaintSiteOverseasAllocation_();
+  _irPaintSnapshotFactoryCells_();   // FV1-LOADING-FIX-1: LOADING -> CN / TW already on screen show "--" now, not the older value
+  return window.KMSAR.load({
+    db: window.KM && window.KM.DB,
+    scope: { company: scopeReq.company, country: scopeReq.country, marketplace: scopeReq.marketplace, inventoryCondition: 'NEW' },
+    onApply: function (env) {
+      if (my !== _irRecoSeq || appliedKeyAtIssue !== _irAppliedScopeKey_()) return;
+      _irRecoApplyEnvelope(env, ctxKey, scopeReq);
+      _irRecoState.source = issueStamp;
+      _irSnapshotView_ = { state: env.meta.siteAllocationSnapshot.state, snapshot: env.meta.siteAllocationSnapshot, env: env,
+        contextKey: ctxKey, appliedScopeKey: appliedKeyAtIssue };
+      _irRecoRerenderSummaries(); _irRecoUpdateSuggestedCells(); _irRecoRefreshVelocityCells_();
+      if (typeof _irPaintSiteOverseasAllocation_ === 'function') _irPaintSiteOverseasAllocation_();
+      _irPaintSnapshotFactoryCells_();   // FINAL-VERIFY-1: rows painted before this answer now show the snapshot CN / TW
+    },
+    onState: function (st) {
+      if (my !== _irRecoSeq || appliedKeyAtIssue !== _irAppliedScopeKey_()) return;
+      var keepEnv = _irSnapshotView_ && _irSnapshotView_.contextKey === ctxKey ? _irSnapshotView_.env : null;
+      _irSnapshotView_ = { state: st.state, snapshot: st.snapshot || null, env: (st.state === 'READY' || st.state === 'STALE') ? keepEnv : null,
+        refreshRequested: !!st.refreshRequested, refresh: st.refresh || null, scope: scopeReq, code: st.code || null, contextKey: ctxKey, appliedScopeKey: appliedKeyAtIssue };
+      _irPaintSnapshotState_();
+    }
+  }).then(function (r) {
+    if (my !== _irRecoSeq) return;
+    // FINAL-VERIFY-1: flag on = snapshot only. A backend without the snapshot is shown as an ERROR; the page does NOT
+    // fall back to the live recompute (the former LEGACY_READ path is no longer reachable from here).
+    if (r.outcome === 'UNSUPPORTED') {
+      _irSnapshotView_ = { state: 'ERROR', code: 'SNAPSHOT_BACKEND_UNSUPPORTED', contextKey: ctxKey, appliedScopeKey: appliedKeyAtIssue };
+      r = { outcome: 'ERROR', state: 'ERROR', code: 'SNAPSHOT_BACKEND_UNSUPPORTED' };
+    }
+    if (r.outcome === 'NOT_READY' || r.outcome === 'ERROR') {
+      _irRecoState = _irRecoBlank(r.outcome === 'NOT_READY' ? 'SNAPSHOT_NOT_READY' : 'API_ERROR');
+      _irRecoState.contextKey = ctxKey; _irRecoState.scope = scopeReq; _irRecoState.appliedScopeKey = appliedKeyAtIssue;
+      _irRecoState.errors = [{ code: r.outcome === 'NOT_READY' ? 'SITE_ALLOCATION_SNAPSHOT_NOT_READY' : (r.code || 'SITE_ALLOCATION_SNAPSHOT_ERROR'),
+        message: window.KMSAR.bannerText(_irSnapshotView_), details: null }];
+      _irRecoRerenderSummaries(); _irRecoPaintReadStateCells_();
+      if (typeof _irPaintSiteOverseasAllocation_ === 'function') _irPaintSiteOverseasAllocation_();
+      _irPaintSnapshotFactoryCells_();   // FINAL-VERIFY-1: no snapshot -> CN / TW cells show unknown, not an older value
+    }
+    _irPaintDisplayProgress_(); _irPaintSnapshotState_();
+  });
+}
+function _irSnapshotFactoryFor_(sku, siteScope) {
+  var v = _irSnapshotView_;
+  if (!v || !v.env || (v.state !== 'READY' && v.state !== 'STALE') || v.appliedScopeKey !== _irAppliedScopeKey_()) return null;
+  var s = v.env.data && v.env.data.scope;
+  if (!s || !siteScope) return null;
+  var fields = ['company', 'country', 'marketplace'];
+  for (var i = 0; i < fields.length; i++) {
+    var a = String(s[fields[i]] == null ? '' : s[fields[i]]).trim().toLowerCase();
+    var b = String(siteScope[fields[i]] == null ? '' : siteScope[fields[i]]).trim().toLowerCase();
+    if (!a || !b || a !== b) return null;
+  }
+  var f = window.KMSAR.factoryFor(v.env, sku);
+  return f ? { cn: f.cn, tw: f.tw, state: f.state, projection: null, snapshotStale: f.stale, source: 'snapshot' } : null;
+}
+function _irPaintSnapshotFactoryCells_() {
+  if (typeof document === 'undefined' || !document.querySelectorAll) return;
+  var data = getReplenishmentData(), bySku = {};
+  (data || []).forEach(function (r) { bySku[String(r.sku)] = r; });
+  document.querySelectorAll('#ops-section .scroll-row[data-sku]').forEach(function (row) {
+    var item = bySku[row.getAttribute('data-sku')];
+    row.querySelectorAll('[data-factory-country]').forEach(function (cell) {
+      var n = item && item[cell.getAttribute('data-factory-country') === 'CN' ? 'cnStock' : 'twStock'], b = cell.querySelector('.ir-factory-share-link');
+      (b || cell).textContent = n == null ? '--' : String(n);
+      cell.setAttribute('data-factory-state', String((item && item.factoryAllocState) || ''));
+      cell.title = _irFactoryCellTitle_(item);
+    });
+  });
+}
+function _irPaintSnapshotState_() {
+  if (typeof document === 'undefined' || !document.getElementById) return;
+  var host = document.getElementById('replen-detail-table'); if (!host) return;
+  var el = document.getElementById('ir-snapshot-state');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'ir-snapshot-state'; el.setAttribute('role', 'status');
+    el.style.cssText = 'min-height:18px;font-size:12px;padding:2px 8px;box-sizing:border-box;position:relative;z-index:121;background:#fff';
+    host.insertBefore(el, host.firstChild);
+  }
+  var v = _irSnapshotView_;
+  if (!v || v.appliedScopeKey !== _irAppliedScopeKey_()) { el.textContent = ''; el.removeAttribute('data-state'); el.hidden = true; return; }
+  el.hidden = false;
+  el.setAttribute('data-state', v.state);
+  el.textContent = window.KMSAR.bannerText(v);
+}
 function loadRecommendationWorkspace_() {
   if (!_irRecommendationWorkspaceEnabled()) { _irRecoInvalidate('DISABLED'); _irRecoRerenderSummaries(); return null; }
   var scopeReq = _irRecoScopeRequest();
   if (!scopeReq) { _irRecoInvalidate('CONTEXT_NOT_READY'); _irRecoRerenderSummaries(); return null; }
   var ctxKey = JSON.stringify(scopeReq);
+  var _readMode = (window.KMSAR && window.KMSAR.enabled(window.KM_FLAGS) && scopeReq.inventoryCondition !== 'LIKE_NEW') ? 'SNAPSHOT' : 'LIVE';
+  if (_irRecoReadMode_ !== null && _irRecoReadMode_ !== _readMode) {
+    _irRecoSeq++;
+    if (_irRecoAbort && _irRecoAbort.abort) { try { _irRecoAbort.abort(); } catch (e) {} }
+    _irRecoAbort = null;
+    _irRecoState = _irRecoBlank('LOADING');
+    if (_irRecoReadMode_ === 'SNAPSHOT') {   // leaving snapshot mode: no snapshot view / banner; CN / TW follow the original path
+      _irSnapshotView_ = null;
+      _irPaintSnapshotState_();
+      _irPaintSnapshotFactoryCells_();
+    }
+  }
+  _irRecoReadMode_ = _readMode;
+  if (_readMode === 'SNAPSHOT') {
+    if (_irRecoState.contextKey === ctxKey && (_irRecoState.status === 'LOADING' || _irRecoState.loadedOk) &&
+        _irSourceVerdict_(_irRecoState.source, 'planning', _irRecoState.status === 'LOADING').verdict === 'SAME') return null;
+    return _irLoadFromSnapshot_(scopeReq, ctxKey);
+  }
+
   // DC2-R2 D-S8-B3-187 - a HELD answer (this state or the session store) is decided after a revision probe.
   var _ck = _irRecoCacheKey(scopeReq);
   if (_irNeedsProbe_() && ((_irRecoState.contextKey === ctxKey && _irRecoState.loadedOk) || (_ck && _irRecoCacheLoad()[_ck]))) {
@@ -18514,7 +18641,8 @@ function _irRecoWorkspaceBody(skuData) {
   var st = _irRecoState;
   if (st.status === 'DISABLED') return _legacyRecSummaryTableHtml(skuData);   // safety net (should not reach when enabled)
   if (st.status === 'CONTEXT_NOT_READY') return wrap('replen-recsum-ws--info', 'Recommendation scope is not ready. Select a valid Country / Marketplace.');
-  if (st.status === 'LOADING') return wrap('replen-recsum-ws--loading', 'Calculating recommendation…');
+    if (st.status === 'LOADING') return wrap('replen-recsum-ws--loading', _irRecoReadMode_ === 'SNAPSHOT' ? 'Reading allocation snapshot…' : 'Calculating recommendation…');
+  if (st.status === 'SNAPSHOT_NOT_READY') return wrap('replen-recsum-ws--info', 'Snapshot is not ready. Values remain unknown until the scheduled update completes. This page does not request a recalculation.');
   if (st.status === 'CONFIG_NOT_READY') {
     var ce = (st.errors && st.errors[0]) || { code: 'RECOMMENDATION_CALCULATION_MONTH_NOT_CONFIGURED' };
     var crid = st.requestId ? (' <span class="replen-recsum-ws__reqid">[' + esc(st.requestId) + ']</span>') : '';
