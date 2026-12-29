@@ -2245,6 +2245,7 @@ var IR_AVG_STATE_TEXT = {
     SCOPE_SUPERSEDED: 'This result belongs to a site that is no longer displayed. A newer read is in flight.',
     READ_FAILED: 'The sales basis could not be READ for this site. This is a failed read, not a site without history - retry before concluding anything about the data.',
     CONFIG_NOT_READY: 'No calculation context is configured, so no sales basis could be requested.',
+    SNAPSHOT_NOT_READY: 'The daily allocation snapshot has not been published yet. Avg Sales is waiting for that snapshot; this is not a missing SKU or zero sales.',
     SCOPE_RESOLVED_NO_LINES: 'The read completed and returned no destination line for any SKU in this site.',
     NO_LINE_FOR_SKU: 'The read completed, but it returned no destination line for this SKU.',
     // FULL-DISPLAY-CACHE-5: the two absences the page can explain from data it already holds.
@@ -17641,6 +17642,7 @@ function _irAvgSalesCellState_(sku, basisKnown) {
   if (_irRecoStateIsForAnotherScope_(st)) return out('PENDING', 'SCOPE_SUPERSEDED', null);
   var e0 = (Array.isArray(st.errors) && st.errors.length) ? st.errors[0] : null;
   var code = (e0 && e0.code) ? String(e0.code) : null;
+  if (status === 'SNAPSHOT_NOT_READY') return out('WAITING_SNAPSHOT', 'SNAPSHOT_NOT_READY', code);
   if (status === 'CONFIG_NOT_READY') return out('READ_FAILED', 'CONFIG_NOT_READY', code);
   if (status === 'API_ERROR') return out('READ_FAILED', 'READ_FAILED', code);
   // A rate loaded for ANOTHER site is not this site's absence of one. Same verdict the Suggested Qty
@@ -18025,11 +18027,40 @@ function _irPaintSnapshotState_() {
   el.setAttribute('data-state', v.state);
   el.textContent = window.KMSAR.bannerText(v);
 }
+var _irSnapshotCapabilitySettled_ = null;
+var _irSnapshotCapabilityWait_ = null;
+function _irAwaitSnapshotCapabilities_(scope, contextKey) {
+  var db = window.KM && window.KM.DB, pending = null;
+  try { pending = db && typeof db.clientCapabilitiesSettlement === 'function' ? db.clientCapabilitiesSettlement() : null; } catch (e) {}
+  if (!pending || typeof pending.then !== 'function' || pending === _irSnapshotCapabilitySettled_) return null;
+  var mount = typeof _irMountGen === 'number' ? _irMountGen : null, key = _irAppliedScopeKey_();
+  if (_irSnapshotCapabilityWait_ && _irSnapshotCapabilityWait_.settlement === pending) {
+    _irSnapshotCapabilityWait_.mount = mount; _irSnapshotCapabilityWait_.key = key;
+    return _irSnapshotCapabilityWait_.promise;
+  }
+  _irRecoInvalidate('LOADING');
+  _irRecoState.contextKey = contextKey; _irRecoState.scope = scope; _irRecoState.appliedScopeKey = key; _irRecoState.source = _irSourceStamp_();
+  var rec = { settlement: pending, mount: mount, key: key, promise: null };
+  _irSnapshotCapabilityWait_ = rec;
+  function settled() {
+    if (_irSnapshotCapabilityWait_ !== rec) return null;
+    _irSnapshotCapabilitySettled_ = pending; _irSnapshotCapabilityWait_ = null;
+    if ((rec.mount !== null && rec.mount !== _irMountGen) || rec.key !== _irAppliedScopeKey_()) return null;
+    _irRecoInvalidate('CONTEXT_NOT_READY'); // The capability wait is not an already-dispatched Snapshot read.
+    return loadRecommendationWorkspace_();
+  }
+  rec.promise = Promise.resolve(pending).then(settled, settled);
+  if (typeof _irRecoPaintReadStateCells_ === 'function') _irRecoPaintReadStateCells_();
+  return rec.promise;
+}
+
 function loadRecommendationWorkspace_() {
   if (!_irRecommendationWorkspaceEnabled()) { _irRecoInvalidate('DISABLED'); _irRecoRerenderSummaries(); return null; }
   var scopeReq = _irRecoScopeRequest();
   if (!scopeReq) { _irRecoInvalidate('CONTEXT_NOT_READY'); _irRecoRerenderSummaries(); return null; }
   var ctxKey = JSON.stringify(scopeReq);
+  var capabilityWait = typeof _irAwaitSnapshotCapabilities_ === 'function' ? _irAwaitSnapshotCapabilities_(scopeReq, ctxKey) : null;
+  if (capabilityWait) return capabilityWait;
   var _readMode = (window.KMSAR && window.KMSAR.enabled(window.KM_FLAGS) && scopeReq.inventoryCondition !== 'LIKE_NEW') ? 'SNAPSHOT' : 'LIVE';
   if (_irRecoReadMode_ !== null && _irRecoReadMode_ !== _readMode) {
     _irRecoSeq++;
