@@ -1,0 +1,36 @@
+﻿source_id,file,location,authority,content,file_sha256
+IMG-R2,inputs/owner-roles/workflow-1.png,流程架構 分頁 B2,OWNER_LATEST,同一角色維護一個即可，不依多公司拆多個角色；站點與工廠動作可追溯到公司層級,4b5806becfbad0c470737a18063e734fe37e19cf7dc0e55b37ec6382556c235d
+IMG-R4B,inputs/owner-roles/workflow-1.png,流程架構 分頁 B4,OWNER_LATEST,出貨流程：路線建立→編輯→送出→計畫（Edit/Add Carrier or Note or SKU）→核准或退回→出貨草稿回填→Confirm→文件,4b5806becfbad0c470737a18063e734fe37e19cf7dc0e55b37ec6382556c235d
+IMG-R4E,inputs/owner-roles/workflow-1.png,流程架構 分頁 E4,OWNER_LATEST,營運專員／船務／營運採購主管 Edit/Submit/Read；採購、財務、CEO、CFO、COO、PM 為 Read；管理員最高權限可匯入,4b5806becfbad0c470737a18063e734fe37e19cf7dc0e55b37ec6382556c235d
+IMG-R5B,inputs/owner-roles/workflow-2.png,流程架構 分頁 B5,OWNER_LATEST,下單流程：規劃→Send Request→草稿送出→核准或退回→PO（ETD、ETA、Factory PO id）→Send PO→收貨；Forecast Management 可 Add/Edit,0e5ab4149ebac673745fdddb4ee5cc1066586b47af2ff68ce41de24b5c7a92e2
+IMG-R5E,inputs/owner-roles/workflow-2.png,流程架構 分頁 E5,OWNER_LATEST,營運採購主管、採購 Edit/Submit/Read；PM Add/Edit/Read；其餘 Read；管理員最高權限可匯入,0e5ab4149ebac673745fdddb4ee5cc1066586b47af2ff68ce41de24b5c7a92e2
+IMG-R6E,inputs/owner-roles/workflow-2.png,流程架構 分頁 B6、E6,OWNER_LATEST,添加或監控 Campaign：營運專員、船務、營運採購主管 Add/Read；其餘 Read；管理員最高權限,0e5ab4149ebac673745fdddb4ee5cc1066586b47af2ff68ce41de24b5c7a92e2
+IMG-R7B,inputs/owner-roles/workflow-2.png,流程架構 分頁 B7,OWNER_LATEST,更新 ETA 與 Position、Shipment Receive 數量；Shipment Overview 查歷史或重新下載文件,0e5ab4149ebac673745fdddb4ee5cc1066586b47af2ff68ce41de24b5c7a92e2
+IMG-R7E,inputs/owner-roles/workflow-3.png,流程架構 分頁 E7,OWNER_LATEST,船務、營運採購主管 Edit/Read；其餘 Read；管理員最高權限,dfc029791a830665a296b3678670457fafa5366c741690052416c864e97216d9
+IMG-R8,inputs/owner-roles/workflow-3.png,流程架構 分頁 B8、E8,OWNER_LATEST,查詢或小更新工廠／海外倉庫存：船務、營運採購主管 Edit/Read；其餘 Read；管理員最高權限,dfc029791a830665a296b3678670457fafa5366c741690052416c864e97216d9
+IMG-R9,inputs/owner-roles/workflow-3.png,流程架構 分頁 B9、E9,OWNER_LATEST,Site Inventory 的 Add or edit SKU and Marketplace：營運專員、船務、營運採購主管 Edit/Add；管理員最高權限；未列其他角色,dfc029791a830665a296b3678670457fafa5366c741690052416c864e97216d9
+IMG-R10,inputs/owner-roles/workflow-4.png,流程架構 分頁 B10、E10（前段角色見 workflow-3.png）,OWNER_LATEST,SKU Details／Regional：PM Add/Edit/Read；其餘 Read；管理員最高權限,bc54b6b51f6f36a9b37051cab0c7560f0369f7685fceb731f18becb9dd79c00f
+IMG-R11,inputs/owner-roles/workflow-4.png,流程架構 分頁 B11、E11,OWNER_LATEST,Carrier 報價：船務、營運採購主管 Add/Edit/Read；其餘 Read；管理員最高權限,bc54b6b51f6f36a9b37051cab0c7560f0369f7685fceb731f18becb9dd79c00f
+IMG-R12,inputs/owner-roles/workflow-4.png,流程架構 分頁 B12、E12,OWNER_LATEST,Administration 主要是管理員的管理介面，只列管理員,bc54b6b51f6f36a9b37051cab0c7560f0369f7685fceb731f18becb9dd79c00f
+OD-Q4,OWNER-DECISIONS.md,Q4,OWNER_LATEST,使用者自行維護完整的物流服務與範本,6be38dd637e3cbd75eb4cf4c4600e90c09480326050bc0d6ae4b146804f4a813
+OD-Q5,OWNER-DECISIONS.md,Q5,OWNER_LATEST,使用者可在兩頁 AI Support 手動要求全站重配；屬未來契約，不是現在開權限；未指明角色,6be38dd637e3cbd75eb4cf4c4600e90c09480326050bc0d6ae4b146804f4a813
+OD-Q6,OWNER-DECISIONS.md,Q6,OWNER_LATEST,各種 PO 編號未證明同義，人工給號時點未定,6be38dd637e3cbd75eb4cf4c4600e90c09480326050bc0d6ae4b146804f4a813
+OD-Q10,OWNER-DECISIONS.md,Q10,OWNER_LATEST,稅務資料獨立；匯率與稅率分開；優先序未定,6be38dd637e3cbd75eb4cf4c4600e90c09480326050bc0d6ae4b146804f4a813
+OD-Q11,OWNER-DECISIONS.md,Q11,OWNER_LATEST,已確認的出貨路線只有管理員與營運長可編輯,6be38dd637e3cbd75eb4cf4c4600e90c09480326050bc0d6ae4b146804f4a813
+OD-Q12,OWNER-DECISIONS.md,Q12,OWNER_LATEST,採用提供圖中的角色與責任；不得把 Live 共用密碼排程權限轉成階段二個人權限,6be38dd637e3cbd75eb4cf4c4600e90c09480326050bc0d6ae4b146804f4a813
+OD-REG,OWNER-DECISIONS.md,Already Confirmed / SKU Regional Details,OWNER_LATEST,Regional 併入 marketplace_skus，不另建 sku_regional_details,6be38dd637e3cbd75eb4cf4c4600e90c09480326050bc0d6ae4b146804f4a813
+OD-MIX,OWNER-DECISIONS.md,Already Confirmed / production_schedule 條,OWNER_LATEST,混箱自動化尚無已核准的完整使用流程,6be38dd637e3cbd75eb4cf4c4600e90c09480326050bc0d6ae4b146804f4a813
+BR-SKU,inputs/brief/sku-roadmap.js,第 24 行 SKU-PERMISSION,OWNER_DECIDED,SKU Details 由 PM 維護；Regional 識別欄由營運專員／採購／船務／管理員，合規欄由 PM／管理員；未配置 Live 權限,bc558b37cc2927fc82dae3df5608fa114df1fb383f8da4b0612bbbf10d3703d3
+BR-CANCEL,inputs/brief/data-tasks.js,第 151 行 P2-DEC-DRAFT-CANCEL,OWNER_DECIDED,僅未 Confirm 且未開始外部作業的草稿可取消並釋放預留；不自動開放取消權限,4145384e9e17c197e3f31d040c5cdef68dc41201b67b552367841dba2ae7a26a
+BR-READY,inputs/brief/data-tasks.js,第 241 行 P2-DEC-READY-CANCEL,OWNER_DECIDED,有可信的未開始外部作業證據才可取消；已開始或未知則拒絕；不開角色,4145384e9e17c197e3f31d040c5cdef68dc41201b67b552367841dba2ae7a26a
+BR-HOLD,inputs/brief/data-tasks.js,第 153 行 P2-DEC-PO-HOLD,OWNER_DECIDED,結果未知先查原請求與收據，由有權人員具名處理，不盲目重產；角色未因此開放,4145384e9e17c197e3f31d040c5cdef68dc41201b67b552367841dba2ae7a26a
+BR-STOCK,inputs/brief/data-tasks.js,第 291 行 P2-DEC-STOCK-CORRECTION,OWNER_DECIDED,盤點修正須走另行核准的庫存調整命令，保留原因、證據、原值與稽核；不開角色,4145384e9e17c197e3f31d040c5cdef68dc41201b67b552367841dba2ae7a26a
+WB-APPR,inputs/events/permissions-initial.xlsx,逐格來源與驗收（引 22-owner-decision-pack.md:113）,OLDER_POLICY,主管開放前由營運長或管理員一層核准；自批、撤銷核准、刪除、取消、匯入、設定類未開放；管理員不能略過業務檢查,c441cfa395cabe36fb540e04e94e4b1afbc1e87d975b9f00001566955f2165cc
+WB-DENY,inputs/events/permissions-initial.xlsx,逐格來源與驗收（引 06-domain-contracts.md:126）,OLDER_POLICY,未列出的動作一律拒絕，直到 Owner 指名,c441cfa395cabe36fb540e04e94e4b1afbc1e87d975b9f00001566955f2165cc
+WB-CO,inputs/events/permissions-initial.xlsx,逐格來源與驗收（引 01-blueprint:71、06:146）,OLDER_POLICY,同一職能可處理 KM、ResUS、ResTW；不自動擴大到 KT，也未宣告 KT 禁止；公司由權威實體推導,c441cfa395cabe36fb540e04e94e4b1afbc1e87d975b9f00001566955f2165cc
+WB-ROLE,inputs/events/permissions-initial.xlsx,逐格來源與驗收（引 role-policy.json:47-51）,OLDER_POLICY,舊角色草稿：採購與船務繼承營運專員；營運長可核准；預測、活動由營運專員寫入,c441cfa395cabe36fb540e04e94e4b1afbc1e87d975b9f00001566955f2165cc
+WB-PRICE,inputs/events/permissions-initial.xlsx,逐格來源與驗收（引 role-policy.json:76）,OLDER_POLICY,站點價格更新只允許 price 欄，由營運專員（含繼承者）與管理員執行,c441cfa395cabe36fb540e04e94e4b1afbc1e87d975b9f00001566955f2165cc
+WB-SKU,inputs/events/permissions-initial.xlsx,逐格來源與驗收（引 role-policy.json:77）,OLDER_POLICY,SKU 主檔不從公司推導（company_from NONE）；舊草稿只有管理員,c441cfa395cabe36fb540e04e94e4b1afbc1e87d975b9f00001566955f2165cc
+WB-WH,inputs/events/permissions-initial.xlsx,逐格來源與驗收（引 role-policy.json:64）,OLDER_POLICY,倉庫讀取不從公司推導（company_from NONE）,c441cfa395cabe36fb540e04e94e4b1afbc1e87d975b9f00001566955f2165cc
+WB-GUARD,inputs/events/permissions-initial.xlsx,逐格來源與驗收（引 role-policy.json:87、22:79）,OLDER_POLICY,Confirm 須過核准狀態、核准數量、庫存、Listing condition、防重送檢查；不符即拒絕,c441cfa395cabe36fb540e04e94e4b1afbc1e87d975b9f00001566955f2165cc
+CSV,inputs/events/EVENTS-BY-PAGE.csv,本列行號見 source_csv_line,ENGINEERING_EVIDENCE,工程盤點：現有控制、欄位與狀態轉換；不是授權,8ef4a90f43c275da6509e71dde96e659d4d12cf56654bbe4245f0d9a559b1c51

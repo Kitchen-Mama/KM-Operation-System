@@ -1,0 +1,99 @@
+{
+ "package": "phase2-room-c-events-review-r1",
+ "status": "READY_FOR_OWNER_CODEX_REVIEW",
+ "branch": "claude/p2-events-review-r1",
+ "base": "f99e251db414b1808746f37a2820ad33722b4d6d",
+ "kickoffManifestSha256": "66a022de28c481c8836b86f4193e6943961c7d8e6e9cfda0015a25d87adf82a5",
+ "ownerAccepted": false,
+ "codexAccepted": false,
+ "committed": [
+  {
+   "path": "docs/phase2/prep-r1/events/.gitattributes",
+   "bytes": 8,
+   "sha256": "705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da"
+  },
+  {
+   "path": "docs/phase2/prep-r1/events/EVENT-REVIEW.csv",
+   "bytes": 572574,
+   "sha256": "cad1b18d3da06ef7ead285549a1d90949c142b68385fb4da0705046a6a01d8c3"
+  },
+  {
+   "path": "docs/phase2/prep-r1/events/CELL-REVIEW.csv",
+   "bytes": 828302,
+   "sha256": "9edbd9ce52a1636dd578481fc662349f0c216481fa2be9488b5a5171ee62fd8f"
+  },
+  {
+   "path": "docs/phase2/prep-r1/events/SOURCES.csv",
+   "bytes": 8708,
+   "sha256": "4ac643c53bae96324bf309869282b2f79021a3ceb80f7c71fec32a3cac33ceec"
+  },
+  {
+   "path": "docs/phase2/prep-r1/events/STATS.json",
+   "bytes": 1748,
+   "sha256": "c5dd769b603ff139695118915ef6fed0a8417d1a1d7905b49710f6118e598501"
+  },
+  {
+   "path": "docs/phase2/prep-r1/events/COVERAGE.md",
+   "bytes": 52677,
+   "sha256": "e0d2aca84d55a7fae97ccd08c6006318017bb36efa51d9f6ec4f8f72ac6267ed"
+  },
+  {
+   "path": "docs/phase2/prep-r1/events/OPEN-QUESTIONS.md",
+   "bytes": 5792,
+   "sha256": "f55c65f2671f9d8ae4dd56717bd583cefd88c2495a43e44bb5342e231d8fee27"
+  },
+  {
+   "path": "docs/phase2/prep-r1/events/REPORT.md",
+   "bytes": 8806,
+   "sha256": "ee130117f155f3c3b3ec015489ec427678ba3657d55fe88ff40d09dd727d0f6f"
+  },
+  {
+   "path": "docs/phase2/prep-r1/events/evidence/check-events.json",
+   "bytes": 5577,
+   "sha256": "1c59b1c5fbc05202e47817f86fdf590fefa2860b65786751be3f31eea2210900"
+  },
+  {
+   "path": "docs/phase2/prep-r1/events/tests/check-events.cjs",
+   "bytes": 17961,
+   "sha256": "b75948e4d1313117e4d49653da5138a117e2982b08cc7c4d6b69e78b95544447"
+  },
+  {
+   "path": "docs/phase2/prep-r1/events/tools/actions.py",
+   "bytes": 61441,
+   "sha256": "2e31938519df62f9ec05e536ba5e9e94578d7fb6deaff4799fc5e1f30e0dfeb5"
+  },
+  {
+   "path": "docs/phase2/prep-r1/events/tools/build_review.py",
+   "bytes": 22558,
+   "sha256": "abfb645062a6d0ee09d308f91fabaada2e1341c846db58a8dc99f1bdc9027b7e"
+  },
+  {
+   "path": "docs/phase2/prep-r1/events/tools/model.py",
+   "bytes": 21408,
+   "sha256": "7bbf48efa93f2d4efd845b38ea79e16e200a3a5414b2aa362dd675198130bfd6"
+  },
+  {
+   "path": "docs/phase2/prep-r1/events/tools/xlsx_read.py",
+   "bytes": 1382,
+   "sha256": "3b5ba26916df6c9668faec7899ac471ca60a668d81e8e472499278ddfb7322db"
+  },
+  {
+   "path": "docs/phase2/prep-r1/events/tools/xlsx_write.py",
+   "bytes": 7637,
+   "sha256": "1bc5fffc292744854595d81d87f4d372d86bf82c085c5a63afc4d71db731fad5"
+  },
+  {
+   "path": "docs/system-handbook/web/data/phase2-room-c.js",
+   "bytes": 613,
+   "sha256": "102a45e924a1bb981bc88957934c3dfd89c979a41a8a88d4a06755a294307916"
+  }
+ ],
+ "localOnlyNotCommitted": [
+  {
+   "path": "docs/phase2/prep-r1/events/EVENT-REVIEW-WORKBOOK.xlsx",
+   "bytes": 184657,
+   "sha256": "783b631b75b7910eb508c92eda2458b83b5ad52a07c00dfa21fa740db566d505"
+  }
+ ],
+ "note": "MANIFEST.json is not listed in itself. The workbook stays local and is rebuilt by tools/build_review.py."
+}

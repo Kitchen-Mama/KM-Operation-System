@@ -1,0 +1,263 @@
+{
+ "suite": "phase2 room C events",
+ "passed": 53,
+ "total": 53,
+ "counterexamples": 41,
+ "guardEvents": 0,
+ "checks": [
+  {
+   "id": "REAL-01 candidate passes every rule",
+   "pass": true,
+   "detail": []
+  },
+  {
+   "id": "REAL-02 input CSV matches its pin",
+   "pass": true
+  },
+  {
+   "id": "REAL-03 372 ids = 150 actions + 222 groups",
+   "pass": true
+  },
+  {
+   "id": "REAL-04 2232 cells each with a source location",
+   "pass": true
+  },
+  {
+   "id": "REAL-05 every source file is a pinned input or Owner decision file",
+   "pass": true
+  },
+  {
+   "id": "REAL-06 every cited question exists and every question is used",
+   "pass": true
+  },
+  {
+   "id": "REAL-07 coverage lists every id exactly once",
+   "pass": true
+  },
+  {
+   "id": "REAL-08 workbook has no formula, macro or external link",
+   "pass": true
+  },
+  {
+   "id": "REAL-09 workbook event rows equal the CSV",
+   "pass": true
+  },
+  {
+   "id": "REAL-10 workbook cell rows equal the CSV",
+   "pass": true
+  },
+  {
+   "id": "BAD-01 duplicate id",
+   "pass": true,
+   "detail": "DUPLICATE_ID"
+  },
+  {
+   "id": "BAD-02 dropped id",
+   "pass": true,
+   "detail": "ID_COUNT"
+  },
+  {
+   "id": "BAD-03 renamed id",
+   "pass": true,
+   "detail": "ID_OR_TYPE_CHANGED"
+  },
+  {
+   "id": "BAD-04 group relabelled as action",
+   "pass": true,
+   "detail": "ID_OR_TYPE_CHANGED"
+  },
+  {
+   "id": "BAD-05 source row altered",
+   "pass": true,
+   "detail": "SOURCE_ROW_HASH"
+  },
+  {
+   "id": "BAD-06 owner acceptance pre-filled",
+   "pass": true,
+   "detail": "AUTO_ACCEPTANCE"
+  },
+  {
+   "id": "BAD-07 codex acceptance pre-filled",
+   "pass": true,
+   "detail": "AUTO_ACCEPTANCE"
+  },
+  {
+   "id": "BAD-08 apply flag turned on",
+   "pass": true,
+   "detail": "AUTO_APPLY"
+  },
+  {
+   "id": "BAD-09 approval blanked",
+   "pass": true,
+   "detail": "SILENT_BLANK"
+  },
+  {
+   "id": "BAD-10 unknown approval written as not needed",
+   "pass": true,
+   "detail": "BLANK_TO_NO_APPROVAL"
+  },
+  {
+   "id": "BAD-11 unknown approval written as allowed",
+   "pass": true,
+   "detail": "UNKNOWN_CONVERTED"
+  },
+  {
+   "id": "BAD-12 unknown segregation written as free",
+   "pass": true,
+   "detail": "BLANK_TO_NO_SOD"
+  },
+  {
+   "id": "BAD-13 invented segregation rule",
+   "pass": true,
+   "detail": "INVENTED_SOD"
+  },
+  {
+   "id": "BAD-14 invalid status",
+   "pass": true,
+   "detail": "BAD_STATUS"
+  },
+  {
+   "id": "BAD-15 unregistered source",
+   "pass": true,
+   "detail": "BAD_SOURCE"
+  },
+  {
+   "id": "BAD-16 missing reason",
+   "pass": true,
+   "detail": "NO_REASON"
+  },
+  {
+   "id": "BAD-17 conflict without a question",
+   "pass": true,
+   "detail": "CONFLICT_WITHOUT_QUESTION"
+  },
+  {
+   "id": "BAD-18 conflict with one source",
+   "pass": true,
+   "detail": "CONFLICT_ONE_SIDED"
+  },
+  {
+   "id": "BAD-19 confirmed from the older draft only",
+   "pass": true,
+   "detail": "CONFIRMED_WITHOUT_OWNER_SOURCE"
+  },
+  {
+   "id": "BAD-20 control group force-filled",
+   "pass": true,
+   "detail": "CONTROL_FORCE_FILLED"
+  },
+  {
+   "id": "BAD-21 business action skipped as engineering",
+   "pass": true,
+   "detail": "ACTION_SKIPPED"
+  },
+  {
+   "id": "BAD-22 approve auto-confirmed",
+   "pass": true,
+   "detail": "HIGH_RISK_AUTO_CONFIRMED"
+  },
+  {
+   "id": "BAD-23 delete auto-confirmed for admin",
+   "pass": true,
+   "detail": "HIGH_RISK_AUTO_CONFIRMED"
+  },
+  {
+   "id": "BAD-24 approve role confirmed though no image grants it",
+   "pass": true,
+   "detail": "CONFIRMED_VERB_NOT_IN_IMAGE"
+  },
+  {
+   "id": "BAD-25 purchasing edits shipping plan as confirmed",
+   "pass": true,
+   "detail": "CONFIRMED_ROLE_NOT_IN_IMAGE"
+  },
+  {
+   "id": "BAD-26 operations specialist updates ETA as confirmed",
+   "pass": true,
+   "detail": "CONFIRMED_ROLE_NOT_IN_IMAGE"
+  },
+  {
+   "id": "BAD-27 self-approval note removed",
+   "pass": true,
+   "detail": "APPROVE_WITHOUT_SELF_APPROVAL_NOTE"
+  },
+  {
+   "id": "BAD-28 position update widened to route nodes",
+   "pass": true,
+   "detail": "ROUTE_EXCEPTION_LOST"
+  },
+  {
+   "id": "BAD-29 shared password users get the schedule",
+   "pass": true,
+   "detail": "SCHEDULE_NOT_ADMIN_ONLY"
+  },
+  {
+   "id": "BAD-30 shared password registered as a source",
+   "pass": true,
+   "detail": "FORBIDDEN_SOURCE"
+  },
+  {
+   "id": "BAD-31 operations specialist edits SKU master",
+   "pass": true,
+   "detail": "SKU_MASTER_NOT_PM"
+  },
+  {
+   "id": "BAD-32 price route carries other fields",
+   "pass": true,
+   "detail": "PRICE_ROUTE_WIDENED"
+  },
+  {
+   "id": "BAD-33 company scope fabricated as confirmed",
+   "pass": true,
+   "detail": "SCOPE_FABRICATED"
+  },
+  {
+   "id": "BAD-34 export hidden behind read",
+   "pass": true,
+   "detail": "EXTRA_OPERATION_HIDDEN"
+  },
+  {
+   "id": "BAD-35 submit hidden inside an edit row",
+   "pass": true,
+   "detail": "VERB_NOT_SHOWN"
+  },
+  {
+   "id": "BAD-36 verb outside the closed list",
+   "pass": true,
+   "detail": "VERB_NOT_LISTED"
+  },
+  {
+   "id": "BAD-37 compound flag without explanation",
+   "pass": true,
+   "detail": "COMPOUND_WITHOUT_NOTE"
+  },
+  {
+   "id": "BAD-38 formula injection",
+   "pass": true,
+   "detail": "FORMULA_INJECTION"
+  },
+  {
+   "id": "BAD-39 cell file drifts from event file",
+   "pass": true,
+   "detail": "CELL_EVENT_MISMATCH"
+  },
+  {
+   "id": "BAD-40 cell missing",
+   "pass": true,
+   "detail": "CELL_COVERAGE"
+  },
+  {
+   "id": "BAD-41 cell without location",
+   "pass": true,
+   "detail": "CELL_WITHOUT_LOCATION"
+  },
+  {
+   "id": "PARSE-01 structural CSV parsing is needed and used",
+   "pass": true
+  },
+  {
+   "id": "IO-01 no guarded network, process or server attempt",
+   "pass": true
+  }
+ ]
+}

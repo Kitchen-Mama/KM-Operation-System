@@ -1,0 +1,91 @@
+{
+ "ids": 372,
+ "uniqueIds": 372,
+ "actions": 150,
+ "controlGroups": 222,
+ "cells": 2232,
+ "uniqueControlIds": 1551,
+ "controlReferences": 1635,
+ "unknownControls": 295,
+ "csvVsWorkbookDrift": 0,
+ "oldDraftFilledCells": 171,
+ "compoundActions": 45,
+ "actionCellStatus": {
+  "owner_role": {
+   "CONFIRMED": 32,
+   "PROPOSED": 75,
+   "CONFLICT": 35,
+   "UNKNOWN": 5,
+   "NOT_BUSINESS_REVIEW": 3
+  },
+  "owner_allowed_action": {
+   "CONFIRMED": 32,
+   "PROPOSED": 72,
+   "CONFLICT": 37,
+   "UNKNOWN": 6,
+   "NOT_BUSINESS_REVIEW": 3
+  },
+  "owner_company_site_warehouse_scope": {
+   "CONFIRMED": 0,
+   "PROPOSED": 1,
+   "CONFLICT": 115,
+   "UNKNOWN": 31,
+   "NOT_BUSINESS_REVIEW": 3
+  },
+  "owner_editable_fields": {
+   "CONFIRMED": 6,
+   "PROPOSED": 129,
+   "CONFLICT": 2,
+   "UNKNOWN": 10,
+   "NOT_BUSINESS_REVIEW": 3
+  },
+  "owner_approval": {
+   "CONFIRMED": 0,
+   "PROPOSED": 20,
+   "CONFLICT": 7,
+   "UNKNOWN": 120,
+   "NOT_BUSINESS_REVIEW": 3
+  },
+  "owner_sod": {
+   "CONFIRMED": 0,
+   "PROPOSED": 7,
+   "CONFLICT": 0,
+   "UNKNOWN": 140,
+   "NOT_BUSINESS_REVIEW": 3
+  }
+ },
+ "actionStatusTotals": {
+  "CONFIRMED": 70,
+  "PROPOSED": 304,
+  "CONFLICT": 196,
+  "UNKNOWN": 312,
+  "NOT_BUSINESS_REVIEW": 18
+ },
+ "groupStatusTotals": {
+  "CONFIRMED": 0,
+  "PROPOSED": 0,
+  "CONFLICT": 0,
+  "UNKNOWN": 0,
+  "NOT_BUSINESS_REVIEW": 1332
+ },
+ "engineeringFollowUp": {
+  "ACTION:NONE": 123,
+  "ACTION:ENGINEERING_TRACE": 27,
+  "UNLINKED_CONTROL_GROUP:NONE": 124,
+  "UNLINKED_CONTROL_GROUP:LINK_TO_ACTION": 56,
+  "UNLINKED_CONTROL_GROUP:ENGINEERING_TRACE": 42
+ },
+ "questions": {
+  "Q1": 19,
+  "Q2": 33,
+  "Q3": 7,
+  "Q4": 140,
+  "Q5": 4,
+  "Q6": 13,
+  "Q7": 10,
+  "Q8": 7,
+  "Q9": 6
+ },
+ "actionsWithAnyQuestionExceptQ4": 82,
+ "olderDraftDifference": 53
+}
