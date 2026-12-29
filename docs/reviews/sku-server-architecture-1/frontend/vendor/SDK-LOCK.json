@@ -1,0 +1,23 @@
+{
+  "name": "@supabase/supabase-js",
+  "version": "2.121.0",
+  "source": "https://registry.npmjs.org/@supabase/supabase-js/-/supabase-js-2.121.0.tgz",
+  "sha256": "4ec3b7e87b1e41c3b11e62ff3a5a066bb8f35cc18a9f06ea97e03ed58952b782",
+  "integrity": "sha512-SvsOszZwEBWk3UFlt8uaRcrKjPVnL56rj3qTEVk7FpoB4neJfZac4cc9yKSpvSeYamtJUAL23nkedcfzjAZavQ==",
+  "integrityAppliesTo": "original npm tarball, not the UMD file",
+  "tarballSha256": "1385008a11ff3fa7aab98ba21c4b83afccc3ad5fffdf793d18dd01750bc4bb8f",
+  "metadataSource": "https://registry.npmjs.org/@supabase%2fsupabase-js/2.121.0",
+  "metadataSha256": "368edbe2a58e324958da59056308c6c02a5a298013e251bfd310bfd84c429141",
+  "metadataRetrievedAtUtc": "2026-12-25T07:55:50.7596656Z",
+  "tarballRetrievedAtUtc": "2026-12-25T07:56:23.1247520Z",
+  "verifiedAtUtc": "2026-12-25T07:57:55.0252187Z",
+  "engine": ">=22.0.0",
+  "baseManifestSha256": "cdeee4375c10dcf84bfc3c9b8b854daace0049c9abec5748621ae703f2da5eed",
+  "basePackage": "sku-dev-connect-6",
+  "archiveEntries": 45,
+  "unpackedBytes": 707198,
+  "umdBytes": 223499,
+  "scriptsExecuted": false,
+  "extraPackagesDownloaded": false,
+  "registrySignaturesVerified": false
+}

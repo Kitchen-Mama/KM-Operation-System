@@ -1,0 +1,9 @@
+{
+  "name": "km-auth-dev-source-2",
+  "private": true,
+  "type": "module",
+  "description": "AUTH-DEV-SOURCE-2 read-only SKU Details + SKU Handbook Dev server candidate. No dependencies. Not started; see ../START-HERE.md.",
+  "engines": {
+    "node": ">=24.14.0"
+  }
+}

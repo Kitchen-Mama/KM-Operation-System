@@ -1,0 +1,73 @@
+/* C0-SKU-LIVE-SHELL-1-V2 — the only shell CSS this candidate adds on top of the Live CSS (base / components / layout /
+   responsive-foundation / km-sticky-header, byte-identical to the Local Server pins) and the two SKU page CSS files.
+   It replaces the Local Server index.html INLINE style attributes, which this page's CSP (style-src 'self') does not allow:
+     .logo-text img  style="max-width: 172px"          -> .top-header .logo-text img below
+     .menu-item--disabled style="position: relative"   -> .sidebar .menu-item--disabled below
+   plus the states the shell adds (current item, not-ported badge, hidden section). Nothing else of the Live look is changed. */
+.top-header .logo-text img { max-width: 172px; }
+.sidebar .menu-item--disabled { position: relative; }
+.sidebar .menu-item[aria-current="page"] { font-weight: 600; }
+.sidebar .menu-item[data-km-route]:focus-visible,
+.sidebar .menu-parent:focus-visible,
+.sidebar .sidebar-toggle:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+.module-section[hidden] { display: none !important; }
+.km-shell-account[data-km-account-state="NOT_PROVISIONED"],
+.km-shell-account[data-km-account-state="FORBIDDEN"],
+.km-shell-account[data-km-account-state="ACCESS_CHANGED"] { color: #b45309; }
+.km-shell-badge { font-size: 10px; }
+
+/* Shell-4: bind API-rendered markup to the pinned page frames without loading the legacy bootstrap. */
+.sidebar .menu-item--disabled { display: flex; align-items: center; gap: 8px; }
+.sidebar .menu-item--disabled .menu-label { flex: 1; min-width: 0; text-overflow: ellipsis; }
+.sidebar .menu-item--disabled .km-shell-badge { position: static; flex: none; white-space: nowrap; }
+.km-sku-api .km-sku-page-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-md); }
+.km-sku-api .km-sku-page-actions > * { flex: 0 0 auto; }
+.km-sku-api .km-sku-preferences > .km-sku-multi__body { min-width: 250px; max-width: min(340px, calc(100vw - 32px)); }
+.km-sku-api .km-sku-preferences .km-sku-group { display: flex; flex-wrap: wrap; margin-bottom: 8px; }
+.km-sku-api details > summary { list-style: none; }
+.km-sku-api details > summary::-webkit-details-marker { display: none; }
+.km-sku-api .km-sku-menu[data-km-menu] { display: flex; }
+.km-sku-api details[open] > .display-panel { display: block; }
+.km-sku-api .km-sku-lgroup__head > button { border: 0; background: transparent; color: inherit; font: inherit; padding: 0; text-align: left; }
+.km-sku-api .km-sku-lgroup__head > button[aria-expanded="false"] .arrow,
+.km-sku-api .km-sku-lgroup__head > button[aria-expanded="false"] .skuh-arrow { display: inline-block; transform: rotate(-90deg); }
+.km-sku-api .km-sku-lgroup__head > button[aria-expanded]::before { content: none; }
+
+#sku-section .km-sku-api .km-sku-secondary-filters { flex: 1 1 100%; order: 3; padding-top: var(--space-sm); border-top: 1px solid var(--border-light); }
+#sku-section .km-sku-api .sku-toolbar__actions { margin-bottom: 0; }
+#sku-section .km-sku-api .sku-lifecycle-section { margin-bottom: var(--space-xl); }
+#sku-section .km-sku-api .sku-section-header { gap: var(--space-sm); flex-wrap: wrap; }
+#sku-section .km-sku-api .km-sku-lgroup__head { margin: 0; }
+#sku-section .km-sku-api .km-sku-api-scroll { border: 0; border-radius: 0; margin: 0; }
+#sku-section .km-sku-api .km-sku-api-table { min-width: 960px; }
+#sku-section .km-sku-api .km-sku-api-table th { height: 40px; background: #f8f9fa; color: #374151; font-size: 12px; font-weight: 600; border-bottom: 1px solid #dbe3ea; }
+#sku-section .km-sku-api .km-sku-api-table td { height: 44px; color: #374151; font-size: 13px; border-bottom: 1px solid #f1f5f9; }
+#sku-section .km-sku-api .km-sku-api-table .km-sku-fixed { width: 120px; min-width: 120px; max-width: 240px; border-right: 1px solid #dbe3ea; overflow: hidden; text-overflow: ellipsis; }
+#sku-section .km-sku-api .skuf-panel { max-width: min(320px, calc(100vw - 32px)); }
+#sku-section .km-sku-api .skuf-tools .skuf-link { background: none; border: 0; padding: 2px 4px; color: var(--km-brand-blue, #0080bb); }
+
+#sku-handbook-section .km-sku-api .skuh-filter { min-width: 0; max-width: 100%; }
+#sku-handbook-section .km-sku-api .km-sku-filter-label { font-size: 12px; font-weight: 500; color: var(--km-filter-muted, #64748b); }
+#sku-handbook-section .km-sku-api .skuh-filter-mount > input,
+#sku-handbook-section .km-sku-api .skuh-filter-mount > select,
+#sku-handbook-section .km-sku-api .skuf-trigger { box-sizing: border-box; height: var(--filter-height, 36px); padding: var(--filter-padding-block, 0) var(--filter-padding-inline, 12px); border: 1px solid var(--filter-border-color, #e2e8f0); border-radius: var(--filter-border-radius, 6px); background: var(--filter-panel-bg, white); color: var(--filter-text-color, #1f2937); font-size: var(--filter-font-size, 13px); }
+#sku-handbook-section .km-sku-api .skuf-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 150px; max-width: 240px; cursor: pointer; }
+#sku-handbook-section .km-sku-api .skuf-trigger__label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sku-handbook-section .km-sku-api .skuh-filter-mount .sku-search { width: 240px; max-width: 100%; }
+#sku-handbook-section .km-sku-api .skuf-panel { max-width: min(320px, calc(100vw - 32px)); }
+#sku-handbook-section .km-sku-api .skuf-tools { display: flex; gap: 8px; margin-bottom: 6px; }
+#sku-handbook-section .km-sku-api .skuf-list { display: flex; flex-direction: column; max-height: 240px; overflow-y: auto; }
+#sku-handbook-section .km-sku-api .km-sku-lgroup__head { display: flex; flex-wrap: wrap; align-items: center; }
+#sku-handbook-section .km-sku-api .skuh-card.km-sku-card { padding: 0; }
+#sku-handbook-section .km-sku-api .skuh-card-body > .km-sku-api-btn { margin-top: 4px; }
+#sku-handbook-section .km-sku-api .skuh-modal.km-sku-dialog { box-sizing: border-box; }
+#sku-handbook-section .km-sku-api .skuh-lang-toggle { flex: 0 0 auto; }
+
+@media (max-width: 600px) {
+  .km-sku-api .km-sku-page-actions { gap: var(--space-xs); }
+  #sku-handbook-section .km-sku-api .skuh-filter { flex: 1 1 100%; }
+  #sku-handbook-section .km-sku-api .skuh-filter-mount,
+  #sku-handbook-section .km-sku-api .skuh-filter-mount > input,
+  #sku-handbook-section .km-sku-api .skuh-filter-mount > select,
+  #sku-handbook-section .km-sku-api .skuf-trigger { width: 100%; max-width: 100%; }
+}
