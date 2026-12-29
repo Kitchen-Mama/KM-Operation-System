@@ -1,0 +1,234 @@
+{
+  "package": "p2-db-prep-r1",
+  "status": "READY_FOR_OWNER_CODEX_REVIEW",
+  "newline": "LF",
+  "base": "f99e251db414b1808746f37a2820ad33722b4d6d",
+  "count": 45,
+  "members": [
+    {
+      "path": "docs/phase2/prep-r1/consolidation/.gitattributes",
+      "bytes": 14,
+      "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/design/b1.cjs",
+      "bytes": 2929,
+      "sha256": "d01a58499fc2859e6f4c27103fdc3b7eec188ad7dbdff248adb6db1c1cf77ac8"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/design/b2.cjs",
+      "bytes": 4041,
+      "sha256": "90e45885ada011a6e00d54cad44b29be05c89add5dac85c2b5d7cd2a606c656c"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/design/b3.cjs",
+      "bytes": 7297,
+      "sha256": "4d5ec758928b809fdb546c2fca969035845305bd3ede8e8455bb89129ba1cfe0"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/design/b4.cjs",
+      "bytes": 1776,
+      "sha256": "819033d2fd51e5ff09a40794df012a6f06472eddd9dd1fa8d649814ff8c43be8"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/design/b5.cjs",
+      "bytes": 2658,
+      "sha256": "6b2ae2bd18f3d9014ff8b6f816ca6bea3b3860ee7b6f6c0e44491ae07d50a67e"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/evidence/b1-brief.json",
+      "bytes": 214,
+      "sha256": "e98840947d634552df369db9a71837610ce9611b0269c2c9d5ff7b2030b0ff94"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/evidence/b1.jsonl",
+      "bytes": 1909,
+      "sha256": "3ce93e019ede97b699c58f9ce9be3833a36deb1c649ffbc486522b023d771ce9"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/evidence/b2-brief.json",
+      "bytes": 214,
+      "sha256": "e98840947d634552df369db9a71837610ce9611b0269c2c9d5ff7b2030b0ff94"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/evidence/b2.jsonl",
+      "bytes": 1621,
+      "sha256": "0a2c5f80849d9b8fd9cde0f03e3a8457c44c399f04518f3c0e7aac1377995a52"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/evidence/b3-brief.json",
+      "bytes": 214,
+      "sha256": "e98840947d634552df369db9a71837610ce9611b0269c2c9d5ff7b2030b0ff94"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/evidence/b3.jsonl",
+      "bytes": 3007,
+      "sha256": "630b4051e202639fb230ff449369950a61f4c4e9e695345a02ca6b3198f8fd80"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/evidence/b4-brief.json",
+      "bytes": 214,
+      "sha256": "e98840947d634552df369db9a71837610ce9611b0269c2c9d5ff7b2030b0ff94"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/evidence/b4.jsonl",
+      "bytes": 1786,
+      "sha256": "35428f65bd6ade3c120cf3062046200235c9f2114357926093064e2aa351b844"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/evidence/b5-brief.json",
+      "bytes": 214,
+      "sha256": "e98840947d634552df369db9a71837610ce9611b0269c2c9d5ff7b2030b0ff94"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/evidence/b5.jsonl",
+      "bytes": 2191,
+      "sha256": "fb29f89c7fa6bb15833cbf8f7c28abf81e1a4fae0a5a05a6c504efaefbb944f9"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/evidence/tooling.json",
+      "bytes": 1687,
+      "sha256": "1d12bf32d7a4173962ac618098a177fa72c0a793a92b2415ff0ff5a742220b80"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/jobs-document-columns.csv",
+      "bytes": 25298,
+      "sha256": "20f4ec4db47e5596d67821b555c788d2c01053f573b721257ae6f9fcff20fc7f"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/JOBS-DOCUMENTS.md",
+      "bytes": 10910,
+      "sha256": "bc9147bf9afb969df3d53428d0b1bf05854faae2921ca70f6d427f8f0c0e6206"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/model/jobs.cjs",
+      "bytes": 3374,
+      "sha256": "c0af7ec799d186720fd942562d4d7e072526665b6384bed138a37c0d8e2e607d"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/model/packing.cjs",
+      "bytes": 3900,
+      "sha256": "f981070537e34c1ebcfb9d946293289147e76748fab5579747a00ec252bf0ae9"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/model/procurement.cjs",
+      "bytes": 5693,
+      "sha256": "d875f1d3f85b343d81193af7c5026d5c4e5fac0c9bdf648978dbbbb898d8e614"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/model/routes.cjs",
+      "bytes": 4831,
+      "sha256": "c276b46a3fb9a1c45a42b40db2d44070fc5e92e44514334cf3134f6ec6c24db7"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/model/tax.cjs",
+      "bytes": 4436,
+      "sha256": "9ad97e0db366c555cfa3cb742452f6c462829db61d3bd2ee4585c71d4c0b6ed1"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/packing-columns.csv",
+      "bytes": 14446,
+      "sha256": "75b7eaabdd9c332da6a9e679541425ea4a73393bc29313f7d642dc281f70a382"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/PACKING.md",
+      "bytes": 8199,
+      "sha256": "879de71c3333458e3145b52aba1510a9c977c7b4d3827558fe23b905a184db79"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/procurement-columns.csv",
+      "bytes": 97002,
+      "sha256": "895cc7e1e4bb93f820189f7b9ff773afbb70e1c3285a4223e71e18c6129f1d82"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/PROCUREMENT.md",
+      "bytes": 30073,
+      "sha256": "898ec2833cf4b2819f289a7d30737e0a5a8ee939949b65c6e17e14901b5c2966"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/regional-tax-columns.csv",
+      "bytes": 27346,
+      "sha256": "f3ed66fa156e86cc0f4d5f96a209c10449fb4fedf454116efd6683684c1094f7"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/REGIONAL-TAX.md",
+      "bytes": 8968,
+      "sha256": "2d7ba72440e749b70e3b12f6c3b6aa2c47a6b7a785ab4f7b9ec6c32ebb1885fc"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/REPORT.md",
+      "bytes": 6826,
+      "sha256": "608ba95454b2f1f604fd636a2028cd9d0006272e9059d53e2b4fc26971dcdd9c"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/routes-columns.csv",
+      "bytes": 29789,
+      "sha256": "308f0c681263a6e205701e14439f3057f1437fca278f62d8c728ec052b402560"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/ROUTES.md",
+      "bytes": 9962,
+      "sha256": "251b99b5b5b2c07c6f8ccd13f361b5a9d75192fc20fff8a83fe670fea8069230"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/tests/b1.cjs",
+      "bytes": 5089,
+      "sha256": "0391a399437d12257585d8b1501415b872c19c89a87d80a4398e49251f8604d4"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/tests/b2.cjs",
+      "bytes": 4658,
+      "sha256": "de74ad5ef93932056e7909ab0071410444df5f9021e8e9cf31fac82be3d38f7b"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/tests/b3.cjs",
+      "bytes": 7032,
+      "sha256": "5f5343a974815e059b63408873ba7ff1297486af745c61a1216d6b245e8c8b85"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/tests/b4.cjs",
+      "bytes": 4763,
+      "sha256": "bf9c141cf869532b003af400d2b1c5e1879cdb3c45bac14785d3dd8db201e8d9"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/tests/b5.cjs",
+      "bytes": 6085,
+      "sha256": "0bfde0d54a09165556d14130efc98caeb427c0e36955052da076b9124db2c549"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/tests/harness.cjs",
+      "bytes": 717,
+      "sha256": "ceedb605737422ba306ef10288e36759725311d1fe1b34acb74dbd797e222b55"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/tests/tooling.cjs",
+      "bytes": 4541,
+      "sha256": "3408c79b11a426f93f272ca36a4b777fec8cc12abbb89852758b5a183836e54f"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/tools/build.cjs",
+      "bytes": 1091,
+      "sha256": "11c1ee1f0819035080a5221abe2469a075b9edbf97173f2d537c09ff8e17fa56"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/tools/lib.cjs",
+      "bytes": 7486,
+      "sha256": "bb9c2569f6bb8fe1b6d63ae3f838961072eacf0678ec25ac3d89046e384d9c8e"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/tools/run.sh",
+      "bytes": 526,
+      "sha256": "24d9236e22841d487be721a23fe1485d6b20df4c836de22178a63d95a9545882"
+    },
+    {
+      "path": "docs/phase2/prep-r1/consolidation/tools/seal.py",
+      "bytes": 1333,
+      "sha256": "ab48678e2ce7b67c6cff08fd7d6c1e8be408b6d0e73201879c0269f49d14187c"
+    },
+    {
+      "path": "docs/system-handbook/web/data/phase2-room-b.js",
+      "bytes": 1932,
+      "sha256": "0d57ab3d1a268aebe2eeaad3917fb8b116a4ab706101c199cafd78be015e93ba"
+    }
+  ]
+}
