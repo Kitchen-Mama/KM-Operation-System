@@ -1,0 +1,108 @@
+card,tab,physical_name,tab_role,seq,column,field_id,source_columns,meaning,meaning_basis,key_candidate,now,final,gate,destination,authority,refs,open_note
+B2,H1 確認工作,,FINAL,1,job_id,H1_confirmation_job.job_id,H1_confirmation_job.job_id,工作的識別碼,NAME_INFERRED,PK,KEEP,STAY,,H1 確認工作.job_id,SOURCE_HEADER,,
+B2,H1 確認工作,,FINAL,2,shipment_id,H1_confirmation_job.shipment_id,H1_confirmation_job.shipment_id,出貨的識別碼,NAME_INFERRED,FK→shipments 候選,KEEP,STAY,,H1 確認工作.shipment_id,SOURCE_HEADER,,
+B2,H1 確認工作,,FINAL,3,job_type,H1_confirmation_job.job_type,H1_confirmation_job.job_type,工作類型,NAME_INFERRED,,KEEP,STAY,,H1 確認工作.job_type,UNKNOWN,E2,E2；待核：job_type 值清單；哪些類型含出貨承諾
+B2,H1 確認工作,,FINAL,4,request_key,H1_confirmation_job.request_key,H1_confirmation_job.request_key,請求去重鍵；同鍵同內容回傳既有工作（P-J1 提案）,PRIOR_DOC,"UNIQUE(job_type, shipment_id, request_key) 候選",KEEP,STAY,,H1 確認工作.request_key,SOURCE_HEADER,P-J1,提案 P-J1；待核：UNIQUE 範圍未定
+B2,H1 確認工作,,FINAL,5,accepted_revision,H1_confirmation_job.accepted_revision,H1_confirmation_job.accepted_revision,接受請求時的出貨版本,PRIOR_DOC,,KEEP,STAY,,H1 確認工作.accepted_revision,SOURCE_HEADER,,
+B2,H1 確認工作,,FINAL,6,input_fingerprint,H1_confirmation_job.input_fingerprint,H1_confirmation_job.input_fingerprint,輸入內容指紋；同鍵不同內容時拒絕（P-J1 提案）,PRIOR_DOC,,KEEP,STAY,,H1 確認工作.input_fingerprint,SOURCE_HEADER,,
+B2,H1 確認工作,,FINAL,7,source_payload_file_id,H1_confirmation_job.source_payload_file_id,H1_confirmation_job.source_payload_file_id,輸入酬載檔案參照（不內嵌內容）,PRIOR_DOC,,KEEP,STAY,,H1 確認工作.source_payload_file_id,SOURCE_HEADER,,
+B2,H1 確認工作,,FINAL,8,source,H1_confirmation_job.source,H1_confirmation_job.source,來源,NAME_INFERRED,,KEEP,STAY,,H1 確認工作.source,SOURCE_HEADER,,
+B2,H1 確認工作,,FINAL,9,status,H1_confirmation_job.status,H1_confirmation_job.status,狀態（值域未核）,NAME_INFERRED,,KEEP,STAY,,H1 確認工作.status,UNKNOWN,E1,E1；待核：狀態值清單
+B2,H1 確認工作,,FINAL,10,stage,H1_confirmation_job.stage,H1_confirmation_job.stage,階段,NAME_INFERRED,,KEEP,STAY,,H1 確認工作.stage,UNKNOWN,E1,E1；待核：階段值清單
+B2,H1 確認工作,,FINAL,11,dispatch_committed_at,H1_confirmation_job.dispatch_committed_at,H1_confirmation_job.dispatch_committed_at,出貨承諾寫入時間；只寫一次為提案（P-J2）,PRIOR_DOC,,KEEP,STAY,,H1 確認工作.dispatch_committed_at,SOURCE_HEADER,P-J2,提案 P-J2
+B2,H1 確認工作,,FINAL,12,attempt_count,H1_confirmation_job.attempt_count,H1_confirmation_job.attempt_count,嘗試次數,NAME_INFERRED,,KEEP,STAY,,H1 確認工作.attempt_count,SOURCE_HEADER,,
+B2,H1 確認工作,,FINAL,13,next_attempt_at,H1_confirmation_job.next_attempt_at,H1_confirmation_job.next_attempt_at,下次嘗試時間,NAME_INFERRED,,KEEP,STAY,,H1 確認工作.next_attempt_at,SOURCE_HEADER,,
+B2,H1 確認工作,,FINAL,14,generation,H1_confirmation_job.generation,H1_confirmation_job.generation,租約接手計數；舊執行者寫入因不符被拒（P-J3 提案）,PRIOR_DOC,,KEEP,STAY,,H1 確認工作.generation,SOURCE_HEADER,P-J3,提案 P-J3
+B2,H1 確認工作,,FINAL,15,lease_expires_at,H1_confirmation_job.lease_expires_at,H1_confirmation_job.lease_expires_at,工作租約到期時間,PRIOR_DOC,,KEEP,STAY,,H1 確認工作.lease_expires_at,SOURCE_HEADER,P-J3,提案 P-J3
+B2,H1 確認工作,,FINAL,16,last_error_code,H1_confirmation_job.last_error_code,H1_confirmation_job.last_error_code,最後錯誤代碼,NAME_INFERRED,,KEEP,STAY,,H1 確認工作.last_error_code,SOURCE_HEADER,,只存最後一次；較早的失敗會被蓋掉
+B2,H1 確認工作,,FINAL,17,last_error_message,H1_confirmation_job.last_error_message,H1_confirmation_job.last_error_message,最後錯誤訊息；顯示前需去敏（P-J5 提案）,PRIOR_DOC,,KEEP,STAY,,H1 確認工作.last_error_message,SOURCE_HEADER,P-J5,只存最後一次；是否可能含敏感內容待核
+B2,H1 確認工作,,FINAL,18,requested_by,H1_confirmation_job.requested_by,H1_confirmation_job.requested_by,申請人員,NAME_INFERRED,,KEEP,STAY,,H1 確認工作.requested_by,SOURCE_HEADER,,
+B2,H1 確認工作,,FINAL,19,created_at,H1_confirmation_job.created_at,H1_confirmation_job.created_at,建立時間,NAME_INFERRED,,KEEP,STAY,,H1 確認工作.created_at,SOURCE_HEADER,,
+B2,H1 確認工作,,FINAL,20,updated_at,H1_confirmation_job.updated_at,H1_confirmation_job.updated_at,更新時間,NAME_INFERRED,,KEEP,STAY,,H1 確認工作.updated_at,SOURCE_HEADER,,
+B2,H1 確認工作,,FINAL,21,completed_at,H1_confirmation_job.completed_at,H1_confirmation_job.completed_at,完成時間,NAME_INFERRED,,KEEP,STAY,,H1 確認工作.completed_at,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,1,document_id,H2_generated_document.document_id,H2_generated_document.document_id,文件的識別碼,NAME_INFERRED,PK,KEEP,STAY,,H2 產出文件.document_id,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,2,template_id,H2_generated_document.template_id,H2_generated_document.template_id,範本的識別碼,NAME_INFERRED,FK→template 表（未附表頭）,KEEP,STAY,,H2 產出文件.template_id,SOURCE_HEADER,,待核：範本表表頭
+B2,H2 產出文件,,FINAL,3,template_key,H2_generated_document.template_key,H2_generated_document.template_key,範本鍵,NAME_INFERRED,,KEEP,STAY,,H2 產出文件.template_key,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,4,job_id,H2_generated_document.job_id,H2_generated_document.job_id,工作的識別碼,NAME_INFERRED,FK→H1.job_id 候選,KEEP,STAY,,H2 產出文件.job_id,SOURCE_HEADER,P-J4,
+B2,H2 產出文件,,FINAL,5,template_version,H2_generated_document.template_version,H2_generated_document.template_version,範本版本,NAME_INFERRED,,KEEP,STAY,,H2 產出文件.template_version,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,6,related_entity_type,H2_generated_document.related_entity_type,H2_generated_document.related_entity_type,文件所屬實體類型（泛用參照）,PRIOR_DOC,,KEEP,STAY,,H2 產出文件.related_entity_type,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,7,related_entity_id,H2_generated_document.related_entity_id,H2_generated_document.related_entity_id,文件所屬實體 ID（泛用參照）,PRIOR_DOC,,KEEP,STAY,,H2 產出文件.related_entity_id,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,8,document_type,H2_generated_document.document_type,H2_generated_document.document_type,文件類型,NAME_INFERRED,,KEEP,STAY,,H2 產出文件.document_type,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,9,series_id,H2_generated_document.series_id,H2_generated_document.series_id,產品系列識別碼；稅率對應鍵之一（O07）,PRIOR_DOC,FK→product_series,KEEP,STAY,,H2 產出文件.series_id,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,10,warehouse_id,H2_generated_document.warehouse_id,H2_generated_document.warehouse_id,倉庫的識別碼,NAME_INFERRED,FK 候選,KEEP,STAY,,H2 產出文件.warehouse_id,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,11,carrier_id,H2_generated_document.carrier_id,H2_generated_document.carrier_id,承運商的識別碼,NAME_INFERRED,FK→carriers,KEEP,STAY,,H2 產出文件.carrier_id,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,12,file_name,H2_generated_document.file_name,H2_generated_document.file_name,檔案名稱,NAME_INFERRED,,KEEP,STAY,,H2 產出文件.file_name,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,13,file_id,H2_generated_document.file_id,H2_generated_document.file_id,檔案的識別碼,NAME_INFERRED,,KEEP,STAY,,H2 產出文件.file_id,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,14,file_url,H2_generated_document.file_url,H2_generated_document.file_url,產出檔案連結；不得預設公開（P-J6 提案）,PRIOR_DOC,,KEEP,STAY,,H2 產出文件.file_url,SOURCE_HEADER,P-J6,提案 P-J6；待核：是否為公開連結
+B2,H2 產出文件,,FINAL,15,pdf_file_id,H2_generated_document.pdf_file_id,H2_generated_document.pdf_file_id,PDF檔案的識別碼,NAME_INFERRED,,KEEP,STAY,,H2 產出文件.pdf_file_id,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,16,pdf_file_url,H2_generated_document.pdf_file_url,H2_generated_document.pdf_file_url,PDF 連結；不得預設公開（P-J6 提案）,PRIOR_DOC,,KEEP,STAY,,H2 產出文件.pdf_file_url,SOURCE_HEADER,P-J6,提案 P-J6；待核：是否為公開連結（同理）
+B2,H2 產出文件,,FINAL,17,output_folder_id,H2_generated_document.output_folder_id,H2_generated_document.output_folder_id,產出檔案所在資料夾參照,PRIOR_DOC,,KEEP,STAY,,H2 產出文件.output_folder_id,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,18,generated_by,H2_generated_document.generated_by,H2_generated_document.generated_by,產生人員,NAME_INFERRED,,KEEP,STAY,,H2 產出文件.generated_by,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,19,generated_at,H2_generated_document.generated_at,H2_generated_document.generated_at,產生時間,NAME_INFERRED,,KEEP,STAY,,H2 產出文件.generated_at,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,20,status,H2_generated_document.status,H2_generated_document.status,狀態（值域未核）,NAME_INFERRED,,KEEP,STAY,,H2 產出文件.status,UNKNOWN,E1,E1；待核：狀態值
+B2,H2 產出文件,,FINAL,21,email_status,H2_generated_document.email_status,H2_generated_document.email_status,Email狀態,NAME_INFERRED,,KEEP,STAY,,H2 產出文件.email_status,SOURCE_HEADER,P-J7,提案 P-J7；待核：是否會多次寄送
+B2,H2 產出文件,,FINAL,22,email_sent_at,H2_generated_document.email_sent_at,H2_generated_document.email_sent_at,Email寄出時間,NAME_INFERRED,,KEEP,STAY,,H2 產出文件.email_sent_at,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,23,regenerated_from_document_id,H2_generated_document.regenerated_from_document_id,H2_generated_document.regenerated_from_document_id,重新產生時指向原文件（舊列保留）,PRIOR_DOC,FK→self,KEEP,STAY,,H2 產出文件.regenerated_from_document_id,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,24,note,H2_generated_document.note,H2_generated_document.note,備註,NAME_INFERRED,,KEEP,STAY,,H2 產出文件.note,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,25,created_at,H2_generated_document.created_at,H2_generated_document.created_at,建立時間,NAME_INFERRED,,KEEP,STAY,,H2 產出文件.created_at,SOURCE_HEADER,,
+B2,H2 產出文件,,FINAL,26,updated_at,H2_generated_document.updated_at,H2_generated_document.updated_at,更新時間,NAME_INFERRED,,KEEP,STAY,,H2 產出文件.updated_at,SOURCE_HEADER,,
+B2,舊 shipment_confirm_jobs,,REFERENCE,1,job_id,shipment_confirm_jobs.job_id,shipment_confirm_jobs.job_id,工作的識別碼,NAME_INFERRED,,KEEP,REFERENCE,,H1 確認工作.job_id,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 shipment_confirm_jobs,,REFERENCE,2,request_key,shipment_confirm_jobs.request_key,shipment_confirm_jobs.request_key,請求去重鍵；同鍵同內容回傳既有工作（P-J1 提案）,PRIOR_DOC,,KEEP,REFERENCE,,H1 確認工作.request_key,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 shipment_confirm_jobs,,REFERENCE,3,request_id,shipment_confirm_jobs.request_id,shipment_confirm_jobs.request_id,需求單的識別碼,NAME_INFERRED,,KEEP,REFERENCE,,（留在舊表）,UNKNOWN,E3,H1 沒有此欄
+B2,舊 shipment_confirm_jobs,,REFERENCE,4,environment_id,shipment_confirm_jobs.environment_id,shipment_confirm_jobs.environment_id,環境的識別碼,NAME_INFERRED,,KEEP,REFERENCE,,（留在舊表）,UNKNOWN,E3,H1 沒有此欄
+B2,舊 shipment_confirm_jobs,,REFERENCE,5,shipment_id,shipment_confirm_jobs.shipment_id,shipment_confirm_jobs.shipment_id,出貨的識別碼,NAME_INFERRED,,KEEP,REFERENCE,,H1 確認工作.shipment_id,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 shipment_confirm_jobs,,REFERENCE,6,accepted_revision,shipment_confirm_jobs.accepted_revision,shipment_confirm_jobs.accepted_revision,接受請求時的出貨版本,PRIOR_DOC,,KEEP,REFERENCE,,H1 確認工作.accepted_revision,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 shipment_confirm_jobs,,REFERENCE,7,input_fingerprint,shipment_confirm_jobs.input_fingerprint,shipment_confirm_jobs.input_fingerprint,輸入內容指紋；同鍵不同內容時拒絕（P-J1 提案）,PRIOR_DOC,,KEEP,REFERENCE,,H1 確認工作.input_fingerprint,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 shipment_confirm_jobs,,REFERENCE,8,route_mode,shipment_confirm_jobs.route_mode,shipment_confirm_jobs.route_mode,路線模式,NAME_INFERRED,,KEEP,REFERENCE,,（留在舊表）,UNKNOWN,E3,H1 沒有此欄
+B2,舊 shipment_confirm_jobs,,REFERENCE,9,route_template_id,shipment_confirm_jobs.route_template_id,shipment_confirm_jobs.route_template_id,路線範本的識別碼,NAME_INFERRED,,KEEP,REFERENCE,,（留在舊表）,UNKNOWN,E3,H1 沒有此欄
+B2,舊 shipment_confirm_jobs,,REFERENCE,10,source,shipment_confirm_jobs.source,shipment_confirm_jobs.source,來源,NAME_INFERRED,,KEEP,REFERENCE,,H1 確認工作.source,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 shipment_confirm_jobs,,REFERENCE,11,state,shipment_confirm_jobs.state,shipment_confirm_jobs.state,州／狀態,NAME_INFERRED,,KEEP,REFERENCE,,H1 確認工作.status,PROPOSAL,E3,值域是否相同未知
+B2,舊 shipment_confirm_jobs,,REFERENCE,12,stage,shipment_confirm_jobs.stage,shipment_confirm_jobs.stage,階段,NAME_INFERRED,,KEEP,REFERENCE,,H1 確認工作.stage,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 shipment_confirm_jobs,,REFERENCE,13,attempts,shipment_confirm_jobs.attempts,shipment_confirm_jobs.attempts,嘗試次數,NAME_INFERRED,,KEEP,REFERENCE,,H1 確認工作.attempt_count,PROPOSAL,E3,可能同義
+B2,舊 shipment_confirm_jobs,,REFERENCE,14,generation,shipment_confirm_jobs.generation,shipment_confirm_jobs.generation,租約接手計數；舊執行者寫入因不符被拒（P-J3 提案）,PRIOR_DOC,,KEEP,REFERENCE,,H1 確認工作.generation,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 shipment_confirm_jobs,,REFERENCE,15,lease_owner,shipment_confirm_jobs.lease_owner,shipment_confirm_jobs.lease_owner,歷史：持有租約的執行者,PRIOR_DOC,,KEEP,REFERENCE,,（留在舊表）,UNKNOWN,E3,H1 沒有；是否刻意拿掉待答
+B2,舊 shipment_confirm_jobs,,REFERENCE,16,lease_until_ms,shipment_confirm_jobs.lease_until_ms,shipment_confirm_jobs.lease_until_ms,歷史：租約到期（epoch 毫秒）,PRIOR_DOC,,KEEP,REFERENCE,,H1 確認工作.lease_expires_at,PROPOSAL,E3,毫秒的時間基準未證實，不可直接轉
+B2,舊 shipment_confirm_jobs,,REFERENCE,17,next_eligible_ms,shipment_confirm_jobs.next_eligible_ms,shipment_confirm_jobs.next_eligible_ms,歷史：下次可執行時間（epoch 毫秒）,PRIOR_DOC,,KEEP,REFERENCE,,H1 確認工作.next_attempt_at,PROPOSAL,E3,同上
+B2,舊 shipment_confirm_jobs,,REFERENCE,18,wait_count,shipment_confirm_jobs.wait_count,shipment_confirm_jobs.wait_count,等待次數,NAME_INFERRED,,KEEP,REFERENCE,,（留在舊表）,UNKNOWN,E3,H1 沒有此欄
+B2,舊 shipment_confirm_jobs,,REFERENCE,19,dispatch_outcome,shipment_confirm_jobs.dispatch_outcome,shipment_confirm_jobs.dispatch_outcome,歷史：出貨承諾結果,PRIOR_DOC,,KEEP,REFERENCE,,H1 確認工作.dispatch_committed_at（只能部分對應）,PROPOSAL,E3,結果不是時間；失敗或不明的結果沒有地方放
+B2,舊 shipment_confirm_jobs,,REFERENCE,20,documents_json,shipment_confirm_jobs.documents_json,shipment_confirm_jobs.documents_json,歷史：工作列內的文件清單；新設計改由文件表 job_id 回連,PRIOR_DOC,,KEEP,REFERENCE,,H2 產出文件.job_id（一工作多文件）,PROPOSAL,E3,逐份拆列前要核對內容
+B2,舊 shipment_confirm_jobs,,REFERENCE,21,last_error_code,shipment_confirm_jobs.last_error_code,shipment_confirm_jobs.last_error_code,最後錯誤代碼,NAME_INFERRED,,KEEP,REFERENCE,,H1 確認工作.last_error_code,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 shipment_confirm_jobs,,REFERENCE,22,last_error_stage,shipment_confirm_jobs.last_error_stage,shipment_confirm_jobs.last_error_stage,最後錯誤階段,NAME_INFERRED,,KEEP,REFERENCE,,（留在舊表）,UNKNOWN,E3,H1 沒有；失敗發生在哪一步會遺失
+B2,舊 shipment_confirm_jobs,,REFERENCE,23,last_error_at,shipment_confirm_jobs.last_error_at,shipment_confirm_jobs.last_error_at,最後錯誤時間,NAME_INFERRED,,KEEP,REFERENCE,,（留在舊表）,UNKNOWN,E3,H1 沒有；失敗時間會遺失
+B2,舊 shipment_confirm_jobs,,REFERENCE,24,last_error_message,shipment_confirm_jobs.last_error_message,shipment_confirm_jobs.last_error_message,最後錯誤訊息；顯示前需去敏（P-J5 提案）,PRIOR_DOC,,KEEP,REFERENCE,,H1 確認工作.last_error_message,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 shipment_confirm_jobs,,REFERENCE,25,run_key,shipment_confirm_jobs.run_key,shipment_confirm_jobs.run_key,執行鍵,NAME_INFERRED,,KEEP,REFERENCE,,（留在舊表）,UNKNOWN,E3,H1 沒有此欄
+B2,舊 shipment_confirm_jobs,,REFERENCE,26,accepted_by,shipment_confirm_jobs.accepted_by,shipment_confirm_jobs.accepted_by,接受人員,NAME_INFERRED,,KEEP,REFERENCE,,H1 確認工作.requested_by,PROPOSAL,E3,接受人不一定等於申請人
+B2,舊 shipment_confirm_jobs,,REFERENCE,27,accepted_at,shipment_confirm_jobs.accepted_at,shipment_confirm_jobs.accepted_at,接受時間,NAME_INFERRED,,KEEP,REFERENCE,,H1 確認工作.created_at,PROPOSAL,E3,接受時間不一定等於建立時間
+B2,舊 shipment_confirm_jobs,,REFERENCE,28,updated_at,shipment_confirm_jobs.updated_at,shipment_confirm_jobs.updated_at,更新時間,NAME_INFERRED,,KEEP,REFERENCE,,H1 確認工作.updated_at,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 shipment_confirm_jobs,,REFERENCE,29,completed_at,shipment_confirm_jobs.completed_at,shipment_confirm_jobs.completed_at,完成時間,NAME_INFERRED,,KEEP,REFERENCE,,H1 確認工作.completed_at,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 shipment_confirm_jobs,,REFERENCE,30,contract_version,shipment_confirm_jobs.contract_version,shipment_confirm_jobs.contract_version,契約版本,NAME_INFERRED,,KEEP,REFERENCE,,（留在舊表）,UNKNOWN,E3,H1 沒有此欄
+B2,舊 generated_documents,,REFERENCE,1,document_id,generated_documents.document_id,generated_documents.document_id,文件的識別碼,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.document_id,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,2,template_id,generated_documents.template_id,generated_documents.template_id,範本的識別碼,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.template_id,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,3,template_key,generated_documents.template_key,generated_documents.template_key,範本鍵,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.template_key,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,4,template_version,generated_documents.template_version,generated_documents.template_version,範本版本,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.template_version,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,5,related_entity_type,generated_documents.related_entity_type,generated_documents.related_entity_type,文件所屬實體類型（泛用參照）,PRIOR_DOC,,KEEP,REFERENCE,,H2 產出文件.related_entity_type,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,6,related_entity_id,generated_documents.related_entity_id,generated_documents.related_entity_id,文件所屬實體 ID（泛用參照）,PRIOR_DOC,,KEEP,REFERENCE,,H2 產出文件.related_entity_id,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,7,document_type,generated_documents.document_type,generated_documents.document_type,文件類型,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.document_type,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,8,series,generated_documents.series,generated_documents.series,系列,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.series_id,PROPOSAL,E3,文字能否唯一對到系列待核
+B2,舊 generated_documents,,REFERENCE,9,sku,generated_documents.sku,generated_documents.sku,SKU,NAME_INFERRED,,KEEP,REFERENCE,,（留在舊表）,UNKNOWN,E3,H2 沒有此欄
+B2,舊 generated_documents,,REFERENCE,10,supplier_id,generated_documents.supplier_id,generated_documents.supplier_id,供應商的識別碼,NAME_INFERRED,,KEEP,REFERENCE,,（留在舊表）,UNKNOWN,E3,H2 沒有此欄
+B2,舊 generated_documents,,REFERENCE,11,factory_id,generated_documents.factory_id,generated_documents.factory_id,工廠的識別碼,NAME_INFERRED,,KEEP,REFERENCE,,（留在舊表）,UNKNOWN,E3,H2 沒有此欄
+B2,舊 generated_documents,,REFERENCE,12,carrier_id,generated_documents.carrier_id,generated_documents.carrier_id,承運商的識別碼,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.carrier_id,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,13,country,generated_documents.country,generated_documents.country,國家,NAME_INFERRED,,KEEP,REFERENCE,,（留在舊表）,UNKNOWN,E3,H2 沒有此欄
+B2,舊 generated_documents,,REFERENCE,14,marketplace,generated_documents.marketplace,generated_documents.marketplace,平台,NAME_INFERRED,,KEEP,REFERENCE,,（留在舊表）,UNKNOWN,E3,H2 沒有此欄
+B2,舊 generated_documents,,REFERENCE,15,language,generated_documents.language,generated_documents.language,語言,NAME_INFERRED,,KEEP,REFERENCE,,（留在舊表）,UNKNOWN,E3,H2 沒有此欄
+B2,舊 generated_documents,,REFERENCE,16,file_name,generated_documents.file_name,generated_documents.file_name,檔案名稱,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.file_name,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,17,file_id,generated_documents.file_id,generated_documents.file_id,檔案的識別碼,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.file_id,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,18,file_url,generated_documents.file_url,generated_documents.file_url,產出檔案連結；不得預設公開（P-J6 提案）,PRIOR_DOC,,KEEP,REFERENCE,,H2 產出文件.file_url,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,19,pdf_file_id,generated_documents.pdf_file_id,generated_documents.pdf_file_id,PDF檔案的識別碼,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.pdf_file_id,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,20,pdf_file_url,generated_documents.pdf_file_url,generated_documents.pdf_file_url,PDF 連結；不得預設公開（P-J6 提案）,PRIOR_DOC,,KEEP,REFERENCE,,H2 產出文件.pdf_file_url,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,21,output_folder_id,generated_documents.output_folder_id,generated_documents.output_folder_id,產出檔案所在資料夾參照,PRIOR_DOC,,KEEP,REFERENCE,,H2 產出文件.output_folder_id,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,22,generated_by,generated_documents.generated_by,generated_documents.generated_by,產生人員,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.generated_by,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,23,generated_at,generated_documents.generated_at,generated_documents.generated_at,產生時間,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.generated_at,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,24,status,generated_documents.status,generated_documents.status,狀態（值域未核）,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.status,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,25,email_status,generated_documents.email_status,generated_documents.email_status,Email狀態,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.email_status,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,26,email_sent_at,generated_documents.email_sent_at,generated_documents.email_sent_at,Email寄出時間,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.email_sent_at,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,27,regenerated_from_document_id,generated_documents.regenerated_from_document_id,generated_documents.regenerated_from_document_id,重新產生時指向原文件（舊列保留）,PRIOR_DOC,,KEEP,REFERENCE,,H2 產出文件.regenerated_from_document_id,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,28,note,generated_documents.note,generated_documents.note,備註,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.note,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,29,created_at,generated_documents.created_at,generated_documents.created_at,建立時間,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.created_at,PROPOSAL,E3,同名；是否同一張表未證實
+B2,舊 generated_documents,,REFERENCE,30,updated_at,generated_documents.updated_at,generated_documents.updated_at,更新時間,NAME_INFERRED,,KEEP,REFERENCE,,H2 產出文件.updated_at,PROPOSAL,E3,同名；是否同一張表未證實
