@@ -1,0 +1,64 @@
+card,tab,physical_name,tab_role,seq,column,field_id,source_columns,meaning,meaning_basis,key_candidate,now,final,gate,destination,authority,refs,open_note
+B4,mixed_carton_rules,,FINAL,1,mixed_carton_rule_id,mixed_carton_rules.mixed_carton_rule_id,mixed_carton_rules.mixed_carton_rule_id,混箱規則的識別碼,NAME_INFERRED,,KEEP,STAY,,mixed_carton_rules.mixed_carton_rule_id,SOURCE_HEADER,,待核：規則目前是否被流程讀取
+B4,mixed_carton_rules,,FINAL,2,rule_name,mixed_carton_rules.rule_name,mixed_carton_rules.rule_name,規則名稱,NAME_INFERRED,,KEEP,STAY,,mixed_carton_rules.rule_name,SOURCE_HEADER,,待核：規則目前是否被流程讀取
+B4,mixed_carton_rules,,FINAL,3,company,mixed_carton_rules.company,mixed_carton_rules.company,公司,NAME_INFERRED,,KEEP,STAY,,mixed_carton_rules.company,UNKNOWN,E8,文字；空白是否代表全公司適用未知
+B4,mixed_carton_rules,,FINAL,4,carton_type,mixed_carton_rules.carton_type,mixed_carton_rules.carton_type,箱類型,NAME_INFERRED,,KEEP,STAY,,mixed_carton_rules.carton_type,SOURCE_HEADER,,待核：規則目前是否被流程讀取
+B4,mixed_carton_rules,,FINAL,5,allowed_sku_group,mixed_carton_rules.allowed_sku_group,mixed_carton_rules.allowed_sku_group,允許同箱的 SKU 群組,PRIOR_DOC,,KEEP,STAY,,mixed_carton_rules.allowed_sku_group,UNKNOWN,E8,群組由誰定義、格式為何未知
+B4,mixed_carton_rules,,FINAL,6,sku,mixed_carton_rules.sku,mixed_carton_rules.sku,SKU,NAME_INFERRED,,KEEP,STAY,,mixed_carton_rules.sku,SOURCE_HEADER,,待核：規則目前是否被流程讀取
+B4,mixed_carton_rules,,FINAL,7,compatible_sku,mixed_carton_rules.compatible_sku,mixed_carton_rules.compatible_sku,可與 sku 同箱的 SKU,PRIOR_DOC,,KEEP,STAY,,mixed_carton_rules.compatible_sku,UNKNOWN,Q9,A 可配 B 是否等於 B 可配 A 未知
+B4,mixed_carton_rules,,FINAL,8,max_units_per_carton,mixed_carton_rules.max_units_per_carton,mixed_carton_rules.max_units_per_carton,每箱件數上限,PRIOR_DOC,,KEEP,STAY,,mixed_carton_rules.max_units_per_carton,UNKNOWN,E8,是整箱合計上限，或單一 SKU 上限，未知
+B4,mixed_carton_rules,,FINAL,9,is_allowed,mixed_carton_rules.is_allowed,mixed_carton_rules.is_allowed,此配對是否允許同箱,PRIOR_DOC,,KEEP,STAY,,mixed_carton_rules.is_allowed,SOURCE_HEADER,Q9,待核：規則目前是否被流程讀取
+B4,mixed_carton_rules,,FINAL,10,priority,mixed_carton_rules.priority,mixed_carton_rules.priority,優先序,NAME_INFERRED,,KEEP,STAY,,mixed_carton_rules.priority,UNKNOWN,E8,多條規則衝突時怎麼用未知
+B4,mixed_carton_rules,,FINAL,11,note,mixed_carton_rules.note,mixed_carton_rules.note,備註,NAME_INFERRED,,KEEP,STAY,,mixed_carton_rules.note,SOURCE_HEADER,,待核：規則目前是否被流程讀取
+B4,mixed_carton_rules,,FINAL,12,created_at,mixed_carton_rules.created_at,mixed_carton_rules.created_at,建立時間,NAME_INFERRED,,KEEP,STAY,,mixed_carton_rules.created_at,SOURCE_HEADER,,待核：規則目前是否被流程讀取
+B4,mixed_carton_rules,,FINAL,13,updated_at,mixed_carton_rules.updated_at,mixed_carton_rules.updated_at,更新時間,NAME_INFERRED,,KEEP,STAY,,mixed_carton_rules.updated_at,SOURCE_HEADER,,待核：規則目前是否被流程讀取
+B4,shipment_lines,,FINAL,1,shipment_line_id,shipment_lines.shipment_line_id,shipment_lines.shipment_line_id,出貨行的識別碼,NAME_INFERRED,,KEEP,STAY,,shipment_lines.shipment_line_id,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,2,shipment_id,shipment_lines.shipment_id,shipment_lines.shipment_id,出貨的識別碼,NAME_INFERRED,FK → shipments（依欄名推定）,KEEP,STAY,,shipment_lines.shipment_id,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,3,shipping_plan_line_id,shipment_lines.shipping_plan_line_id,shipment_lines.shipping_plan_line_id,運送計畫行的識別碼,NAME_INFERRED,,KEEP,STAY,,shipment_lines.shipping_plan_line_id,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,4,sku,shipment_lines.sku,shipment_lines.sku,SKU,NAME_INFERRED,,KEEP,STAY,,shipment_lines.sku,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,5,expiration_date,shipment_lines.expiration_date,shipment_lines.expiration_date,到期日期,NAME_INFERRED,,KEEP,STAY,,shipment_lines.expiration_date,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,6,inventory_status,shipment_lines.inventory_status,shipment_lines.inventory_status,庫存狀態,NAME_INFERRED,,KEEP,STAY,,shipment_lines.inventory_status,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,7,source_inventory_location_id,shipment_lines.source_inventory_location_id,shipment_lines.source_inventory_location_id,來源庫存地點的識別碼,NAME_INFERRED,,KEEP,STAY,,shipment_lines.source_inventory_location_id,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,8,source_outbound_line_id,shipment_lines.source_outbound_line_id,shipment_lines.source_outbound_line_id,來源出庫行的識別碼,NAME_INFERRED,,KEEP,STAY,,shipment_lines.source_outbound_line_id,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,9,source_inbound_line_id,shipment_lines.source_inbound_line_id,shipment_lines.source_inbound_line_id,來源入庫行的識別碼,NAME_INFERRED,,KEEP,STAY,,shipment_lines.source_inbound_line_id,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,10,shipment_qty,shipment_lines.shipment_qty,shipment_lines.shipment_qty,出貨數量,NAME_INFERRED,,KEEP,STAY,,shipment_lines.shipment_qty,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,11,shipment_received_qty,shipment_lines.shipment_received_qty,shipment_lines.shipment_received_qty,出貨已收數量,NAME_INFERRED,,KEEP,STAY,,shipment_lines.shipment_received_qty,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,12,factory_stock_allocation_qty,shipment_lines.factory_stock_allocation_qty,shipment_lines.factory_stock_allocation_qty,工廠庫存分配數量,NAME_INFERRED,,KEEP,STAY,,shipment_lines.factory_stock_allocation_qty,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,13,shipment_carton_qty,shipment_lines.shipment_carton_qty,shipment_lines.shipment_carton_qty,出貨箱數量,NAME_INFERRED,,KEEP,STAY,,shipment_lines.shipment_carton_qty,SOURCE_HEADER,,多行共用同一箱號時，直接加總會重複計箱
+B4,shipment_lines,,FINAL,14,carton_no_start,shipment_lines.carton_no_start,shipment_lines.carton_no_start,箱號區間起；無法表達同箱多 SKU,PRIOR_DOC,,KEEP,STAY,,shipment_lines.carton_no_start,UNKNOWN,E8,多行共用同一箱號是否代表同箱，現況未知
+B4,shipment_lines,,FINAL,15,carton_no_end,shipment_lines.carton_no_end,shipment_lines.carton_no_end,箱號區間迄,PRIOR_DOC,,KEEP,STAY,,shipment_lines.carton_no_end,UNKNOWN,E8,同 carton_no_start
+B4,shipment_lines,,FINAL,16,units_per_carton,shipment_lines.units_per_carton,shipment_lines.units_per_carton,件數每箱,NAME_INFERRED,,KEEP,STAY,,shipment_lines.units_per_carton,SOURCE_HEADER,,一行只有一個值；同一行各箱件數不同就表達不了
+B4,shipment_lines,,FINAL,17,shipment_carton_cbm,shipment_lines.shipment_carton_cbm,shipment_lines.shipment_carton_cbm,出貨箱材積(CBM),NAME_INFERRED,,KEEP,STAY,,shipment_lines.shipment_carton_cbm,SOURCE_HEADER,,混箱時歸哪一行未知
+B4,shipment_lines,,FINAL,18,gross_weight,shipment_lines.gross_weight,shipment_lines.gross_weight,毛重量,NAME_INFERRED,,KEEP,STAY,,shipment_lines.gross_weight,SOURCE_HEADER,,混箱時歸哪一行未知
+B4,shipment_lines,,FINAL,19,net_weight,shipment_lines.net_weight,shipment_lines.net_weight,淨重量,NAME_INFERRED,,KEEP,STAY,,shipment_lines.net_weight,SOURCE_HEADER,,混箱時歸哪一行未知
+B4,shipment_lines,,FINAL,20,purchase_order_line_id,shipment_lines.purchase_order_line_id,shipment_lines.purchase_order_line_id,採購單行的識別碼,NAME_INFERRED,FK → purchase_order_lines（依欄名推定）,KEEP,STAY,,shipment_lines.purchase_order_line_id,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,21,note,shipment_lines.note,shipment_lines.note,備註,NAME_INFERRED,,KEEP,STAY,,shipment_lines.note,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,22,created_at,shipment_lines.created_at,shipment_lines.created_at,建立時間,NAME_INFERRED,,KEEP,STAY,,shipment_lines.created_at,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,23,updated_at,shipment_lines.updated_at,shipment_lines.updated_at,更新時間,NAME_INFERRED,,KEEP,STAY,,shipment_lines.updated_at,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,24,snapshot_current_stock,shipment_lines.snapshot_current_stock,shipment_lines.snapshot_current_stock,快照目前庫存,NAME_INFERRED,,KEEP,STAY,,shipment_lines.snapshot_current_stock,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,25,snapshot_avg_sales_per_day,shipment_lines.snapshot_avg_sales_per_day,shipment_lines.snapshot_avg_sales_per_day,快照平均銷售每每日,NAME_INFERRED,,KEEP,STAY,,shipment_lines.snapshot_avg_sales_per_day,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,26,snapshot_days_of_supply,shipment_lines.snapshot_days_of_supply,shipment_lines.snapshot_days_of_supply,快照天數的供給,NAME_INFERRED,,KEEP,STAY,,shipment_lines.snapshot_days_of_supply,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,27,snapshot_suggested_qty,shipment_lines.snapshot_suggested_qty,shipment_lines.snapshot_suggested_qty,快照建議數量,NAME_INFERRED,,KEEP,STAY,,shipment_lines.snapshot_suggested_qty,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,28,snapshot_target_days,shipment_lines.snapshot_target_days,shipment_lines.snapshot_target_days,快照目標天數,NAME_INFERRED,,KEEP,STAY,,shipment_lines.snapshot_target_days,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,29,snapshot_fc_context,shipment_lines.snapshot_fc_context,shipment_lines.snapshot_fc_context,快照FC情境,NAME_INFERRED,,KEEP,STAY,,shipment_lines.snapshot_fc_context,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,30,snapshot_event_context,shipment_lines.snapshot_event_context,shipment_lines.snapshot_event_context,快照事件情境,NAME_INFERRED,,KEEP,STAY,,shipment_lines.snapshot_event_context,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,31,snapshot_avg_sales_source,shipment_lines.snapshot_avg_sales_source,shipment_lines.snapshot_avg_sales_source,快照平均銷售來源,NAME_INFERRED,,KEEP,STAY,,shipment_lines.snapshot_avg_sales_source,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,32,snapshot_avg_sales_warning,shipment_lines.snapshot_avg_sales_warning,shipment_lines.snapshot_avg_sales_warning,快照平均銷售警示,NAME_INFERRED,,KEEP,STAY,,shipment_lines.snapshot_avg_sales_warning,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,33,line_status,shipment_lines.line_status,shipment_lines.line_status,行狀態,NAME_INFERRED,,KEEP,STAY,,shipment_lines.line_status,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,34,opening_received_qty,shipment_lines.opening_received_qty,shipment_lines.opening_received_qty,期初已收數量,NAME_INFERRED,,KEEP,STAY,,shipment_lines.opening_received_qty,SOURCE_HEADER,,
+B4,shipment_lines,,FINAL,35,import_batch_id,shipment_lines.import_batch_id,shipment_lines.import_batch_id,匯入／進口批次的識別碼,NAME_INFERRED,,KEEP,STAY,,shipment_lines.import_batch_id,SOURCE_HEADER,,
+B4,shipment_cartons,,OPTION,1,shipment_id,NEW:shipment_cartons.shipment_id,,所屬出貨,PRIOR_DOC,PK（組合）；FK → shipments,NOT_PRESENT,OPTION,,,PROPOSAL,,現有箱子／箱內容表是否已存在（E8）；混箱限制（Q9）
+B4,shipment_cartons,,OPTION,2,carton_no,NEW:shipment_cartons.carton_no,,同一出貨內的箱號,PRIOR_DOC,PK（組合）,NOT_PRESENT,OPTION,,,PROPOSAL,,現有箱子／箱內容表是否已存在（E8）；混箱限制（Q9）
+B4,shipment_cartons,,OPTION,3,carton_version,NEW:shipment_cartons.carton_version,,改箱開新版本，不覆蓋舊版,PRIOR_DOC,PK（組合）,NOT_PRESENT,OPTION,,,PROPOSAL,,現有箱子／箱內容表是否已存在（E8）；混箱限制（Q9）
+B4,shipment_cartons,,OPTION,4,length,NEW:shipment_cartons.length,,箱長,PRIOR_DOC,CHECK > 0（候選）,NOT_PRESENT,OPTION,,,PROPOSAL,,現有箱子／箱內容表是否已存在（E8）；混箱限制（Q9）
+B4,shipment_cartons,,OPTION,5,width,NEW:shipment_cartons.width,,箱寬,PRIOR_DOC,CHECK > 0（候選）,NOT_PRESENT,OPTION,,,PROPOSAL,,現有箱子／箱內容表是否已存在（E8）；混箱限制（Q9）
+B4,shipment_cartons,,OPTION,6,height,NEW:shipment_cartons.height,,箱高,PRIOR_DOC,CHECK > 0（候選）,NOT_PRESENT,OPTION,,,PROPOSAL,,現有箱子／箱內容表是否已存在（E8）；混箱限制（Q9）
+B4,shipment_cartons,,OPTION,7,dimension_unit,NEW:shipment_cartons.dimension_unit,,尺寸單位,PRIOR_DOC,,NOT_PRESENT,OPTION,,,PROPOSAL,,現有箱子／箱內容表是否已存在（E8）；混箱限制（Q9）
+B4,shipment_cartons,,OPTION,8,gross_weight,NEW:shipment_cartons.gross_weight,,箱毛重,PRIOR_DOC,CHECK ≥ 0（候選）,NOT_PRESENT,OPTION,,,PROPOSAL,,現有箱子／箱內容表是否已存在（E8）；混箱限制（Q9）
+B4,shipment_cartons,,OPTION,9,weight_unit,NEW:shipment_cartons.weight_unit,,重量單位,PRIOR_DOC,,NOT_PRESENT,OPTION,,,PROPOSAL,,現有箱子／箱內容表是否已存在（E8）；混箱限制（Q9）
+B4,shipment_cartons,,OPTION,10,status,NEW:shipment_cartons.status,,箱狀態（值域未定）,PRIOR_DOC,,NOT_PRESENT,OPTION,,,PROPOSAL,,現有箱子／箱內容表是否已存在（E8）；混箱限制（Q9）
+B4,shipment_carton_contents,,OPTION,1,shipment_id,NEW:shipment_carton_contents.shipment_id,,所屬出貨,PRIOR_DOC,PK（組合）；FK → shipment_cartons,NOT_PRESENT,OPTION,,,PROPOSAL,,舊箱號區間只能把單一 SKU 展開；混箱舊資料沒記，不能回填
+B4,shipment_carton_contents,,OPTION,2,carton_no,NEW:shipment_carton_contents.carton_no,,箱號,PRIOR_DOC,PK（組合）；FK → shipment_cartons,NOT_PRESENT,OPTION,,,PROPOSAL,,舊箱號區間只能把單一 SKU 展開；混箱舊資料沒記，不能回填
+B4,shipment_carton_contents,,OPTION,3,carton_version,NEW:shipment_carton_contents.carton_version,,箱版本,PRIOR_DOC,PK（組合）；FK → shipment_cartons,NOT_PRESENT,OPTION,,,PROPOSAL,,舊箱號區間只能把單一 SKU 展開；混箱舊資料沒記，不能回填
+B4,shipment_carton_contents,,OPTION,4,shipment_line_id,NEW:shipment_carton_contents.shipment_line_id,,指回出貨行,PRIOR_DOC,PK（組合）；FK → shipment_lines,NOT_PRESENT,OPTION,,,PROPOSAL,,舊箱號區間只能把單一 SKU 展開；混箱舊資料沒記，不能回填
+B4,shipment_carton_contents,,OPTION,5,qty,NEW:shipment_carton_contents.qty,,這一箱放了這一行的數量；同一行所有箱加總不得超過 shipment_qty（P-K2 提案）,PRIOR_DOC,CHECK > 0（候選）,NOT_PRESENT,OPTION,,,PROPOSAL,,舊箱號區間只能把單一 SKU 展開；混箱舊資料沒記，不能回填

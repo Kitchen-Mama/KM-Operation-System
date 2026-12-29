@@ -34,7 +34,7 @@ function build(card, inputs) {
         card: card.id, tab: meta.name, physical_name: meta.physical || '', tab_role: meta.role, seq: ++seq, column: r.column, field_id: id,
         source_columns: r.source_columns, meaning: o.meaning || r.purpose, meaning_basis: o.basis || (r.purpose_certainty === 'DOC' ? 'PRIOR_DOC' : 'NAME_INFERRED'),
         key_candidate: r.key_candidate, now: isNew ? 'NOT_PRESENT' : 'KEEP',
-        final: o.final || (isNew ? 'PROPOSED' : meta.final || 'STAY'), gate: o.gate || '', destination: o.to || (isNew ? '' : meta.name + '.' + r.column),
+        final: o.final || (isNew ? meta.newFinal || 'PROPOSED' : meta.final || 'STAY'), gate: o.gate || '', destination: o.to || (isNew ? '' : meta.name + '.' + r.column),
         authority: o.authority || (isNew ? 'PROPOSAL' : 'SOURCE_HEADER'), refs: o.refs || '', open_note: o.note !== undefined ? o.note : r.pending
       };
       if (!isNew) { if (sources.has(id)) throw Error('DUP ' + id); sources.add(id); }
@@ -77,7 +77,8 @@ function renderTabs(card, rows) {
     L.push('', `### ${n}${mine[0].physical_name ? `（實體名 \`${mine[0].physical_name}\`，不改名）` : ''}`, '');
     if (t.role === 'FINAL') {
       L.push(`**最終候選表頭（${t.afterGates} 欄；\`＋\` 是尚未核准的提案欄）**`, '', '```text', mine.filter(r => ['STAY', 'PROPOSED'].includes(r.final)).map(r => (r.final === 'PROPOSED' ? '＋' : '') + r.column).join(', '), '```');
-    } else L.push(`**${card.roles[t.role]}：原表頭全部保留（${mine.length} 欄）**`, '', '```text', mine.map(r => r.column).join(', '), '```');
+    } else if (t.role === 'OPTION') L.push(`**選項表頭（${mine.length} 欄，未採用、不計入最終候選）**`, '', '```text', mine.map(r => r.column).join(', '), '```');
+    else L.push(`**${card.roles[t.role]}：原表頭全部保留（${mine.length} 欄）**`, '', '```text', mine.map(r => r.column).join(', '), '```');
     const lv = mine.filter(r => r.final === 'LEAVE_AFTER_GATE');
     if (lv.length) { L.push('', '條件通過前全部保留；通過後才可退：', '', '| 欄位 | 改從哪裡讀 | 條件 |', '|---|---|---|'); lv.forEach(r => L.push(`| ${r.column} | ${cell(r.destination)} | ${r.gate} |`)); }
     const nw = mine.filter(r => r.now === 'NOT_PRESENT');
