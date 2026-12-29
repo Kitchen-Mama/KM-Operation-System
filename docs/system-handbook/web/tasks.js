@@ -1,7 +1,7 @@
 (function(){
   'use strict';
   const M=window.KMTaskModel,C=window.KMTaskCatalog,H=C.hierarchy,$=id=>document.getElementById(id);
-  const statusNames={ready:'待開始',doing:'進行中',review:'待確認',done:'已完成',blocked:'阻擋'};
+  const statusNames={ready:'待開始',doing:'進行中',review:'待驗收',done:'已完成',blocked:'阻擋'};
   const ownerNames={owner:'我',claude:'Claude'},roleFilters=[['owner','role.owner'],['claude','role.claude'],['codex','role.codex'],['ace','role.ace']];
   const ACE_KEY='km.one.tasks.ace-reports.v1',repo={repository:(window.KMDelivery&&window.KMDelivery.repository)||''};
   let state=M.initial(C),baseRaw=null,memoryOnly=false,locked=false,selected=null,owner='owner',item='',query='',status='',archived=false,editId=null,formStart='',handoffStart='',incoming=null,incomingCatalog=false,toastTimer,attention='',spotlightTimer,refreshRecord=null,aceTask=null,aceStart='';
