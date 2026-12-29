@@ -1,0 +1,31 @@
+{
+  "guardEvents": 0,
+  "tables": 5,
+  "columns": 96,
+  "perTable": {
+    "carriers": 19,
+    "carrier_services": 16,
+    "carrier_service_lead_times": 14,
+    "carrier_service_slots": 15,
+    "carrier_rate_cards": 32
+  },
+  "pendingD15": 6,
+  "ownerDirectionColumns": 90,
+  "ruleConfirmed": 13,
+  "ruleProposed": 17,
+  "ruleOpen": 29,
+  "legacyColumns": 104,
+  "legacyPerTable": {
+    "carriers": 19,
+    "carrier_lead_times": 22,
+    "carrier_service_schedules": 23,
+    "carrier_rate_cards": 40
+  },
+  "legacyByAction": {
+    "KEEP_SAME_NAME": 77,
+    "MOVE_TO_SERVICE_INHERIT": 22,
+    "KEY_TO_SERVICE": 3,
+    "DERIVE_DISPLAY": 2
+  },
+  "legacyUnmapped": 0
+}

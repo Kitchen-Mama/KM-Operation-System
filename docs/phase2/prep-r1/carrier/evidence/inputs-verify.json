@@ -1,0 +1,88 @@
+{
+  "pinsVerified": 3,
+  "legacyEqual": true,
+  "legacyDiff": {
+    "carriers": {
+      "input": 19,
+      "model": 19,
+      "sameOrderAndNames": true
+    },
+    "carrier_lead_times": {
+      "input": 22,
+      "model": 22,
+      "sameOrderAndNames": true
+    },
+    "carrier_service_schedules": {
+      "input": 23,
+      "model": 23,
+      "sameOrderAndNames": true
+    },
+    "carrier_rate_cards": {
+      "input": 40,
+      "model": 40,
+      "sameOrderAndNames": true
+    }
+  },
+  "extraLegacyTables": [],
+  "targetDiff": {
+    "carriers": {
+      "claude2": 19,
+      "candidate": 19,
+      "removed": [],
+      "added": []
+    },
+    "carrier_services": {
+      "claude2": 16,
+      "candidate": 16,
+      "removed": [],
+      "added": []
+    },
+    "carrier_service_lead_times": {
+      "claude2": 14,
+      "candidate": 14,
+      "removed": [],
+      "added": []
+    },
+    "carrier_service_slots": {
+      "claude2": 15,
+      "candidate": 15,
+      "removed": [],
+      "added": []
+    },
+    "carrier_rate_cards": {
+      "claude2": 33,
+      "candidate": 32,
+      "removed": [
+        "origin_city"
+      ],
+      "added": []
+    }
+  },
+  "decisionIds": [
+    {
+      "id": "Q1",
+      "present": true
+    },
+    {
+      "id": "Q2",
+      "present": true
+    },
+    {
+      "id": "Q3",
+      "present": true
+    },
+    {
+      "id": "Q4",
+      "present": true
+    },
+    {
+      "id": "Q12",
+      "present": true
+    },
+    {
+      "id": "D15",
+      "present": true
+    }
+  ],
+  "guardEvents": 0
+}

@@ -1,0 +1,869 @@
+{
+  "label": "formal-1",
+  "total": 58,
+  "passed": 58,
+  "failed": 0,
+  "byGroup": {
+    "structure": {
+      "total": 13,
+      "passed": 13
+    },
+    "origin": {
+      "total": 12,
+      "passed": 12
+    },
+    "postal": {
+      "total": 5,
+      "passed": 5
+    },
+    "currency": {
+      "total": 4,
+      "passed": 4
+    },
+    "fees": {
+      "total": 4,
+      "passed": 4
+    },
+    "zero-unknown": {
+      "total": 3,
+      "passed": 3
+    },
+    "slots": {
+      "total": 4,
+      "passed": 4
+    },
+    "example": {
+      "total": 3,
+      "passed": 3
+    },
+    "periods": {
+      "total": 4,
+      "passed": 4
+    },
+    "migration": {
+      "total": 6,
+      "passed": 6
+    }
+  },
+  "guardEvents": 0,
+  "results": [
+    {
+      "id": "S01",
+      "group": "structure",
+      "what": "exactly five physical tables, no fee table",
+      "pass": true,
+      "observed": [
+        "carriers",
+        "carrier_services",
+        "carrier_service_lead_times",
+        "carrier_service_slots",
+        "carrier_rate_cards"
+      ]
+    },
+    {
+      "id": "S02",
+      "group": "structure",
+      "what": "column counts 19/16/14/15/32 = 96",
+      "pass": true,
+      "observed": [
+        19,
+        16,
+        14,
+        15,
+        32
+      ]
+    },
+    {
+      "id": "S03",
+      "group": "structure",
+      "what": "every one of 104 legacy columns has exactly one destination, none unmapped",
+      "pass": true,
+      "observed": {
+        "rows": 104,
+        "unique": 104
+      }
+    },
+    {
+      "id": "S04",
+      "group": "structure",
+      "what": "legacy child PKs and carrier_id are preserved unchanged",
+      "pass": true,
+      "observed": [
+        "carriers.carrier_id",
+        "carrier_lead_times.lead_time_id",
+        "carrier_service_schedules.service_schedule_id",
+        "carrier_rate_cards.rate_card_id"
+      ]
+    },
+    {
+      "id": "S05",
+      "group": "structure",
+      "what": "D15 six service columns are PENDING_D15 with no default applied as approved",
+      "pass": true,
+      "observed": [
+        "service_name",
+        "default_schedule_timezone",
+        "is_active",
+        "note",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "id": "S06",
+      "group": "structure",
+      "what": "lead times, slots and rates reference service_id only (no slot or lead-time link on rates)",
+      "pass": true,
+      "observed": [
+        "service_id -> carrier_services.service_id (RESTRICT)",
+        "service_id -> carrier_services.service_id (RESTRICT)",
+        "service_id -> carrier_services.service_id (RESTRICT)"
+      ]
+    },
+    {
+      "id": "S07",
+      "group": "structure",
+      "what": "route facts live only on carrier_services (children do not repeat them)",
+      "pass": true,
+      "observed": []
+    },
+    {
+      "id": "S08",
+      "group": "structure",
+      "what": "origin_country NOT NULL and origin_city nullable on services (Q1)",
+      "pass": true,
+      "observed": [
+        "NOT NULL",
+        "NULL"
+      ]
+    },
+    {
+      "id": "S09",
+      "group": "structure",
+      "what": "USD default applies to new rows only; fuel percent and per-ticket fees are CONFIRMED; open parts tagged QA-2",
+      "pass": true,
+      "observed": {
+        "def": "'USD' for NEW rows only (Owner default); legacy blanks are not auto-filled"
+      }
+    },
+    {
+      "id": "S10",
+      "group": "structure",
+      "what": "postal columns are text and never numeric",
+      "pass": true,
+      "observed": [
+        "text",
+        "text"
+      ]
+    },
+    {
+      "id": "S11",
+      "group": "structure",
+      "what": "weekday columns carry no applied CHECK while the encoding is open",
+      "pass": true,
+      "observed": [
+        "",
+        ""
+      ]
+    },
+    {
+      "id": "S12",
+      "group": "structure",
+      "what": "no slot interval/recurrence column exists (fixed weekdays only)",
+      "pass": true,
+      "observed": []
+    },
+    {
+      "id": "S13",
+      "group": "structure",
+      "what": "generated files match the model (CSV row counts, no placeholder left)",
+      "pass": true,
+      "observed": {
+        "tc": 96,
+        "lm": 104
+      }
+    },
+    {
+      "id": "G01",
+      "group": "origin",
+      "what": "exact origin place quote is used when it exists",
+      "pass": true,
+      "observed": {
+        "state": "MATCH_ORIGIN_PLACE",
+        "candidates": [
+          "city"
+        ],
+        "invalidQuotes": [],
+        "chosen": "city"
+      }
+    },
+    {
+      "id": "G02",
+      "group": "origin",
+      "what": "no place quote -> country-level fallback",
+      "pass": true,
+      "observed": {
+        "state": "FALLBACK_COUNTRY",
+        "candidates": [
+          "country"
+        ],
+        "invalidQuotes": [],
+        "chosen": "country"
+      }
+    },
+    {
+      "id": "G03",
+      "group": "origin",
+      "what": "no place given -> only country-level quotes apply; city quotes ignored",
+      "pass": true,
+      "observed": {
+        "state": "MATCH_COUNTRY",
+        "candidates": [
+          "country"
+        ],
+        "invalidQuotes": [],
+        "chosen": "country"
+      }
+    },
+    {
+      "id": "G04",
+      "group": "origin",
+      "what": "two equally specific place quotes -> REVIEW_NEEDED_TIE, no winner (D13)",
+      "pass": true,
+      "observed": {
+        "state": "REVIEW_NEEDED_TIE",
+        "candidates": [
+          "a",
+          "b"
+        ],
+        "invalidQuotes": []
+      }
+    },
+    {
+      "id": "G05",
+      "group": "origin",
+      "what": "two country-level quotes on fallback -> REVIEW_NEEDED_TIE",
+      "pass": true,
+      "observed": {
+        "state": "REVIEW_NEEDED_TIE",
+        "candidates": [
+          "c1",
+          "c2"
+        ],
+        "invalidQuotes": []
+      }
+    },
+    {
+      "id": "G06",
+      "group": "origin",
+      "what": "region-only quote (Guangdong) is not treated as Shenzhen nor skipped -> REVIEW_NEEDED_GEO_LEVEL",
+      "pass": true,
+      "observed": {
+        "state": "REVIEW_NEEDED_GEO_LEVEL",
+        "candidates": [
+          "gd",
+          "country"
+        ],
+        "invalidQuotes": []
+      }
+    },
+    {
+      "id": "G07",
+      "group": "origin",
+      "what": "no substring / fuzzy merge: \"Shenzhen City\" does not match \"Shenzhen\"",
+      "pass": true,
+      "observed": {
+        "state": "FALLBACK_COUNTRY",
+        "candidates": [
+          "country"
+        ],
+        "invalidQuotes": [],
+        "chosen": "country"
+      }
+    },
+    {
+      "id": "G08",
+      "group": "origin",
+      "what": "no case folding: \"shenzhen\" does not match \"Shenzhen\"",
+      "pass": true,
+      "observed": {
+        "state": "NO_MATCH",
+        "candidates": [],
+        "invalidQuotes": []
+      }
+    },
+    {
+      "id": "G09",
+      "group": "origin",
+      "what": "missing origin country on the request -> invalid, nothing chosen",
+      "pass": true,
+      "observed": {
+        "state": "INVALID_REQUEST_MISSING_ORIGIN_COUNTRY",
+        "candidates": []
+      }
+    },
+    {
+      "id": "G10",
+      "group": "origin",
+      "what": "quote without origin country is excluded and reported",
+      "pass": true,
+      "observed": {
+        "state": "MATCH_COUNTRY",
+        "candidates": [
+          "country"
+        ],
+        "invalidQuotes": [
+          "nocountry"
+        ],
+        "chosen": "country"
+      }
+    },
+    {
+      "id": "G11",
+      "group": "origin",
+      "what": "service without origin country is invalid; city NULL = country-level service",
+      "pass": true,
+      "observed": [
+        "INVALID_MISSING_ORIGIN_COUNTRY",
+        "COUNTRY_LEVEL_SERVICE",
+        "PLACE_LEVEL_SERVICE"
+      ]
+    },
+    {
+      "id": "G12",
+      "group": "origin",
+      "what": "other origin country never falls back across countries",
+      "pass": true,
+      "observed": {
+        "state": "NO_MATCH",
+        "candidates": [],
+        "invalidQuotes": []
+      }
+    },
+    {
+      "id": "P01",
+      "group": "postal",
+      "what": "leading-zero postal code stays text \"01234\"",
+      "pass": true,
+      "observed": {
+        "state": "KEPT_AS_TEXT",
+        "value": "01234"
+      }
+    },
+    {
+      "id": "P02",
+      "group": "postal",
+      "what": "numeric postal input is refused (would already have lost the zero)",
+      "pass": true,
+      "observed": {
+        "state": "INVALID_NOT_TEXT",
+        "value": null
+      }
+    },
+    {
+      "id": "P03",
+      "group": "postal",
+      "what": "range comparison is not decided -> REVIEW_NEEDED_POSTAL_RULE (D12)",
+      "pass": true,
+      "observed": {
+        "state": "REVIEW_NEEDED_POSTAL_RULE"
+      }
+    },
+    {
+      "id": "P04",
+      "group": "postal",
+      "what": "single-value condition compares exact text; \"1234\" is not \"01234\"",
+      "pass": true,
+      "observed": [
+        {
+          "state": "EQUAL_SINGLE_VALUE"
+        },
+        {
+          "state": "NOT_EQUAL_SINGLE_VALUE"
+        }
+      ]
+    },
+    {
+      "id": "P05",
+      "group": "postal",
+      "what": "blank postal condition -> blank meaning open, not \"any\"",
+      "pass": true,
+      "observed": {
+        "state": "REVIEW_NEEDED_BLANK_MEANING"
+      }
+    },
+    {
+      "id": "C01",
+      "group": "currency",
+      "what": "new entry with blank currency -> USD default applied and labelled as default",
+      "pass": true,
+      "observed": {
+        "state": "DEFAULT_USD_APPLIED",
+        "currency": "USD"
+      }
+    },
+    {
+      "id": "C02",
+      "group": "currency",
+      "what": "explicit non-USD currency is kept, never overwritten by the default",
+      "pass": true,
+      "observed": {
+        "state": "EXPLICIT",
+        "currency": "CNY"
+      }
+    },
+    {
+      "id": "C03",
+      "group": "currency",
+      "what": "legacy row with blank currency is NOT silently set to USD",
+      "pass": true,
+      "observed": {
+        "state": "REVIEW_NEEDED_LEGACY_BLANK_CURRENCY",
+        "currency": null
+      }
+    },
+    {
+      "id": "C04",
+      "group": "currency",
+      "what": "malformed currency is reported, not corrected",
+      "pass": true,
+      "observed": {
+        "state": "REVIEW_NEEDED_CURRENCY_FORMAT",
+        "currency": null
+      }
+    },
+    {
+      "id": "F01",
+      "group": "fees",
+      "what": "fuel value present but base/scale undecided -> REVIEW_NEEDED, not computable",
+      "pass": true,
+      "observed": {
+        "fuel": "VALUE",
+        "customs": "ZERO_EXPLICIT",
+        "doc": "ZERO_EXPLICIT",
+        "fuelKind": "PERCENT",
+        "customsPer": "SHIPMENT_TICKET",
+        "docPer": "SHIPMENT_TICKET",
+        "computable": false,
+        "state": "REVIEW_NEEDED",
+        "issues": [
+          "FUEL_PERCENT_SCALE_OPEN",
+          "FUEL_BASE_OPEN"
+        ]
+      }
+    },
+    {
+      "id": "F02",
+      "group": "fees",
+      "what": "customs/doc are per shipment ticket; ticket identity open -> REVIEW_NEEDED",
+      "pass": true,
+      "observed": {
+        "fuel": "ZERO_EXPLICIT",
+        "customs": "VALUE",
+        "doc": "VALUE",
+        "fuelKind": "PERCENT",
+        "customsPer": "SHIPMENT_TICKET",
+        "docPer": "SHIPMENT_TICKET",
+        "computable": false,
+        "state": "REVIEW_NEEDED",
+        "issues": [
+          "TICKET_IDENTITY_OPEN"
+        ]
+      }
+    },
+    {
+      "id": "F03",
+      "group": "fees",
+      "what": "all fees explicitly zero -> COMPLETE and computable",
+      "pass": true,
+      "observed": {
+        "fuel": "ZERO_EXPLICIT",
+        "customs": "ZERO_EXPLICIT",
+        "doc": "ZERO_EXPLICIT",
+        "fuelKind": "PERCENT",
+        "customsPer": "SHIPMENT_TICKET",
+        "docPer": "SHIPMENT_TICKET",
+        "computable": true,
+        "state": "COMPLETE",
+        "issues": []
+      }
+    },
+    {
+      "id": "F04",
+      "group": "fees",
+      "what": "negative fee -> INVALID",
+      "pass": true,
+      "observed": {
+        "fuel": "ZERO_EXPLICIT",
+        "customs": "INVALID",
+        "doc": "ZERO_EXPLICIT",
+        "fuelKind": "PERCENT",
+        "customsPer": null,
+        "docPer": "SHIPMENT_TICKET",
+        "computable": false,
+        "state": "INVALID",
+        "issues": [
+          "CUSTOMS_FEE_INVALID"
+        ]
+      }
+    },
+    {
+      "id": "Z01",
+      "group": "zero-unknown",
+      "what": "blank fee is UNKNOWN, never 0",
+      "pass": true,
+      "observed": {
+        "fuel": "UNKNOWN",
+        "customs": "UNKNOWN",
+        "doc": "UNKNOWN",
+        "fuelKind": null,
+        "customsPer": null,
+        "docPer": null,
+        "computable": false,
+        "state": "REVIEW_NEEDED",
+        "issues": [
+          "FUEL_SURCHARGE_UNKNOWN",
+          "CUSTOMS_FEE_UNKNOWN",
+          "DOC_FEE_UNKNOWN"
+        ]
+      }
+    },
+    {
+      "id": "Z02",
+      "group": "zero-unknown",
+      "what": "lead-time days: 0 is explicit zero, blank is unknown",
+      "pass": true,
+      "observed": [
+        "ZERO_EXPLICIT",
+        "UNKNOWN"
+      ]
+    },
+    {
+      "id": "Z03",
+      "group": "zero-unknown",
+      "what": "schedule_required NULL documented as unknown, not false",
+      "pass": true,
+      "observed": "service needs a weekly slot; NULL = unknown, never read as false"
+    },
+    {
+      "id": "W01",
+      "group": "slots",
+      "what": "three fixed weekday slots kept raw; weekday label left unresolved (encoding open)",
+      "pass": true,
+      "observed": {
+        "results": [
+          {
+            "id": "SL-TUE",
+            "state": "KEPT_RAW",
+            "raw": 2,
+            "label": null,
+            "labelReason": "WEEKDAY_ENCODING_OPEN"
+          },
+          {
+            "id": "SL-THU",
+            "state": "KEPT_RAW",
+            "raw": 4,
+            "label": null,
+            "labelReason": "WEEKDAY_ENCODING_OPEN"
+          },
+          {
+            "id": "SL-SAT",
+            "state": "KEPT_RAW",
+            "raw": 6,
+            "label": null,
+            "labelReason": "WEEKDAY_ENCODING_OPEN"
+          }
+        ],
+        "duplicates": [],
+        "state": "OK_RAW"
+      }
+    },
+    {
+      "id": "W02",
+      "group": "slots",
+      "what": "duplicate slot (same weekday and cutoff time) -> REVIEW_NEEDED_DUPLICATE_SLOT",
+      "pass": true,
+      "observed": [
+        [
+          "SL-TUE",
+          "SL-TUE2"
+        ]
+      ]
+    },
+    {
+      "id": "W03",
+      "group": "slots",
+      "what": "an every-48-hours recurrence is not representable",
+      "pass": true,
+      "observed": {
+        "results": [
+          {
+            "id": "SL-48H",
+            "state": "NOT_REPRESENTABLE_INTERVAL"
+          }
+        ],
+        "duplicates": [],
+        "state": "REVIEW_NEEDED"
+      }
+    },
+    {
+      "id": "W04",
+      "group": "slots",
+      "what": "weekday 0 and 7 are both kept raw (meaning depends on the open encoding); 9 is invalid",
+      "pass": true,
+      "observed": [
+        {
+          "id": "a",
+          "state": "KEPT_RAW",
+          "raw": 0,
+          "label": null,
+          "labelReason": "WEEKDAY_ENCODING_OPEN"
+        },
+        {
+          "id": "b",
+          "state": "KEPT_RAW",
+          "raw": 7,
+          "label": null,
+          "labelReason": "WEEKDAY_ENCODING_OPEN"
+        },
+        {
+          "id": "c",
+          "state": "INVALID_RAW_WEEKDAY"
+        }
+      ]
+    },
+    {
+      "id": "E01",
+      "group": "example",
+      "what": "one service, three slots, two rate periods -> 2 rate rows, not 6",
+      "pass": true,
+      "observed": {
+        "slots": 3,
+        "rates": 2
+      }
+    },
+    {
+      "id": "E02",
+      "group": "example",
+      "what": "every slot resolves the same rate rows through service_id",
+      "pass": true,
+      "observed": [
+        "RC-H1,RC-H2",
+        "RC-H1,RC-H2",
+        "RC-H1,RC-H2"
+      ]
+    },
+    {
+      "id": "E03",
+      "group": "example",
+      "what": "the two rate periods are separate (no overlap flagged)",
+      "pass": true,
+      "observed": {
+        "flagged": [],
+        "kept": 2
+      }
+    },
+    {
+      "id": "D01",
+      "group": "periods",
+      "what": "overlapping periods for the same service+condition -> REVIEW_NEEDED_OVERLAP, both kept",
+      "pass": true,
+      "observed": {
+        "flagged": [
+          {
+            "pair": [
+              "a",
+              "b"
+            ],
+            "relation": "REVIEW_NEEDED_OVERLAP"
+          }
+        ],
+        "kept": 2
+      }
+    },
+    {
+      "id": "D02",
+      "group": "periods",
+      "what": "end date equal to next start -> BOUNDARY_NEEDS_DECISION (endpoint inclusion open)",
+      "pass": true,
+      "observed": "BOUNDARY_NEEDS_DECISION"
+    },
+    {
+      "id": "D03",
+      "group": "periods",
+      "what": "blank end date -> REVIEW_NEEDED_OPEN_END (open-ended vs unknown not decided)",
+      "pass": true,
+      "observed": "REVIEW_NEEDED_OPEN_END"
+    },
+    {
+      "id": "D04",
+      "group": "periods",
+      "what": "different pricing conditions never compared against each other",
+      "pass": true,
+      "observed": "separate keys"
+    },
+    {
+      "id": "M01",
+      "group": "migration",
+      "what": "legacy service with one origin-city group keeps its service_id; lead time attached",
+      "pass": true,
+      "observed": {
+        "services": [
+          {
+            "service_id": "S1",
+            "origin_city": "Shenzhen",
+            "legacy_service_id": "S1",
+            "preserved": true
+          }
+        ],
+        "crosswalk": [
+          {
+            "legacy_service_id": "S1",
+            "new_service_ids": [
+              "S1"
+            ],
+            "kind": "PRESERVED"
+          }
+        ],
+        "assignments": [
+          {
+            "kind": "slot",
+            "id": "SL1",
+            "service_id": "S1"
+          },
+          {
+            "kind": "rate",
+            "id": "R1",
+            "service_id": "S1"
+          },
+          {
+            "kind": "lead",
+            "id": "LT1",
+            "service_id": "S1"
+          }
+        ],
+        "held": []
+      }
+    },
+    {
+      "id": "M02",
+      "group": "migration",
+      "what": "two origin cities -> 1->2 crosswalk; lead time NOT cloned and held; child PKs unchanged",
+      "pass": true,
+      "observed": {
+        "services": [
+          {
+            "service_id": "S2~1",
+            "origin_city": "Ningbo",
+            "legacy_service_id": "S2",
+            "preserved": false
+          },
+          {
+            "service_id": "S2~2",
+            "origin_city": "Shenzhen",
+            "legacy_service_id": "S2",
+            "preserved": false
+          }
+        ],
+        "crosswalk": [
+          {
+            "legacy_service_id": "S2",
+            "new_service_ids": [
+              "S2~1",
+              "S2~2"
+            ],
+            "kind": "ONE_TO_MANY"
+          }
+        ],
+        "assignments": [
+          {
+            "kind": "slot",
+            "id": "SL2",
+            "service_id": "S2~1"
+          },
+          {
+            "kind": "rate",
+            "id": "R2",
+            "service_id": "S2~1"
+          },
+          {
+            "kind": "slot",
+            "id": "SL1",
+            "service_id": "S2~2"
+          },
+          {
+            "kind": "rate",
+            "id": "R1",
+            "service_id": "S2~2"
+          }
+        ],
+        "held": [
+          {
+            "kind": "lead",
+            "id": "LT1",
+            "reason": "HOLD_SPLIT_SERVICE_LEAD_TIME_NOT_CLONED"
+          }
+        ]
+      }
+    },
+    {
+      "id": "M03",
+      "group": "migration",
+      "what": "blank origin_city forms its own country-level group, not merged into a city",
+      "pass": true,
+      "observed": [
+        "Shenzhen",
+        null
+      ]
+    },
+    {
+      "id": "M04",
+      "group": "migration",
+      "what": "near-duplicate city names stay separate groups (no fuzzy merge)",
+      "pass": true,
+      "observed": [
+        {
+          "service_id": "S4~1",
+          "origin_city": "Shenzhen",
+          "legacy_service_id": "S4",
+          "preserved": false
+        },
+        {
+          "service_id": "S4~2",
+          "origin_city": "Shenzhen City",
+          "legacy_service_id": "S4",
+          "preserved": false
+        }
+      ]
+    },
+    {
+      "id": "M05",
+      "group": "migration",
+      "what": "blank service_id rows are held, never matched by route facts",
+      "pass": true,
+      "observed": [
+        {
+          "kind": "rate",
+          "id": "R9",
+          "reason": "HOLD_BLANK_SERVICE_ID"
+        },
+        {
+          "kind": "lead",
+          "id": "LT9",
+          "reason": "HOLD_BLANK_SERVICE_ID"
+        }
+      ]
+    },
+    {
+      "id": "M06",
+      "group": "migration",
+      "what": "no row is lost: every input row is either assigned or held",
+      "pass": true,
+      "observed": {
+        "assigned": 4,
+        "held": 2,
+        "total": 6
+      }
+    }
+  ]
+}

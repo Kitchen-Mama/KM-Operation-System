@@ -1,0 +1,21 @@
+{
+  "label": "formal-1",
+  "checks": {
+    "noInboxErrors": true,
+    "hierarchyValid": true,
+    "taskPresent": true,
+    "statusReview": true,
+    "workStepDone": true,
+    "finalAcceptanceUnchecked": true,
+    "handoffNotAcknowledged": true,
+    "evidencePath": true,
+    "noAcceptanceFlags": true,
+    "revisionChanged": true,
+    "otherRoomsUntouched": true,
+    "originalsPreserved": true
+  },
+  "passed": 12,
+  "total": 12,
+  "revision": "a1",
+  "guardEvents": 0
+}

@@ -1,0 +1,105 @@
+﻿legacy_table,seq,legacy_column,action,target,id_handling,rule,note
+carriers,1,carrier_id,KEEP_SAME_NAME,carriers.carrier_id,LEGACY_ID_PRESERVED,Owner: five tables / three UI levels (O02),
+carriers,2,carrier_code,KEEP_SAME_NAME,carriers.carrier_code,,Owner: five tables / three UI levels (O02),
+carriers,3,company_name,KEEP_SAME_NAME,carriers.company_name,,Owner: five tables / three UI levels (O02),
+carriers,4,carrier_name,KEEP_SAME_NAME,carriers.carrier_name,,claude-2 candidate (inferred from column name),
+carriers,5,carrier_type,KEEP_SAME_NAME,carriers.carrier_type,,Owner: five tables / three UI levels (O02),
+carriers,6,contact_name,KEEP_SAME_NAME,carriers.contact_name,,Owner: five tables / three UI levels (O02),
+carriers,7,contact_email,KEEP_SAME_NAME,carriers.contact_email,,Owner: five tables / three UI levels (O02),
+carriers,8,contact_phone,KEEP_SAME_NAME,carriers.contact_phone,,Owner: five tables / three UI levels (O02),
+carriers,9,address_line_1,KEEP_SAME_NAME,carriers.address_line_1,,Owner: five tables / three UI levels (O02),
+carriers,10,address_line_2,KEEP_SAME_NAME,carriers.address_line_2,,Owner: five tables / three UI levels (O02),
+carriers,11,city,KEEP_SAME_NAME,carriers.city,,Owner: five tables / three UI levels (O02),
+carriers,12,state,KEEP_SAME_NAME,carriers.state,,Owner: five tables / three UI levels (O02),
+carriers,13,country,KEEP_SAME_NAME,carriers.country,,Owner: five tables / three UI levels (O02),
+carriers,14,postal_code,KEEP_SAME_NAME,carriers.postal_code,,Owner: five tables / three UI levels (O02),
+carriers,15,website,KEEP_SAME_NAME,carriers.website,,Owner: five tables / three UI levels (O02),
+carriers,16,tax_id,KEEP_SAME_NAME,carriers.tax_id,,Owner: five tables / three UI levels (O02),
+carriers,17,is_active,KEEP_SAME_NAME,carriers.is_active,,claude-2 candidate (inferred from column name),
+carriers,18,created_at,KEEP_SAME_NAME,carriers.created_at,,claude-2 candidate (inferred from column name),
+carriers,19,updated_at,KEEP_SAME_NAME,carriers.updated_at,,claude-2 candidate (inferred from column name),
+carrier_lead_times,1,lead_time_id,KEEP_SAME_NAME,carrier_service_lead_times.lead_time_id,LEGACY_ID_PRESERVED,Owner: five tables / three UI levels (O02),
+carrier_lead_times,2,carrier_id,MOVE_TO_SERVICE_INHERIT,carrier_services.carrier_id,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_lead_times,3,origin_country,MOVE_TO_SERVICE_INHERIT,carrier_services.origin_country,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_lead_times,4,origin_region,MOVE_TO_SERVICE_INHERIT,carrier_services.origin_region,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_lead_times,5,destination_country,MOVE_TO_SERVICE_INHERIT,carrier_services.destination_country,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_lead_times,6,destination_region,MOVE_TO_SERVICE_INHERIT,carrier_services.destination_region,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_lead_times,7,shipping_method,MOVE_TO_SERVICE_INHERIT,carrier_services.shipping_method,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_lead_times,8,last_mile_delivery,MOVE_TO_SERVICE_INHERIT,carrier_services.last_mile_delivery,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_lead_times,9,lead_time_basis,KEEP_SAME_NAME,carrier_service_lead_times.lead_time_basis,,Owner: five tables / three UI levels (O02),
+carrier_lead_times,10,min_days,KEEP_SAME_NAME,carrier_service_lead_times.min_days,,Owner Q3: lead-time start and end days are counted,
+carrier_lead_times,11,max_days,KEEP_SAME_NAME,carrier_service_lead_times.max_days,,Owner Q3: lead-time start and end days are counted,
+carrier_lead_times,12,avg_days,KEEP_SAME_NAME,carrier_service_lead_times.avg_days,,Owner Q3: lead-time start and end days are counted,
+carrier_lead_times,13,calendar_type,KEEP_SAME_NAME,carrier_service_lead_times.calendar_type,,Owner: five tables / three UI levels (O02),
+carrier_lead_times,14,schedule_required,MOVE_TO_SERVICE_INHERIT,carrier_services.schedule_required,,P-C1,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_lead_times,15,effective_from,KEEP_SAME_NAME,carrier_service_lead_times.effective_from,,Owner: five tables / three UI levels (O02),
+carrier_lead_times,16,effective_to,KEEP_SAME_NAME,carrier_service_lead_times.effective_to,,Owner: five tables / three UI levels (O02),
+carrier_lead_times,17,is_active,KEEP_SAME_NAME,carrier_service_lead_times.is_active,,claude-2 candidate (inferred from column name),
+carrier_lead_times,18,source_type,KEEP_SAME_NAME,carrier_service_lead_times.source_type,,Owner: five tables / three UI levels (O02),
+carrier_lead_times,19,note,KEEP_SAME_NAME,carrier_service_lead_times.note,,Owner: five tables / three UI levels (O02),
+carrier_lead_times,20,created_at,KEEP_SAME_NAME,carrier_service_lead_times.created_at,,claude-2 candidate (inferred from column name),
+carrier_lead_times,21,updated_at,KEEP_SAME_NAME,carrier_service_lead_times.updated_at,,claude-2 candidate (inferred from column name),
+carrier_lead_times,22,service_id,KEY_TO_SERVICE,carrier_service_lead_times.service_id (FK) + carrier_services.service_id (PK source),PRESERVED_OR_1_TO_N (split only when the legacy service has more than one origin-city group),O05 + Q4,child row keeps its own PK; only service_id changes when the legacy service is split
+carrier_service_schedules,1,service_schedule_id,KEEP_SAME_NAME,carrier_service_slots.service_schedule_id,LEGACY_ID_PRESERVED,Owner: five tables / three UI levels (O02),
+carrier_service_schedules,2,carrier_id,MOVE_TO_SERVICE_INHERIT,carrier_services.carrier_id,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_service_schedules,3,origin_country,MOVE_TO_SERVICE_INHERIT,carrier_services.origin_country,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_service_schedules,4,origin_region,MOVE_TO_SERVICE_INHERIT,carrier_services.origin_region,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_service_schedules,5,origin_city,MOVE_TO_SERVICE_INHERIT,carrier_services.origin_city,,O05 + Q1,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_service_schedules,6,destination_country,MOVE_TO_SERVICE_INHERIT,carrier_services.destination_country,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_service_schedules,7,destination_region,MOVE_TO_SERVICE_INHERIT,carrier_services.destination_region,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_service_schedules,8,shipping_method,MOVE_TO_SERVICE_INHERIT,carrier_services.shipping_method,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_service_schedules,9,last_mile_delivery,MOVE_TO_SERVICE_INHERIT,carrier_services.last_mile_delivery,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_service_schedules,10,schedule_name,KEEP_SAME_NAME,carrier_service_slots.schedule_name,,Owner: five tables / three UI levels (O02),
+carrier_service_schedules,11,cargo_cutoff_weekday,KEEP_SAME_NAME,carrier_service_slots.cargo_cutoff_weekday,,"Owner: fixed weekly slots (O03, reaffirmed 2026-12-29 decisions)",
+carrier_service_schedules,12,cargo_cutoff_time,KEEP_SAME_NAME,carrier_service_slots.cargo_cutoff_time,,Owner: five tables / three UI levels (O02),
+carrier_service_schedules,13,scheduled_departure_weekday,KEEP_SAME_NAME,carrier_service_slots.scheduled_departure_weekday,,"Owner: fixed weekly slots (O03, reaffirmed 2026-12-29 decisions)",
+carrier_service_schedules,14,departure_week_offset,KEEP_SAME_NAME,carrier_service_slots.departure_week_offset,,Owner: five tables / three UI levels (O02),
+carrier_service_schedules,15,departure_type,KEEP_SAME_NAME,carrier_service_slots.departure_type,,Owner: five tables / three UI levels (O02),
+carrier_service_schedules,16,schedule_timezone,KEEP_SAME_NAME,carrier_service_slots.schedule_timezone,,Owner: five tables / three UI levels (O02),
+carrier_service_schedules,17,effective_from,KEEP_SAME_NAME,carrier_service_slots.effective_from,,Owner: five tables / three UI levels (O02),
+carrier_service_schedules,18,effective_to,KEEP_SAME_NAME,carrier_service_slots.effective_to,,Owner: five tables / three UI levels (O02),
+carrier_service_schedules,19,is_active,KEEP_SAME_NAME,carrier_service_slots.is_active,,claude-2 candidate (inferred from column name),
+carrier_service_schedules,20,note,KEEP_SAME_NAME,carrier_service_slots.note,,Owner: five tables / three UI levels (O02),
+carrier_service_schedules,21,created_at,KEEP_SAME_NAME,carrier_service_slots.created_at,,claude-2 candidate (inferred from column name),
+carrier_service_schedules,22,updated_at,KEEP_SAME_NAME,carrier_service_slots.updated_at,,claude-2 candidate (inferred from column name),
+carrier_service_schedules,23,service_id,KEY_TO_SERVICE,carrier_service_slots.service_id (FK) + carrier_services.service_id (PK source),PRESERVED_OR_1_TO_N (split only when the legacy service has more than one origin-city group),O05 + Q4,child row keeps its own PK; only service_id changes when the legacy service is split
+carrier_rate_cards,1,rate_card_id,KEEP_SAME_NAME,carrier_rate_cards.rate_card_id,LEGACY_ID_PRESERVED,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,2,carrier_id,MOVE_TO_SERVICE_INHERIT,carrier_services.carrier_id,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_rate_cards,3,origin_country,MOVE_TO_SERVICE_INHERIT,carrier_services.origin_country,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_rate_cards,4,origin_city,MOVE_TO_SERVICE_INHERIT,carrier_services.origin_city,,O05 + Q1,"blank origin_city = country-level quote (Q1); a value must equal the owning service city, otherwise the row is held for review"
+carrier_rate_cards,5,destination_country,MOVE_TO_SERVICE_INHERIT,carrier_services.destination_country,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_rate_cards,6,destination_city,KEEP_SAME_NAME,carrier_rate_cards.destination_city,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,7,destination_postal_code_start,KEEP_SAME_NAME,carrier_rate_cards.destination_postal_code_start,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,8,destination_postal_code_end,KEEP_SAME_NAME,carrier_rate_cards.destination_postal_code_end,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,9,destination_warehouse_id,KEEP_SAME_NAME,carrier_rate_cards.destination_warehouse_id,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,10,shipping_method,MOVE_TO_SERVICE_INHERIT,carrier_services.shipping_method,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_rate_cards,11,last_mile_delivery,MOVE_TO_SERVICE_INHERIT,carrier_services.last_mile_delivery,,O02,"moved only when every child row of the service agrees; a disagreement is held as a conflict, nothing is overwritten"
+carrier_rate_cards,12,shipping_method_label,DERIVE_DISPLAY,display dictionary for shipping_method (location to be decided by engineering; not a new Carrier table),,P-C2,retire only after the dictionary reproduces every legacy label; until then the legacy column stays in the legacy table
+carrier_rate_cards,13,charge_type,KEEP_SAME_NAME,carrier_rate_cards.charge_type,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,14,charge_unit,KEEP_SAME_NAME,carrier_rate_cards.charge_unit,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,15,dim_divisor,KEEP_SAME_NAME,carrier_rate_cards.dim_divisor,,claude-2 candidate (documented meaning),
+carrier_rate_cards,16,min_box_weight,KEEP_SAME_NAME,carrier_rate_cards.min_box_weight,,claude-2 candidate (inferred from column name),
+carrier_rate_cards,17,min_box_weight_unit,KEEP_SAME_NAME,carrier_rate_cards.min_box_weight_unit,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,18,weight_tier,KEEP_SAME_NAME,carrier_rate_cards.weight_tier,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,19,weight_tier_unit,KEEP_SAME_NAME,carrier_rate_cards.weight_tier_unit,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,20,currency,KEEP_SAME_NAME,carrier_rate_cards.currency,,Owner Q2: default USD; fuel is a percent; customs/document per shipment(ticket),
+carrier_rate_cards,21,unit_rate,KEEP_SAME_NAME,carrier_rate_cards.unit_rate,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,22,min_charge,KEEP_SAME_NAME,carrier_rate_cards.min_charge,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,23,fuel_surcharge,KEEP_SAME_NAME,carrier_rate_cards.fuel_surcharge,,Owner Q2: default USD; fuel is a percent; customs/document per shipment(ticket),
+carrier_rate_cards,24,customs_fee,KEEP_SAME_NAME,carrier_rate_cards.customs_fee,,Owner Q2: default USD; fuel is a percent; customs/document per shipment(ticket),
+carrier_rate_cards,25,doc_fee,KEEP_SAME_NAME,carrier_rate_cards.doc_fee,,Owner Q2: default USD; fuel is a percent; customs/document per shipment(ticket),
+carrier_rate_cards,26,transit_type,KEEP_SAME_NAME,carrier_rate_cards.transit_type,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,27,battery_type,KEEP_SAME_NAME,carrier_rate_cards.battery_type,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,28,customs_type,KEEP_SAME_NAME,carrier_rate_cards.customs_type,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,29,customs_type_label,DERIVE_DISPLAY,display dictionary for customs_type (same condition),,P-C2,same as shipping_method_label
+carrier_rate_cards,30,import_duty_treatment,KEEP_SAME_NAME,carrier_rate_cards.import_duty_treatment,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,31,effective_from,KEEP_SAME_NAME,carrier_rate_cards.effective_from,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,32,effective_to,KEEP_SAME_NAME,carrier_rate_cards.effective_to,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,33,status,KEEP_SAME_NAME,carrier_rate_cards.status,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,34,note,KEEP_SAME_NAME,carrier_rate_cards.note,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,35,source_file_name,KEEP_SAME_NAME,carrier_rate_cards.source_file_name,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,36,import_batch_id,KEEP_SAME_NAME,carrier_rate_cards.import_batch_id,,Owner: five tables / three UI levels (O02),
+carrier_rate_cards,37,created_at,KEEP_SAME_NAME,carrier_rate_cards.created_at,,claude-2 candidate (inferred from column name),
+carrier_rate_cards,38,updated_at,KEEP_SAME_NAME,carrier_rate_cards.updated_at,,claude-2 candidate (inferred from column name),
+carrier_rate_cards,39,service_id,KEY_TO_SERVICE,carrier_rate_cards.service_id (FK) + carrier_services.service_id (PK source),PRESERVED_OR_1_TO_N (split only when the legacy service has more than one origin-city group),O05 + Q4,child row keeps its own PK; only service_id changes when the legacy service is split
+carrier_rate_cards,40,pricing_rule,KEEP_SAME_NAME,carrier_rate_cards.pricing_rule,,Owner: five tables / three UI levels (O02),

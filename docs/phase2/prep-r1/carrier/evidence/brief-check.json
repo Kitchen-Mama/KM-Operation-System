@@ -1,0 +1,1 @@
+{"tool":"phase2-parallel-kickoff-1/tools/check-installed-brief.cjs","target":"this branch worktree after the room-a update","exitCode":0,"stdout":{"checks":{"hierarchy":true,"roadmap":true,"initial":true,"sevenAdded":true,"originalsPreserved":true,"noErrors":true,"notAccepted":true,"scriptOrder":true,"reviewLabel":true},"passed":9,"total":9,"guardEvents":0}}

@@ -1,0 +1,193 @@
+{
+  "label": "dev-1",
+  "mutants": 16,
+  "killed": 16,
+  "survived": 0,
+  "controlPass": true,
+  "controlTotal": 58,
+  "guardEvents": 0,
+  "rows": [
+    {
+      "name": "case-folding",
+      "file": "match",
+      "expected": [
+        "G08"
+      ],
+      "failed": [
+        "G08"
+      ],
+      "killed": true
+    },
+    {
+      "name": "tie-picks-first",
+      "file": "match",
+      "expected": [
+        "G04"
+      ],
+      "failed": [
+        "G04"
+      ],
+      "killed": true
+    },
+    {
+      "name": "substring-match",
+      "file": "match",
+      "expected": [
+        "G07"
+      ],
+      "failed": [
+        "G07"
+      ],
+      "killed": true
+    },
+    {
+      "name": "region-skipped",
+      "file": "match",
+      "expected": [
+        "G06"
+      ],
+      "failed": [
+        "G06"
+      ],
+      "killed": true
+    },
+    {
+      "name": "legacy-currency-usd",
+      "file": "match",
+      "expected": [
+        "C03"
+      ],
+      "failed": [
+        "C03"
+      ],
+      "killed": true
+    },
+    {
+      "name": "blank-fee-is-zero",
+      "file": "match",
+      "expected": [
+        "Z01",
+        "Z02"
+      ],
+      "failed": [
+        "Z01",
+        "Z02"
+      ],
+      "killed": true
+    },
+    {
+      "name": "fuel-base-assumed",
+      "file": "match",
+      "expected": [
+        "F01"
+      ],
+      "failed": [
+        "F01"
+      ],
+      "killed": true
+    },
+    {
+      "name": "postal-cast-number",
+      "file": "match",
+      "expected": [
+        "P01"
+      ],
+      "failed": [
+        "P01",
+        "P04"
+      ],
+      "killed": true
+    },
+    {
+      "name": "postal-range-lexical",
+      "file": "match",
+      "expected": [
+        "P03"
+      ],
+      "failed": [
+        "P03"
+      ],
+      "killed": true
+    },
+    {
+      "name": "interval-allowed",
+      "file": "match",
+      "expected": [
+        "W03"
+      ],
+      "failed": [
+        "W03"
+      ],
+      "killed": true
+    },
+    {
+      "name": "boundary-as-separate",
+      "file": "match",
+      "expected": [
+        "D02"
+      ],
+      "failed": [
+        "D02"
+      ],
+      "killed": true
+    },
+    {
+      "name": "lead-time-cloned",
+      "file": "match",
+      "expected": [
+        "M02"
+      ],
+      "failed": [
+        "M02",
+        "M06"
+      ],
+      "killed": true
+    },
+    {
+      "name": "fuzzy-group",
+      "file": "match",
+      "expected": [
+        "M04"
+      ],
+      "failed": [
+        "M04"
+      ],
+      "killed": true
+    },
+    {
+      "name": "d15-approved",
+      "file": "model",
+      "expected": [
+        "S05"
+      ],
+      "failed": [
+        "S05"
+      ],
+      "killed": true
+    },
+    {
+      "name": "rate-origin-city-back",
+      "file": "model",
+      "expected": [
+        "S02",
+        "S07"
+      ],
+      "failed": [
+        "S02",
+        "S07"
+      ],
+      "killed": true
+    },
+    {
+      "name": "weekday-check-applied",
+      "file": "model",
+      "expected": [
+        "S11"
+      ],
+      "failed": [
+        "S11"
+      ],
+      "killed": true
+    }
+  ]
+}

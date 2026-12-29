@@ -1,0 +1,144 @@
+{
+  "package": "phase2-prep-r1/carrier",
+  "task": "P2A-CARRIER-FINAL",
+  "status": "DESIGN_CANDIDATE_FOR_OWNER_CODEX_REVIEW_NOT_ACCEPTED",
+  "branch": "claude/p2-carrier-r1",
+  "base": "f99e251db414b1808746f37a2820ad33722b4d6d",
+  "hashBasis": "sha256 of the LF working-tree bytes (equal to the committed blob content)",
+  "count": 23,
+  "scan": {
+    "patterns": [
+      "email",
+      "url",
+      "private-key",
+      "jwt",
+      "api-key",
+      "codex-attachments",
+      "absolute-user-path",
+      "env-file",
+      "binary",
+      "binary-extension",
+      "crlf",
+      "symlink"
+    ],
+    "hits": 0
+  },
+  "guardEvents": 0,
+  "members": [
+    {
+      "path": "docs/phase2/prep-r1/carrier/CARRIER-FINAL.md",
+      "bytes": 55228,
+      "sha256": "fee4b7afd9f81b973111cc203cb4cbef8bf3e54424ceacb3a8b98cfce77588d4"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/LEGACY-MAP.csv",
+      "bytes": 16333,
+      "sha256": "d12dcf6e3788970b41b6348c5d1b4e7a154fe4aeb16a49a3bb1e081f36c43e80"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/REPORT.md",
+      "bytes": 10675,
+      "sha256": "3dbffedd44f7548e05062225c3e4ce602e6423b08263b88ecf0ca9a1d0cc65e7"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/TARGET-COLUMNS.csv",
+      "bytes": 25954,
+      "sha256": "da96df856663c0b14053a33377946be1091983eff2fb27d22fc4ebadbfc63fe0"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/design/final.src.md",
+      "bytes": 15364,
+      "sha256": "d975844e99b172d3783c990512533a6fc26022aa359b45b7bdf4debc6b37e9d9"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/design/match.cjs",
+      "bytes": 10495,
+      "sha256": "5ab2d0ba4bf33ac23415075d29dbc4afdaae54c14ec7b119f36ffba2f9fe184b"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/design/model.cjs",
+      "bytes": 30027,
+      "sha256": "4f7705dac5ecbf2b985b240ec99c802283c37826f637dc53a55c0ce0590269e4"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/evidence/brief-check.json",
+      "bytes": 361,
+      "sha256": "ee6b6eebe905a281538506063d07a51b30c5e6fca3d513d16ade906d90208dff"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/evidence/brief-row-formal-1.json",
+      "bytes": 472,
+      "sha256": "8cd0e49cf7b7675ff5fc9aa61d15da5d8e54efc03efe33e99d5978ce82116b87"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/evidence/checks-dev-1.json",
+      "bytes": 20817,
+      "sha256": "452b5a86bc530645fb1df245d7858b7e2debc4ac4afd23558d51804b37d95ce2"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/evidence/checks-dev-2.json",
+      "bytes": 20817,
+      "sha256": "d4f1a7a414e2dfd1611a77731d0db10e33cf8a35de0f473c6f8c16404539f6a1"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/evidence/checks-formal-1.json",
+      "bytes": 20820,
+      "sha256": "768259ab2d013a573db23b4c324b6612e27a0dd396580e5c221e1e88dc83edc6"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/evidence/inputs-verify.json",
+      "bytes": 1516,
+      "sha256": "e45583f96ed8c9c7879302f9d10d1696ee0979b70e5b30139d575976f1f79a22"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/evidence/mutants-dev-1.json",
+      "bytes": 3052,
+      "sha256": "8bdf4fab0c631773c34804382d7b692fd61e3c107f29494d18e2e5f682c6b065"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/evidence/mutants-formal-1.json",
+      "bytes": 3055,
+      "sha256": "b499708ce448dc0d45e20b1a94a5080a7f301e0e0f1274450e73b5a66a67b4d7"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/evidence/render-summary.json",
+      "bytes": 664,
+      "sha256": "3a8b5b7674e05aab4d75407f8b5d8ac69f22ba82489c09e7b072657a74bd04c8"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/tests/brief-row.cjs",
+      "bytes": 2562,
+      "sha256": "7029f66deadeb0100c25e2603eaf3387417dc74e4efeb71aee6d725aa308269c"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/tests/carrier-checks.cjs",
+      "bytes": 24366,
+      "sha256": "12de2a1490403a65a057121735c5309f9fbc5c0852c00cd3d5ce642af2949fbe"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/tests/mutants.cjs",
+      "bytes": 5552,
+      "sha256": "2fc2d6b60e5e69dcdadd1591417bfcba79263baeb6a008625578d9c11bbe979f"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/tools/render.cjs",
+      "bytes": 4223,
+      "sha256": "355e61ca4664ba96531d530c0d5358582eda3fa75d6242a0d46ccb7d27841b14"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/tools/seal.cjs",
+      "bytes": 3027,
+      "sha256": "33da1f0730a05fa2314fed6d225387a351ced23875d67f08d24b2a6fddc2981c"
+    },
+    {
+      "path": "docs/phase2/prep-r1/carrier/tools/verify-inputs.cjs",
+      "bytes": 3928,
+      "sha256": "3f72a33ff042caf0f941b12e00a8992aca22ceae7537527e211ccd557934ba34"
+    },
+    {
+      "path": "docs/system-handbook/web/data/phase2-room-a.js",
+      "bytes": 1012,
+      "sha256": "ccc298327c228a3b29c278b639e4ebe44486c7ec6bed379ad8ad1af06be3e6c7"
+    }
+  ]
+}
