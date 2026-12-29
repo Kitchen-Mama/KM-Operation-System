@@ -319,6 +319,7 @@
   function bannerText(st) {
     if (!st) return '';
     var s = st.snapshot || {}, units = s.units || {}, at = stampInfo(units);
+    if (s.manualDisplayOnly && (st.state === 'READY' || st.state === 'STALE')) return '單次顯示測試快照（' + at + '）；正式排程成功發布後取代。不可作為出貨或建議計畫的授權。';
     // r2: READY only means no TRACKED writer changed the source since the calculation. A direct edit in the sheet is not
     // tracked (see START-HERE §6), so READY says so instead of claiming the value is current.
     // r3 (Owner policy 2): a direct edit of a formal sheet goes through controlled maintenance, which makes this stale first.

@@ -6541,6 +6541,10 @@ window.KM.DB.updateAutomationSchedule = function(payload) { return _kmGapRead_('
 // GET reads the stored setting + installed trigger census + last run; it changes nothing. UPDATE carries ONLY
 // { enabled, hour, minute }; the server validates, reconciles only the Snapshot daily trigger and returns its readback.
 window.KM.DB.getSiteAllocationSnapshotSchedule = function() { return _kmGapRead_('siteAllocationSnapshotSchedule.get', {}); };
+window.KM.DB.getSiteInventorySales = function(payload) {
+  return _kmGapRead_('getTable', { table: 'amazon_daily_sales_snapshot', projection: 'SITE_AVG_SALES_V1', payload: payload })
+    .then(function (r) { return r && r.success === true && r.envelope ? r.envelope : r; });
+};
 window.KM.DB.updateSiteAllocationSnapshotSchedule = function(payload) {
   payload = payload || {};
   return _kmGapRead_('siteAllocationSnapshotSchedule.update', { payload: { enabled: payload.enabled === true, hour: payload.hour, minute: payload.minute } });

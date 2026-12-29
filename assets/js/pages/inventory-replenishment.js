@@ -11900,6 +11900,7 @@ function _irRestoreWarmCells_() {
             var cells = _irWarmCells.rows[row.getAttribute('data-rowkey')];
             if (!cells) return;
             [['velocity', '.replen-avg-cell'], ['dos', '.replen-dos-cell'], ['onway', '.replen-onway-cell']].forEach(function (c) {
+                if (c[0] !== 'onway' && typeof _irIndependentSalesBasis_ === 'function') return;
                 var saved = cells[c[0]], el = row.querySelector(c[1]);
                 if (c[0] !== 'onway' && typeof _irDisplayStateForSku_ === 'function' && _irDisplayStateForSku_(row.getAttribute('data-sku')) !== _irRecoState) return;
                 if (!saved || !el || !(c[0] === 'onway' ? state.onway : state.velocity)) return;
@@ -16788,7 +16789,88 @@ function updateReplenRecoContext() {
 // workspaceApiActive('recommendation') + dedupes/caches; when it is off the rate is simply absent (no recompute).
 // The materialized gap read remains the sole gap/suggested authority — populating _irRecoState never changes which
 // source the Recommendation Summary / Suggested cell display (both prefer _irMatState).
+var _irSalesChannel_ = { reader: null, requestKey: '', searchSeq: null, sequence: 0, state: null };
+function _irSalesIdentity_() {
+  var km = window.KM || {}, pa = km.passwordAccess;
+  if (!pa || typeof pa.isSignedIn !== 'function' || !pa.isSignedIn() || typeof pa.sessionGeneration !== 'function') return '';
+  var generation = pa.sessionGeneration();
+  return typeof generation === 'number' && isFinite(generation) && generation >= 0 && Math.floor(generation) === generation ? String(generation) : '';
+}
+function _irSalesRequest_() {
+  if (!_irSearchApplied_()) return null;
+  var id = String(_irRenderScope_().marketplaceId || ''), ms = _irWsGet('getMarketplaces') || [];
+  var matches = ms.filter(function (m) { return String(m.marketplaceId) === id; });
+  if (matches.length !== 1) return null;
+  var m = matches[0], seen = Object.create(null), skus = [];
+  (_irWsGet('getMarketplaceSkus') || []).forEach(function (r) {
+    var belongs = r.marketplaceId ? String(r.marketplaceId) === id : ['company', 'country', 'marketplace'].every(function (k) {
+      return String(r[k] || '').trim().toLowerCase() === String(m[k] || '').trim().toLowerCase();
+    });
+    var sku = String(r.sku || '').trim();
+    if (belongs && sku && !seen[sku] && !/^(inactive|discontinued)$/i.test(String(r.marketplaceSkuStatus || '').trim())) { seen[sku] = true; skus.push(sku); }
+  });
+  if (!skus.length || !m.company || !m.country || !m.marketplace) return null;
+  return { scope: { marketplaceId: id, company: m.company, country: m.country, marketplace: m.marketplace }, skus: skus.sort(), inventoryCondition: _irCurrentCondition_() };
+}
+function _irSalesReader_() {
+  if (_irSalesChannel_.reader) return _irSalesChannel_.reader;
+  var db = window.KM && window.KM.DB;
+  if (!window.KMSALES || !db || typeof db.getSiteInventorySales !== 'function' || typeof db.sourceWriteEpoch !== 'function') return null;
+  _irSalesChannel_.reader = window.KMSALES.create({ now: Date.now, auth: _irSalesIdentity_,
+    epoch: function () { return db.sourceWriteEpoch(); }, env: function () { return db.envId(); },
+    load: function (r) { return db.getSiteInventorySales(r); } });
+  var pa = window.KM.passwordAccess;
+  var ownedReader = _irSalesChannel_.reader;
+  if (pa && typeof pa.onSessionChange === 'function') pa.onSessionChange(function () {
+    if (_irSalesChannel_.reader !== ownedReader) return;
+    _irSalesChannel_.reader.invalidate(); _irSalesChannel_.state = null; _irSalesChannel_.requestKey = ''; _irSalesChannel_.sequence++;
+    _irRecoUpdateVelocityCells_();
+    if (_irSalesIdentity_()) _irLoadIndependentSales_();
+  });
+  return ownedReader;
+}
+function _irLoadIndependentSales_() {
+  var req = _irSalesRequest_(), reader = _irSalesReader_(), ch = _irSalesChannel_;
+  if (!req || !reader) return;
+  var stamp;
+  try { stamp = reader.stamp(); } catch (e) { ch.state = null; return; }
+  if (ch.searchSeq !== _irSearch.seq) { reader.invalidate(); ch.searchSeq = _irSearch.seq; ch.requestKey = ''; }
+  var key = JSON.stringify([_irAppliedScopeKey_(), req, stamp]), now = Date.now();
+  if (ch.requestKey === key && ch.state && (ch.state.status === 'LOADING' || ch.state.status === 'API_ERROR' || now - ch.state.at < window.KMSALES.ttlMs)) return;
+  var seq = ++ch.sequence, mount = _irMountGen, scopeKey = _irAppliedScopeKey_();
+  ch.requestKey = key; ch.state = { status: 'LOADING', key: scopeKey, stamp: stamp, bySku: Object.create(null), at: now };
+  reader.read(req).then(function (r) {
+    if (seq !== ch.sequence || mount !== _irMountGen || scopeKey !== _irAppliedScopeKey_() || stamp !== reader.stamp()) return;
+    var by = Object.create(null);
+    r.data.lines.forEach(function (l) { by[l.sku] = l.horizonBasis; });
+    ch.state = { status: 'READY', key: scopeKey, stamp: stamp, bySku: by, at: Date.now() };
+    _irRecoUpdateVelocityCells_();
+  }).catch(function (e) {
+    if (seq !== ch.sequence || mount !== _irMountGen || scopeKey !== _irAppliedScopeKey_()) return;
+    ch.state = { status: 'API_ERROR', key: scopeKey, stamp: stamp, bySku: Object.create(null), at: Date.now(),
+      code: e && /^SALES_[A-Z_]+$/.test(e.code) ? e.code : 'SALES_READ_FAILED' };
+    _irRecoUpdateVelocityCells_();
+  });
+}
+function _irIndependentSalesState_() {
+  var ch = _irSalesChannel_, st = ch.state;
+  if (!st || st.key !== _irAppliedScopeKey_() || !ch.reader) return null;
+  try { return st.stamp === ch.reader.stamp() ? st : null; } catch (e) { return null; }
+}
+function _irIndependentSalesBasis_(sku) {
+  var st = _irIndependentSalesState_();
+  return st && st.status === 'READY' ? st.bySku[String(sku)] || null : null;
+}
+function _irIndependentSalesStateForSku_(sku, known) {
+  var st = _irIndependentSalesState_(), b = known === undefined ? _irIndependentSalesBasis_(sku) : known;
+  if (!st || st.status === 'LOADING') return { state: 'PENDING', status: 'LOADING', reason: 'IN_FLIGHT', detail: null };
+  if (st.status === 'API_ERROR') return { state: 'READ_FAILED', status: 'API_ERROR', reason: 'READ_FAILED', detail: st.code };
+  if (b && b.basisQualityError) return { state: 'REFUSED', status: 'READY', reason: null, detail: null };
+  if (b && b.avgSalesPerDay != null) return { state: 'READY', status: 'READY', reason: null, detail: null };
+  return { state: 'READ_FAILED', status: 'API_ERROR', reason: 'READ_FAILED', detail: 'SALES_RESPONSE_INCOMPLETE' };
+}
 function _irRecoTrigger() {
+  _irLoadIndependentSales_();
   var matReady = (typeof _irUseMaterializedGapRead === 'function' && _irUseMaterializedGapRead()
     && window.KM && window.KM.DB && typeof window.KM.DB.getInventoryReplenishmentGap === 'function');
   if (matReady && typeof loadInventoryGap_ === 'function') loadInventoryGap_();
@@ -17566,6 +17648,7 @@ function _irRecoLinesForSku(skuData) {
 // The agreement test is INLINE on purpose (CP2P-R2): ten harnesses slice this function out by name and
 // eval it, so a helper declared beside it would be a ReferenceError in every one of them.
 function _irCanonicalSalesBasis_(sku) {
+  if (typeof _irIndependentSalesBasis_ === 'function') return _irIndependentSalesBasis_(sku);
   var state = typeof _irDisplayStateForSku_ === 'function' ? _irDisplayStateForSku_(sku) : _irRecoState;
   if (sku == null || !state || !state.scope || !state.linesBySku) return null;
   // S8-R4D-F1A §1 — a rate loaded for ANOTHER site is not a slow rate, it is a wrong one. Refusing here
@@ -17615,6 +17698,7 @@ function _irRecoStateIsForAnotherScope_(st) {
   return !!st && typeof st.appliedScopeKey === 'string' && st.appliedScopeKey !== _irAppliedScopeKey_();
 }
 function _irAvgSalesCellState_(sku, basisKnown) {
+  if (typeof _irIndependentSalesStateForSku_ === 'function') return _irIndependentSalesStateForSku_(sku, basisKnown);
   var st = (typeof _irDisplayStateForSku_ === 'function' ? _irDisplayStateForSku_(sku) : _irRecoState) || {};
   var status = st.status || null;
   function out(state, reason, detail) {
