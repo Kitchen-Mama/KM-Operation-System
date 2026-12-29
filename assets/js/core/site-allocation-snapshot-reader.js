@@ -323,7 +323,7 @@
     // r2: READY only means no TRACKED writer changed the source since the calculation. A direct edit in the sheet is not
     // tracked (see START-HERE §6), so READY says so instead of claiming the value is current.
     // r3 (Owner policy 2): a direct edit of a formal sheet goes through controlled maintenance, which makes this stale first.
-    if (st.state === 'READY') return '配給顯示快照（' + at + '）。僅供顯示；系統寫入會使其過期，正式表直接修改須走受控維護（先使快照過期、維護後重算）。出貨送出／確認時另行即時驗證。';
+    if (st.state === 'READY') return '';
     if (st.state === 'STALE') return '配給顯示快照已過期（' + at + '；原因：' + (s.reasons || []).join('、') + '）。' + refreshText(st.refresh) + '此數字不可作為目前可規劃／可出貨量。';
     if (st.state === 'NOT_READY') return '配給顯示快照尚未產生。' + refreshText(st.refresh) + '此頁不會改用全站即時重算。';
     if (st.state === 'ERROR') return '配給顯示快照讀取失敗（' + str(st.code) + '）。';

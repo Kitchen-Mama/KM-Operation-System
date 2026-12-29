@@ -2243,7 +2243,7 @@ var IR_AVG_STATE_TEXT = {
     IN_FLIGHT: 'The sales basis for this site is still being read.',
     CONTEXT_NOT_READY: 'Select a valid Country / Marketplace before a sales basis can be read.',
     SCOPE_SUPERSEDED: 'This result belongs to a site that is no longer displayed. A newer read is in flight.',
-    READ_FAILED: 'The sales basis could not be READ for this site. This is a failed read, not a site without history - retry before concluding anything about the data.',
+    READ_FAILED: 'Sales data is temporarily unavailable.',
     CONFIG_NOT_READY: 'No calculation context is configured, so no sales basis could be requested.',
     SNAPSHOT_NOT_READY: 'The daily allocation snapshot has not been published yet. Avg Sales is waiting for that snapshot; this is not a missing SKU or zero sales.',
     SCOPE_RESOLVED_NO_LINES: 'The read completed and returned no destination line for any SKU in this site.',
@@ -18107,7 +18107,7 @@ function _irPaintSnapshotState_() {
   }
   var v = _irSnapshotView_;
   if (!v || v.appliedScopeKey !== _irAppliedScopeKey_()) { el.textContent = ''; el.removeAttribute('data-state'); el.hidden = true; return; }
-  el.hidden = false;
+  el.hidden = !window.KMSAR.bannerText(v);
   el.setAttribute('data-state', v.state);
   el.textContent = window.KMSAR.bannerText(v);
 }
