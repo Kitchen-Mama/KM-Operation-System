@@ -1,0 +1,115 @@
+/* SKU-DEV-INTEGRATION-PACK-2 — API-mode additions on top of the published base/components/layout/responsive-foundation
+   and sku-details / sku-handbook page CSS. Only km-sku-api-* classes plus three narrow-screen relaxations of published
+   #sku-section toolbar rules. The wide table scrolls inside its own bounded box; the page itself never widens. */
+.km-dev-shell { box-sizing: border-box; width: 100%; max-width: 100%; padding: var(--space-md, 12px); overflow-x: hidden; }
+.km-dev-shell *, .km-dev-shell *::before, .km-dev-shell *::after { box-sizing: border-box; }
+.km-sku-api { min-width: 0; max-width: 100%; }
+.km-sku-api h2 { margin: 0 0 var(--space-md, 12px); }
+
+.km-sku-api-toolbar .sku-toolbar__filters, .km-sku-api-toolbar .sku-toolbar__actions { min-width: 0; max-width: 100%; }
+.km-sku-api-select { padding: var(--space-sm, 6px) var(--space-md, 10px); border: 1px solid var(--border-light, #d1d5db); border-radius: var(--radius-sm, 4px); background: #fff; max-width: 100%; }
+.km-sku-api-btn { padding: var(--space-sm, 6px) var(--space-md, 10px); border: 1px solid var(--border-light, #d1d5db); border-radius: var(--radius-sm, 4px); background: #fff; color: var(--text-dark, #1f2937); cursor: pointer; white-space: nowrap; }   /* published `button` is white text: set it */
+.km-sku-api-btn[aria-pressed="true"] { background: var(--warm-orange, #f08a4b); color: #fff; border-color: transparent; }
+.km-sku-api-toolbar .btn-add-sku[disabled] { opacity: .45; cursor: not-allowed; }
+
+/* The published toolbar rules (sku-details.css) are scoped to #sku-section. The Handbook page reuses the same toolbar
+   markup, so the same values are applied to it here (no published file is changed). */
+#sku-handbook-section .km-sku-api-toolbar { display: flex; gap: var(--space-lg); align-items: center; margin-bottom: var(--space-lg); padding: var(--space-md); background: var(--bg-surface); border-radius: var(--radius-md); flex-wrap: wrap; }
+#sku-handbook-section .km-sku-api-toolbar .sku-toolbar__filters { display: flex; gap: var(--space-md); align-items: center; flex-wrap: wrap; }
+#sku-handbook-section .km-sku-api-toolbar .sku-toolbar__actions { display: flex; gap: var(--space-md); align-items: center; margin-left: auto; flex-wrap: wrap; }
+#sku-handbook-section .km-sku-api-toolbar .btn-add-sku { background: var(--warm-orange); color: white; border: none; padding: var(--space-sm) var(--space-md); border-radius: var(--radius-sm); }
+#sku-handbook-section .km-sku-api-toolbar .sku-search { flex: 0 1 auto; width: clamp(180px, 18vw, 240px); min-width: 160px; padding: var(--space-sm) var(--space-md); border: 1px solid var(--border-light, #d1d5db); border-radius: var(--radius-sm, 4px); }
+
+.km-sku-api-scroll { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin: var(--space-sm, 8px) 0; border: 1px solid var(--border-light, #e5e7eb); border-radius: var(--radius-md, 6px); }
+.km-sku-api-table { border-collapse: collapse; width: 100%; min-width: 720px; }
+.km-sku-api-table th, .km-sku-api-table td { padding: 6px 10px; border-bottom: 1px solid var(--border-light, #e5e7eb); text-align: left; white-space: nowrap; }
+.km-sku-api-table tr.is-selected td { background: var(--bg-surface, #f8fafc); }
+
+.km-sku-api-state, .km-sku-api-notice, .km-sku-api-quarantine { margin: var(--space-sm, 8px) 0; padding: 8px 12px; border-radius: var(--radius-md, 6px); background: var(--bg-surface, #f8fafc); overflow-wrap: anywhere; }
+.km-sku-api-notice { border-left: 3px solid var(--warm-orange, #f08a4b); }
+.km-sku-api-code { color: #6b7280; font-size: .9em; }
+.km-sku-api-conflict { display: inline-block; padding: 0 6px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: .8em; font-weight: 600; }
+.km-sku-api-conflict--block { display: block; border-radius: var(--radius-md, 6px); padding: 6px 10px; margin: var(--space-sm, 8px) 0; }
+
+.km-sku-api-detail-wrap { margin-top: var(--space-md, 12px); }
+.km-sku-api-detail { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 4px 12px; margin: 0; overflow-wrap: anywhere; }
+.km-sku-api-detail dt { color: #6b7280; }
+.km-sku-api-detail dd { margin: 0; }
+.km-sku-api-handbook { margin-top: var(--space-md, 12px); overflow-wrap: anywhere; }
+.km-sku-api-langs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--space-sm, 8px); }
+
+/* CONNECT-2 C1-04: category / lifecycle selects. A long recorded value cannot widen the toolbar: the select is capped and the
+   text is clipped by the control itself (the full value stays the option's value and its visible label in the open list). */
+.km-sku-api-select[data-km-input="category"], .km-sku-api-select[data-km-input="lifecycle"] { width: auto; max-width: min(100%, 16rem); text-overflow: ellipsis; }
+.km-sku-api-toolbar .km-sku-api-btn[data-km-act="clear"][disabled] { opacity: .45; cursor: not-allowed; }
+.km-sku-api-state--inline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+@media (max-width: 600px) {
+  .km-sku-api-select[data-km-input="category"], .km-sku-api-select[data-km-input="lifecycle"] { flex: 1 1 40%; max-width: 100%; }
+  #sku-section .km-sku-api-toolbar, #sku-handbook-section .km-sku-api-toolbar { gap: var(--space-sm, 8px); }
+  #sku-section .km-sku-api-toolbar .sku-search, #sku-handbook-section .km-sku-api-toolbar .sku-search { width: 100%; min-width: 0; max-width: none; }
+  #sku-section .km-sku-api-toolbar .sku-toolbar__actions, #sku-handbook-section .km-sku-api-toolbar .sku-toolbar__actions { margin-left: 0; }
+  .km-sku-api-toolbar .sku-toolbar__filters { width: 100%; }
+  .km-sku-api-detail { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* CONNECT-1: published outer frames marked by KMSkuApiModeInstall in API mode only (attribute set by script; legacy mode never has it). */
+[data-km-legacy-hidden] { display: none !important; }
+
+/* ---------------------------------------------------------------- C0-SKU-INTERACTIONS-1 (workspace UI). Classes only: the CSP has
+   style-src 'self', so no inline style attribute is ever rendered; column widths are set through the CSSOM (element.style). */
+.km-sku-api-kw { font-style: italic; }
+.km-sku-group { display: inline-flex; gap: 2px; margin-right: 8px; }
+.km-sku-group .km-sku-api-btn[aria-pressed="true"] { font-weight: 700; outline: 2px solid currentColor; outline-offset: -2px; }
+.km-sku-multi { display: inline-block; position: relative; margin: 2px 6px 2px 0; }
+.km-sku-multi > summary { cursor: pointer; padding: 4px 8px; border: 1px solid #c8ccd2; border-radius: 4px; list-style: none; }
+.km-sku-multi > summary:focus-visible { outline: 2px solid #1a5fb4; }
+.km-sku-multi__body { position: absolute; z-index: 20; min-width: 220px; max-height: 320px; overflow: auto; padding: 8px; background: #fff; border: 1px solid #c8ccd2; border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, .12); }
+.km-sku-check { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.km-sku-count { color: #5c6370; font-size: .85em; }
+.km-sku-count-line { margin: 4px 0; color: #5c6370; }
+.km-sku-colrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.km-sku-width { width: 5.5em; }
+.km-sku-fixed { position: sticky; left: 0; background: #fff; z-index: 1; }
+.km-sku-flag { display: inline-block; padding: 0 4px; border-radius: 3px; font-size: .78em; background: #fff4d6; color: #6b4e00; border: 1px solid #e8cf86; }
+.km-sku-chip { display: inline-block; padding: 1px 6px; margin: 1px 2px; border-radius: 10px; background: #eef1f5; border: 1px solid #d3d8df; font-size: .85em; }
+.km-sku-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.km-sku-card { border: 1px solid #d3d8df; border-radius: 6px; padding: 10px; background: #fff; text-align: left; }
+.km-sku-card__sku { font-weight: 700; }
+.km-sku-card__img, .km-sku-img { max-width: 100%; max-height: 160px; object-fit: contain; }
+.km-sku-img-state { color: #5c6370; font-size: .85em; }
+.km-sku-img-state code { word-break: break-all; }
+.km-sku-overlay { position: fixed; inset: 0; background: rgba(20, 24, 31, .45); z-index: 40; display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 24px 8px; }
+.km-sku-dialog { background: #fff; border-radius: 8px; width: min(920px, 100%); padding: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+.km-sku-dialog:focus { outline: 2px solid #1a5fb4; }
+.km-sku-close { float: right; }
+.km-sku-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #d3d8df; margin: 8px 0; }
+.km-sku-tabs [aria-selected="true"] { font-weight: 700; border-bottom: 2px solid currentColor; }
+.km-sku-tabpanel { padding: 8px 0; }
+.km-sku-field { display: grid; grid-template-columns: minmax(120px, 200px) 1fr; gap: 6px 10px; align-items: center; margin: 4px 0; }
+.km-sku-hint { color: #5c6370; font-size: .85em; }
+.km-sku-problems { color: #9b1c1c; margin: 6px 0; }
+.km-sku-footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.km-sku-raw > summary { cursor: pointer; color: #5c6370; }
+.km-sku-pre { white-space: pre-wrap; word-break: break-word; }
+@media (max-width: 480px) {
+  .km-sku-field { grid-template-columns: 1fr; }
+  .km-sku-multi__body { position: static; min-width: 0; box-shadow: none; }
+  .km-sku-dialog { padding: 10px; }
+}
+.km-sku-lgroup { margin: 10px 0; }
+.km-sku-lgroup__head { display: flex; align-items: center; gap: 8px; font-size: 1rem; margin: 6px 0; }
+.km-sku-lgroup__head [aria-expanded="false"]::before { content: "▸ "; }
+.km-sku-lgroup__head [aria-expanded="true"]::before { content: "▾ "; }
+.km-sku-api-table tr[data-km-act] { cursor: pointer; }
+/* C0-SKU-INTERACTIONS-R1: choice search, column resize, More Options menu, locked dialogs, Handbook new language, flags */
+.km-sku-optsearch { width: 100%; box-sizing: border-box; margin: 4px 0; }
+.km-sku-api-table th { position: relative; }
+.km-sku-resize { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; touch-action: none; }
+.km-sku-resize:focus-visible { outline: 2px solid #1a73e8; }
+.km-sku-more { position: relative; display: inline-block; }
+.km-sku-menu { position: absolute; z-index: 20; right: 0; top: 100%; display: flex; flex-direction: column; gap: 4px; min-width: 240px; padding: 6px; background: #fff; border: 1px solid #ccc; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.km-sku-menu input[type="file"] { display: block; max-width: 100%; }
+.km-sku-flag { color: #a15c00; font-size: .85em; }
+.km-sku-fieldset { border: 0; padding: 0; margin: 0; }
+fieldset[disabled] { opacity: .7; }
+.km-sku-newlang { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

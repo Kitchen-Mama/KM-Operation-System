@@ -1,0 +1,125 @@
+--- a/assets/js/pages/sku-details.js
++++ b/assets/js/pages/sku-details.js
+@@ -112,6 +112,10 @@ function _skEffectiveWorkspace() {
+ }
+ var _skReadModel = null;   // workspace-sourced { skuDetails, taxReferralRates, taxRateComponents, ... } or null = Legacy
+ var _skReadSeq = 0;
++// SKU-DEV-INTEGRATION-PACK-1 (CANDIDATE): API mode is ON only when the isolated entry installed a frozen window.KMSkuApiMode
++// (frontend/sku-api-mode.js). Nothing here reads a query string, storage or cookie. In API mode the legacy reads and every
++// write below are never reached, not even after an API failure.
++function _skApiMode_() { return !!(typeof window !== 'undefined' && window.KMSkuApiMode && window.KMSkuApiMode.active === true); }
+ 
+ // read-model-first accessors: Workspace mode reads the scoped DTO; Legacy reads the broad-cache getters unchanged.
+ function _skGetSkuDetails() {
+@@ -234,6 +238,7 @@ function _skRenderError_(err, phase) {
+ // banner is replaced with "Retrying..." before dispatch, which is the loading feedback and also why
+ // a second click cannot double-dispatch - the button it would need no longer exists.
+ function skRetryRead() {
++    if (_skApiMode_()) { window.KMSkuApiMode.details.retry(); return; }
+     var host = _skReadBannerHost_();
+     if (host) { host.hidden = false; host.innerHTML = 'Retrying\u2026'; }
+     _skLoadAndRender();
+@@ -243,6 +248,7 @@ if (typeof window !== 'undefined') { window.skRetryRead = skRetryRead; }
+ // Scoped read: Workspace (canonical) → getWorkspace('skuDetails') → adapt → _skReadModel. Fail-closed (throws on error;
+ // NO silent legacy broad fallback). Returns a Promise. Also the scoped POST-WRITE refresh path.
+ function _skWorkspaceRefresh_(include) {
++    if (_skApiMode_()) return Promise.reject({ code: 'API_MODE_NO_LEGACY_READ', message: 'Legacy SKU read is closed in API mode.' });
+     var mySeq = ++_skReadSeq;
+     var rg = _skRegion_(); if (rg) rg.beginLoad(!!_skReadModel);
+     if (!(window.KM && window.KM.api && typeof window.KM.api.getWorkspace === 'function')) {
+@@ -275,6 +281,7 @@ function _skWorkspaceRefresh_(include) {
+ // read is exactly that shape. The two-argument `.then` keeps the rejection handler on the READ only; a render
+ // throw is caught separately and classified as a view failure that does not discard the data.
+ function _skLoadAndRender() {
++    if (_skApiMode_()) { window.KMSkuApiMode.details.mount(); return; }
+     if (_skEffectiveWorkspace()) {
+         _skWorkspaceRefresh_().then(function (res) {
+             if (res && res.__superseded) return;   // a newer read owns the render
+@@ -289,6 +296,7 @@ function _skLoadAndRender() {
+ // Post-write reconcile: Workspace mode → scoped re-read of the skuDetails workspace (the primary render ignores the broad
+ // cache the db-api writer reloaded), then run cb; Legacy mode → run cb immediately (the writer already reloaded the cache).
+ function _skAfterWrite(cb) {
++    if (_skApiMode_()) return;   // no write in API mode, so nothing to reconcile
+     if (!_skEffectiveWorkspace()) { if (typeof cb === 'function') cb(); return; }
+     _skWorkspaceRefresh_().then(function (res) {
+         if (res && res.__superseded) return;   // a newer read owns the reconcile
+@@ -298,6 +306,7 @@ function _skAfterWrite(cb) {
+ }
+ 
+ function renderSkuDetailsTable() {
++    if (_skApiMode_()) { window.KMSkuApiMode.details.mount(); return; }   // never the broad cache / mock arrays
+     // F1-7N-FB-4D §D3 — NO LEGACY FALLBACK, NO FAKE EMPTY SUCCESS. In workspace mode a missing read model means
+     // the scoped read has not succeeded, and there is nothing legitimate to draw. Rendering anyway walked
+     // _skGetSkuDetails into the broad-cache getter and then getAllSkuDataWithOverrides into its MOCK arrays
+@@ -436,6 +445,7 @@ function _skuEnumDisplay(v, labels) {
+ }
+ 
+ function handleSkuStatusChange(sku, newLifecycle) {
++    if (_skApiMode_()) { if (typeof showSkuStatusToast === 'function') showSkuStatusToast('Not available: no write API in this slice.'); return; }
+     var dropdown = event ? event.target : null;
+     if (dropdown) dropdown.disabled = true;
+     showSkuStatusToast('Saving...');
+@@ -477,6 +487,7 @@ function showSkuStatusToast(msg) {
+ var _SKU_EXPORT_UNAVAILABLE_ = 'SKU list is still loading — try the export again once the page has finished loading.';
+ 
+ function handleExportStatusTemplate() {
++    if (_skApiMode_()) { if (typeof showSkuStatusToast === 'function') showSkuStatusToast('Not available: no write API in this slice.'); return; }
+     if (!window.exportSkuStatusTemplate) return;
+     // F1-S2-R2-R2 — one readiness rule for both template paths. An export the page cannot vouch for
+     // is not downgraded to an empty or stale file; it does not happen, and it says so.
+@@ -501,6 +512,7 @@ function _skStatusTemplateUniverse_() {
+ }
+ 
+ function handleImportStatusTemplate() {
++    if (_skApiMode_()) { if (typeof showSkuStatusToast === 'function') showSkuStatusToast('Not available: no write API in this slice.'); return; }
+     // Do not open a file picker this page cannot honour.
+     if (!_skStatusTemplateUniverse_()) { showSkuStatusToast(_SKU_IMPORT_UNAVAILABLE_); return; }
+     var input = document.createElement('input');
+@@ -590,6 +602,7 @@ function toggleSection(sectionId) {
+ }
+ 
+ function handleAddSku() {
++    if (_skApiMode_()) { if (typeof showSkuStatusToast === 'function') showSkuStatusToast('Not available: no write API in this slice.'); return; }
+     // Unified SkuMasterForm in ADD mode (same component as Edit; SKU editable until create).
+     openSkuMasterForm('add');
+ }
+@@ -610,6 +623,7 @@ function _skuFindRecord(sku) {
+ 
+ // Integration point for the future Role/Permission system. For now always true.
+ function canEditSkuDetails() { return true; }
++if (typeof window !== 'undefined') { var _skCanEditBase_ = canEditSkuDetails; canEditSkuDetails = function () { return !_skApiMode_() && _skCanEditBase_(); }; }
+ 
+ // Select a SKU row (highlights the matching fixed + scroll rows across all lifecycle sections).
+ // quiet = true when called during a re-render (do not scroll / re-store).
+@@ -626,6 +640,7 @@ function selectSkuRow(sku, quiet) {
+ // Reuses selectSkuRow + handleEditSku (which loads the record); it never builds a second modal or a
+ // second data path. The SKU comes from the row's canonical value (not scraped from visible text).
+ function skuRowDblEdit(sku, ev) {
++    if (_skApiMode_()) { if (typeof showSkuStatusToast === 'function') showSkuStatusToast('Not available: no write API in this slice.'); return; }
+     if (ev && ev.stopPropagation) ev.stopPropagation();
+     // A double-click incidentally word-selects the cell text; clear it so the SKU is not left highlighted.
+     if (window.getSelection) { var s = window.getSelection(); if (s && s.removeAllRanges) s.removeAllRanges(); }
+@@ -1331,6 +1346,7 @@ window.handleClearSkuAddDraft = handleClearSkuAddDraft;
+ 
+ // Open the unified form. mode 'add' → blank + editable SKU + Create; 'edit' → load record + read-only SKU + Save.
+ function openSkuMasterForm(mode) {
++    if (_skApiMode_()) { if (typeof showSkuStatusToast === 'function') showSkuStatusToast('Not available: no write API in this slice.'); return; }
+     if (!canEditSkuDetails()) { alert('You do not have permission to edit SKU Details.'); return; }
+     _skuFormMode = (mode === 'add') ? 'add' : 'edit';
+     var rec = null, _addDraft = null;
+@@ -1459,6 +1475,7 @@ function _skuSetSaving(overlay, on) {
+ }
+ 
+ function saveSkuMasterForm() {
++    if (_skApiMode_()) { if (typeof showSkuStatusToast === 'function') showSkuStatusToast('Not available: no write API in this slice.'); return; }
+     var overlay = document.getElementById('sku-edit-modal-overlay');
+     if (!overlay || _skuFormSaving) return;
+     // reset tab error markers
+@@ -1721,6 +1738,7 @@ function _taxFormFallback(src, k) {
+ }
+ 
+ function saveSkuTaxRate() {
++    if (_skApiMode_()) { if (typeof showSkuStatusToast === 'function') showSkuStatusToast('Not available: no write API in this slice.'); return; }
+     var body = document.getElementById('sku-tax-body');
+     if (!body) return;
+     var mode = (document.getElementById('sku-tax-mode') || {}).value || 'add';

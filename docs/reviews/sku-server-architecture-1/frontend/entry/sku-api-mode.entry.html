@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<!-- SKU-DEV-CONNECT-1 (from PACK-2) — ISOLATED Dev entry, CANDIDATE. This file:// copy is the OFFLINE test entry; the Dev server serves a generated copy (server/src/static.ts) with absolute paths and the CSP as an HTTP header. Not part of index.html; not deployed.
+     The ONLY place API mode is switched on (boot -> KMSkuApiModeInstall). No query-string / storage switch.
+     Styles: the PUBLISHED shared CSS + sku-details / sku-handbook page CSS (frontend/baseline/css, from 1ac3f6d3), then
+     sku-api-mode.css. Containers use the published ids (#sku-section > #skuDetailsSection, #sku-handbook-section > #skuh-content).
+     CSP: no SDK yet, so only the ten loopback API origins. When A1-A3 are approved the exact Dev Supabase origin is added
+     to connect-src (see docs/DEV-CONFIG-AND-CSP.md); never a wildcard. No CDN, no inline script, no token, no secret here.
+     Note: opened as file:// the page origin is "null" and the Dev server's CORS refuses it (correct, fail-closed). A real Dev
+     run must serve this folder from an approved loopback http origin listed in KM_DEV_ALLOWED_ORIGINS. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src http://127.0.0.1:55910 http://127.0.0.1:55911 http://127.0.0.1:55912 http://127.0.0.1:55913 http://127.0.0.1:55914 http://127.0.0.1:55915 http://127.0.0.1:55916 http://127.0.0.1:55917 http://127.0.0.1:55918 http://127.0.0.1:55919; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>SKU Details / Handbook — Dev API mode (candidate)</title>
+  <link rel="stylesheet" href="../baseline/css/base.css">
+  <link rel="stylesheet" href="../baseline/css/components.css">
+  <link rel="stylesheet" href="../baseline/css/layout.css">
+  <link rel="stylesheet" href="../baseline/css/responsive-foundation.css">
+  <link rel="stylesheet" href="../baseline/css/sku-details.css">
+  <link rel="stylesheet" href="../baseline/css/sku-handbook.css">
+  <link rel="stylesheet" href="../sku-api-mode.css">
+</head>
+<body>
+  <main class="km-dev-shell">
+    <section id="sku-section" class="module-section active">
+      <div id="skuDetailsSection"></div>
+    </section>
+    <section id="sku-handbook-section" class="module-section active">
+      <div class="skuh-header">
+        <div class="skuh-header-top">
+          <div>
+            <h2 id="skuh-title">SKU Handbook</h2>
+            <p id="skuh-subtitle">Learn product lines, SKU codes, lifecycle status, and key product knowledge.</p>
+          </div>
+        </div>
+      </div>
+      <div id="skuh-content"></div>
+    </section>
+  </main>
+  <script src="./dev-config.js"></script>
+  <script src="../km-sku-api-adapter.js"></script>
+  <script src="../km-sku-session.js"></script>
+  <script src="../sku-pages-controller.js"></script>
+  <script src="../sku-api-mode.js"></script>
+  <script src="../km-sku-units.js"></script>
+  <script src="../km-sku-form.js"></script>
+  <script src="../km-sku-csv.js"></script>
+  <script src="../km-sku-workspace.js"></script>
+  <script src="../km-sku-workspace-ui.js"></script>
+  <script src="../auth/supabase-auth-adapter.js"></script>
+  <script src="../auth/callback-url.js"></script>
+  <script src="./sku-api-mode.boot.js"></script>
+</body>
+</html>
