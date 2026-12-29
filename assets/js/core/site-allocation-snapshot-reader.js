@@ -327,7 +327,7 @@
     if (st.state === 'STALE') return '配給顯示快照已過期（' + at + '；原因：' + (s.reasons || []).join('、') + '）。' + refreshText(st.refresh) + '此數字不可作為目前可規劃／可出貨量。';
     if (st.state === 'NOT_READY') return '配給顯示快照尚未產生。' + refreshText(st.refresh) + '此頁不會改用全站即時重算。';
     if (st.state === 'ERROR') return '配給顯示快照讀取失敗（' + str(st.code) + '）。';
-    if (st.state === 'LOADING') return '讀取配給顯示快照中…';
+    if (st.state === 'LOADING') return '';
     return '';
   }
 

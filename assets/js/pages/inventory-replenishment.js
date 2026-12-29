@@ -18098,14 +18098,19 @@ function _irPaintSnapshotFactoryCells_() {
 }
 function _irPaintSnapshotState_() {
   if (typeof document === 'undefined' || !document.getElementById) return;
-  var host = document.getElementById('replen-detail-table'); if (!host) return;
   var el = document.getElementById('ir-snapshot-state');
+  var v = _irSnapshotView_;
+  // Operational diagnostics stay in cell/read states, not in a technical banner above the table.
+  if (!v || !v.snapshot || v.snapshot.manualDisplayOnly !== true) {
+    if (el) { el.textContent = ''; el.hidden = true; el.removeAttribute('data-state'); }
+    return;
+  }
+  var host = document.getElementById('replen-detail-table'); if (!host) return;
   if (!el) {
     el = document.createElement('div'); el.id = 'ir-snapshot-state'; el.setAttribute('role', 'status');
     el.style.cssText = 'min-height:18px;font-size:12px;padding:2px 8px;box-sizing:border-box;position:relative;z-index:121;background:#fff';
     host.insertBefore(el, host.firstChild);
   }
-  var v = _irSnapshotView_;
   if (!v || v.appliedScopeKey !== _irAppliedScopeKey_()) { el.textContent = ''; el.removeAttribute('data-state'); el.hidden = true; return; }
   el.hidden = !window.KMSAR.bannerText(v);
   el.setAttribute('data-state', v.state);
