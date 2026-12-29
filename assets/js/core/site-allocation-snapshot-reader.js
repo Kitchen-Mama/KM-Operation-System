@@ -163,6 +163,85 @@
     });
   }
 
+  // ---- FULL-DISPLAY-CACHE-2: the two extra views -----------------------------------------------------------------
+  // opts = { db, view, scope, skus, onApply, onState }. Same outcomes as load(); READS ONLY (no refresh request).
+  var VIEW_CONTRACT = { ORDER_PLANNING_STOCK: 'ORDER_PLANNING_STOCK_SNAPSHOT_V1', FACTORY_POOLS: 'FACTORY_POOL_DISPLAY14_V1' };
+  function loadView(opts) {
+    opts = opts || {};
+    var db = opts.db, scope = opts.scope || {}, view = str(opts.view), onApply = opts.onApply || function () {}, onState = opts.onState || function () {};
+    if (!VIEW_CONTRACT[view]) return Promise.resolve({ outcome: 'UNSUPPORTED', state: 'VIEW_UNKNOWN' });
+    if (str(scope.inventoryCondition).toUpperCase() === 'LIKE_NEW') return Promise.resolve({ outcome: 'UNSUPPORTED', state: 'NOT_APPLICABLE' });
+    if (!db || typeof db.getSiteAllocationSnapshotView !== 'function') return Promise.resolve({ outcome: 'UNSUPPORTED', state: 'READER_UNAVAILABLE' });
+    onState({ state: 'LOADING' });
+    return Promise.resolve().then(function () {
+      var req = { view: view, scope: { company: scope.company, country: scope.country, marketplace: scope.marketplace } };
+      if (view === 'FACTORY_POOLS') req.skus = Array.isArray(opts.skus) ? opts.skus.slice() : [];
+      return db.getSiteAllocationSnapshotView(req);
+    }).then(function (res) {
+      if (!res || res.success !== true) {
+        if (unsupported(res) || codeOf(res) === 'SNAPSHOT_VIEW_UNSUPPORTED') return { outcome: 'UNSUPPORTED', state: 'SNAPSHOT_VIEW_NOT_SERVED', code: codeOf(res) };
+        onState({ state: 'ERROR', code: codeOf(res) || 'SNAPSHOT_READ_FAILED', message: messageOf(res) });
+        return { outcome: 'ERROR', state: 'ERROR', code: codeOf(res) };
+      }
+      var snap = res.meta && res.meta.siteAllocationSnapshot;
+      // The answer must BE the requested view under its own contract; anything else is not served by this backend.
+      if (!snap || res.meta.view !== view || snap.view !== view || snap.contract !== VIEW_CONTRACT[view]) return { outcome: 'UNSUPPORTED', state: 'SNAPSHOT_VIEW_NOT_SERVED', code: 'SNAPSHOT_VIEW_NOT_SERVED' };
+      if (snap.state === 'READY') { onApply(res, { stale: false, snapshot: snap }); onState({ state: 'READY', snapshot: snap }); return { outcome: 'APPLIED_READY', state: 'READY', refreshRequested: false }; }
+      if (snap.state === 'STALE') { onApply(res, { stale: true, snapshot: snap }); onState({ state: 'STALE', snapshot: snap, refreshRequested: false }); return { outcome: 'APPLIED_STALE', state: 'STALE', refreshRequested: false }; }
+      if (snap.state === 'NOT_READY') { onState({ state: 'NOT_READY', snapshot: snap, refreshRequested: false }); return { outcome: 'NOT_READY', state: 'NOT_READY', refreshRequested: false }; }
+      onState({ state: 'ERROR', code: 'SNAPSHOT_STATE_UNKNOWN' });
+      return { outcome: 'ERROR', state: 'ERROR', code: 'SNAPSHOT_STATE_UNKNOWN' };
+    }).catch(function (e) {
+      onState({ state: 'ERROR', code: 'SNAPSHOT_READ_THREW', message: str(e && e.message) });
+      return { outcome: 'ERROR', state: 'ERROR', code: 'SNAPSHOT_READ_THREW' };
+    });
+  }
+  function qty(v) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= 0; }
+  function int(v) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v; }
+  // Order Planning stock of one SKU from an applied ORDER_PLANNING_STOCK answer. Display only.
+  //   OK          -> qty / incoming are the published whole numbers (0 is a real 0)
+  //   UNALLOCATED -> the page's own "not confirmed" reason; never a number
+  //   NOT_LISTED  -> the SKU has no row in the published unit (never 0)
+  function opStockFor(env, sku) {
+    var snap = env && env.meta && env.meta.siteAllocationSnapshot;
+    if (!snap || snap.view !== 'ORDER_PLANNING_STOCK' || (snap.state !== 'READY' && snap.state !== 'STALE')) return null;
+    var rows = env.data && Array.isArray(env.data.rows) ? env.data.rows : [], want = str(sku).toUpperCase(), hit = null;
+    for (var i = 0; i < rows.length; i++) if (str(rows[i] && rows[i].sku).toUpperCase() === want) { hit = rows[i]; break; }
+    var base = { stale: snap.state === 'STALE', reasons: (snap.reasons || []).slice(), source: 'snapshot' };
+    if (!hit) { base.state = 'NOT_LISTED'; base.reason = 'SNAPSHOT_SKU_NOT_LISTED'; return base; }
+    base.calculationDate = hit.calculationDate || null; base.calculationMonth = hit.calculationMonth || null;
+    base.calculatedAt = hit.calculatedAt || null; base.generation = hit.generation || null;
+    if (hit.state === 'OK' && qty(hit.openingQty) && qty(hit.incomingQty)) {
+      base.state = 'OK'; base.qty = hit.openingQty; base.incoming = hit.incomingQty; base.siteKey = hit.siteKey || null;
+      base.reconciliation = Array.isArray(hit.reconciliation) ? hit.reconciliation : []; base.reason = str(hit.reason);
+      return base;
+    }
+    base.state = 'UNALLOCATED'; base.reason = str(hit.reason) || 'ALLOCATION_SITE_NOT_CONFIRMED';
+    return base;
+  }
+  var POOL_FIELDS = ['factory_current_stock', 'factory_reserved_stock', 'factory_available_stock', 'active_allocation_draft_qty', 'active_shipping_plan_qty', 'already_allocated_qty', 'available_to_allocate'];
+  // Whole factory pools of one SKU from an applied FACTORY_POOLS answer, in the shape the popup's existing table reads
+  // ({ pools:[{ warehouse_id, sku, factory_stock_row, <the 7 fields> }], revision }). Any other shape -> { invalid: true }.
+  function factoryPoolsFor(env, sku) {
+    var snap = env && env.meta && env.meta.siteAllocationSnapshot;
+    if (!snap || snap.view !== 'FACTORY_POOLS' || (snap.state !== 'READY' && snap.state !== 'STALE')) return null;
+    var b = env.data && env.data.pools, want = str(sku).toUpperCase();
+    if (!b || typeof b !== 'object' || !b.bySku || typeof b.bySku !== 'object') return { invalid: true, pools: [] };
+    var list = b.bySku[want];
+    if (!Array.isArray(list)) return { invalid: true, pools: [], reason: 'SKU_NOT_REQUESTED' };
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      if (!p || typeof p !== 'object' || !str(p.warehouse_id) || str(p.sku).toUpperCase() !== want || typeof p.factory_stock_row !== 'boolean') return { invalid: true, pools: [] };
+      for (var f = 0; f < POOL_FIELDS.length; f++) if (!int(p[POOL_FIELDS[f]])) return { invalid: true, pools: [] };
+      var q = { warehouse_id: str(p.warehouse_id), sku: str(p.sku), factory_stock_row: p.factory_stock_row };
+      POOL_FIELDS.forEach(function (n) { q[n] = p[n]; });
+      out.push(q);
+    }
+    return { invalid: false, pools: out, stale: snap.state === 'STALE', reasons: (snap.reasons || []).slice(), generation: str(b.generation) || null,
+      calculatedAt: b.calculatedAt || null, revision: 'SNAPSHOT:' + (str(b.generation) || 'UNKNOWN') };
+  }
+
   // Explicit retry from the page (button). Resets the attempt budget of this record only, then asks once.
   function retryRefresh(opts) {
     opts = opts || {};
@@ -177,6 +256,28 @@
     var f = snap.factoryBySku && snap.factoryBySku[str(sku).toUpperCase()];
     if (!f) return { cn: null, tw: null, state: 'UNAVAILABLE', stale: snap.state === 'STALE', source: 'snapshot' };
     return { cn: f.cn, tw: f.tw, state: f.state, stale: snap.state === 'STALE', calculatedAt: f.calculatedAt, source: 'snapshot' };
+  }
+
+  // FULL-DISPLAY-CACHE-1: the snapshot's per-pool factory detail for one SKU (this site's share of each pool), only when
+  // the backend answered it (factoryBySku[sku].pools, GS delta). null = not provided by this backend (GS411 answers no
+  // pools); [] = provided and empty. Each pool must be { warehouseId, sourceCountry, availableQty, allocatedToSite,
+  // unallocatedReason } with whole non-negative quantities or null; any other shape -> { invalid: true }. Display only.
+  function poolsFor(env, sku) {
+    var snap = env && env.meta && env.meta.siteAllocationSnapshot;
+    if (!snap || (snap.state !== 'READY' && snap.state !== 'STALE')) return null;
+    var f = snap.factoryBySku && snap.factoryBySku[str(sku).toUpperCase()];
+    if (!f || !Object.prototype.hasOwnProperty.call(f, 'pools')) return null;
+    if (f.pools === null) return { invalid: false, unavailable: true, reason: str(f.poolsReason) || 'POOLS_UNAVAILABLE', pools: [] };
+    if (!Array.isArray(f.pools)) return { invalid: true, pools: [] };
+    function q(v) { return v === null || (typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= 0); }
+    var out = [];
+    for (var i = 0; i < f.pools.length; i++) {
+      var p = f.pools[i];
+      if (!p || typeof p !== 'object' || !str(p.warehouseId) || !q(p.availableQty) || !q(p.allocatedToSite)) return { invalid: true, pools: [] };
+      out.push({ warehouseId: str(p.warehouseId), sourceCountry: str(p.sourceCountry).toUpperCase(), availableQty: p.availableQty,
+        allocatedToSite: p.allocatedToSite, unallocatedReason: str(p.unallocatedReason) });
+    }
+    return { invalid: false, unavailable: false, pools: out, stale: snap.state === 'STALE', calculatedAt: f.calculatedAt || null, generation: f.generation || null };
   }
 
   function refreshText(r) {
@@ -233,6 +334,7 @@
   function _stateForTest() { return JSON.parse(JSON.stringify(refreshState)); }
 
   return { taipeiStamp: taipeiStamp, FLAG: FLAG, MAX_ATTEMPTS: MAX_ATTEMPTS, BACKOFF_MS: BACKOFF_MS.slice(), enabled: enabled, load: load, retryRefresh: retryRefresh,
-    factoryFor: factoryFor, bannerText: bannerText, refreshText: refreshText, unsupported: unsupported,
+    factoryFor: factoryFor, poolsFor: poolsFor, bannerText: bannerText, refreshText: refreshText, unsupported: unsupported,
+    loadView: loadView, opStockFor: opStockFor, factoryPoolsFor: factoryPoolsFor, VIEW_CONTRACT: { ORDER_PLANNING_STOCK: VIEW_CONTRACT.ORDER_PLANNING_STOCK, FACTORY_POOLS: VIEW_CONTRACT.FACTORY_POOLS },
     _resetForTest: _resetForTest, _stateForTest: _stateForTest };
 });

@@ -153,7 +153,9 @@
   "upsertTaxReferralRate",
   "warehouseAllocation.get",
   "weeklyShipping.workspace.get",
-  "siteAllocationSnapshot.get"
+  "siteAllocationSnapshot.get",
+  "siteAllocationSnapshotSchedule.get",
+  "siteAllocationSnapshotSchedule.update"
 ],
   "reads": [
   "aiPlanFirstLayer.get",
@@ -215,7 +217,8 @@
   "system.sourceRevision",
   "warehouseAllocation.get",
   "weeklyShipping.workspace.get",
-  "siteAllocationSnapshot.get"
+  "siteAllocationSnapshot.get",
+  "siteAllocationSnapshotSchedule.get"
 ],
   "import_domain": "po_factory_stock",
   "import_modes": [
@@ -241,7 +244,7 @@
       "ROUTE_INIT"
     ]
   },
-  "policy_sha256": "635af6db0934ac7232b8070bf1c8334ee69ac6603254315de446b2d5d84896e8",
+  "policy_sha256": "343bd0479c9c1e03330ce75f71f7e3e911249d2522dfc2582226111e65ac2a93",
   "order_planning_ai_plan_enabled": true,
   "mixed_carton_numbering_enabled": true,
   "request_po_grouping_enabled": true

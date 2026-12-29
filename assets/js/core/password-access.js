@@ -2,6 +2,12 @@
     'use strict';
     var nativeFetch = window.fetch.bind(window), session = '', expires = 0, endpoint = '', lastFailure = null;
     var restoreState = 'ABSENT', storageAvailable = true;
+    var sessionGeneration = 0, sessionListeners = [];
+    function sessionChanged(reason) {
+        sessionGeneration++;
+        var event = { generation: sessionGeneration, signedIn: !locked(), reason: reason };
+        sessionListeners.slice().forEach(function (fn) { try { fn(Object.assign({}, event)); } catch (e) {} });
+    }
     function expiryNumber(value) {
         return typeof value === 'number' || typeof value === 'string' && /^\d{10,16}$/.test(value) ? Number(value) : NaN;
     }
@@ -29,7 +35,7 @@
                 restoreState = isFinite(expiry) && expiry <= now ? 'EXPIRED' : 'INVALID';
                 forgetSession(); return;
             }
-            session = saved.access_session; expires = expiry; restoreState = 'RESTORED';
+            session = saved.access_session; expires = expiry; restoreState = 'RESTORED'; sessionChanged('RESTORED');
         } catch (e) { restoreState = 'STORAGE_UNAVAILABLE'; storageAvailable = false; forgetSession(); }
     }
     // Same-tab reload only. The server still checks expiry and revocation on every request.
@@ -41,7 +47,9 @@
         return /^(AUTH_REQUIRED|AUTH_SESSION_(REQUIRED|MISSING|INVALID|INVALIDATED|EXPIRED|REVOKED|NOT_FOUND)|AUTH_(INVALID|EXPIRED|REVOKED|MISSING)_SESSION|AUTH_EXPIRED|AUTH_REVOKED)$/.test(code);
     }
     function show(message) {
+        var hadSession = !!session || !!expires;
         session = ''; expires = 0; forgetSession();
+        if (hadSession) sessionChanged('SIGNED_OUT');
         if (cover) { cover.hidden = false; error.textContent = message || ''; field.focus(); }
     }
     function rejectWaiting() { var q = waiting; waiting = []; q.forEach(function (w) { w.reject(new Error('Sign in required. Nothing was resent.')); }); }
@@ -60,8 +68,14 @@
     }
     window.KM = window.KM || {};
     window.KM.passwordAccess = { whenSignedIn: ready, isSignedIn: function () { return !locked(); }, assertWriteAllowed: function () { if (locked()) { show('Please sign in again.'); throw authError(); } } };
+    // Nonsecret, in-memory lifecycle signal. No token or expiry value is exposed by this interface.
+    window.KM.passwordAccess.sessionGeneration = function () { return sessionGeneration; };
+    window.KM.passwordAccess.onSessionChange = function (fn) {
+        if (typeof fn === 'function' && sessionListeners.indexOf(fn) < 0) sessionListeners.push(fn);
+        return function () { sessionListeners = sessionListeners.filter(function (listener) { return listener !== fn; }); };
+    };
     window.KM.passwordAccess.lastFailure = function () { return lastFailure ? { code: lastFailure.code, phase: lastFailure.phase || 'request', at: lastFailure.at } : null; };
-    window.KM.passwordAccess.diagnostics = function () { return { build: 'auth-reload-20261125-v3', signedIn: !locked(),
+    window.KM.passwordAccess.diagnostics = function () { return { build: 'auth-snapshot-generation-codex7-v1', sessionGeneration: sessionGeneration, signedIn: !locked(),
         restoreState: restoreState, storageAvailable: storageAvailable,
         expiresAt: expires ? new Date(expires).toISOString() : null, lastFailure: window.KM.passwordAccess.lastFailure() }; };
     function failureCode(r, fallback) { return r && typeof r.code === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(r.code) ? r.code : fallback; }
@@ -119,7 +133,7 @@
                 error.textContent = loginMessage(code); return;
             }
             session = r.access_session; expires = Math.min(reportedExpiry, Date.now() + 4 * 60 * 60 * 1000);
-            restoreState = 'SIGNED_IN'; lastFailure = null; rememberSession(); cover.hidden = true;
+            restoreState = 'SIGNED_IN'; lastFailure = null; rememberSession(); cover.hidden = true; sessionChanged('SIGNED_IN');
             var q = waiting; waiting = []; q.forEach(function (w) { w.resolve(); });
         } catch (e) {
             configFlight = null;

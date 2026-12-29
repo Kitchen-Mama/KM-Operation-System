@@ -2236,6 +2236,9 @@ var IR_AVG_WARNING_TEXT = {
 //
 // DISABLED is deliberately absent. With the workspace read off the column keeps its pre-cutover display, and
 // a tooltip on every cell of a build that never asked the question would be noise, not a signal.
+// FULL-DISPLAY-CACHE-5: which page SKUs 42_ can admit to the read (recoWsScopeSkus_ rule), recorded at row assembly
+// from the listing rows the page already holds. { key: applied scope key, bySku: { sku: true | false } }.
+var _irListingScopeCheck_ = null;
 var IR_AVG_STATE_TEXT = {
     IN_FLIGHT: 'The sales basis for this site is still being read.',
     CONTEXT_NOT_READY: 'Select a valid Country / Marketplace before a sales basis can be read.',
@@ -2244,6 +2247,9 @@ var IR_AVG_STATE_TEXT = {
     CONFIG_NOT_READY: 'No calculation context is configured, so no sales basis could be requested.',
     SCOPE_RESOLVED_NO_LINES: 'The read completed and returned no destination line for any SKU in this site.',
     NO_LINE_FOR_SKU: 'The read completed, but it returned no destination line for this SKU.',
+    // FULL-DISPLAY-CACHE-5: the two absences the page can explain from data it already holds.
+    LISTING_SCOPE_TEXT_MISMATCH: "This SKU is listed under this site's marketplace_id, but no listing row's company / country / marketplace text exactly matches the marketplace record, so the sales read did not include it. Correct the listing row; nothing was assumed.",
+    LINE_SKU_CASE_DIFFERS: 'The read returned a line for this SKU spelled with different letter case. They are two SKUs and are not merged - check the listing spelling.',
     BASIS_WITHHELD: 'A destination line exists for this SKU and it carries no sales basis at all - neither a rate nor a named reason. The basis was withheld before it was attached.'
 };
 function _irAvgSalesQualityNote_(item) {
@@ -15332,6 +15338,18 @@ function _getCloudReplenishmentData() {
         return eqv(mp.company, company) && eqv(mp.country, mktCountry) && eqv(mp.marketplace, marketplace);
     });
     if (filtered.length === 0) return [];
+    // FULL-DISPLAY-CACHE-5: 42_ admits a SKU when ANY listing row's trimmed company / country / marketplace text equals the
+    // requested site (case-sensitive). Recorded for the Avg Sales state only; no row, filter or number changes here.
+    if (typeof _irAppliedScopeKey_ === 'function') {
+        var _lscBy = {};
+        var _lscWant = [String(company || '').trim(), String(mktCountry || '').trim(), String(marketplace || '').trim()];
+        filtered.forEach(function (mp) {
+            var k = String(mp.sku), ok = String(mp.company || '').trim() === _lscWant[0] && String(mp.country || '').trim() === _lscWant[1] &&
+                String(mp.marketplace || '').trim() === _lscWant[2];
+            _lscBy[k] = _lscBy[k] === true || ok;
+        });
+        _irListingScopeCheck_ = { key: _irAppliedScopeKey_(), bySku: _lscBy };
+    }
 
     var invSnaps = get('getAmazonInventorySnapshot');
     var healthSnaps = get('getAmazonInventoryHealthSnapshot');
@@ -17633,7 +17651,18 @@ function _irAvgSalesCellState_(sku, basisKnown) {
   if (basis && basis.avgSalesPerDay != null) return out('READY', null, null);
   var lines = st.linesBySku ? st.linesBySku[String(sku)] : null;
   if (!lines || !lines.length) {
-    return out('NONE', status === 'EMPTY' ? 'SCOPE_RESOLVED_NO_LINES' : 'NO_LINE_FOR_SKU', null);
+    if (status === 'EMPTY') return out('NONE', 'SCOPE_RESOLVED_NO_LINES', null);
+    // FULL-DISPLAY-CACHE-5: explain the absence only from what is provable here; typeof-guarded (region harnesses).
+    var chk = (typeof _irListingScopeCheck_ !== 'undefined' && _irListingScopeCheck_ && typeof _irAppliedScopeKey_ === 'function' &&
+      _irListingScopeCheck_.key === _irAppliedScopeKey_()) ? _irListingScopeCheck_.bySku : null;
+    if (chk && chk[String(sku)] === false) return out('NONE', 'LISTING_SCOPE_TEXT_MISMATCH', null);
+    if (st.linesBySku) {
+      var low = String(sku).toLowerCase();
+      for (var k in st.linesBySku) {
+        if (Object.prototype.hasOwnProperty.call(st.linesBySku, k) && k !== String(sku) && k.toLowerCase() === low) return out('NONE', 'LINE_SKU_CASE_DIFFERS', null);
+      }
+    }
+    return out('NONE', 'NO_LINE_FOR_SKU', null);
   }
   // Lines exist and not ONE of them carried a rate or a named reason. That is the D-S8-B3-98 shape, where
   // the destination is refused before the basis is ever attached, and it is reported as a WITHHELD basis
@@ -17882,7 +17911,7 @@ function _irReadDisplayStable_(params, options) {
 // The server owns destination fanout + calc context, so a valid Country/Marketplace scope is the ONLY prerequisite.
 var _irSnapshotView_ = null;
 var _irRecoReadMode_ = null;
-function _irLoadFromSnapshot_(scopeReq, ctxKey) {
+function _irLoadFromSnapshot_(scopeReq, ctxKey, force, reissued) {
   var my = ++_irRecoSeq;
   _irDisplayProgress_ = null;
   if (_irRecoAbort && _irRecoAbort.abort) { try { _irRecoAbort.abort(); } catch (e) {} }
@@ -17897,10 +17926,10 @@ function _irLoadFromSnapshot_(scopeReq, ctxKey) {
   _irRecoRerenderSummaries(); _irRecoPaintReadStateCells_();
   if (typeof _irPaintSiteOverseasAllocation_ === 'function') _irPaintSiteOverseasAllocation_();
   _irPaintSnapshotFactoryCells_();   // FV1-LOADING-FIX-1: LOADING -> CN / TW already on screen show "--" now, not the older value
-  return window.KMSAR.load({
-    db: window.KM && window.KM.DB,
-    scope: { company: scopeReq.company, country: scopeReq.country, marketplace: scopeReq.marketplace, inventoryCondition: 'NEW' },
-    onApply: function (env) {
+  // FULL-DISPLAY-CACHE-1: one shared, single-flight cache (KMSAC) answers Site Inventory, its factory popup and Order
+  // Planning from the same loaded generation. Without the cache module the original direct read is used unchanged.
+  var _snapScope = { company: scopeReq.company, country: scopeReq.country, marketplace: scopeReq.marketplace, inventoryCondition: 'NEW' };
+  var _snapApply = function (env) {
       if (my !== _irRecoSeq || appliedKeyAtIssue !== _irAppliedScopeKey_()) return;
       _irRecoApplyEnvelope(env, ctxKey, scopeReq);
       _irRecoState.source = issueStamp;
@@ -17909,16 +17938,32 @@ function _irLoadFromSnapshot_(scopeReq, ctxKey) {
       _irRecoRerenderSummaries(); _irRecoUpdateSuggestedCells(); _irRecoRefreshVelocityCells_();
       if (typeof _irPaintSiteOverseasAllocation_ === 'function') _irPaintSiteOverseasAllocation_();
       _irPaintSnapshotFactoryCells_();   // FINAL-VERIFY-1: rows painted before this answer now show the snapshot CN / TW
-    },
-    onState: function (st) {
+      if (typeof _irFactoryDetailRepaint_ === 'function' && _irFactoryDetail_) _irFactoryDetailRepaint_();
+    };
+  var _snapState = function (st) {
       if (my !== _irRecoSeq || appliedKeyAtIssue !== _irAppliedScopeKey_()) return;
       var keepEnv = _irSnapshotView_ && _irSnapshotView_.contextKey === ctxKey ? _irSnapshotView_.env : null;
       _irSnapshotView_ = { state: st.state, snapshot: st.snapshot || null, env: (st.state === 'READY' || st.state === 'STALE') ? keepEnv : null,
         refreshRequested: !!st.refreshRequested, refresh: st.refresh || null, scope: scopeReq, code: st.code || null, contextKey: ctxKey, appliedScopeKey: appliedKeyAtIssue };
       _irPaintSnapshotState_();
-    }
-  }).then(function (r) {
+    };
+  var _snapRead = window.KMSAC
+    ? window.KMSAC.load({ reader: window.KMSAR, db: window.KM && window.KM.DB, scope: _snapScope, force: !!force }).then(function (r) {
+        if (r && r.superseded) return r;
+        if (r && r.env) _snapApply(r.env);
+        _snapState(r && r.stateInfo ? r.stateInfo : { state: r && r.state, snapshot: r && r.snapshot, code: r && r.code, refresh: r && r.refresh });
+        return r;
+      })
+    : window.KMSAR.load({ db: window.KM && window.KM.DB, scope: _snapScope, onApply: _snapApply, onState: _snapState });
+  return _snapRead.then(function (r) {
     if (my !== _irRecoSeq) return;
+    // An invalidation (source write / session change) overtook this read: its answer is not shown. One fresh read is
+    // issued for the same scope; a second supersession shows the error instead of looping.
+    if (r && r.superseded) {
+      if (!reissued) return _irLoadFromSnapshot_(scopeReq, ctxKey, true, true);
+      r = { outcome: 'ERROR', state: 'ERROR', code: 'SNAPSHOT_READ_SUPERSEDED' };
+      _irSnapshotView_ = { state: 'ERROR', code: r.code, contextKey: ctxKey, appliedScopeKey: appliedKeyAtIssue };
+    }
     // FINAL-VERIFY-1: flag on = snapshot only. A backend without the snapshot is shown as an ERROR; the page does NOT
     // fall back to the live recompute (the former LEGACY_READ path is no longer reachable from here).
     if (r.outcome === 'UNSUPPORTED') {
@@ -18001,7 +18046,8 @@ function loadRecommendationWorkspace_() {
   if (_readMode === 'SNAPSHOT') {
     if (_irRecoState.contextKey === ctxKey && (_irRecoState.status === 'LOADING' || _irRecoState.loadedOk) &&
         _irSourceVerdict_(_irRecoState.source, 'planning', _irRecoState.status === 'LOADING').verdict === 'SAME') return null;
-    return _irLoadFromSnapshot_(scopeReq, ctxKey);
+    // Same scope again = its source verdict changed: read through the cache. A different scope may reuse a valid answer.
+    return _irLoadFromSnapshot_(scopeReq, ctxKey, _irRecoState.contextKey === ctxKey);
   }
 
   // DC2-R2 D-S8-B3-187 - a HELD answer (this state or the session store) is decided after a revision probe.
@@ -20003,6 +20049,89 @@ function _irFactoryDetailHtml_(sku, country, item, status, snapshot, warehouses,
     if (r.unknownCountry) h += '<p style="font-size:12px;color:#B45309;margin:6px 0" data-fd-unknown-country>' + r.unknownCountry + ' factory pool(s) of this SKU have no known country and are not shown.</p>';
     return h + '<small style="color:#64748B">Shared pool - all sites. The site reference quota above is this site\'s proportional share; it is not this table.</small></div>';
 }
+// FULL-DISPLAY-CACHE-1: this site's share of each factory pool of THIS country, from the same snapshot answer that gave the
+// quota (KMSAR.poolsFor). Shown only in snapshot mode for the applied site. Unknown stays "—"; a stored 0 is 0. It is a
+// share of the pool, never the pool's whole stock: the whole-pool table below stays the factory guard's live display read.
+function _irFactorySnapshotPoolsHtml_(sku, country) {
+    var DASH = '—', esc = escapeReplenHtml, v = _irSnapshotView_;
+    if (!window.KMSAR || !window.KMSAR.enabled(window.KM_FLAGS) || typeof window.KMSAR.poolsFor !== 'function') return '';
+    var head = '<div class="ir-fd-section" data-fd-part="snapshot-pools" style="margin-top:12px"><div style="font-size:12px;color:#64748B">This site\'s share by ' + esc(country) + ' factory (allocation snapshot)</div>';
+    if (!v || v.appliedScopeKey !== _irAppliedScopeKey_() || !v.env || (v.state !== 'READY' && v.state !== 'STALE')) {
+        return head + '<p data-fd-snap-status="' + esc(v ? v.state : 'NONE') + '" style="margin:6px 0">' + (v && v.state === 'LOADING' ? 'Reading snapshot...' : 'Snapshot not available for this site.') + '</p></div>';
+    }
+    var r = window.KMSAR.poolsFor(v.env, sku);
+    if (!r) return head + '<p data-fd-snap-status="NOT_PROVIDED" style="margin:6px 0">Per-factory share is not provided by the current snapshot backend.</p></div>';
+    if (r.invalid) return head + '<p data-fd-snap-status="INVALID" style="margin:6px 0">Per-factory share could not be read.</p></div>';
+    if (r.unavailable) return head + '<p data-fd-snap-status="UNAVAILABLE" style="margin:6px 0">Per-factory share unavailable (' + esc(r.reason) + ').</p></div>';
+    var want = String(country || '').trim().toUpperCase(), mine = r.pools.filter(function (p) { return p.sourceCountry === want; });
+    var wh = {}; (_irWsGet('getWarehouses') || []).forEach(function (w) { if (w && w.warehouseId) wh[String(w.warehouseId)] = w; });
+    var stamp = r.calculatedAt && window.KMSAR.taipeiStamp ? window.KMSAR.taipeiStamp(r.calculatedAt) : '';
+    var note = '<small style="color:#64748B" data-fd-snap-stamp>' + (r.stale ? 'Stale snapshot' : 'Snapshot') + (stamp ? ' calculated ' + esc(stamp) + ' (Taipei)' : '') + '. Display only; plans and shipments re-check live stock.</small>';
+    if (!mine.length) return head + '<p data-fd-snap-status="NO_POOL" style="margin:6px 0">No ' + esc(want) + ' factory pool in the snapshot for this SKU.</p>' + note + '</div>';
+    var rows = mine.map(function (p) {
+        var w = wh[p.warehouseId], name = w ? String(w.warehouseName || w.warehouseCode || p.warehouseId) : p.warehouseId;
+        return '<tr data-fd-snap-warehouse="' + esc(p.warehouseId) + '"><td style="padding:6px">' + esc(name) + '</td>' +
+            '<td style="padding:6px;text-align:right">' + (p.availableQty == null ? DASH : esc(p.availableQty)) + '</td>' +
+            '<td style="padding:6px;text-align:right">' + (p.allocatedToSite == null ? DASH : esc(p.allocatedToSite)) + '</td>' +
+            '<td style="padding:6px">' + esc(p.unallocatedReason || '') + '</td></tr>';
+    }).join('');
+    return head + '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th style="padding:6px;text-align:left">Factory</th><th style="padding:6px;text-align:right">Pool available (snapshot)</th><th style="padding:6px;text-align:right">This site</th><th style="padding:6px;text-align:left">Note</th></tr></thead><tbody>' + rows + '</tbody></table></div>' + note + '</div>';
+}
+// ---- FULL-DISPLAY-CACHE-2: whole-pool table from the published factory pool snapshot ---------------------------------
+var _irSnapPoolSupported_ = null, _irSnapPool_ = null;   // _irSnapPool_: { key, state: LOADING|READY|NOT_READY|ERROR, res, code, promise }
+function _irSnapPoolMode_() {
+    if (!window.KMSAR || !window.KMSAC || typeof window.KMSAR.factoryPoolsFor !== 'function' || !window.KMSAR.enabled(window.KM_FLAGS)) return false;
+    if (_irSnapPoolSupported_ === false || _irCurrentCondition_() === 'LIKE_NEW') return false;
+    var v = _irSnapshotView_; return !!(v && v.appliedScopeKey === _irAppliedScopeKey_());
+}
+function _irSnapPoolScope_() {
+    var s = (_irSnapshotView_ && _irSnapshotView_.scope) || (_irRecoState && _irRecoState.scope) || {};
+    return { company: s.company, country: s.country, marketplace: s.marketplace, inventoryCondition: 'NEW' };
+}
+function _irSnapPoolKey_(d) { return window.KMSAC.siteKey(_irSnapPoolScope_()) + '#' + String(d.sku).trim().toUpperCase(); }
+function _irSnapPoolLoad_(d, force, reissued) {
+    var scope = _irSnapPoolScope_(), skus = [String(d.sku)], key = _irSnapPoolKey_(d);
+    if (!force) { var hit = window.KMSAC.peek(scope, Date.now(), { view: 'FACTORY_POOLS', skus: skus }); if (hit) { _irSnapPool_ = { key: key, state: 'READY', res: hit }; return Promise.resolve(); } }
+    var rec = { key: key, state: 'LOADING' };
+    _irSnapPool_ = rec;
+    rec.promise = window.KMSAC.load({ reader: window.KMSAR, db: window.KM && window.KM.DB, view: 'FACTORY_POOLS', scope: scope, skus: skus, force: !!force }).then(function (r) {
+        if (_irSnapPool_ !== rec) return;   // closed, reopened, refreshed or invalidated meanwhile
+        if (r && r.outcome === 'UNSUPPORTED') {   // not served here: the original live read starts as an opening would have started it
+            _irSnapPoolSupported_ = false; _irSnapPool_ = null;
+            var a0 = window.KM && window.KM.factoryAvailability, my0 = _irFactoryDetail_;
+            if (a0 && my0 && a0.status() !== 'READY') Promise.resolve(a0.ensure(false)).then(function () { if (_irFactoryDetail_ === my0) _irFactoryDetailRepaint_(); });
+        }
+        else {
+            _irSnapPoolSupported_ = true;
+            if (r && r.superseded) { if (!reissued) return _irSnapPoolLoad_(d, false, true); rec.state = 'ERROR'; rec.code = 'SNAPSHOT_GENERATION_NOT_ORDERED'; }
+            else if (r && (r.state === 'READY' || r.state === 'STALE')) { rec.state = 'READY'; rec.res = r; }
+            else { rec.state = r && r.state === 'NOT_READY' ? 'NOT_READY' : 'ERROR'; rec.code = (r && r.code) || null; }
+        }
+        if (_irFactoryDetail_ && _irFactoryDetail_.sku === d.sku) _irFactoryDetailRepaint_();
+    });
+    return rec.promise;
+}
+function _irSnapPoolHtml_(d, item) {
+    var p = _irSnapPool_, esc = escapeReplenHtml, ws = _irWsGet('getWarehouses') || [];
+    if (!p || p.key !== _irSnapPoolKey_(d) || p.state === 'LOADING') return _irFactoryDetailHtml_(d.sku, d.country, item, 'LOADING', null, ws, null, d.rowKey);
+    if (p.state !== 'READY') return _irFactoryDetailHtml_(d.sku, d.country, item, 'FAILED', null, ws, { message: 'Snapshot ' + p.state + (p.code ? ' (' + p.code + ')' : '') + '; no live recalculation in Snapshot mode' }, d.rowKey);
+    var f = window.KMSAR.factoryPoolsFor(p.res.env, d.sku);
+    if (!f || f.invalid) return _irFactoryDetailHtml_(d.sku, d.country, item, 'FAILED', null, ws, { message: 'SNAPSHOT_POOLS_INVALID' }, d.rowKey);
+    var stamp = f.calculatedAt && window.KMSAR.taipeiStamp ? window.KMSAR.taipeiStamp(f.calculatedAt) : '';
+    return _irFactoryDetailHtml_(d.sku, d.country, item, 'READY', { pools: f.pools, revision: f.revision }, ws, null, d.rowKey) +
+        '<small style="color:#64748B" data-fd-pool-snapshot="' + (f.stale ? 'STALE' : 'READY') + '">Shared-pool values from the published factory pool snapshot' +
+        (stamp ? ' calculated ' + esc(stamp) + ' (Taipei)' : '') + (f.stale ? '; STALE (' + esc((f.reasons || []).join(', ')) + '), not current' : '') +
+        '. Display only; plans and shipments re-check live stock.</small>';
+}
+if (typeof window !== 'undefined' && window.KMSAC && typeof window.KMSAC.subscribe === 'function') {
+    window.KMSAC.subscribe(function (evt) {
+        if (!evt || (evt.type !== 'INVALIDATED' && evt.type !== 'DROPPED')) return;
+        if (evt.key !== null && evt.view && evt.view !== 'FACTORY_POOLS') return;
+        if (!_irSnapPool_) return;
+        _irSnapPool_ = null;   // an in-flight read is superseded by the cache itself; the repaint reads the current generation
+        if (_irFactoryDetail_ && _irSnapPoolMode_()) _irFactoryDetailRepaint_();
+    });
+}
 function _irFactoryDetailEls_() {
     var host = document.getElementById('ops-section'), m = document.getElementById('replen-factory-detail-modal');
     if (!m && host) {
@@ -20017,6 +20146,13 @@ function _irFactoryDetailEls_() {
 }
 function _irFactoryDetailRepaint_() {
     var d = _irFactoryDetail_, e = _irFactoryDetailEls_(); if (!d || !e.modal) return;
+    if (_irSnapPoolMode_()) {   // FULL-DISPLAY-CACHE-2: whole pool from the published snapshot; no live guard read
+        var t0 = document.getElementById('replen-factory-detail-title'), b0 = document.getElementById('replen-factory-detail-body'), r0 = document.getElementById('replen-factory-detail-refresh');
+        if (t0) t0.textContent = d.sku + ' - ' + d.country + ' factory';
+        if (!_irSnapPool_ || _irSnapPool_.key !== _irSnapPoolKey_(d)) _irSnapPoolLoad_(d, false);
+        if (r0) r0.disabled = !!(_irSnapPool_ && _irSnapPool_.state === 'LOADING');
+        if (_irSnapPoolMode_()) { if (b0) b0.innerHTML = _irSnapPoolHtml_(d, _irFactoryDetailItem_(d.sku, d.rowKey)) + _irFactorySnapshotPoolsHtml_(d.sku, d.country); return; }
+    }
     var a = window.KM && window.KM.factoryAvailability, status = a ? a.status() : 'UNAVAILABLE';
     var title = document.getElementById('replen-factory-detail-title'), body = document.getElementById('replen-factory-detail-body'), rb = document.getElementById('replen-factory-detail-refresh');
     if (title) title.textContent = d.sku + ' - ' + d.country + ' factory';
@@ -20025,10 +20161,10 @@ function _irFactoryDetailRepaint_() {
     if (status === 'READY' && a) {
         // READY: the module answers from its cached snapshot (no request); a stale snapshot goes through its own read path
         var my = d;
-        Promise.resolve(a.ensure(false)).then(function (snap) { if (_irFactoryDetail_ !== my || !body) return; body.innerHTML = _irFactoryDetailHtml_(d.sku, d.country, _irFactoryDetailItem_(d.sku, d.rowKey), snap ? 'READY' : a.status(), snap, _irWsGet('getWarehouses') || [], a.lastError ? a.lastError() : null, d.rowKey); });
+        Promise.resolve(a.ensure(false)).then(function (snap) { if (_irFactoryDetail_ !== my || !body) return; body.innerHTML = _irFactoryDetailHtml_(d.sku, d.country, _irFactoryDetailItem_(d.sku, d.rowKey), snap ? 'READY' : a.status(), snap, _irWsGet('getWarehouses') || [], a.lastError ? a.lastError() : null, d.rowKey) + _irFactorySnapshotPoolsHtml_(d.sku, d.country); });
         return;
     }
-    if (body) body.innerHTML = _irFactoryDetailHtml_(d.sku, d.country, item, status, null, ws, a && a.lastError ? a.lastError() : null, d.rowKey);
+    if (body) body.innerHTML = _irFactoryDetailHtml_(d.sku, d.country, item, status, null, ws, a && a.lastError ? a.lastError() : null, d.rowKey) + _irFactorySnapshotPoolsHtml_(d.sku, d.country);
 }
 function _irFactoryDetailKey_(ev) {
     var e = _irFactoryDetailEls_(); if (!_irFactoryDetail_ || !e.modal) return;
@@ -20046,12 +20182,13 @@ function _irOpenFactoryDetail_(event, sku, country) {
     var opener = event && event.currentTarget ? event.currentTarget : null, row = opener && opener.closest ? opener.closest('.scroll-row') : null;
     var e = _irFactoryDetailEls_(); if (!e.modal) return;
     _irFactoryDetail_ = { sku: String(sku), country: String(country).toUpperCase(), rowKey: row ? String(row.getAttribute('data-rowkey') || '') : '', opener: opener };
+    _irSnapPool_ = null;   // FULL-DISPLAY-CACHE-2: each opening asks the shared cache again (a valid entry answers without a request)
     e.modal.classList.add('is-open'); if (e.overlay) { e.overlay.classList.add('is-open'); e.overlay.addEventListener('click', _irFactoryDetailBackdrop_); }
     document.addEventListener('keydown', _irFactoryDetailKey_);
     var a = window.KM && window.KM.factoryAvailability;
     _irFactoryDetailRepaint_();
     // the valid cache / the single flight first; only a stale or unread snapshot triggers the module's own read-only path
-    if (a && a.status() !== 'READY') { var my = _irFactoryDetail_; Promise.resolve(a.ensure(false)).then(function () { if (_irFactoryDetail_ === my) _irFactoryDetailRepaint_(); }); }
+    if (a && a.status() !== 'READY' && !_irSnapPoolMode_()) { var my = _irFactoryDetail_; Promise.resolve(a.ensure(false)).then(function () { if (_irFactoryDetail_ === my) _irFactoryDetailRepaint_(); }); }
     var c = document.getElementById('replen-factory-detail-close'); if (c) { try { c.focus(); } catch (_f) {} }
 }
 function _irCloseFactoryDetail_() {
@@ -20067,6 +20204,9 @@ function _irCloseFactoryDetail_() {
 }
 function _irFactoryDetailRefresh_(event) {
     if (event) { try { event.stopPropagation(); } catch (_e) {} }
+    if (_irFactoryDetail_ && _irSnapPoolMode_()) {   // FULL-DISPLAY-CACHE-2: re-read the PUBLISHED snapshot (read only)
+        _irSnapPoolLoad_(_irFactoryDetail_, true); _irFactoryDetailRepaint_(); return;
+    }
     var a = window.KM && window.KM.factoryAvailability; if (!a) return;
     a.ensure(true);   // the original read-only Refresh path (the removed block's button); repaint arrives via subscribe
     _irFactoryDetailRepaint_();

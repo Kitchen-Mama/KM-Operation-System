@@ -669,7 +669,9 @@ function _buildRequestOrderRowsFromDb() {
       specialEventsFc: _roSpecialEventsTotal({ sku: m.sku, company: m.company || '', country: m.country || '', marketplace: m.marketplace || '' }), // fc_special_events prep-month Σ (N+1..N+3)
       siteStock: siteStock(m.sku, m.country, m.marketplace),        // amazon_inventory_snapshot
       thirdPartyStock: thirdParty(m.sku, m.country),                // overseas_inventory_snapshot
-      factoryStock: (function () { var a = _roFactoryAllocFor_(m.sku, { marketplaceId: m.marketplaceId, company: m.company, country: m.country, marketplace: m.marketplace, sku: m.sku }); return a ? a.total : null; })(),   // KMFSA site allocation
+      // FULL-DISPLAY-CACHE-1: Snapshot mode reads the published per-site factory share instead (_roFactoryStockText_).
+      factoryStock: _roSnapOn_() ? null : (function () { var a = _roFactoryAllocFor_(m.sku, { marketplaceId: m.marketplaceId, company: m.company, country: m.country, marketplace: m.marketplace, sku: m.sku }); return a ? a.total : null; })(),   // KMFSA site allocation
+      factorySource: _roSnapOn_() ? 'SNAPSHOT' : 'LIVE_KMFSA',
       totalOngoingOrders: og.total, ongoingDetail: og.detail,       // Ongoing v3: this site's KMOOP share; the SKU's other parts
       leadTime: leadTime(m.sku),                                    // supplier_price_list.lead_time_days
       // --- Placeholders (no formula — guardrail) ---
@@ -1623,6 +1625,9 @@ function handleRequestOrderSearch() {
   _opInvalidateL2Scopes_();
   _roSiteOnWayReader_ = null;
   _roOverseasAllocationEpoch_++; _roOverseasReads_ = {}; _roOverseasScopes_ = {};
+  if (typeof _roSnapOpLoads_ !== 'undefined') _roSnapOpLoads_ = {};   // FULL-DISPLAY-CACHE-2: Search re-reads the snapshot
+  if (window.KMSAC && typeof window.KMSAC.invalidate === 'function') window.KMSAC.invalidate('MANUAL_REFRESH');   // FULL-DISPLAY-CACHE-1
+  _roSnapFactoryReset_();
   const input = document.querySelector('.ro-filter-sku');
   requestOrderState.filters.sku = input ? String(input.value || '').trim() : '';
   requestOrderState.page = 1;
@@ -3174,6 +3179,69 @@ function _roAllocationPages_(first, fetchPage, scope, valid) {
     return Object.assign({}, first, { data: Object.assign({}, first.data, { lines: lines }) });
   });
 }
+// ---- FULL-DISPLAY-CACHE-2: Order Planning Overseas Inventory from the published ORDER_PLANNING stock snapshot ----
+var _roSnapOpSupported_ = null, _roSnapOpLoads_ = {};   // loads: siteKey -> { pageEpoch, promise }
+function _roSnapTaipeiMonth_(ms) { var d = new Date((typeof ms === 'number' ? ms : Date.now()) + 8 * 3600000); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2); }
+function _roSnapOpReset_() { _roSnapOpLoads_ = {}; Object.keys(_roOverseasReads_).forEach(function (k) { var r = _roOverseasReads_[k]; if (r && r.snapshot) r.at = 0; }); }
+function _roSnapOpDropped_() { Object.keys(_roOverseasReads_).forEach(function (k) { var r = _roOverseasReads_[k]; if (r && r.snapshot) r.at = 0; }); _roSnapRepaintOverseas_(); }
+function _roSnapRepaintOverseas_() {
+  if (typeof document === 'undefined' || !document.querySelectorAll) return;
+  var byKey = {};
+  ((typeof requestOrderState !== 'undefined' && requestOrderState.data) || []).forEach(function (it) { var k = _roRowKey(it); if (!(k in byKey)) byKey[k] = it; });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-rowkey]'), function (w) {
+    var it = byKey[w.getAttribute('data-rowkey')]; if (!it) return;
+    var cell = w.querySelector('[data-overseas-allocation]'); if (cell) cell.innerHTML = _roOverseasCell_(it);
+    var detail = w.querySelector('[data-overseas-allocation-detail]'); if (detail) detail.innerHTML = _roOverseasDetailHtml_(it);
+  });
+}
+// Fills the page's per-row stock state of one site from an applied snapshot answer (the same fields the live read fills).
+function _roSnapApplyOpStock_(s, res) {
+  var items = ((typeof requestOrderState !== 'undefined' && requestOrderState.data) || []).filter(function (r) { return r.company === s.company && r.country === s.country && r.marketplace === s.marketplace; });
+  var month = _roSnapTaipeiMonth_(), at = res.transient ? 0 : (typeof res.storedAt === 'number' ? res.storedAt : Date.now());   // a not-kept answer is due at once
+  items.forEach(function (r) {
+    var k = _roOverseasKey_(r), f = window.KMSAR.opStockFor(res.env, r.sku);
+    var meta = { stale: !!(f && f.stale), reasons: f ? f.reasons : [], calculatedAt: f ? f.calculatedAt : null, generation: f ? f.generation : null, calculationDate: f ? f.calculationDate : null };
+    if (!f) { _roOverseasReads_[k] = { state: 'ERROR', error: 'SNAPSHOT_NOT_READY', snapshotState: 'ERROR', snapshot: meta }; return; }
+    if (f.state === 'NOT_LISTED') { _roOverseasReads_[k] = { state: 'ERROR', error: f.reason, snapshotState: 'NOT_LISTED', snapshot: meta }; return; }
+    if (!f.calculationDate || String(f.calculationDate).slice(0, 7) !== month) { _roOverseasReads_[k] = { state: 'ERROR', error: 'SNAPSHOT_MONTH_MISMATCH: calculated ' + (f.calculationDate || 'unknown') + ', today ' + month, snapshotState: 'MONTH_MISMATCH', snapshot: meta }; return; }
+    if (f.state !== 'OK') { _roOverseasReads_[k] = { state: 'ERROR', error: f.reason, snapshot: meta }; return; }   // the page's own "Unallocated" reason
+    _roOverseasReads_[k] = { state: 'READY', qty: f.qty, incoming: f.incoming, siteKey: f.siteKey, reconciliation: f.reconciliation, at: at, calculationDate: f.calculationDate, snapshot: meta };
+  });
+}
+function _roSnapReadOpStock_(item, s, reissued) {
+  var C = window.KMSAC, scope = { company: s.company, country: s.country, marketplace: s.marketplace, inventoryCondition: 'NEW' }, key = C.siteKey(scope);
+  var hit = C.peek(scope, Date.now(), { view: 'ORDER_PLANNING_STOCK' });
+  if (hit) { _roSnapApplyOpStock_(s, hit); _roSnapRepaintOverseas_(); return Promise.resolve(); }
+  var pageEpoch = _roOverseasAllocationEpoch_, held = _roSnapOpLoads_[key];
+  if (held && held.pageEpoch === pageEpoch) return held.promise;   // one read per site per page epoch
+  ((typeof requestOrderState !== 'undefined' && requestOrderState.data) || []).forEach(function (r) {
+    if (r.company !== s.company || r.country !== s.country || r.marketplace !== s.marketplace) return;
+    var k = _roOverseasKey_(r), old = _roOverseasReads_[k];
+    _roOverseasReads_[k] = old && old.state === 'READY' ? Object.assign({}, old, { refreshing: true, refreshError: null }) : { state: 'LOADING', snapshotRead: true };
+  });
+  _roSnapRepaintOverseas_();
+  var p = Promise.resolve().then(function () {
+    return C.load({ reader: window.KMSAR, db: window.KM && window.KM.DB, view: 'ORDER_PLANNING_STOCK', scope: scope });
+  }).then(function (r) {
+    if (_roSnapOpLoads_[key] && _roSnapOpLoads_[key].promise === p) delete _roSnapOpLoads_[key];
+    if (pageEpoch !== _roOverseasAllocationEpoch_) return;   // Search / recalculation: the read issued in the new epoch applies
+    if (r && r.outcome === 'UNSUPPORTED') {   // this backend does not serve the view: the original read (compatibility mode)
+      _roSnapOpSupported_ = false;
+      return _roReadOverseasAllocation_(item);
+    }
+    _roSnapOpSupported_ = true;
+    if (r && r.superseded) { if (!reissued) return _roSnapReadOpStock_(item, s, true); r = { state: 'ERROR', code: 'SNAPSHOT_GENERATION_NOT_ORDERED' }; }
+    if (r && (r.state === 'READY' || r.state === 'STALE')) _roSnapApplyOpStock_(s, r);
+    else ((typeof requestOrderState !== 'undefined' && requestOrderState.data) || []).forEach(function (row) {
+      if (row.company !== s.company || row.country !== s.country || row.marketplace !== s.marketplace) return;
+      var st = (r && r.state) || 'ERROR';
+      _roOverseasReads_[_roOverseasKey_(row)] = { state: 'ERROR', error: 'SNAPSHOT_' + st + ((r && r.code) ? ': ' + r.code : ''), snapshotState: st === 'NOT_READY' ? 'NOT_READY' : 'ERROR', snapshot: { stale: false } };
+    });
+    _roSnapRepaintOverseas_();
+  });
+  _roSnapOpLoads_[key] = { pageEpoch: pageEpoch, promise: p };
+  return p;
+}
 function _roOverseasKey_(item) {
   return [item.company, item.country, item.marketplace, item.sku].map(function (v) { return String(v || '').trim().toUpperCase(); }).join('|');
 }
@@ -3190,9 +3258,15 @@ function _roOverseasCell_(item) {
     }
     var detail = 'Allocated overseas stock ' + r.qty + ' + allocated on the way ' + (r.incoming || 0);
     if (stale) detail += '; last confirmed allocation; ' + (r.refreshError || 'background refresh');
-    return '<span' + (stale ? ' data-ro-stock-stale="true"' : '') + ' title="' + _roEsc(detail) + '">' + _roFmt(r.qty + (r.incoming || 0)) +
+    // FULL-DISPLAY-CACHE-2: provenance of a snapshot value (display only; never plannable / shippable authority).
+    if (r.snapshot) detail += '; published Order Planning snapshot' + (r.snapshot.calculatedAt && window.KMSAR && window.KMSAR.taipeiStamp ? ' calculated ' + window.KMSAR.taipeiStamp(r.snapshot.calculatedAt) + ' (Taipei)' : '') +
+      (r.snapshot.stale ? '; STALE (' + (r.snapshot.reasons || []).join(', ') + '), not current' : '') + '. Display only.';
+    return '<span' + (stale ? ' data-ro-stock-stale="true"' : '') + (r.snapshot ? ' data-ro-stock-snapshot="' + (r.snapshot.stale ? 'STALE' : 'READY') + '"' : '') + ' title="' + _roEsc(detail) + '">' + _roFmt(r.qty + (r.incoming || 0)) +
+      (r.snapshot && r.snapshot.stale ? ' <small>(stale)</small>' : '') +
       (stale ? ' <small>' + (r.refreshError ? 'Not refreshed' : 'Updating...') + '</small>' : '') + '</span>';
   }
+  if (r && r.state === 'LOADING' && r.snapshotRead) return 'Loading...';
+  if (r && r.snapshotState) return '<span data-ro-stock-snapshot="' + _roEsc(r.snapshotState) + '" title="' + _roEsc('Snapshot ' + r.snapshotState + ': ' + (r.error || '') + '. No live recalculation in Snapshot mode; use Search to read again.') + '">' + (r.snapshotState === 'NOT_READY' ? 'Not ready' : 'Unavailable') + '</span>';
   if (!r || r.state === 'LOADING') return 'Calculating...';
   return '<span title="' + _roEsc(_roOverseasReason_(r.error)) + '">Unallocated</span>';
 }
@@ -3282,6 +3356,8 @@ function _roReadOverseasAllocation_(item, ongoingOnly) {
     else stockFailure(item, 'ALLOCATION_SCOPE_NOT_READY');
     return Promise.resolve();
   }
+  // FULL-DISPLAY-CACHE-2: Snapshot mode reads the published ORDER_PLANNING stock unit (STOCK only; Ongoing unchanged).
+  if (!ongoingOnly && _roSnapOn_() && _roSnapOpSupported_ !== false) return _roSnapReadOpStock_(item, s, false);
   var scope = {company:s.company,country:s.country,marketplace:s.marketplace}, key = (ongoingOnly ? 'ONGOING:' : 'STOCK:') + JSON.stringify(scope);
   function currentItems() { return (requestOrderState.data || []).filter(function (r) { return r.company === s.company && r.country === s.country && r.marketplace === s.marketplace; }); }
   if (ongoingOnly && recalculating()) {
@@ -3750,7 +3826,97 @@ function _roCurrentMonthRemainingText_(item, ev) {
     : prov.every(function (x) { return x === 'EXPLICIT_ZERO'; }) ? '（來源明確填 0）' : '';
   return total.toLocaleString() + label;
 }
+// ---- FULL-DISPLAY-CACHE-1: Factory Stock from the published snapshot (display only) ----
+function _roSnapOn_() {
+  return !!(typeof window !== 'undefined' && window.KMSAR && window.KMSAC && typeof window.KMSAR.enabled === 'function' && window.KMSAR.enabled(window.KM_FLAGS));
+}
+function _roSnapClockMonth_() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
+function _roSnapScope_(item) { return { company: item.company || '', country: item.country || '', marketplace: item.marketplace || '', inventoryCondition: 'NEW' }; }
+var _roSnapFactoryLoads_ = {}, _roSnapFactoryResults_ = {}, _roSnapFactoryEpoch_ = 0, _roSnapFactorySuperseded_ = {};
+function _roSnapFactoryLoad_(item) {
+  var C = window.KMSAC, scope = _roSnapScope_(item), key = C.siteKey(scope);
+  if (_roSnapFactoryLoads_[key]) return;
+  var epoch = _roSnapFactoryEpoch_;
+  _roSnapFactoryLoads_[key] = true;
+  Promise.resolve().then(function () {
+    return C.load({ reader: window.KMSAR, db: window.KM && window.KM.DB, scope: scope });
+  }).then(function (r) {
+    if (epoch !== _roSnapFactoryEpoch_) return;   // a reset (Search / invalidation) already cleared every flag
+    delete _roSnapFactoryLoads_[key];             // FULL-DISPLAY-CACHE-2 (FDC-R2): cleared on EVERY settlement
+    if (r && r.superseded) {   // overtaken (generation / source write): the next paint reads ONCE more (FDC-4: bounded)
+      if (_roSnapFactorySuperseded_[key]) { delete _roSnapFactorySuperseded_[key]; _roSnapFactoryResults_[key] = { state: 'ERROR', code: 'SNAPSHOT_READ_SUPERSEDED' }; }
+      else _roSnapFactorySuperseded_[key] = 1;
+      _roSnapRepaintFactoryCells_(); return;
+    }
+    delete _roSnapFactorySuperseded_[key];
+    // FDC-4: an answer shown but not kept by the cache (transient) is held here for display until Search / an invalidation.
+    _roSnapFactoryResults_[key] = r && (r.state === 'READY' || r.state === 'STALE') ? (r.transient && r.env ? { state: r.state, res: r } : null) : { state: (r && r.state) || 'ERROR', code: (r && r.code) || null };
+    _roSnapRepaintFactoryCells_();
+  }, function () {
+    if (epoch !== _roSnapFactoryEpoch_) return;
+    delete _roSnapFactoryLoads_[key];
+    _roSnapFactoryResults_[key] = { state: 'ERROR', code: 'SNAPSHOT_LOAD_FAILED' };
+    _roSnapRepaintFactoryCells_();
+  });
+}
+// { text, title } for one row in Snapshot mode. Real zero stays 0; unknown is never shown as 0.
+function _roSnapFactoryDisplay_(item) {
+  var C = window.KMSAC, scope = _roSnapScope_(item), key = C.siteKey(scope);
+  var hit = C.peek(scope), held = _roSnapFactoryResults_[key];
+  if (!hit && held && held.res) hit = held.res;   // FDC-4: the not-kept answer of this page epoch
+  if (!hit) {
+    var failed = held;
+    if (failed) {   // FDC-R2: shown until Search / an invalidation; never a silent retry loop
+      return { text: failed.state === 'NOT_READY' ? 'Not ready' : 'Unavailable', title: 'Snapshot ' + failed.state + (failed.code ? ' (' + failed.code + ')' : '') + '. No live recalculation in Snapshot mode; use Search to try again.' };
+    }
+    _roSnapFactoryLoad_(item);
+    return { text: 'Loading...', title: 'Reading the published snapshot' };
+  }
+  var snap = hit.env && hit.env.meta && hit.env.meta.siteAllocationSnapshot;
+  var unit = snap && snap.units && snap.units['FACTORY|ALL'];
+  var month = unit && unit.calculationMonth ? String(unit.calculationMonth) : '';
+  if (!month) return { text: 'Unavailable', title: 'Snapshot factory month unknown (SNAPSHOT_FACTORY_MONTH_UNKNOWN)' };
+  if (month !== _roSnapClockMonth_()) return { text: 'Unavailable', title: 'Snapshot factory share is for ' + month + ', this page plans ' + _roSnapClockMonth_() + ' (SNAPSHOT_MONTH_MISMATCH)' };
+  var f = window.KMSAR.factoryFor(hit.env, item.sku);
+  if (!f) return { text: 'Unavailable', title: 'Snapshot not ready' };
+  // Same states the live KMFSA display shows as a number (its total, 0 included); UNAVAILABLE / NOT_APPLICABLE / other -> unknown.
+  var numeric = { OK: 1, NO_FACTORY_STOCK: 1, NOT_ELIGIBLE: 1, NO_FORECAST_DENOMINATOR: 1 };
+  if (numeric[f.state] !== 1) return { text: 'Unavailable', title: 'Snapshot factory share ' + (f.state || 'UNAVAILABLE') };
+  function whole(v) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= 0; }
+  if (!whole(f.cn) || !whole(f.tw)) return { text: 'Unavailable', title: 'Snapshot factory share incomplete (CN ' + (f.cn == null ? '--' : f.cn) + ' / TW ' + (f.tw == null ? '--' : f.tw) + ')' };
+  var stamp = window.KMSAR.taipeiStamp ? window.KMSAR.taipeiStamp(f.calculatedAt) : String(f.calculatedAt || '');
+  return { text: (f.cn + f.tw).toLocaleString() + (f.stale ? ' (stale)' : ''),
+    title: 'Snapshot factory share for this site: CN ' + f.cn + ' + TW ' + f.tw + (f.state !== 'OK' ? ' (' + f.state + ')' : '') + (stamp ? '; calculated ' + stamp : '') + (f.stale ? '; source changed since, recalculation pending' : '') + '. Display only.' };
+}
+function _roSnapRepaintFactoryCells_() {
+  if (typeof document === 'undefined' || !document.querySelectorAll) return;
+  var byKey = {};
+  ((typeof requestOrderState !== 'undefined' && requestOrderState.data) || []).forEach(function (it) { var k = _roRowKey(it); if (!(k in byKey)) byKey[k] = it; });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-rowkey]'), function (w) {
+    var cell = w.querySelector('[data-ro-factory-stock]'), it = byKey[w.getAttribute('data-rowkey')];
+    if (!cell || !it || it.factorySource !== 'SNAPSHOT') return;
+    var d = _roSnapFactoryDisplay_(it);
+    cell.textContent = d.text;
+    if (cell.setAttribute) cell.setAttribute('title', d.title);
+  });
+}
+function _roSnapFactoryReset_() { _roSnapFactoryEpoch_++; _roSnapFactoryLoads_ = {}; _roSnapFactoryResults_ = {}; _roSnapFactorySuperseded_ = {}; }
+// Coherence with the shared cache: an invalidation (source write, session change, manual refresh) lets the next paint
+// read again, and Order Planning's own confirmed overseas values become due for their existing refresh.
+if (typeof window !== 'undefined' && window.KMSAC && typeof window.KMSAC.subscribe === 'function') {
+  window.KMSAC.subscribe(function (evt) {
+    // FULL-DISPLAY-CACHE-2: a newer generation replaced a cached answer -> repaint (the next paint reads it).
+    if (evt && evt.type === 'DROPPED') { _roSnapRepaintFactoryCells_(); if (evt.view === 'ORDER_PLANNING_STOCK') _roSnapOpDropped_(); return; }
+    if (!evt || evt.type !== 'INVALIDATED') return;
+    _roSnapFactoryReset_();
+    _roSnapOpReset_();
+    if (evt.reason === 'SOURCE_WRITE' || evt.reason === 'SESSION_CHANGED') {
+      Object.keys(_roOverseasReads_).forEach(function (k) { var r = _roOverseasReads_[k]; if (r && r.state === 'READY') r.at = 0; });
+    }
+  });
+}
 function _roFactoryStockText_(item) {
+  if (item && item.factorySource === 'SNAPSHOT' && _roSnapOn_()) return _roSnapFactoryDisplay_(item).text;
   var value = item && item.factoryStock;
   if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return 'Unavailable';
   var qty = _opNumOrNull(value);

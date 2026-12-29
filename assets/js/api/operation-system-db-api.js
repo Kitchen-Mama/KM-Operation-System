@@ -5944,7 +5944,9 @@ var _KM_GET_READ_ACTIONS_ = {
     'factoryStockGuard.get': 1
     // automationSchedule.update is DELIBERATELY ABSENT. It is a write.
 ,
-'siteAllocationSnapshot.get': 1
+'siteAllocationSnapshot.get': 1,
+// FULL-DISPLAY-CACHE-1: Snapshot schedule READ only. siteAllocationSnapshotSchedule.update is a write and is absent.
+'siteAllocationSnapshotSchedule.get': 1
 };
 var _KM_READ_RID_SEQ_ = 0;
 function _kmNextReadRequestId_() { _KM_READ_RID_SEQ_++; return 'REQ-G' + ('000000' + _KM_READ_RID_SEQ_).slice(-6); }
@@ -6044,6 +6046,13 @@ async function _kmGapRead_(action, payload) {
 var _kmSiteAllocSnapCap_ = false;
 window.KM.DB.getSiteAllocationSnapshot = function(scope) { return _kmGapRead_('siteAllocationSnapshot.get', { payload: { scope: scope || {} } }).then(_kmSiasReadShape_); };
 window.KM.siteAllocationSnapshotCapability = function () { return _kmSiteAllocSnapCap_ === true; };
+// FULL-DISPLAY-CACHE-2: the Order Planning stock view and the whole factory pool view, through the SAME read action.
+window.KM.DB.getSiteAllocationSnapshotView = function(req) {
+    req = req || {};
+    var p = { view: String(req.view || ''), scope: req.scope || {} };
+    if (Array.isArray(req.skus)) p.skus = req.skus.slice(0, 50);
+    return _kmGapRead_('siteAllocationSnapshot.get', { payload: p }).then(_kmSiasReadShape_);
+};
 function _kmSiasReadShape_(r) {
     if (r && r.success === false && r.error && r.error.code === 'DEPLOYMENT_CONTRACT_MISMATCH') {
         return { success: false, code: 'UNKNOWN_ACTION', error: { code: 'UNKNOWN_ACTION', message: r.error.message, details: r.error.details } };
@@ -6528,6 +6537,14 @@ window.KM.DB.getAutomationSchedule = function() { return _kmGapRead_('automation
 // WEEKLY_RECOMMENDATION_NOT_AVAILABLE / INVALID_TIME) surfaces as { success:false, error:{ code } } and the
 // success path returns the server's post-reconcile readback in `data` (jobs + trigger status + warnings).
 window.KM.DB.updateAutomationSchedule = function(payload) { return _kmGapRead_('automationSchedule.update', { payload: payload || {} }); };
+// FULL-DISPLAY-CACHE-1 · Snapshot daily schedule (proposed GS actions; refused by a backend that does not offer them).
+// GET reads the stored setting + installed trigger census + last run; it changes nothing. UPDATE carries ONLY
+// { enabled, hour, minute }; the server validates, reconciles only the Snapshot daily trigger and returns its readback.
+window.KM.DB.getSiteAllocationSnapshotSchedule = function() { return _kmGapRead_('siteAllocationSnapshotSchedule.get', {}); };
+window.KM.DB.updateSiteAllocationSnapshotSchedule = function(payload) {
+  payload = payload || {};
+  return _kmGapRead_('siteAllocationSnapshotSchedule.update', { payload: { enabled: payload.enabled === true, hour: payload.hour, minute: payload.minute } });
+};
 
 // ---- FX1-R4 — the FX Rate Book (owner module 75_) ----
 // READ is a GET action and carries `may_edit`, so the Administration page can tell the operator they
@@ -7655,7 +7672,7 @@ var _KM_SOURCE_WRITE_FAMILIES_ = {
     // writes that reach no table a planning read or the exposure panel consumes
     updatePricing: [], upsertSkuRegionalDetail: [], syncMarketplaceSkusToSkuRegionalDetails: [],
     upsertTaxReferralRate: [], upsertTaxRateComponent: [], saveFactoryOperationConfig: [],
-    importCarrierRateTemplate: [], saveCarrierRateCardsQuick: [], upsertCarrierLeadTime: [], saveFxRateBook: [], updateAutomationSchedule: [],
+    importCarrierRateTemplate: [], saveCarrierRateCardsQuick: [], upsertCarrierLeadTime: [], saveFxRateBook: [], updateAutomationSchedule: [], updateSiteAllocationSnapshotSchedule: [],
     generateShipmentDocument: [], retryDocumentGeneration: [],
     upsertRequestOrderAllocationDraft: [], upsertRequestOrderAllocationDraftLines: [],
     ensureAndEditAllocationDraft: [], startRequestOrderDraftJob: [], continueRequestOrderDraftJob: [],
@@ -7676,6 +7693,7 @@ var _KM_SOURCE_WRITE_EXEMPT_REASON_ = {
     saveCarrierRateCardsQuick: 'carrier_rate_cards — reference readers refresh through their existing owner',
     upsertCarrierLeadTime: 'carrier_lead_times — the method registry owns its own read',
     saveFxRateBook: 'FX rate book — pricing only', updateAutomationSchedule: 'schedule settings, no data row',
+    updateSiteAllocationSnapshotSchedule: 'Snapshot schedule settings, no data row',
     generateShipmentDocument: 'document files only', retryDocumentGeneration: 'document files only',
     upsertRequestOrderAllocationDraft: 'request_order_allocation_drafts — no Site Inventory reader',
     upsertRequestOrderAllocationDraftLines: 'request_order_allocation_draft_lines — no Site Inventory reader',

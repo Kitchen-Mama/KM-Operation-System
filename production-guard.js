@@ -61,12 +61,21 @@
     function control(action, body) {
         if (orderAiActions.indexOf(action) >= 0 && !orderAiScope(action, body)) throw new Error('PRODUCTION_ORDER_AI_SCOPE_REFUSED');
         if (action === 'automationSchedule.update' && ['shipmentConfirmScan','shipmentDocumentGeneration'].indexOf((body && body.payload || body || {}).key) < 0) throw new Error('PRODUCTION_LIVE_SCHEDULE_SCOPE_REFUSED');
+        // FULL-DISPLAY-CACHE-5: the Snapshot schedule update carries exactly { enabled, hour, minute } (router rtrSnapshotScheduleScope_).
+        if (action === 'siteAllocationSnapshotSchedule.update' && !snapshotScheduleScope(body)) throw new Error('PRODUCTION_SNAPSHOT_SCHEDULE_SCOPE_REFUSED');
         if (!C || C.allowed.indexOf(action) < 0) throw clientRefusal('PRODUCTION_ACTION_NOT_ENABLED');
         if (action === 'updateRecommendationDecisionLocked' && !rtrMonthlyAllocationEditScope_(body)) throw new Error('PRODUCTION_ALLOCATION_EDIT_SCOPE_REFUSED');
         if (/^import\./.test(action) && (!body || !C.import_scopes || !Object.prototype.hasOwnProperty.call(C.import_scopes, body.domain) ||
             (['import.template.get', 'import.validate', 'import.commit'].indexOf(action) >= 0 ?
                 C.import_scopes[body.domain].indexOf(body.mode) < 0 :
                 ['import.receipt.get', 'import.history.list'].indexOf(action) < 0))) throw new Error('PRODUCTION_IMPORT_SCOPE_REFUSED');
+    }
+    function snapshotScheduleScope(body) {
+        var p = body && body.payload;
+        if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
+        var keys = Object.keys(p);
+        if (keys.length !== 3 || ['enabled', 'hour', 'minute'].some(function (k) { return keys.indexOf(k) < 0; })) return false;
+        return typeof p.enabled === 'boolean' && typeof p.hour === 'number' && typeof p.minute === 'number';
     }
     function identity() {
         if (flight) return flight;
