@@ -284,13 +284,13 @@
     },
     {
       "path": "REVIEW-START.md",
-      "bytes": 3020,
-      "sha256": "d58f17a33a3266a6f1cc6678d08bc8329f3f93c11daf64fe1861a4837418c7c4"
+      "bytes": 3160,
+      "sha256": "cf636d4b6006e41251774425f26f65b961f25dfe783e2fb0d764c3f15cd4a55b"
     },
     {
       "path": "SANITIZATION.md",
-      "bytes": 1592,
-      "sha256": "e0747c310177e029de31214421a6e98207bc5a2ff9c9e642893b1575b94d7338"
+      "bytes": 1613,
+      "sha256": "aec4e422b48415e75d1b601aabefe2c37ee076922a31fe17f9f0e54122037236"
     },
     {
       "path": "server/package.json",
@@ -504,8 +504,8 @@
     },
     {
       "path": "STATUS-AND-SCOPE.md",
-      "bytes": 2030,
-      "sha256": "3b756595423018c3fdb78df2d64dcd92b1a9eb8cd716cafb7d62ab0529fd9c72"
+      "bytes": 2064,
+      "sha256": "bc3bcfa5952cd7b8f9591fd9ddf6cef5d2b4af6540500214d0da175cdc1c61c6"
     },
     {
       "path": "tools/offline-guard.cjs",

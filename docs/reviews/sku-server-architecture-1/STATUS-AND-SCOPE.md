@@ -7,7 +7,7 @@
 | 寫入 | 記憶體 store／writer 模型存在，實際 read composition 未注入 write store | 正式 Supabase writer、交易與全部角色 RLS 已通過 |
 | Google OAuth | 有過真實登入歷史；早期回應 NOT_PROVISIONED；Owner 後來回報 Dev 首位管理員後檢通過 | 最新外框的 OAuth → active principal → DB read → 權限完整鏈已驗收 |
 | DB 定義 | 附具名 schema／RLS／RPC 候選原始碼 | 本次直接讀雲端證明逐字相符 |
-| Live | 此包只是新增到 main 的審查目錄 | 這個 commit 把 Live 改成 Server 或觸發資料遷移 |
+| Live | 此包只在 codex/local-server 的審查目錄；完整版本先經 Sandbox | 這個 commit 把 Live 改成 Server 或觸發資料遷移 |
 
 來源為固定的 Shell4 離線候選；原始176檔完整性已逐檔核對後才選取。舊報告的28新增／392回歸是歷史結果，不冒充本輪重跑；本輪選定測試另見 `CHECKS.json`。
 

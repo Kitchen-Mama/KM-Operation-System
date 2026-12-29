@@ -1,6 +1,8 @@
 # Ace：SKU Server 架構審查入口
 
-這是目前 Local SKU 候選的去識別化原始碼審查包，**不是正式功能上線，也不是請你執行 SQL 或啟動服務**。本目錄只是 main 上的文件／來源副本；既有 Live 首頁、GS、DB、排程與部署設定都不會因此切換。
+這是目前 Local SKU 候選的去識別化原始碼審查包，**不是正式功能上線，也不是請你執行 SQL 或啟動服務**。本目錄位於 `codex/local-server`；既有 Live 首頁、GS、DB、排程與部署設定都不會因此切換。
+
+固定路線：[各自分支 → codex/local-server → Sandbox 驗收 → Live](../../phase2/DELIVERY-ROUTE.md)。第二階段不直接合併 main。
 
 ## 建議閱讀順序
 
