@@ -8,6 +8,11 @@
   "canonicalBase": "./",
   "evidenceRoot": "../evidence/round-l/",
   "references": {
+    "docs/system-handbook/CURRENT-TASK-STATUS.md": "CURRENT-TASK-STATUS.md",
+    "docs/phase2/prep-r1/carrier/CODEX-REVIEW-A6.md": "../phase2/prep-r1/carrier/CODEX-REVIEW-A6.md",
+    "docs/phase2/prep-r1/consolidation/CODEX-REVIEW-R5.md": "../phase2/prep-r1/consolidation/CODEX-REVIEW-R5.md",
+    "docs/phase2/prep-r1/consolidation/CODEX-REVIEW-HEADERS.md": "../phase2/prep-r1/consolidation/CODEX-REVIEW-HEADERS.md",
+    "docs/phase2/prep-r1/events/CODEX-REVIEW-R7.md": "../phase2/prep-r1/events/CODEX-REVIEW-R7.md",
     "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md": "evidence/canonical/docs/phase2/preparation/22-owner-decision-pack.md",
     "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md": "evidence/canonical/PHASE2_ENTERPRISE_ERP_ROADMAP_20261028.md",
     "outputs/phase2-eod-handoff-20261221/staging/docs/system-handbook/evidence/history/outputs/phase2-k-codex-review-20261220/DB-REVIEW-SIGNOFF.csv": "evidence/history/outputs/phase2-k-codex-review-20261220/DB-REVIEW-SIGNOFF.csv",

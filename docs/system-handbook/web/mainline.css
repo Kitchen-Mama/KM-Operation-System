@@ -1,0 +1,10 @@
+.mainline-scope { padding: 16px 0; margin: 0 0 16px; border-bottom: 1px solid #d8dee5; color: #263341; }
+.mainline-scope header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.mainline-scope h2 { font-size: 17px; margin: 0; }
+.mainline-scope ol { padding-left: 22px; margin: 12px 0; }
+.mainline-scope li { padding: 4px 0; line-height: 1.6; }
+.mainline-scope li strong { display: inline-block; min-width: 158px; margin-right: 8px; }
+.mainline-scope p { font-size: 13px; line-height: 1.7; margin: 10px 0; overflow-wrap: anywhere; }
+.mainline-scope nav { display: flex; gap: 20px; flex-wrap: wrap; }
+.mainline-scope a { font-size: 13px; color: #215e45; text-underline-offset: 3px; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .mainline-scope li strong { display: block; min-width: 0; } }

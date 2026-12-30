@@ -1,0 +1,7 @@
+(function(r){'use strict';r.KMPhase2Rooms=r.KMPhase2Rooms||{};r.KMPhase2Rooms.b={revision:'b-next-ready',tasks:[
+ {id:'P2B-ROUTES',status:'review',workComplete:true,summary:'Room B r5 independently rerun: route checks26/26. Candidate only; source data, permissions and platform acceptance remain pending. No SQL or live changes.',evidence:'docs/phase2/prep-r1/consolidation/CODEX-REVIEW-R5.md'},
+ {id:'P2B-JOBS-DOCS',status:'review',workComplete:true,summary:'Room B r5 independently rerun: jobs/documents18/18. Not a verified production writer, transaction implementation or migration.',evidence:'docs/phase2/prep-r1/consolidation/CODEX-REVIEW-R5.md'},
+ {id:'P2B-PROCUREMENT',status:'ready',workComplete:false,summary:'表頭評估已核對與重跑，原45/21不直接採用。Owner已答：purchase_order_no就是工廠號碼；收貨走工廠庫存分配；不同批次/月不同PO。下一輪先補試轉金額邊界，再出承接候選；舊表不刪、最終未驗收。',evidence:'docs/phase2/prep-r1/consolidation/CODEX-REVIEW-HEADERS.md'},
+ {id:'P2B-PACKING',status:'review',workComplete:true,summary:'Room B r5 independently rerun: packing25/25. No actual UI, rule/data, box flow or database acceptance claimed.',evidence:'docs/phase2/prep-r1/consolidation/CODEX-REVIEW-R5.md'},
+ {id:'P2B-REGIONAL-TAX',status:'review',workComplete:true,summary:'Room B r5 independently rerun: Regional/tax28/28. marketplace_skus remains the source. Real tax/rate data, permissions and SQL remain unverified.',evidence:'docs/phase2/prep-r1/consolidation/CODEX-REVIEW-R5.md'}
+]};})(typeof globalThis!=='undefined'?globalThis:this);

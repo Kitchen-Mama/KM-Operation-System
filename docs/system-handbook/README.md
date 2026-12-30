@@ -1,3 +1,23 @@
+# KM 營運系統｜任務簡報與專案進度
+
+本次任務簡報來源發布：2026-12-30，分支 codex/local-server。下方舊版「未 Push」等文字屬歷史紀錄，以本段及目前狀態為準。
+
+**平常使用的簡報仍是原本有 3D 圖的那一套，不是這份 Markdown。**
+
+- [3D 架構簡報來源](web/explore.html)
+- [任務工作區來源](web/tasks.html)
+- [視覺 Roadmap 來源](web/project-roadmap.html)
+- [本期六個重點](PROJECT-ROADMAP.md)
+- [目前任務狀態](CURRENT-TASK-STATUS.md)
+
+GitHub 的 HTML 檔案頁只能看來源，不能直接操作簡報；共享互動網頁尚未另行部署。整份專案在本機可由 Node 執行 tools/serve-brief.cjs 預覽。Roadmap 以營運同仁及主管為對象，工程附件另收合。
+
+往後先在本地整合已確認的任務更新，再核對差異後小批發布到 codex/local-server；不把候選寫成已驗收，不連帶發布其他產品修改。這個 repo 目前公開，不宣稱僅公司內可讀；本次不改 main、Live 或網站部署。
+
+---
+
+## 以下為既有版本歷史
+
 # 最新本機候選：v29 SKU Roadmap範圍統計
 
 [任務介面](web/tasks.html)／[q輪覆核](CLAUDE-Q-REVIEW-AND-NEXT.md)／[Owner新答覆](SKU-OWNER-DECISIONS-20261222.md)。本輪未Push；以下舊版本說明按歷史閱讀。

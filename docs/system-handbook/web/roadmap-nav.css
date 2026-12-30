@@ -1,0 +1,3 @@
+.view-modes .roadmap-link{display:flex;align-items:center;gap:7px;min-height:36px;padding:0 10px;font-size:12px;white-space:nowrap}
+@media(max-width:700px){.view-modes{gap:0}.view-modes button{padding:0 8px;font-size:11px;gap:5px}.view-modes .roadmap-link{padding:0 8px;font-size:11px;height:43px;gap:5px}.view-modes svg{width:16px;height:16px}}
+@media(max-width:480px){.topbar nav{width:100%;justify-content:flex-start;gap:15px}.topbar{flex-wrap:wrap}}
